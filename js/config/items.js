@@ -1,0 +1,550 @@
+import { realmLabel } from './constants.js';
+
+// 11 RPG Equipment Slots (matching Xianxia Bag layout) + Consumable / Material
+export const EQUIP_SLOTS = [
+  'talisman', 'weapon', 'bracer', 'boots',
+  'helm', 'armor', 'pants', 'belt',
+  'ring', 'necklace', 'pendant', 'soulbone',
+];
+
+export const SLOTS = {
+  talisman: 'Pháp Bảo',
+  weapon: 'Vũ Khí',
+  bracer: 'Hộ Uyển',
+  boots: 'Giày',
+  helm: 'Mũ',
+  armor: 'Áo Giáp',
+  pants: 'Quần',
+  belt: 'Thắt Lưng',
+  ring: 'Nhẫn Trái',
+  necklace: 'Dây Chuyền',
+  pendant: 'Ngọc Bội',
+  soulbone: 'Hồn Cốt',
+  consumable: 'Đan Dược',
+  material: 'Nguyên Liệu',
+  // Legacy aliases for backward compatibility
+  w: 'Vũ Khí',
+  a: 'Giáp Thân',
+  r: 'Ngọc Bội',
+};
+
+export const SLOT_ICONS = {
+  talisman: 'ico_talisman',
+  weapon: 'visual_wpn_0',
+  bracer: 'ico_bracer',
+  boots: 'ico_boots',
+  helm: 'ico_helm',
+  armor: 'ico_armor',
+  pants: 'ico_boots',
+  belt: 'ico_belt',
+  ring: 'ico_ring',
+  necklace: 'ico_necklace',
+  pendant: 'ico_pendant',
+  soulbone: 'ico_soulbone',
+  consumable: 'ico_hp_pill',
+  material: 'ico_spirit_stone',
+};
+
+// 6 Rarity Tiers: Trắng / Lục / Lam / Tím / Cam / Đỏ
+export const ITEM_COLORS = ['#9ea7ad', '#43a047', '#1e88e5', '#9c27b0', '#ef6c00', '#e53935'];
+export const RARITY_NAMES = ['Phàm Phẩm', 'Linh Phẩm', 'Huyền Phẩm', 'Địa Phẩm', 'Thiên Phẩm', 'Thần Phẩm'];
+
+export const ATTR_LABELS = {
+  str: 'Sức Mạnh',
+  spi: 'Linh Lực',
+  con: 'Thể Chất',
+  agi: 'Thân Pháp',
+  men: 'Tinh Thần',
+};
+
+const SLOT_NAMES = {
+  talisman: ['Thanh Mộc Ấn', 'Tụ Linh Châu', 'Huyền Quang Kính', 'Thái Cực Đồ', 'Hỗn Độn Thần Châu', 'Cửu Thiên Pháp Bảo'],
+  weapon: ['Thiết Kiếm Cổ', 'Hàn Thiết Đao', 'Huyền Băng Pháp Trượng', 'Long Văn Thần Kiếm', 'Phượng Hỏa Chiến Kích', 'Hỗn Nguyên Thần Binh'],
+  bracer: ['Vải Hộ Uyển', 'Linh Da Hộ Uyển', 'Huyền Thiết Hộ Thủ', 'Long Lân Hộ Uyển', 'Thiên Tinh Hộ Uyển', 'Thần Long Chiến Uyển'],
+  boots: ['Giày Vải Mềm', 'Khinh Phong Hài', 'Vân Bộ Ngoa', 'Lưu Quang Chiến Hài', 'Đằng Vân Thần Hài', 'Súc Địa Thành Thốn'],
+  helm: ['Bố Cân', 'Thanh Đồng Quán', 'Huyền Thiết Khôi', 'Tử Kim Phượng Quán', 'Thiên Hoàng Kim Quán', 'Đế Tôn Thần Quán'],
+  armor: ['Vải Bố Thanh Vân', 'Đạo Bào Lục Ngọc', 'Lam Linh Chiến Y', 'Tử Vân Pháp Bào', 'Kim Long Chiến Giáp', 'Hỗn Nguyên Thần Y'],
+  pants: ['Quần Vải Thô', 'Hộ Thối Thanh Trúc', 'Chiến Khố Hàn Thiết', 'Tử Ảnh Trường Khố', 'Kim Lân Chiến Khố', 'Hỗn Nguyên Thần Khố'],
+  belt: ['Đai Vải Thô', 'Linh Ty Yêu Đái', 'Ngọc Lộ Yêu Đái', 'Tử Vân Ngọc Đái', 'Hoàng Kim Phượng Đái', 'Hỗn Nguyên Thần Đái'],
+  ring: ['Thiết Giới', 'Thanh Ngọc Giới', 'Lam Tinh Giới', 'Tử Vi Hồn Giới', 'Xích Diễm Thần Giới', 'Càn Khôn Đế Giới'],
+  necklace: ['Chuỗi Mộc Châu', 'Bạch Ngọc Liên', 'Kim Liên Hạng Liên', 'Thiên Tinh Hạng Liên', 'Phượng Hoàng Hồn Liên', 'Thần Minh Thánh Liên'],
+  pendant: ['Ngọc Bội Cỏ', 'Ngọc Bội Bạc', 'Linh Tê Ngọc Bội', 'Thiên Thanh Ngọc Bội', 'Hồn Vương Ngọc Bội', 'Hỗn Độn Thần Ngọc'],
+  soulbone: ['Tàn Cốt Thập Niên', 'Bách Niên Hồn Cốt', 'Thiên Niên Linh Cốt', 'Vạn Niên Hồn Cốt', 'Thập Vạn Niên Thánh Cốt', 'Thần Cấp Ngoại Phụ Cốt'],
+};
+
+const WEAPON_ICONS = ['wpn_lam_ngan', 'wpn_hao_thien', 'wpn_phuong_hoang'];
+const rI = (n) => (Math.random() * n) | 0;
+
+export function normalizeSlot(s) {
+  if (s === 'w') return 'weapon';
+  if (s === 'a') return 'armor';
+  if (s === 'r') return 'pendant';
+  return s || 'weapon';
+}
+
+export function createEmptyEquip() {
+  const eq = {};
+  for (const s of EQUIP_SLOTS) eq[s] = null;
+  return eq;
+}
+
+function buildStatsAndReqs(slot, tier) {
+  const t = Math.max(0, Math.min(5, tier | 0));
+  const v = t + 1;
+  const stats = {};
+  const reqStats = {};
+  // Tier 0 (Trắng): lv 1, no stat req. Tier 1..5: scaled reqLv & reqStats
+  const reqLv = t === 0 ? 1 : [1, 4, 10, 16, 22, 28][t];
+
+  if (slot === 'weapon') {
+    stats.atk = 6 * v + t * 4;
+    if (t >= 2) stats.crit = t * 2;
+    if (t >= 1) reqStats.str = 6 + t * 5;
+  } else if (slot === 'talisman') {
+    stats.skillAtk = 7 * v + t * 4;
+    stats.mp = 15 * v;
+    if (t >= 1) reqStats.spi = 6 + t * 5;
+  } else if (slot === 'armor') {
+    stats.def = 2 * v + t;
+    stats.hp = 24 * v;
+    if (t >= 1) reqStats.con = 6 + t * 5;
+  } else if (slot === 'pants') {
+    stats.def = Math.round(1.6 * v + t * 0.8);
+    stats.hp = 18 * v;
+    stats.spd = 3 * v;
+    if (t >= 1) reqStats.con = 5 + t * 4;
+  } else if (slot === 'helm') {
+    stats.def = v + Math.floor(t * 0.8);
+    stats.hp = 18 * v;
+    stats.mp = 10 * v;
+    if (t >= 1) reqStats.con = 5 + t * 4;
+  } else if (slot === 'bracer') {
+    stats.atk = 3 * v + t * 2;
+    stats.crit = 1 + t * 1.5;
+    if (t >= 1) reqStats.str = 5 + t * 4;
+  } else if (slot === 'boots') {
+    stats.spd = 5 * v;
+    stats.def = v;
+    if (t >= 1) reqStats.agi = 6 + t * 4;
+  } else if (slot === 'belt') {
+    stats.hp = 22 * v;
+    stats.guard = 12 * v;
+    if (t >= 1) reqStats.con = 5 + t * 4;
+  } else if (slot === 'ring') {
+    stats.atk = 4 * v + t * 2;
+    stats.crit = 2 + t * 2;
+    if (t >= 1) reqStats.men = 5 + t * 4;
+  } else if (slot === 'necklace') {
+    stats.skillAtk = 4 * v + t * 2;
+    stats.mp = 14 * v;
+    if (t >= 1) reqStats.spi = 5 + t * 4;
+  } else if (slot === 'pendant') {
+    stats.guard = 16 * v + t * 8;
+    stats.hp = 12 * v;
+    if (t >= 1) reqStats.men = 6 + t * 5;
+  } else if (slot === 'soulbone') {
+    stats.atk = 5 * v;
+    stats.skillAtk = 5 * v;
+    stats.hp = 26 * v;
+    stats.guard = 14 * v;
+    if (t >= 1) {
+      reqStats.men = 6 + t * 4;
+      reqStats.con = 5 + t * 3;
+    }
+  }
+
+  return { stats, reqLv, reqStats };
+}
+
+export function makeItem(tier, forcedSlot = null) {
+  const t = Math.max(0, Math.min(5, tier | 0));
+  const s = normalizeSlot(forcedSlot || EQUIP_SLOTS[rI(EQUIP_SLOTS.length)]);
+  const names = SLOT_NAMES[s] || SLOT_NAMES.weapon;
+  const n = names[Math.min(names.length - 1, t)];
+  const { stats, reqLv, reqStats } = buildStatsAndReqs(s, t);
+  let visualId = null;
+  let icon = SLOT_ICONS[s] || 'ico_talisman';
+  let outfitTier = null;
+  let auraColor = null;
+  if (s === 'armor') { outfitTier = t + 1; icon = 'ico_armor'; }
+  else if (s === 'pants') { auraColor = ITEM_COLORS[t]; icon = 'ico_boots'; }
+  else if (s === 'weapon') { visualId = `visual_wpn_${t}`; icon = visualId; }
+  return {
+    id: `it_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+    n,
+    s,
+    t,
+    v: t + 1,
+    icon,
+    visualId,
+    outfitTier,
+    auraColor,
+    stack: 1,
+    stats,
+    reqLv,
+    reqStats,
+    price: 20 * (t + 1) + t * t * 14,
+  };
+}
+
+export function getEnhanceMultiplier(enh = 0) {
+  const lv = Math.max(0, Math.min(15, enh | 0));
+  if (lv <= 9) return 1 + lv * 0.10;
+  return 1.90 + (lv - 9) * 0.18;
+}
+
+export function getEnhancedItemStats(it) {
+  if (!it || !it.stats) return {};
+  const enh = Math.max(0, Math.min(15, it.enh || 0));
+  if (enh === 0) return it.stats;
+  const mult = getEnhanceMultiplier(enh);
+  const out = {};
+  for (const [k, v] of Object.entries(it.stats)) {
+    out[k] = k === 'crit' ? Math.round(v * mult * 10) / 10 : Math.round(v * mult);
+  }
+  return out;
+}
+
+export function makeMaterial(kind = 'enhance_stone', count = 1) {
+  const DEFS = {
+    enhance_stone: { n: 'Đá Cường Hóa', t: 2, icon: 'ico_enhance_stone', price: 20, desc: 'Nguyên liệu cốt lõi để đập cường hóa trang bị (+1 → +15) tại Lò Rèn.' },
+    protect_charm: { n: 'Bùa Bảo Hộ', t: 4, icon: 'ico_protect_charm', price: 90, desc: 'Dùng khi đập +7 trở lên để bảo vệ trang bị không bị tụt cấp khi thất bại.' },
+    herb_100: { n: 'Linh Thảo Trăm Năm', t: 1, icon: 'ico_herb_100', price: 16, desc: 'Dược liệu trăm năm dùng để luyện đan cơ bản tại Đan Đường.' },
+    herb_1000: { n: 'Linh Thảo Ngàn Năm', t: 3, icon: 'ico_herb_1000', price: 65, desc: 'Linh dược ngàn năm chứa dược lực thuần hậu, dùng luyện đan trung-cao cấp.' },
+    herb_10000: { n: 'Tiên Thảo Vạn Năm', t: 5, icon: 'ico_herb_10000', price: 220, desc: 'Cực phẩm tiên thảo vạn năm — nguyên liệu luyện Tẩy Tủy Đan & Thần Đan.' },
+    beast_core: { n: 'Yêu Đan Hồn Thú', t: 2, icon: 'ico_beast_core', price: 42, desc: 'Nội đan kết tinh từ Hồn Thú, dùng làm dẫn dược tăng phẩm chất đan.' },
+    beast_hide: { n: 'Da Yêu Thú', t: 1, icon: 'ico_armor', price: 24, desc: 'Da thú linh dẻo dai săn từ Hồn Thú, rất được thợ rèn và thương nhân ưa chuộng.' },
+    beast_bone: { n: 'Xương Yêu Thú', t: 2, icon: 'ico_soulbone', price: 36, desc: 'Cốt thú chứa linh khí cô đặc, bán rất được giá tại Chợ Trời.' },
+    // Stage 4: Mining & Logging
+    copper_ore: { n: 'Quặng Đồng', t: 1, icon: 'node_ore_vein', price: 22, giftTag: 'ore', desc: 'Khoáng thạch đồng thô khai thác ven thành, dùng xây dựng hoặc bán Thợ Rèn.' },
+    black_iron: { n: 'Huyền Thiết', t: 2, icon: 'node_ore_vein', price: 54, giftTag: 'blade', desc: 'Huyền thiết cứng cáp dùng nâng cấp Gia Viên và rèn binh khí.' },
+    spirit_crystal_ore: { n: 'Tinh Thạch Khoáng', t: 4, icon: 'node_ore_vein', price: 145, giftTag: 'antique', desc: 'Khoáng tinh lấp lánh linh khí, rất quý để xây Tiên Phủ.' },
+    spirit_wood: { n: 'Gỗ Linh Sam', t: 2, icon: 'node_spirit_timber', price: 38, giftTag: 'wood', desc: 'Gỗ thơm bền chắc khai thác từ rừng linh, dùng xây dựng Gia Viên.' },
+    bamboo_wood: { n: 'Trúc Thanh', t: 1, icon: 'node_spirit_timber', price: 20, giftTag: 'wood', desc: 'Trúc xanh dẻo dai dùng dựng Thanh Trúc Mộc Ốc và hàng rào.' },
+    // Stage 4: Farming Crops (Everyday + Rare Herbs)
+    crop_jade_rice: { n: 'Lúa Ngọc', t: 1, icon: 'crop_stage_3', price: 28, giftTag: 'sweet', desc: 'Hạt gạo trắng trong giàu linh khí, dùng nấu Mì Trường Thọ hoặc bán chợ.' },
+    crop_spirit_cabbage: { n: 'Cải Tiên', t: 1, icon: 'crop_stage_2', price: 34, giftTag: 'herb', desc: 'Rau xanh mơn mởn trồng tại Gia Viên, thanh mát bổ dưỡng.' },
+    crop_spirit_melon: { n: 'Dưa Hấu Linh', t: 2, icon: 'crop_stage_3', price: 58, giftTag: 'sweet', desc: 'Quả dưa mọng nước ngọt thanh, NPC rất thích ăn giải nhiệt.' },
+    crop_longjing_tea: { n: 'Trà Long Tỉnh', t: 2, icon: 'crop_stage_2', price: 72, giftTag: 'flower', desc: 'Lá trà thượng hạng hái sớm, dùng pha Trà Hoa Đào hoặc tặng tao nhân.' },
+    crop_sweet_peach: { n: 'Đào Ngọt Tiên', t: 3, icon: 'crop_stage_3', price: 96, giftTag: 'sweet', desc: 'Trái đào chín mọng thơm lừng, món khoái khẩu của Tiểu Nguyệt.' },
+    crop_white_herb: { n: 'Bạch Linh Thảo', t: 2, icon: 'ico_herb_100', price: 52, giftTag: 'herb', desc: 'Linh thảo trồng tại gia, dùng Luyện Đan hoặc tặng Đan Sư.' },
+    crop_blood_ginseng: { n: 'Huyết Sâm Trăm Năm', t: 3, icon: 'ico_herb_1000', price: 115, giftTag: 'herb', desc: 'Nhân sâm đỏ thẫm tụ linh khí trăm năm, dược liệu quý cho Đan Đường.' },
+    crop_ice_lotus: { n: 'Băng Tâm Liên', t: 4, icon: 'ico_herb_1000', price: 175, giftTag: 'flower', desc: 'Sen băng trong suốt nở hoa tại Gia Viên, tăng mạnh Hảo Cảm.' },
+    crop_phoenix_grass: { n: 'Phượng Vĩ Thảo Ngàn Năm', t: 5, icon: 'ico_herb_10000', price: 290, giftTag: 'herb', desc: 'Kỳ thảo cực hiếm dùng luyện Thần Đan & Tẩy Tủy Đan.' },
+    // Stage 4: Livestock
+    spirit_egg: { n: 'Trứng Linh Kê', t: 2, icon: 'pet_spirit_chicken', price: 48, giftTag: 'sweet', desc: 'Trứng gà linh vỏ ánh vàng, nguyên liệu làm Bánh Trung Thu Tiên.' },
+    spirit_pearl: { n: 'Ngọc Trai Linh Thủy', t: 3, icon: 'pet_spirit_koi', price: 120, giftTag: 'antique', desc: 'Ngọc trai óng ánh từ ao Cá Koi Gia Viên, bán cực kỳ được giá.' },
+    // Stage 4: Fishing Catch
+    fish_gold_carp: { n: 'Cá Chép Vàng', t: 1, icon: 'pet_spirit_koi', price: 42, giftTag: 'dish', desc: 'Cá chép béo ngậy câu ven hồ, dùng chế biến Cá Hấp Linh Thảo.' },
+    fish_ice_trout: { n: 'Cá Băng Tuyết', t: 2, icon: 'pet_spirit_koi', price: 85, giftTag: 'dish', desc: 'Loài cá hiếm thịt trong như ngọc, được Chủ Quán Trọ săn đón.' },
+    fish_spirit_koi: { n: 'Linh Ngư Thượng Phẩm', t: 4, icon: 'pet_spirit_koi', price: 190, giftTag: 'antique', desc: 'Cá linh chứa thuần khiết thủy nguyên, bán giá rất cao.' },
+    // Stage 4: Cooked Dishes
+    dish_longevity_noodle: { n: 'Mì Trường Thọ', t: 2, icon: 'ico_dish_feast', price: 110, giftTag: 'dish', edible: true, healHp: 0.45, healMp: 0.35, desc: 'Bát mì nóng hổi hồi 45% HP & 35% MP, hoặc tặng NPC / bán Quán Trọ.' },
+    dish_steamed_fish: { n: 'Cá Hấp Linh Thảo', t: 3, icon: 'ico_dish_feast', price: 185, giftTag: 'dish', edible: true, healHp: 0.65, healMp: 0.45, desc: 'Món cá hấp thơm nức mũi, tăng mạnh Hảo Cảm khi tặng NPC.' },
+    dish_peach_tea: { n: 'Trà Hoa Đào', t: 3, icon: 'ico_dish_feast', price: 165, giftTag: 'flower', edible: true, healHp: 0.35, healMp: 0.70, desc: 'Trà thơm dịu nhẹ hồi 70% MP — Tiểu Nguyệt và văn nhân cực thích!' },
+    dish_mooncake: { n: 'Bánh Trung Thu Tiên', t: 4, icon: 'ico_dish_feast', price: 240, giftTag: 'sweet', edible: true, healHp: 0.80, healMp: 0.80, desc: 'Bánh nướng nhân trứng linh cao cấp, hồi 80% HP/MP và cực kỳ đắt khách.' },
+    // Stage 4: Specialty Gifts
+    gift_spirit_flower: { n: 'Hoa Linh Tươi', t: 2, icon: 'ico_gift_box', price: 65, giftTag: 'flower', desc: 'Bó hoa linh nở rộ tỏa hương, món quà tinh tế cho nữ nhân & Đan Sư.' },
+    gift_fine_wine: { n: 'Rượu Thanh Vân', t: 2, icon: 'ico_gift_box', price: 75, giftTag: 'wine', desc: 'Rượu ủ lâu năm nồng đượm — Lục Uyên và Thợ Rèn cực kỳ yêu thích.' },
+    gift_whetstone: { n: 'Đá Mài Đao Cổ', t: 3, icon: 'ico_gift_box', price: 95, giftTag: 'blade', desc: 'Đá mài cổ truyền giúp lưỡi đao sắc bén, hợp tặng võ tu & thợ rèn.' },
+    gift_antique_jade: { n: 'Ngọc Bội Cổ', t: 3, icon: 'ico_gift_box', price: 130, giftTag: 'antique', desc: 'Miếng ngọc bội chạm khắc tinh xảo, Thương Nhân và Quan Địa Chính mê mẩn.' },
+    // Stage 4: Trading Caravan Local Specialties
+    cargo_silk: { n: 'Lụa Thảo Nguyên', t: 2, icon: 'ico_caravan_crate', price: 80, cargo: true, originRegion: 0, desc: 'Đặc sản Thanh Vân Thành — mang tới Sa Mạc hoặc Băng Vực bán lời rất cao.' },
+    cargo_wood_carving: { n: 'Mộc Điêu Cổ Lâm', t: 2, icon: 'ico_caravan_crate', price: 95, cargo: true, originRegion: 1, desc: 'Đặc sản Rừng Cổ Thụ — được thương hội Thiên Nguyên và Sa Mạc ưa chuộng.' },
+    cargo_crystal: { n: 'Thủy Tinh Thủy Động', t: 3, icon: 'ico_caravan_crate', price: 120, cargo: true, originRegion: 2, desc: 'Đặc sản Thủy Động — bán cực chạy ở Hỏa Nham và Sa Mạc.' },
+    cargo_volcanic_gem: { n: 'Hỏa Tinh Nham', t: 3, icon: 'ico_caravan_crate', price: 140, cargo: true, originRegion: 3, desc: 'Đặc sản Hỏa Nham — mang sang Băng Vực bán giá gấp đôi!' },
+    cargo_celestial_tea: { n: 'Tiên Trà Thiên Nguyên', t: 3, icon: 'ico_caravan_crate', price: 150, cargo: true, originRegion: 4, desc: 'Đặc sản Thiên Nguyên Thành — giới quý tộc ở mọi thành đều săn lùng.' },
+    cargo_spice: { n: 'Hương Liệu Sa Mạc', t: 3, icon: 'ico_caravan_crate', price: 130, cargo: true, originRegion: 5, desc: 'Đặc sản Sa Mạc — bán rất được giá tại Thanh Vân và Rừng Cổ Thụ.' },
+    cargo_demon_ink: { n: 'Mực Huyền Ma Vực', t: 4, icon: 'ico_caravan_crate', price: 180, cargo: true, originRegion: 6, desc: 'Đặc sản Ma Vực — thư sinh và Đan Sư các thành lớn trả giá cao.' },
+    cargo_ice_amber: { n: 'Băng Phách Băng Vực', t: 4, icon: 'ico_caravan_crate', price: 195, cargo: true, originRegion: 8, desc: 'Đặc sản Băng Vực — mang về Hỏa Nham và Sa Mạc lời cực khủng.' },
+  };
+  const d = DEFS[kind] || DEFS.enhance_stone;
+  return {
+    id: `mat_${kind}_${Math.random().toString(36).slice(2, 6)}`,
+    n: d.n,
+    s: 'material',
+    kind,
+    t: d.t,
+    v: d.t + 1,
+    icon: d.icon,
+    stack: count,
+    desc: d.desc,
+    price: d.price,
+    giftTag: d.giftTag || null,
+    edible: !!d.edible,
+    healHp: d.healHp || 0,
+    healMp: d.healMp || 0,
+    cargo: !!d.cargo,
+    originRegion: d.originRegion ?? null,
+  };
+}
+
+export function countMaterialInBag(P, kind) {
+  if (!P || !Array.isArray(P.bag)) return 0;
+  let total = 0;
+  for (const it of P.bag) {
+    if (it && it.s === 'material' && it.kind === kind) total += (it.stack || 1);
+  }
+  return total;
+}
+
+export function consumeMaterialFromBag(P, kind, qty) {
+  let rem = qty;
+  for (let i = P.bag.length - 1; i >= 0 && rem > 0; i--) {
+    const it = P.bag[i];
+    if (it && it.s === 'material' && it.kind === kind) {
+      const take = Math.min(rem, it.stack || 1);
+      it.stack = (it.stack || 1) - take;
+      rem -= take;
+      if (it.stack <= 0) P.bag.splice(i, 1);
+    }
+  }
+  return rem === 0;
+}
+
+export function addItemToBag(P, item, maxBag = 125) {
+  if (!P || !item) return false;
+  if (!P.bag) P.bag = [];
+  if (item.s === 'consumable' || item.s === 'material') {
+    const existing = P.bag.find((b) => b.s === item.s && b.kind === item.kind && b.n === item.n);
+    if (existing) {
+      existing.stack = (existing.stack || 1) + (item.stack || 1);
+      return true;
+    }
+  }
+  if (P.bag.length >= maxBag) return false;
+  P.bag.push(item);
+  return true;
+}
+
+export function makeConsumable(kind = 'hp_pill', count = 1) {
+  if (kind === 'mp_pill') {
+    return {
+      id: `cons_mp_${Math.random().toString(36).slice(2, 6)}`,
+      n: 'Tụ Khí Đan (Chợ · Hạ Phẩm)',
+      s: 'consumable',
+      kind: 'mp_pill',
+      isMarketPill: true,
+      t: 0,
+      v: 1,
+      icon: 'ico_mp_pill',
+      stack: count,
+      desc: 'Đan phổ thông bán ngoài chợ: hồi cố định 35% Nội Năng tối đa.',
+      price: 16,
+    };
+  }
+  if (kind === 'tuvi_pill') {
+    return {
+      id: `cons_tuvi_${Math.random().toString(36).slice(2, 6)}`,
+      n: 'Tụ Linh Đan (Chợ · Hạ Phẩm)',
+      s: 'consumable',
+      kind: 'tuvi_pill',
+      isMarketPill: true,
+      t: 0,
+      v: 1,
+      icon: 'ico_soul_crystal',
+      stack: count,
+      desc: 'Đan phổ thông bán ngoài chợ: tăng cố định +40 Tu Vi.',
+      price: 38,
+    };
+  }
+  if (kind === 'xp_scroll') {
+    return {
+      id: `cons_xp_${Math.random().toString(36).slice(2, 6)}`,
+      n: 'Ngộ Đạo Cổ Quyển',
+      s: 'consumable',
+      kind: 'xp_scroll',
+      t: 3,
+      v: 3,
+      icon: 'ico_scroll',
+      stack: count,
+      desc: 'Nhận ngay +120 Tu Vi.',
+      price: 65,
+    };
+  }
+  return {
+    id: `cons_hp_${Math.random().toString(36).slice(2, 6)}`,
+    n: 'Hồi Huyết Đan (Chợ · Hạ Phẩm)',
+    s: 'consumable',
+    kind: 'hp_pill',
+    isMarketPill: true,
+    t: 0,
+    v: 1,
+    icon: 'ico_hp_pill',
+    stack: count,
+    desc: 'Đan phổ thông bán ngoài chợ: hồi cố định 30% Sinh Lực tối đa.',
+    price: 14,
+  };
+}
+
+export function makeSpecialItem(n, s, t, v) {
+  const it = makeItem(t, normalizeSlot(s));
+  it.n = n;
+  it.v = v;
+  return it;
+}
+
+export function migrateItem(raw) {
+  if (!raw) return null;
+  if (raw.stats && raw.icon && EQUIP_SLOTS.includes(raw.s)) {
+    const t = Math.max(0, Math.min(5, raw.t || 0));
+    if (raw.s === 'armor') { raw.visualId = null; raw.outfitTier = t + 1; raw.icon = 'ico_armor'; }
+    if (raw.s === 'pants') { raw.visualId = null; raw.auraColor = ITEM_COLORS[t]; raw.icon = 'ico_boots'; }
+    if (raw.s === 'weapon' && !raw.visualId) { raw.visualId = `visual_wpn_${t}`; raw.icon = raw.visualId; }
+    return raw;
+  }
+  if (raw.kind === 'crafted_pill' || raw.isCraftedPill) {
+    const tm = { thuong: 'mid', cap_cao: 'high', su_thi: 'supreme', cap_than: 'divine' };
+    return {
+      ...raw,
+      s: 'consumable',
+      isCraftedPill: true,
+      pillEffect: raw.pillEffect || raw.effect,
+      pillVal: raw.pillVal != null ? raw.pillVal : raw.val,
+      pillQuality: raw.pillQuality || tm[raw.tier] || 'mid',
+      stack: raw.stack || raw.qty || 1,
+      icon: raw.icon || 'ico_hp_pill',
+    };
+  }
+  if (raw.kind === 'furnace' || raw.kind === 'pill_recipe' || raw.kind === 'manual' || raw.s === 'special') {
+    return { ...raw, stack: raw.stack || raw.qty || 1, icon: raw.icon || 'ico_scroll' };
+  }
+  if (raw.s === 'consumable' || raw.s === 'material') {
+    return { ...raw, stack: raw.stack || 1, icon: raw.icon || SLOT_ICONS[raw.s] || 'ico_hp_pill' };
+  }
+  const slot = normalizeSlot(raw.s);
+  const t = Math.max(0, Math.min(5, raw.t != null ? raw.t : Math.max(0, (raw.v || 1) - 1)));
+  const built = makeItem(t, slot);
+  built.n = raw.n || built.n;
+  built.v = raw.v || built.v;
+  return built;
+}
+
+export function migrateEquipment(rawEq) {
+  const eq = createEmptyEquip();
+  if (!rawEq) return eq;
+  for (const [k, val] of Object.entries(rawEq)) {
+    if (!val) continue;
+    const slot = normalizeSlot(k);
+    if (EQUIP_SLOTS.includes(slot)) {
+      eq[slot] = migrateItem(val);
+    }
+  }
+  return eq;
+}
+
+export function itemPowerScore(it) {
+  if (!it || !it.stats) return (it && it.v ? it.v * 10 : 0);
+  const st = getEnhancedItemStats(it);
+  return Math.round(
+    (st.atk || 0) * 3.2 +
+    (st.skillAtk || 0) * 3.2 +
+    (st.def || 0) * 4.5 +
+    (st.hp || 0) * 0.45 +
+    (st.mp || 0) * 0.35 +
+    (st.guard || 0) * 0.6 +
+    (st.crit || 0) * 6 +
+    (st.spd || 0) * 2.0
+  );
+}
+
+export function checkItemRequirements(P, it) {
+  if (!it || !EQUIP_SLOTS.includes(it.s)) return { ok: true, reasons: [] };
+  const reasons = [];
+  const reqLv = it.reqLv || 1;
+  const lvMet = (P.lv || 1) >= reqLv;
+  if (reqLv > 1) {
+    reasons.push({
+      label: `Cảnh giới ${realmLabel(reqLv)}`,
+      cur: realmLabel(P.lv || 1),
+      req: realmLabel(reqLv),
+      met: lvMet,
+    });
+  }
+  const attrs = P.attrs || { str: 5, spi: 5, con: 5, agi: 5, men: 5 };
+  for (const [k, reqVal] of Object.entries(it.reqStats || {})) {
+    const curVal = attrs[k] || 0;
+    reasons.push({
+      label: `${ATTR_LABELS[k] || k} ≥ ${reqVal}`,
+      cur: curVal,
+      req: reqVal,
+      met: curVal >= reqVal,
+    });
+  }
+  const ok = reasons.every((r) => r.met);
+  return { ok, reasons };
+}
+
+export function formatItemStats(it) {
+  if (!it) return [];
+  if (it.desc) return [it.desc];
+  const st = getEnhancedItemStats(it);
+  const lines = [];
+  if (st.atk) lines.push(`Công Vật Lý +${st.atk}`);
+  if (st.skillAtk) lines.push(`Công Hồn Kỹ +${st.skillAtk}`);
+  if (st.def) lines.push(`Phòng Thủ +${st.def}`);
+  if (st.hp) lines.push(`Máu tối đa +${st.hp}`);
+  if (st.mp) lines.push(`Nội Năng +${st.mp}`);
+  if (st.guard) lines.push(`Cương Khí +${st.guard}`);
+  if (st.crit) lines.push(`Bạo Kích +${st.crit}%`);
+  if (st.spd) lines.push(`Tốc Độ +${st.spd}`);
+  return lines;
+}
+
+export const STOCK_CACHE = {};
+
+export function getCampItems(shopId) {
+  const k = +shopId.slice(4) || 1;
+  if (!STOCK_CACHE[shopId]) {
+    const tierBase = Math.min(5, Math.floor((k + 1) / 2));
+    STOCK_CACHE[shopId] = [0, 1, 2, 3, 4].map((i) =>
+      makeItem(Math.min(5, tierBase + (i >= 3 ? 1 : 0)), EQUIP_SLOTS[(k * 3 + i * 2) % EQUIP_SLOTS.length])
+    );
+  }
+  return STOCK_CACHE[shopId].map((it) => {
+    const cost = Math.round((it.price || 50) * 2.2 + 25 * k);
+    return {
+      label: `${it.n} (${RARITY_NAMES[it.t]} · ${SLOTS[it.s]})`,
+      cost,
+      sold: !!it.sold,
+      item: it,
+    };
+  });
+}
+
+
+// Dynamic Market Reference Price (Giá Tham Chiếu Thị Trường) — transparent & anti-inflation
+export function getMarketPrice(it) {
+  if (!it) return 10;
+  const baseUnit = it.price || (20 * ((it.t || 0) + 1) + (it.t || 0) * (it.t || 0) * 14);
+  let unit = baseUnit;
+
+  // Enhancement bonus (+1..+15) for equipment
+  const enh = Math.max(0, Math.min(15, it.enh || 0));
+  if (enh > 0) {
+    const enhMult = enh <= 6 ? (1 + enh * 0.22) : enh <= 10 ? (2.32 + (enh - 6) * 0.45) : (4.12 + (enh - 10) * 0.85);
+    unit = Math.round(unit * enhMult);
+  }
+
+  // Pill quality multiplier (Waste Pill -70%, Top/Divine 2.5x - 5.0x)
+  const q = it.quality || it.pillQuality;
+  if (q === 'waste' || it.isWaste) unit = Math.max(3, Math.round(unit * 0.30));
+  else if (q === 'mid') unit = Math.round(unit * 1.25);
+  else if (q === 'high') unit = Math.round(unit * 1.85);
+  else if (q === 'top') unit = Math.round(unit * 2.60);
+  else if (q === 'divine') unit = Math.round(unit * 5.00);
+
+  return Math.max(5, Math.round(unit));
+}
+
+export function getGiftTag(it) {
+  if (!it) return 'normal';
+  if (it.quality === 'waste' || it.isWaste) return 'waste';
+  if (it.giftTag) return it.giftTag;
+  if (it.kind && (it.kind.startsWith('herb_') || it.kind === 'beast_core')) return 'herb';
+  if (it.kind === 'enhance_stone' || it.kind === 'protect_charm') return 'blade';
+  if (it.s === 'consumable' && it.pillRecipeId) return 'herb';
+  if (it.s === 'weapon') return 'blade';
+  if (it.s === 'ring' || it.s === 'neck') return 'antique';
+  return 'normal';
+}

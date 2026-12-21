@@ -1,0 +1,174 @@
+import { saveRepository } from '../services/saveRepository.js';
+import { migrateEquipment, migrateItem } from '../config/items.js';
+
+export function buildSavePayload(G) {
+  if (!G.P) return null;
+  const P = G.P;
+  return {
+    v: 19,
+    ts: Date.now(),
+    userId: G.user ? G.user.id : 'guest_offline',
+    soulIdx: G.soulIdx,
+    gender: G.gender || 'male',
+    appearanceIdx: G.appearanceIdx == null ? -1 : G.appearanceIdx,
+    P: {
+      name: P.name || (G.user ? G.user.displayName : 'Tu Sĩ'),
+      x: (G.dungeon || G.inCelestialRealm || G.inHomestead || G.inSect) ? 460 : Math.round(P.x),
+      y: (G.dungeon || G.inCelestialRealm || G.inHomestead || G.inSect) ? 460 : Math.round(P.y),
+      hp: Math.round(P.hp),
+      mp: Math.round(P.mp),
+      lv: P.lv,
+      xp: Math.round(P.xp),
+      ascended: !!P.ascended,
+      rings: P.rings,
+      gold: P.gold,
+      spiritCrystal: P.spiritCrystal || 0,
+      pot: P.pot,
+      ar: P.ar,
+      wp: P.wp,
+      bag: P.bag || [],
+      warehouse: P.warehouse || [],
+      eq: P.eq || {},
+      attrs: P.attrs || { str: 5, spi: 5, con: 5, agi: 5, men: 5 },
+      statPts: P.statPts || 0,
+      spentPts: P.spentPts || 0,
+      relicHD: !!P.relicHD,
+      ownedMounts: Array.isArray(P.ownedMounts) && P.ownedMounts.length ? P.ownedMounts : ['wind_wolf'],
+      activeMountId: P.activeMountId || 'wind_wolf',
+      mounted: !!P.mounted,
+      ownedFurnaces: Array.isArray(P.ownedFurnaces) && P.ownedFurnaces.length ? P.ownedFurnaces : ['furnace_bronze'],
+      furnaceId: P.furnaceId || 'furnace_bronze',
+      alchemyTalent: P.alchemyTalent || null,
+      alchemyTalentChecked: !!P.alchemyTalentChecked,
+      marrowUsed: P.marrowUsed || 0,
+      divineStatBonusCount: P.divineStatBonusCount || 0,
+      pillBuffs: P.pillBuffs || {},
+      relationships: P.relationships || {},
+      homestead: P.homestead || null,
+      lifeSkills: P.lifeSkills || null,
+      sect: P.sect || null,
+      family: P.family || null,
+      hiddenQuests: P.hiddenQuests || {},
+      uniqueManuals: P.uniqueManuals || [],
+      titles: P.titles || [],
+      revealedPersonalities: P.revealedPersonalities || {},
+      learnedSkills: Array.isArray(P.learnedSkills) ? P.learnedSkills : [],
+      equippedSkills: Array.isArray(P.equippedSkills) ? P.equippedSkills : [null, null, null, null, null, null, null],
+      ownedManuals: Array.isArray(P.ownedManuals) ? P.ownedManuals : [],
+      rootBoneInjury: P.rootBoneInjury || null,
+      learnedPillRecipes: Array.isArray(P.learnedPillRecipes) ? P.learnedPillRecipes : ['pillrec_001', 'pillrec_002', 'pillrec_003'],
+      companionMode: P.companionMode || 'follow',
+      companionPillStorage: Array.isArray(P.companionPillStorage) ? P.companionPillStorage : [],
+      companionAlchemyJobs: Array.isArray(P.companionAlchemyJobs) ? P.companionAlchemyJobs : [],
+    },
+    qi: G.qi, qs: G.qs, pr: G.pr, done: G.done,
+    spared: G.spared, hdDead: G.hdDead, hdn: G.hdn,
+    compTNUnlocked: !!G.compTNUnlocked,
+    compHDUnlocked: !!G.compHDUnlocked,
+    compMode: G.compMode || 'follow',
+    sideActive: G.sideActive || [],
+    sideDone: G.sideDone || [],
+    dungeonsCleared: G.dungeonsCleared || {},
+    hiddenDungeonsCleared: G.hiddenDungeonsCleared || {},
+    thunderPillarsLit: Array.isArray(G.thunderPillarsLit) ? G.thunderPillarsLit : [],
+    unlockedCities: Array.isArray(G.unlockedCities) ? G.unlockedCities : [0],
+  };
+}
+
+export function migrateLoadedData(data) {
+  if (!data || !data.P) return null;
+  if (!Array.isArray(data.unlockedCities) || data.unlockedCities.length === 0) {
+    data.unlockedCities = [0];
+  }
+  if (!data.gender) data.gender = 'male';
+  if (data.appearanceIdx == null) data.appearanceIdx = -1;
+  if ((data.v || 2) < 4) {
+    data.P.x = 460;
+    data.P.y = 460;
+  }
+
+  data.P.eq = migrateEquipment(data.P.eq);
+  data.P.bag = (data.P.bag || []).map((it) => migrateItem(it)).filter(Boolean);
+  data.P.warehouse = (data.P.warehouse || []).map((it) => migrateItem(it)).filter(Boolean);
+  if (!data.P.attrs) {
+    const lv = data.P.lv || 1;
+    const majorCount = Math.floor((lv - 1) / 9);
+    data.P.attrs = { str: 5, spi: 5, con: 5, agi: 5, men: 5 };
+    data.P.statPts = 5 + Math.max(0, lv - 1) * 5 + majorCount * 15;
+    data.P.spentPts = 0;
+  }
+  if (data.P.spiritCrystal == null) data.P.spiritCrystal = 0;
+  if (!data.P.name) data.P.name = 'Tu Sĩ';
+  if (!Array.isArray(data.P.ownedMounts) || data.P.ownedMounts.length === 0) {
+    data.P.ownedMounts = ['wind_wolf'];
+  }
+  if (!data.P.activeMountId) data.P.activeMountId = data.P.ownedMounts[0];
+  if (data.P.mounted == null) data.P.mounted = false;
+  if (!Array.isArray(data.P.ownedFurnaces) || data.P.ownedFurnaces.length === 0) data.P.ownedFurnaces = ['furnace_bronze'];
+  if (!data.P.furnaceId) data.P.furnaceId = 'furnace_bronze';
+  if (data.P.alchemyTalent === undefined) data.P.alchemyTalent = null;
+  if (data.P.alchemyTalentChecked == null) data.P.alchemyTalentChecked = false;
+  if (data.P.marrowUsed == null) data.P.marrowUsed = 0;
+  if (data.P.divineStatBonusCount == null) data.P.divineStatBonusCount = 0;
+  if (!data.P.pillBuffs) data.P.pillBuffs = {};
+  if (data.P.ascended == null) data.P.ascended = (data.P.lv || 1) >= 82;
+  if (!data.hiddenDungeonsCleared) data.hiddenDungeonsCleared = {};
+  if (!Array.isArray(data.thunderPillarsLit)) data.thunderPillarsLit = [];
+  if (!data.P.relationships) data.P.relationships = {};
+  if (!data.P.homestead) data.P.homestead = null;
+  if (!data.P.lifeSkills) data.P.lifeSkills = null;
+  if (!data.P.sect) data.P.sect = null;
+  if (!data.P.family) data.P.family = null;
+  if (!data.P.hiddenQuests) data.P.hiddenQuests = {};
+  if (!Array.isArray(data.P.uniqueManuals)) data.P.uniqueManuals = [];
+  if (!Array.isArray(data.P.titles)) data.P.titles = [];
+  if (!data.P.revealedPersonalities) data.P.revealedPersonalities = {};
+  if (!Array.isArray(data.P.learnedSkills)) data.P.learnedSkills = [];
+  if (!Array.isArray(data.P.ownedManuals)) data.P.ownedManuals = [];
+  if (data.P.rootBoneInjury === undefined) data.P.rootBoneInjury = null;
+  if (!Array.isArray(data.P.learnedPillRecipes)) data.P.learnedPillRecipes = ['pillrec_001', 'pillrec_002', 'pillrec_003'];
+  if (!data.P.companionMode) data.P.companionMode = 'follow';
+  if (!Array.isArray(data.P.companionPillStorage)) data.P.companionPillStorage = [];
+  const normalizeLegacyCraftedPill = (it) => {
+    if (it && it.kind === 'crafted_pill' && !it.isCraftedPill) {
+      const tm = { thuong: 'mid', cap_cao: 'high', su_thi: 'supreme', cap_than: 'divine' };
+      it.s = it.s || 'consumable';
+      it.isCraftedPill = true;
+      it.pillEffect = it.pillEffect || it.effect;
+      it.pillVal = it.pillVal != null ? it.pillVal : it.val;
+      it.pillQuality = it.pillQuality || tm[it.tier] || 'mid';
+      it.stack = it.stack || it.qty || 1;
+    }
+    return it;
+  };
+  data.P.bag = (data.P.bag || []).map(normalizeLegacyCraftedPill);
+  data.P.companionPillStorage = data.P.companionPillStorage.map(normalizeLegacyCraftedPill);
+  if (!Array.isArray(data.P.companionAlchemyJobs)) data.P.companionAlchemyJobs = [];
+  if (!Array.isArray(data.P.equippedSkills) || data.P.equippedSkills.length < 7) {
+    data.P.equippedSkills = [...(data.P.equippedSkills || []), null, null, null, null, null, null, null].slice(0, 7);
+  }
+  if (!Array.isArray(data.P.rings) || data.P.rings.length < 7) {
+    data.P.rings = [...(data.P.rings || []), null, null, null, null, null, null, null].slice(0, 7);
+  }
+  data.v = 19;
+  return data;
+}
+
+export async function hasSave(userId = 'guest_offline') {
+  return saveRepository.hasSave(userId);
+}
+
+export async function saveGameState(G) {
+  const payload = buildSavePayload(G);
+  if (!payload) return false;
+  return saveRepository.saveGameState(payload.userId, payload);
+}
+
+export async function loadGameState(userId = 'guest_offline') {
+  const raw = await saveRepository.loadGameState(userId);
+  return migrateLoadedData(raw);
+}
+
+export async function clearSave(userId = 'guest_offline') {
+  return saveRepository.clearSave(userId);
+}

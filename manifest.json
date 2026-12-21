@@ -1,0 +1,27 @@
+{
+  "name": "Đấu Tu Đại Lục — Tu Tiên & Kinh Doanh",
+  "short_name": "Đấu Tu",
+  "description": "Game nhập vai tu tiên 2D sống như đời thật: 10 đại lục 4200×2800, 23 phái, 350 công pháp, luyện đan, rèn đồ, bày sạp chợ, sơn môn, gia viên & đạo lữ.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#151226",
+  "theme_color": "#151226",
+  "lang": "vi",
+  "categories": ["games", "rpg"],
+  "icons": [
+    {
+      "src": "assets/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "assets/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

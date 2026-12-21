@@ -1,0 +1,559 @@
+import { chatService } from '../services/chatService.js';
+// v11: Equipment Enhancement (+1 to +15) & 5-Tier Weapon Aura System
+// Transparent success/fail table, Protection Charm, Pity (Chúc Phúc) for +13..+15,
+// live animated Forge Anvil Canvas + Web Audio API feedback.
+
+import {
+  EQUIP_SLOTS, SLOTS, SLOT_ICONS, ITEM_COLORS, RARITY_NAMES,
+  getEnhancedItemStats, getEnhanceMultiplier, countMaterialInBag, consumeMaterialFromBag,
+} from '../config/items.js';
+import { recalcStats, computeDaoHanh } from '../entities/player.js';
+import { audio } from '../core/audio.js';
+import { openPage } from '../core/uiManager.js';
+
+// Target level 1..15 table
+export const ENHANCE_TABLE = [
+  null, // index 0 unused
+  { lv: 1,  rate: 100,  stones: 1,  gold: 30,   onFail: 'keep',    pityStep: 0 },
+  { lv: 2,  rate: 90,   stones: 2,  gold: 50,   onFail: 'keep',    pityStep: 0 },
+  { lv: 3,  rate: 80,   stones: 2,  gold: 80,   onFail: 'keep',    pityStep: 0 },
+  { lv: 4,  rate: 70,   stones: 3,  gold: 120,  onFail: 'keep',    pityStep: 0 },
+  { lv: 5,  rate: 60,   stones: 4,  gold: 180,  onFail: 'keep',    pityStep: 0 },
+  { lv: 6,  rate: 50,   stones: 5,  gold: 260,  onFail: 'keep',    pityStep: 0 },
+  { lv: 7,  rate: 40,   stones: 6,  gold: 380,  onFail: 'drop1',   pityStep: 0 },
+  { lv: 8,  rate: 32,   stones: 8,  gold: 520,  onFail: 'drop1',   pityStep: 0 },
+  { lv: 9,  rate: 25,   stones: 10, gold: 700,  onFail: 'drop1',   pityStep: 0 },
+  { lv: 10, rate: 18,   stones: 12, gold: 950,  onFail: 'drop1_2', pityStep: 0 },
+  { lv: 11, rate: 13,   stones: 15, gold: 1300, onFail: 'drop1_2', pityStep: 0 },
+  { lv: 12, rate: 9,    stones: 18, gold: 1750, onFail: 'drop1_2', pityStep: 0 },
+  { lv: 13, rate: 6,    stones: 22, gold: 2400, onFail: 'drop1_2', pityStep: 1 },
+  { lv: 14, rate: 4,    stones: 28, gold: 3200, onFail: 'drop1_2', pityStep: 1 },
+  { lv: 15, rate: 2.5,  stones: 35, gold: 4500, onFail: 'drop1_2', pityStep: 1 },
+];
+
+export const MAX_ENHANCE = 15;
+
+export function getWeaponAuraProfile(enh = 0) {
+  const lv = Math.max(0, Math.min(MAX_ENHANCE, enh | 0));
+  if (lv <= 0) return { tier: 0, label: 'Chưa cường hóa', color1: null, color2: null, blur: 0, cssClass: '' };
+  if (lv <= 3) {
+    return {
+      tier: 1, label: 'Sơ Quang (+1~+3)',
+      color1: '#e0f7fa', color2: '#80deea',
+      blur: 8 + lv * 2, cssClass: 'wpn-aura-t1',
+    };
+  }
+  if (lv <= 6) {
+    return {
+      tier: 2, label: 'Linh Quang (+4~+6)',
+      color1: '#69f0ae', color2: '#26c6da',
+      blur: 14 + (lv - 3) * 2, cssClass: 'wpn-aura-t2',
+    };
+  }
+  if (lv <= 9) {
+    return {
+      tier: 3, label: 'Tử Kim Quang (+7~+9)',
+      color1: '#ce93d8', color2: '#ffd54a',
+      blur: 20 + (lv - 6) * 2.5, cssClass: 'wpn-aura-t3',
+    };
+  }
+  if (lv <= 12) {
+    return {
+      tier: 4, label: 'Lôi Hỏa Quang (+10~+12)',
+      color1: '#ff6d00', color2: '#40c4ff',
+      blur: 26 + (lv - 9) * 3, cssClass: 'wpn-aura-t4',
+    };
+  }
+  return {
+    tier: 5, label: 'Thần Quang Ngũ Sắc (+13~+15)',
+    color1: '#ff1744', color2: '#ffd740',
+    blur: 34 + (lv - 12) * 4, cssClass: 'wpn-aura-t5',
+  };
+}
+
+export function getEnhanceInfo(item) {
+  if (!item || !EQUIP_SLOTS.includes(item.s)) return null;
+  const curEnh = Math.max(0, Math.min(MAX_ENHANCE, item.enh || 0));
+  if (curEnh >= MAX_ENHANCE) {
+    return {
+      curEnh, nextEnh: MAX_ENHANCE, isMax: true,
+      baseRate: 0, pityBonus: 0, finalRate: 0,
+      stonesCost: 0, goldCost: 0, onFail: 'keep',
+      failLabel: 'Đã đạt cấp Thần Binh tối đa (+15)',
+      canUseCharm: false,
+      curMult: getEnhanceMultiplier(curEnh),
+      nextMult: getEnhanceMultiplier(curEnh),
+    };
+  }
+  const nextEnh = curEnh + 1;
+  const cfg = ENHANCE_TABLE[nextEnh];
+  const pityCount = (item.pityLv === nextEnh) ? (item.pity || 0) : 0;
+  const pityBonus = cfg.pityStep > 0 ? Math.min(20, pityCount * cfg.pityStep) : 0;
+  const finalRate = Math.min(100, Math.round((cfg.rate + pityBonus + homesteadBonusPct) * 10) / 10);
+  const failLabel = cfg.onFail === 'keep'
+    ? 'Giữ nguyên cấp (chỉ mất nguyên liệu)'
+    : cfg.onFail === 'drop1'
+      ? 'Tụt 1 cấp (dùng Bùa Bảo Hộ để giữ cấp)'
+      : 'Tụt 1–2 cấp (dùng Bùa Bảo Hộ để giữ cấp)';
+
+  return {
+    curEnh,
+    nextEnh,
+    isMax: false,
+    baseRate: cfg.rate,
+    pityCount,
+    pityBonus,
+    finalRate,
+    stonesCost: cfg.stones,
+    goldCost: cfg.gold,
+    onFail: cfg.onFail,
+    failLabel,
+    canUseCharm: cfg.onFail !== 'keep',
+    curMult: getEnhanceMultiplier(curEnh),
+    nextMult: getEnhanceMultiplier(nextEnh),
+  };
+}
+
+/**
+ * Pure enhancement execution (unit-testable with custom rng).
+ */
+export function attemptEnhance(P, item, useProtectCharm = false, rng = Math.random, homesteadBonusPct = 0) {
+  const info = getEnhanceInfo(item);
+  if (!info || info.isMax) {
+    return { ok: false, msg: 'Trang bị đã đạt cường hóa tối đa (+15)!' };
+  }
+
+  const haveStones = countMaterialInBag(P, 'enhance_stone');
+  if (haveStones < info.stonesCost) {
+    return { ok: false, msg: `Cần ${info.stonesCost} Đá Cường Hóa (hiện có ${haveStones}).` };
+  }
+  if ((P.gold || 0) < info.goldCost) {
+    return { ok: false, msg: `Cần ${info.goldCost.toLocaleString('vi-VN')} Linh Thạch.` };
+  }
+
+  let usedCharm = false;
+  if (useProtectCharm && info.canUseCharm) {
+    if (countMaterialInBag(P, 'protect_charm') < 1) {
+      return { ok: false, msg: 'Không có Bùa Bảo Hộ trong túi!' };
+    }
+    consumeMaterialFromBag(P, 'protect_charm', 1);
+    usedCharm = true;
+  }
+
+  consumeMaterialFromBag(P, 'enhance_stone', info.stonesCost);
+  P.gold -= info.goldCost;
+
+  const roll = rng() * 100;
+  const prevEnh = info.curEnh;
+
+  if (roll < info.finalRate) {
+    item.enh = info.nextEnh;
+    item.pity = 0;
+    item.pityLv = 0;
+    recalcStats(P);
+    return {
+      ok: true,
+      success: true,
+      prevEnh,
+      newEnh: item.enh,
+      dropped: 0,
+      usedCharm,
+      rateUsed: info.finalRate,
+      msg: `✨ THÀNH CÔNG! ${item.n} đã tăng lên +${item.enh}!`,
+    };
+  }
+
+  // Failed! Apply pity for +13..+15
+  if (ENHANCE_TABLE[info.nextEnh].pityStep > 0) {
+    item.pity = (item.pityLv === info.nextEnh ? (item.pity || 0) : 0) + 1;
+    item.pityLv = info.nextEnh;
+  }
+
+  let dropped = 0;
+  if (!usedCharm) {
+    if (info.onFail === 'drop1') dropped = 1;
+    else if (info.onFail === 'drop1_2') dropped = rng() < 0.45 ? 2 : 1;
+    item.enh = Math.max(0, prevEnh - dropped);
+  }
+  recalcStats(P);
+
+  return {
+    ok: true,
+    success: false,
+    prevEnh,
+    newEnh: item.enh || 0,
+    dropped,
+    usedCharm,
+    pityAfter: item.pity || 0,
+    rateUsed: info.finalRate,
+    msg: dropped > 0
+      ? `💥 Thất bại! ${item.n} bị tụt ${dropped} cấp xuống +${item.enh}.`
+      : usedCharm
+        ? `🛡 Thất bại nhưng Bùa Bảo Hộ đã giữ nguyên +${prevEnh}!`
+        : `💨 Thất bại! ${item.n} giữ nguyên +${prevEnh}.`,
+  };
+}
+
+// =========================================================================
+// FORGE MODAL UI + LIVE ANVIL HAMMER ANIMATION
+// =========================================================================
+let forgeSelectedId = null;
+let forgeUseCharm = false;
+let forgeLastBanner = '';
+let forgeLastOutcome = ''; // 'success' | 'fail' | ''
+let forgeRafId = 0;
+let forgeAnimState = { active: false, t: 0, outcome: '', particles: [] };
+
+export function stopForgeAnim() {
+  if (forgeRafId) {
+    cancelAnimationFrame(forgeRafId);
+    forgeRafId = 0;
+  }
+}
+
+function getForgeableItems(P) {
+  const list = [];
+  if (P.eq) {
+    // Prioritize Weapon first!
+    const order = ['weapon', ...EQUIP_SLOTS.filter((s) => s !== 'weapon')];
+    for (const s of order) {
+      if (P.eq[s]) list.push({ item: P.eq[s], equipped: true, slot: s });
+    }
+  }
+  for (const it of (P.bag || [])) {
+    if (EQUIP_SLOTS.includes(it.s)) list.push({ item: it, equipped: false, slot: it.s });
+  }
+  return list;
+}
+
+function startForgeCanvasLoop(canvas, item) {
+  stopForgeAnim();
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  let lastTs = performance.now();
+
+  const tick = (ts) => {
+    if (!canvas.isConnected) {
+      forgeRafId = 0;
+      return;
+    }
+    const dt = Math.min(0.05, Math.max(0.008, (ts - lastTs) / 1000));
+    lastTs = ts;
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    const cx = w / 2;
+    const cy = h * 0.52;
+    const enh = item ? (item.enh || 0) : 0;
+    const aura = getWeaponAuraProfile(enh);
+    const now = ts * 0.001;
+
+    // Warm forge glow backdrop
+    const bgGrad = ctx.createRadialGradient(cx, cy + 10, 8, cx, cy, 96);
+    bgGrad.addColorStop(0, aura.color1 ? `${aura.color1}44` : 'rgba(255, 160, 64, 0.25)');
+    bgGrad.addColorStop(1, 'rgba(30, 18, 10, 0)');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, w, h);
+
+    // Draw Aura Ring matching current enhancement tier
+    if (enh > 0 && aura.color1) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(now * (1.2 + aura.tier * 0.45));
+      ctx.strokeStyle = aura.color1;
+      ctx.lineWidth = 2 + aura.tier * 0.6;
+      ctx.shadowColor = aura.color2 || aura.color1;
+      ctx.shadowBlur = aura.blur * 0.55;
+      ctx.setLineDash(aura.tier >= 4 ? [14, 5, 4, 5] : [10, 8]);
+      ctx.beginPath();
+      ctx.arc(0, 0, 44 + aura.tier * 3, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      if (aura.tier >= 5) {
+        // 5-color divine outer halo
+        ctx.rotate(-now * 2.4);
+        ctx.strokeStyle = '#ffd740';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, 62 + Math.sin(now * 6) * 3, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Hammer strike animation
+    if (forgeAnimState.active) {
+      forgeAnimState.t += dt;
+      const p = Math.min(1, forgeAnimState.t / 0.55);
+      // Draw swinging hammer silhouette
+      const ang = p < 0.35 ? -0.9 + (p / 0.35) * 1.1 : 0.2 - ((p - 0.35) / 0.65) * 0.5;
+      ctx.save();
+      ctx.translate(cx + 42, cy - 28);
+      ctx.rotate(ang);
+      ctx.fillStyle = '#5d4037';
+      ctx.fillRect(-4, -2, 8, 42);
+      ctx.fillStyle = '#ff8f00';
+      ctx.fillRect(-16, -14, 32, 16);
+      ctx.restore();
+      if (p >= 1) forgeAnimState.active = false;
+    }
+
+    // Update & draw sparks/smoke particles
+    const pts = forgeAnimState.particles;
+    for (let i = pts.length - 1; i >= 0; i--) {
+      const f = pts[i];
+      f.life -= dt;
+      if (f.life <= 0) { pts.splice(i, 1); continue; }
+      f.x += f.vx * dt;
+      f.y += f.vy * dt;
+      f.vy += f.g * dt;
+      const a = Math.max(0, f.life / f.m);
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.fillStyle = f.c;
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, f.r * (0.4 + a * 0.6), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Ambient orbiting energy motes for +4..+15
+    if (enh >= 4 && aura.color1) {
+      const cnt = enh >= 13 ? 10 : enh >= 10 ? 7 : enh >= 7 ? 5 : 3;
+      const pal = enh >= 13 ? ['#ff1744', '#ffd740', '#69f0ae', '#40c4ff', '#e040fb'] : [aura.color1, aura.color2];
+      for (let i = 0; i < cnt; i++) {
+        const a = now * (2.2 + aura.tier * 0.5) + (i / cnt) * Math.PI * 2;
+        const rad = 36 + Math.sin(now * 3 + i) * 7;
+        ctx.fillStyle = pal[i % pal.length];
+        ctx.beginPath();
+        ctx.arc(cx + Math.cos(a) * rad, cy + Math.sin(a) * (rad * 0.68), 2.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    forgeRafId = requestAnimationFrame(tick);
+  };
+  forgeRafId = requestAnimationFrame(tick);
+}
+
+function triggerForgeBurst(success) {
+  forgeAnimState.active = true;
+  forgeAnimState.t = 0;
+  forgeAnimState.outcome = success ? 'success' : 'fail';
+  const cx = 130;
+  const cy = 78;
+  if (success) {
+    const pal = ['#ffd740', '#fff59d', '#ff9100', '#69f0ae'];
+    for (let i = 0; i < 28; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 65 + Math.random() * 145;
+      forgeAnimState.particles.push({
+        x: cx, y: cy, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd - 35, g: 160,
+        r: 3 + Math.random() * 2.8, c: pal[i % pal.length], life: 0.65, m: 0.65,
+      });
+    }
+  } else {
+    for (let i = 0; i < 20; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 30 + Math.random() * 75;
+      forgeAnimState.particles.push({
+        x: cx, y: cy, vx: Math.cos(a) * spd, vy: -25 - Math.random() * 55, g: -15,
+        r: 4 + Math.random() * 4, c: i % 3 === 0 ? '#ff5252' : '#546e7a', life: 0.72, m: 0.72,
+      });
+    }
+  }
+}
+
+export function openForgeUI(G, preselectId = null) {
+  const { P } = G;
+  if (!P) return;
+  stopForgeAnim();
+
+  const list = getForgeableItems(P);
+  if (preselectId) forgeSelectedId = preselectId;
+  let selEntry = list.find((e) => e.item.id === forgeSelectedId) || list[0] || null;
+  if (selEntry) forgeSelectedId = selEntry.item.id;
+  const selItem = selEntry ? selEntry.item : null;
+
+  const stones = countMaterialInBag(P, 'enhance_stone');
+  const charms = countMaterialInBag(P, 'protect_charm');
+  const info = selItem ? getEnhanceInfo(selItem) : null;
+  const aura = selItem ? getWeaponAuraProfile(selItem.enh || 0) : null;
+  const curStats = selItem ? getEnhancedItemStats(selItem) : null;
+  const nextStats = selItem && info && !info.isMax
+    ? getEnhancedItemStats({ ...selItem, enh: info.nextEnh })
+    : null;
+
+  const statCompareHtml = curStats
+    ? Object.entries(curStats).map(([k, v]) => {
+      const lbl = { atk: 'Công', skillAtk: 'Công Kỹ', def: 'Thủ', hp: 'HP', mp: 'Nội Năng', guard: 'Cương Khí', crit: 'Bạo Kích%', spd: 'Tốc Chạy' }[k] || k;
+      const nv = nextStats ? nextStats[k] : v;
+      return `<div class="ui-combat-cell"><span>${lbl}</span><span><b>+${v}</b>${nv > v ? ` → <strong style="color:#1b873f">+${nv}</strong>` : ''}</span></div>`;
+    }).join('')
+    : '';
+
+  const listHtml = list.length === 0
+    ? '<div style="font-size:12.5px;color:#7c5e3c;padding:12px">Chưa có trang bị nào để cường hóa.</div>'
+    : list.map(({ item, equipped }) => {
+      const col = ITEM_COLORS[item.t] || '#9ea7ad';
+      const enh = item.enh || 0;
+      const active = selItem && item.id === selItem.id;
+      return `<button type="button" class="ui-mount-card ${active ? 'selected' : ''}" data-fgsel="${item.id}" style="padding:7px 9px;margin-bottom:6px">
+        <img src="assets/sprites/${item.icon || SLOT_ICONS[item.s]}.png" alt="${item.n}" style="width:38px;height:38px;image-rendering:pixelated">
+        <div style="min-width:0;flex:1">
+          <div style="font-size:12.5px;font-weight:800;color:${col}">${item.n}${enh > 0 ? ` <span style="color:#b45309">+${enh}</span>` : ''}</div>
+          <div style="font-size:11px;color:#6e4e2e">${SLOTS[item.s]} · ${RARITY_NAMES[item.t]}${equipped ? ' · <b>Đang mặc</b>' : ''}</div>
+        </div>
+      </button>`;
+    }).join('');
+
+  const bodyHtml = `
+    <div class="ui-cols-3">
+      <section class="ui-panel">
+        <div class="ui-panel-title">
+          <span>⚔️ Chọn Trang Bị (${list.length})</span>
+        </div>
+        <div class="ui-scroll">${listHtml}</div>
+        <div style="display:flex;flex-direction:column;gap:6px;padding-top:6px;border-top:1px solid #d7be8f;font-size:12px">
+          <div style="display:flex;justify-content:space-between">
+            <span>Đá Cường Hóa: <b>${stones}</b></span>
+            <span>Bùa Bảo Hộ: <b>${charms}</b></span>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" data-fgact="buy_stone">+5 Đá (100 LT)</button>
+            <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" data-fgact="buy_charm">+1 Bùa (120 LT)</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="ui-panel">
+        <div class="ui-panel-title">
+          <span>🔥 Đe Rèn &amp; Hào Quang Thần Binh</span>
+          <span style="font-size:12px;color:#9a540c">Đạo Hạnh: <b>${computeDaoHanh(P).toLocaleString('vi-VN')}</b></span>
+        </div>
+        ${!selItem ? '<div style="font-size:13px;color:#7c5e3c;padding:24px;text-align:center">Hãy chọn 1 trang bị ở cột trái để cường hóa.</div>' : `
+          <div class="ui-scroll" style="display:flex;flex-direction:column;gap:10px">
+            <div class="fg-stage-box" style="min-height:190px;margin:0;border-radius:3px">
+              <canvas id="forgeCanvas" width="320" height="180"></canvas>
+              <img class="fg-center-icon ${aura.cssClass}" src="assets/sprites/${selItem.icon || SLOT_ICONS[selItem.s]}.png" alt="${selItem.n}">
+              <div class="fg-enh-badge">+${info.curEnh}</div>
+              ${selItem.s === 'weapon' ? `<div class="fg-aura-tag">${aura.label}</div>` : ''}
+            </div>
+            <div style="text-align:center;font-size:14.5px;font-weight:800;color:${ITEM_COLORS[selItem.t]}">${selItem.n} +${info.curEnh}</div>
+            <div class="ui-combat-grid">${statCompareHtml}</div>
+            ${forgeLastBanner ? `<div class="fg-result-banner ${forgeLastOutcome}">${forgeLastBanner}</div>` : ''}
+          </div>
+        `}
+      </section>
+
+      <aside class="ui-panel">
+        <div class="ui-panel-title">📊 Tỷ Lệ &amp; Bùa Bảo Hộ</div>
+        ${!selItem ? '<div style="font-size:12.5px;color:#7c5e3c">Chưa chọn trang bị.</div>' : info.isMax ? `
+          <div class="ui-status-banner ui-status-ok">✨ Trang bị đã đạt cảnh giới <b>Thần Binh +15</b> tối đa!</div>
+        ` : `
+          <div class="ui-scroll" style="display:flex;flex-direction:column;gap:10px;font-size:12.5px">
+            <div class="ui-combat-cell"><span>Mục tiêu</span><b>+${info.curEnh} → +${info.nextEnh}</b></div>
+            <div class="ui-combat-cell"><span>Tỷ lệ thành công</span><b style="color:#b45309">${info.finalRate}%${info.pityBonus > 0 ? ` (+${info.pityBonus}% Chúc Phúc)` : ''}</b></div>
+            <div class="ui-combat-cell"><span>Đá Cường Hóa</span><b>${info.stonesCost} Đá (có ${stones})</b></div>
+            <div class="ui-combat-cell"><span>Phí Linh Thạch</span><b>${info.goldCost.toLocaleString('vi-VN')} LT</b></div>
+            <div class="ui-status-banner ${info.canUseCharm ? 'ui-status-warn' : 'ui-status-ok'}">
+              <b>Nếu thất bại:</b> ${info.failLabel}
+            </div>
+
+            ${info.canUseCharm ? `
+              <label style="display:flex;align-items:flex-start;gap:8px;padding:9px;border-radius:3px;background:#fff8e8;border:1px solid #cbb07e;cursor:pointer">
+                <input type="checkbox" id="fgCharmToggle" ${forgeUseCharm ? 'checked' : ''} ${charms < 1 ? 'disabled' : ''}>
+                <span>Dùng <b>1 Bùa Bảo Hộ</b> để chống tụt cấp nếu thất bại (đang có <b>${charms}</b>)</span>
+              </label>
+            ` : ''}
+
+            <button type="button" class="ui-btn ui-btn-gold" data-fgact="enhance" style="max-width:none;width:100%;padding:11px">🔨 ĐẬP CƯỜNG HÓA (+${info.nextEnh})</button>
+          </div>
+        `}
+      </aside>
+    </div>
+  `;
+
+  openPage(G, {
+    id: 'forge',
+    icon: '🔨',
+    title: 'Lò Rèn Thần Binh (+1..+15)',
+    subtitle: 'Cường hóa trang bị, mở khóa 5 tầng Hào Quang Vũ Khí & Chúc Phúc',
+    theme: 'parchment',
+    tabs: [
+      { id: 'bag', icon: '🎒', label: 'Túi Đồ' },
+      { id: 'forge', icon: '🔨', label: 'Lò Rèn' },
+      { id: 'alchemy', icon: '🔥', label: 'Đan Đường' },
+    ],
+    activeTab: 'forge',
+    onTab: (tabId) => {
+      stopForgeAnim();
+      if (tabId === 'bag') G.openBag?.('bag');
+      else if (tabId === 'alchemy') G.openAlchemy?.();
+    },
+    bodyHtml,
+    footerLeftHtml: `<span class="ui-hk-hint">Vũ khí từ +4 trở lên kích hoạt hào quang rực rỡ trên nhân vật · <b>ESC</b> Đóng</span>`,
+    footerRightHtml: `<button type="button" class="ui-btn ui-btn-sec" data-page-close="1">Đóng (ESC)</button>`,
+    reopen: () => openForgeUI(G, forgeSelectedId),
+    onClose: () => stopForgeAnim(),
+    onMount: (pageEl) => {
+      const canvas = pageEl.querySelector('#forgeCanvas');
+      startForgeCanvasLoop(canvas, selItem, null);
+
+      const chk = pageEl.querySelector('#fgCharmToggle');
+      if (chk) chk.onchange = () => { forgeUseCharm = chk.checked; };
+
+      pageEl.onclick = (ev) => {
+        const b = ev.target.closest('button');
+        if (!b || b.dataset.uitab || b.dataset.uiClose || b.dataset.uiBack || b.dataset.pageClose) return;
+        audio.playUI();
+
+        if (b.dataset.fgsel) {
+          forgeSelectedId = b.dataset.fgsel;
+          forgeLastBanner = '';
+          forgeLastOutcome = '';
+          openForgeUI(G, forgeSelectedId);
+          return;
+        }
+        const act = b.dataset.fgact;
+        if (act === 'buy_stone') {
+          if (P.gold < 100) { forgeLastBanner = 'Không đủ 100 Linh Thạch!'; forgeLastOutcome = 'fail'; openForgeUI(G, forgeSelectedId); return; }
+          P.gold -= 100;
+          G.addMaterial('enhance_stone', 5);
+          audio.playPickup();
+          G.autoSave();
+          openForgeUI(G, forgeSelectedId);
+          return;
+        }
+        if (act === 'buy_charm') {
+          if (P.gold < 120) { forgeLastBanner = 'Không đủ 120 Linh Thạch!'; forgeLastOutcome = 'fail'; openForgeUI(G, forgeSelectedId); return; }
+          P.gold -= 120;
+          G.addMaterial('protect_charm', 1);
+          audio.playPickup();
+          G.autoSave();
+          openForgeUI(G, forgeSelectedId);
+          return;
+        }
+        if (act === 'enhance' && selItem) {
+          audio.playForgeStrike();
+          const res = attemptEnhance(P, selItem, forgeUseCharm && charms > 0);
+          forgeLastBanner = res.msg;
+          if (!res.ok) {
+            forgeLastOutcome = 'fail';
+            openForgeUI(G, forgeSelectedId);
+            return;
+          }
+          forgeLastOutcome = res.success ? 'success' : 'fail';
+          if (res.success) audio.playForgeSuccess();
+          else audio.playForgeFail();
+          triggerForgeBurst(res.success);
+          G.say(res.msg, 3);
+          G.autoSave();
+          openForgeUI(G, forgeSelectedId);
+        }
+      };
+    },
+  });
+}

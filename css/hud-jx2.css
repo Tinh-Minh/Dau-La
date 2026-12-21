@@ -1,0 +1,353 @@
+/* ==========================================================================
+   ĐẤU TU ĐẠI LỤC — VÕ LÂM TRUYỀN KỲ 2.0 HUD SKIN (css/hud-jx2.css)
+   Sơn mài gỗ đen · Viền đồng vàng khắc cổ · Chu sa · Ngọc bích · Thanh lam
+   100% tương thích PC & Mobile, tự ẩn sạch khi mở trang toàn màn hình.
+   ========================================================================== */
+
+:root {
+  --jx-wood-top: rgba(28, 20, 15, 0.92);
+  --jx-wood-bot: rgba(13, 10, 8, 0.95);
+  --jx-gold: #d9b061;
+  --jx-gold-hi: #ffe39c;
+  --jx-gold-dim: rgba(217, 176, 97, 0.42);
+  --jx-crimson: #c62828;
+  --jx-jade: #2e7d32;
+  --jx-sapphire: #1565c0;
+  --jx-ink: #f5ecd8;
+  --jx-shadow: 0 6px 20px rgba(0, 0, 0, 0.62);
+}
+
+/* 1. TOP-RIGHT RIBBON (#topTools) — Thanh công cụ sơn mài viền đồng */
+#topTools {
+  right: 12px !important;
+  top: 8px !important;
+  gap: 4px !important;
+  padding: 4px 6px !important;
+  background: linear-gradient(180deg, var(--jx-wood-top), var(--jx-wood-bot)) !important;
+  border: 1.5px solid var(--jx-gold) !important;
+  border-radius: 8px !important;
+  box-shadow: var(--jx-shadow), inset 0 1px 0 rgba(255, 227, 156, 0.24) !important;
+  max-width: calc(100vw - 310px);
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+#topTools button {
+  width: 32px !important;
+  height: 32px !important;
+  border-radius: 6px !important;
+  font-size: 14px !important;
+  border: 1px solid var(--jx-gold-dim) !important;
+  background: linear-gradient(180deg, rgba(46, 33, 24, 0.92), rgba(20, 14, 10, 0.95)) !important;
+  color: var(--jx-gold-hi) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 232, 170, 0.16) !important;
+  transition: transform 0.08s ease, border-color 0.14s ease, box-shadow 0.14s ease !important;
+}
+
+#topTools button#ctrlModeBtn {
+  width: auto !important;
+  padding: 0 8px !important;
+  font-size: 11px !important;
+  letter-spacing: 0.2px;
+}
+
+#topTools button:hover {
+  border-color: var(--jx-gold-hi) !important;
+  box-shadow: 0 0 10px rgba(255, 213, 79, 0.38), inset 0 1px 0 rgba(255, 240, 190, 0.35) !important;
+  transform: translateY(-1px);
+}
+
+/* 2. CAMERA ZOOM PILL (#zoomTools) — Gắn gọn ngay dưới Minimap góc trên-phải */
+#zoomTools {
+  left: auto !important;
+  bottom: auto !important;
+  right: 12px !important;
+  top: 172px !important;
+  padding: 3px 5px !important;
+  background: linear-gradient(180deg, var(--jx-wood-top), var(--jx-wood-bot)) !important;
+  border: 1.5px solid var(--jx-gold-dim) !important;
+  border-radius: 7px !important;
+  box-shadow: var(--jx-shadow) !important;
+  gap: 3px !important;
+}
+
+#zoomTools button {
+  width: 28px !important;
+  height: 24px !important;
+  border-radius: 5px !important;
+  border: 1px solid rgba(217, 176, 97, 0.35) !important;
+  background: rgba(34, 24, 17, 0.9) !important;
+  color: var(--jx-gold-hi) !important;
+  font-size: 12px !important;
+}
+
+#zoomTools button#zoomLbl {
+  width: 46px !important;
+  font-size: 11px !important;
+  color: #ffe082 !important;
+}
+
+/* 3. PC BOTTOM-CENTER ACTION DOCK (#pcHotbar) — Thanh Chiêu Thức VLTK 2.0 */
+#pcHotbar {
+  bottom: 10px !important;
+  left: 50% !important;
+  transform: translateX(-50%) !important;
+  padding: 6px 9px !important;
+  gap: 5px !important;
+  background: linear-gradient(180deg, rgba(30, 21, 15, 0.94) 0%, rgba(12, 9, 7, 0.97) 100%) !important;
+  border: 2px solid var(--jx-gold) !important;
+  border-radius: 10px !important;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 227, 156, 0.3), inset 0 -1px 0 rgba(120, 82, 32, 0.5) !important;
+}
+
+#pcHotbar button {
+  position: relative;
+  width: 66px !important;
+  height: 50px !important;
+  border-radius: 7px !important;
+  border: 1.5px solid rgba(217, 176, 97, 0.55) !important;
+  background: radial-gradient(circle at 50% 25%, rgba(62, 44, 30, 0.92), rgba(18, 13, 10, 0.98)) !important;
+  color: var(--jx-ink) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 232, 175, 0.2), 0 2px 6px rgba(0, 0, 0, 0.5) !important;
+  display: flex !important;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 3px 2px 4px !important;
+}
+
+#pcHotbar button:hover {
+  border-color: var(--jx-gold-hi) !important;
+  box-shadow: 0 0 12px rgba(255, 213, 79, 0.42), inset 0 1px 0 rgba(255, 240, 196, 0.4) !important;
+  transform: translateY(-2px);
+}
+
+#pcHotbar button .hk {
+  position: absolute;
+  top: 2px;
+  left: 3px;
+  font-size: 9px !important;
+  font-weight: 800;
+  color: #ffd97d !important;
+  background: rgba(10, 7, 5, 0.78);
+  padding: 0 3px;
+  border-radius: 3px;
+  line-height: 1.3;
+}
+
+#pcHotbar button b {
+  font-size: 9px !important;
+  font-weight: 700;
+  color: #f6eedc;
+  text-shadow: 0 1px 2px #000;
+  max-width: 62px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.1;
+}
+
+#pcHotbar button[data-k="a"] {
+  border-color: #ef5350 !important;
+  background: radial-gradient(circle at 50% 25%, rgba(130, 26, 26, 0.92), rgba(48, 10, 10, 0.98)) !important;
+}
+
+#pcHotbar button.pc-ult {
+  border-color: #ce93d8 !important;
+  background: radial-gradient(circle at 50% 25%, rgba(92, 34, 118, 0.94), rgba(32, 12, 46, 0.98)) !important;
+  box-shadow: 0 0 10px rgba(186, 104, 200, 0.42), inset 0 1px 0 rgba(243, 229, 245, 0.28) !important;
+}
+
+#pcHotbar button.pc-break {
+  border-color: #ffe082 !important;
+  background: linear-gradient(180deg, #d97706, #92400e) !important;
+  box-shadow: 0 0 14px rgba(255, 213, 79, 0.65) !important;
+}
+
+#pcHotbar button.mounted-on {
+  border-color: #69f0ae !important;
+  box-shadow: 0 0 10px rgba(105, 240, 174, 0.45) !important;
+}
+
+/* Divider visual gap between combat skills (s6) and utility actions (martialArts) */
+#pcHotbar button[data-k="martialArts"] {
+  margin-left: 6px;
+  border-color: #4fc3f7 !important;
+}
+
+/* 4. RETINUE COMMAND BAR (#companionCmdBar) — Gọn đẹp ngay trên thanh kỹ năng */
+#companionCmdBar {
+  bottom: 76px !important;
+  left: 50% !important;
+  right: auto !important;
+  top: auto !important;
+  transform: translateX(-50%) !important;
+  background: linear-gradient(180deg, var(--jx-wood-top), var(--jx-wood-bot)) !important;
+  border: 1.5px solid var(--jx-gold-dim) !important;
+  border-radius: 20px !important;
+  padding: 3px 8px !important;
+  box-shadow: var(--jx-shadow) !important;
+  gap: 4px !important;
+}
+
+#companionCmdBar .ccb-lbl {
+  color: var(--jx-gold-hi) !important;
+  font-size: 11px !important;
+  font-weight: 800;
+}
+
+#companionCmdBar button {
+  height: 24px !important;
+  width: auto !important;
+  padding: 0 8px !important;
+  border-radius: 12px !important;
+  border: 1px solid rgba(217, 176, 97, 0.32) !important;
+  background: rgba(34, 24, 18, 0.85) !important;
+  color: #e6dac4 !important;
+  font-size: 11px !important;
+}
+
+#companionCmdBar button.active {
+  background: linear-gradient(180deg, #9c6b26, #664212) !important;
+  border-color: var(--jx-gold-hi) !important;
+  color: #fff8e1 !important;
+}
+
+/* 5. WORLD CHAT BOX (#worldChat) — Góc dưới-trái chuẩn VLTK 2.0 */
+#worldChat {
+  left: 12px !important;
+  bottom: 10px !important;
+  right: auto !important;
+  width: 288px !important;
+  background: linear-gradient(180deg, rgba(20, 15, 12, 0.86), rgba(10, 8, 7, 0.92)) !important;
+  border: 1.5px solid var(--jx-gold-dim) !important;
+  border-radius: 9px !important;
+  box-shadow: var(--jx-shadow) !important;
+  backdrop-filter: blur(5px);
+}
+
+#worldChat .wc-head {
+  background: linear-gradient(180deg, rgba(44, 31, 21, 0.92), rgba(24, 17, 12, 0.95)) !important;
+  border-bottom: 1px solid rgba(217, 176, 97, 0.32) !important;
+  padding: 4px 6px !important;
+}
+
+#worldChat .wc-tabs button {
+  width: auto !important;
+  height: 22px !important;
+  padding: 0 7px !important;
+  border-radius: 5px !important;
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  color: #cbbba0 !important;
+  font-size: 11px !important;
+}
+
+#worldChat .wc-tabs button.active {
+  background: rgba(168, 118, 44, 0.34) !important;
+  border-color: var(--jx-gold) !important;
+  color: var(--jx-gold-hi) !important;
+}
+
+#worldChat #chatExpandBtn,
+#worldChat #chatToggleBtn {
+  width: 22px !important;
+  height: 22px !important;
+  border-radius: 5px !important;
+  border: 1px solid rgba(217, 176, 97, 0.35) !important;
+  background: rgba(34, 24, 17, 0.85) !important;
+  color: var(--jx-gold-hi) !important;
+  font-size: 11px !important;
+}
+
+#worldChat .wc-foot {
+  border-top: 1px solid rgba(217, 176, 97, 0.24) !important;
+  padding: 4px 6px !important;
+  background: rgba(14, 10, 8, 0.9) !important;
+}
+
+#worldChat .wc-foot button {
+  width: auto !important;
+  height: 26px !important;
+  padding: 0 8px !important;
+  border-radius: 5px !important;
+  border: 1px solid var(--jx-gold-dim) !important;
+  background: linear-gradient(180deg, #6e4b1c, #442c0e) !important;
+  color: #fff3d1 !important;
+  font-size: 11px !important;
+}
+
+#worldChat #chatInput {
+  background: rgba(8, 6, 5, 0.85) !important;
+  border: 1px solid rgba(217, 176, 97, 0.3) !important;
+  color: #f5ecd8 !important;
+  border-radius: 5px !important;
+}
+
+/* 6. MOBILE HUD SKIN (VLTK 2.0 Medallions — không đè nút đánh hay joystick) */
+#L button {
+  border: 1.5px solid var(--jx-gold) !important;
+  background: linear-gradient(180deg, rgba(44, 31, 22, 0.9), rgba(18, 13, 9, 0.94)) !important;
+  color: var(--jx-gold-hi) !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55) !important;
+}
+
+#R button {
+  border: 2px solid var(--jx-gold) !important;
+  background: radial-gradient(circle at 40% 30%, rgba(56, 40, 28, 0.9), rgba(18, 12, 9, 0.95)) !important;
+  color: var(--jx-gold-hi) !important;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6) !important;
+}
+
+#R .a {
+  background: radial-gradient(circle at 40% 30%, rgba(198, 40, 40, 0.92), rgba(112, 16, 24, 0.96)) !important;
+  border-color: #ffcc80 !important;
+  color: #fff8e1 !important;
+}
+
+#R .sk-ult {
+  border-color: #ce93d8 !important;
+  background: radial-gradient(circle at 40% 30%, rgba(106, 27, 154, 0.92), rgba(44, 10, 66, 0.96)) !important;
+}
+
+@media (max-width: 960px) {
+  #topTools {
+    max-width: calc(100vw - 24px);
+    top: 4px !important;
+    right: 6px !important;
+  }
+  #zoomTools {
+    top: 162px !important;
+    right: 6px !important;
+  }
+  #worldChat {
+    width: 224px !important;
+    bottom: 6px !important;
+    left: 6px !important;
+  }
+  #companionCmdBar {
+    bottom: 68px !important;
+    max-width: 94vw;
+    overflow-x: auto;
+  }
+  #pcHotbar {
+    max-width: 96vw;
+    overflow-x: auto;
+  }
+}
+
+/* 7. STRICT AUTO-HIDE WHEN ANY FULL-PAGE UI IS OPEN */
+body.ui-page-open #ui,
+body.ui-page-open #topTools,
+body.ui-page-open #zoomTools,
+body.ui-page-open #pcHotbar,
+body.ui-page-open #companionCmdBar,
+body.ui-page-open #worldChat,
+body.ui-page-open #L,
+body.ui-page-open #R,
+body.ui-page-open #hagglePopup,
+body.ui-page-open #skillCancelZone {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}

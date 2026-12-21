@@ -1,0 +1,910 @@
+import { findDivineFurnaceHolder } from './companionAlchemy.js';
+import { learnPillRecipe } from '../config/pillRecipes100.js';
+import { FURNACES_32_BY_ID } from '../config/furnaces.js';
+import {
+  EQUIP_SLOTS, SLOTS, SLOT_ICONS, ITEM_COLORS, RARITY_NAMES,
+  getCampItems, makeItem, makeConsumable, makeMaterial, checkItemRequirements,
+  itemPowerScore, formatItemStats,
+} from '../config/items.js';
+import { getWeaponAuraProfile } from './forging.js';
+import { useCraftedPill, canAlchemyAnywhere } from './alchemy.js';
+import { MAX_LV, realmLabel, xpNeed } from '../config/constants.js';
+import { APPEARANCES } from '../config/souls.js';
+import { recalcStats, computeDaoHanh } from '../entities/player.js';
+import { getPlayerOutfitSprite, getPlayerWeaponSprite } from '../core/assetLoader.js';
+import { audio } from '../core/audio.js';
+import { openPage, closeAllPages, getCharacterNavTabs, handleCharacterNavTab, getCommerceNavTabs, handleCommerceNavTab, showToast } from '../core/uiManager.js';
+
+export const MAX_BAG = 125; // 5 pages × 25 slots
+const PAGE_SIZE = 25;
+
+let bagPage = 0;
+let bagViewTab = 'bag'; // 'bag' | 'warehouse'
+let bagFilter = 'all'; // 'all' | 'gear' | 'pill' | 'material'
+let selectedRef = null; // { source: 'bag' | 'eq' | 'warehouse', key: index | slot }
+let subModal = null; // null | 'stronger'
+let equipFlashFlag = false;
+
+export function maybeDropLoot(G, enemy) {
+  const rate = enemy.boss ? 0.95 : enemy.elite ? 0.58 : 0.28;
+  if (enemy.boss || enemy.elite || Math.random() < 0.25) {
+    const crys = enemy.boss ? (6 + Math.floor((enemy.lv || 1) / 3)) : enemy.elite ? 3 : 1;
+    G.P.spiritCrystal = (G.P.spiritCrystal || 0) + crys;
+  }
+  if (Math.random() < (enemy.boss ? 0.95 : enemy.elite ? 0.65 : 0.35)) {
+    const stQty = enemy.boss ? 3 : enemy.elite ? 2 : 1;
+    addItemToBag(G.P, makeMaterial('enhance_stone', stQty));
+  }
+  if ((enemy.boss && Math.random() < 0.45) || (enemy.elite && Math.random() < 0.12)) {
+    addItemToBag(G.P, makeMaterial('protect_charm', 1));
+  }
+  if (Math.random() < (enemy.boss ? 0.90 : 0.40)) {
+    const lv = enemy.lv || 1;
+    const herbKind = lv >= 22 && Math.random() < 0.25 ? 'herb_10000' : lv >= 10 && Math.random() < 0.45 ? 'herb_1000' : 'herb_100';
+    addItemToBag(G.P, makeMaterial(herbKind, enemy.boss ? 2 : 1));
+  }
+  if (enemy.t === 'b' && Math.random() < (enemy.boss ? 0.90 : enemy.elite ? 0.55 : 0.28)) {
+    addItemToBag(G.P, makeMaterial('beast_core', 1));
+  }
+  if (Math.random() < rate && G.P.bag.length < MAX_BAG) {
+    const tier = Math.min(5, Math.floor((enemy.lv || 1) / 6) + (enemy.boss ? 1 : 0));
+    const it = Math.random() < 0.14
+      ? makeConsumable(Math.random() < 0.5 ? 'hp_pill' : 'mp_pill', 1)
+      : makeItem(tier);
+    addItemToBag(G.P, it);
+    G.say(`Nhặt được ${it.n} (${RARITY_NAMES[it.t]}) — Bấm Túi (I) để xem.`, 4);
+    audio.playPickup();
+  }
+}
+
+export function addItemToBag(P, item) {
+  if (!item) return false;
+  if (item.s === 'consumable' || item.s === 'material') {
+    const ex = P.bag.find((x) => x.s === item.s && x.kind === item.kind && x.n === item.n);
+    if (ex) {
+      ex.stack = (ex.stack || 1) + (item.stack || 1);
+      return true;
+    }
+  }
+  if (P.bag.length >= MAX_BAG) return false;
+  P.bag.push(item);
+  return true;
+}
+
+export function usePotion(G) {
+  const { P } = G;
+  if (!P || G.pause || G.D || P.pot < 1 || P.hp >= P.mhp) return;
+  P.pot--;
+  const heal = Math.round(P.mhp * 0.42);
+  P.hp = Math.min(P.mhp, P.hp + heal);
+  audio.playHeal();
+  G.FX.push({ k: 'r', x: P.x, y: P.y, r: 54, c: '#69f0ae', life: 0.5, m: 0.5 });
+  G.FX.push({ k: 't', x: P.x, y: P.y - 24, txt: `+${heal}`, c: '#69f0ae', life: 0.85, m: 0.85 });
+}
+
+export function openBag(G, initialTab = 'bag') {
+  if (!G.P || G.D) return;
+  bagViewTab = initialTab === 'warehouse' ? 'warehouse' : 'bag';
+  selectedRef = null;
+  subModal = null;
+  renderBag(G);
+}
+
+function matchesBagFilter(it) {
+  if (!it) return false;
+  if (bagFilter === 'all') return true;
+  if (bagFilter === 'gear') return EQUIP_SLOTS.includes(it.s);
+  if (bagFilter === 'pill') return it.s === 'consumable' || it.isCraftedPill || it.kind === 'crafted_pill' || it.kind === 'pill_recipe' || it.kind === 'furnace';
+  if (bagFilter === 'material') return it.s === 'material';
+  return true;
+}
+
+function renderEquipSlotCell(P, slot, extraClass = '') {
+  const it = P.eq ? P.eq[slot] : null;
+  const col = it ? ITEM_COLORS[it.t] : '#a9936d';
+  const iconKey = it ? it.icon : SLOT_ICONS[slot];
+  const isSel = selectedRef && selectedRef.source === 'eq' && selectedRef.key === slot;
+  return `<button type="button" class="ui-slot-btn ${extraClass} ${it ? 'filled' : 'empty'} ${isSel ? 'selected' : ''}" data-eqslot="${slot}" style="--rcol:${col}" title="${SLOTS[slot]}">
+    <img src="assets/sprites/${iconKey}.png" alt="${SLOTS[slot]}" class="${it ? '' : 'ghost-ico'}">
+    ${it && it.enh > 0 ? `<span class="xx-enh-tag">+${it.enh}</span>` : ''}
+    <span class="ui-slot-lbl">${SLOTS[slot]}</span>
+  </button>`;
+}
+
+function renderInspectorHtml(G) {
+  const { P } = G;
+  if (!selectedRef) {
+    return `<div class="ui-inspector-empty">
+      <div style="font-size:28px;margin-bottom:6px">🎒</div>
+      <b>Chọn một vật phẩm</b>
+      <div style="margin-top:4px;font-size:12px">Nhấp vào trang bị đang mặc, ô trong Túi Đồ hoặc Kho Đồ để xem thông số, so sánh lực chiến và thao tác.</div>
+    </div>`;
+  }
+  let it = null;
+  if (selectedRef.source === 'bag') it = P.bag[selectedRef.key];
+  else if (selectedRef.source === 'eq') it = P.eq[selectedRef.key];
+  else if (selectedRef.source === 'warehouse') it = (P.warehouse || [])[selectedRef.key];
+  if (!it) {
+    return `<div class="ui-inspector-empty">Vật phẩm không còn tồn tại.</div>`;
+  }
+
+  const col = ITEM_COLORS[it.t] || '#9ea7ad';
+  const isGear = EQUIP_SLOTS.includes(it.s);
+  const req = isGear ? checkItemRequirements(P, it) : { ok: true, reasons: [] };
+  const curEq = isGear && P.eq ? P.eq[it.s] : null;
+  const statLines = formatItemStats(it);
+
+  let diffHtml = '';
+  if (isGear && selectedRef.source !== 'eq') {
+    const delta = itemPowerScore(it) - (curEq ? itemPowerScore(curEq) : 0);
+    if (delta > 0) diffHtml = `<div class="tt-diff up">▲ Lực chiến +${delta * 5} so với đồ đang mặc</div>`;
+    else if (delta < 0) diffHtml = `<div class="tt-diff down">▼ Lực chiến ${delta * 5} so với đồ đang mặc</div>`;
+    else diffHtml = `<div class="tt-diff eq">= Lực chiến tương đương đồ đang mặc</div>`;
+  }
+
+  const reqHtml = req.reasons.length > 0
+    ? `<div class="tt-reqs">
+        <div class="tt-sec-lbl">Yêu cầu trang bị:</div>
+        ${req.reasons.map((r) => `<div class="tt-req ${r.met ? 'met' : 'unmet'}">${r.met ? '✓' : '✕'} ${r.label} (Hiện có: ${r.cur})</div>`).join('')}
+      </div>`
+    : (isGear ? `<div class="tt-reqs"><div class="tt-req met">✓ Không yêu cầu chỉ số</div></div>` : '');
+
+  const missingMsg = !req.ok
+    ? `<div class="tt-lock-warn">Chưa đủ điều kiện: ${req.reasons.filter((r) => !r.met).map((r) => `${r.label} (hiện ${r.cur})`).join(', ')}</div>`
+    : '';
+
+  let actions = '';
+  if (selectedRef.source === 'eq') {
+    actions = `<button type="button" class="ui-btn ui-btn-gold" data-act="unequip:${selectedRef.key}">Tháo về túi</button>`;
+  } else if (selectedRef.source === 'warehouse') {
+    actions = `<button type="button" class="ui-btn ui-btn-gold" data-act="take_wh:${selectedRef.key}">⬅ Lấy ra túi</button>`;
+  } else {
+    const primaryLabel = isGear ? 'Trang bị' : it.kind === 'pill_recipe' ? 'Học Công Thức' : it.kind === 'furnace' ? 'Trang Bị Đan Lô' : 'Sử dụng';
+    actions = `
+      <button type="button" class="ui-btn ui-btn-gold" data-act="use_bag:${selectedRef.key}"${!req.ok ? ' disabled' : ''}>${primaryLabel}</button>
+      <button type="button" class="ui-btn ui-btn-sec" data-act="store_wh:${selectedRef.key}">Cất Kho</button>
+      <button type="button" class="ui-btn ui-btn-danger" data-act="sell_bag:${selectedRef.key}">Bán (${it.price || 18} LT)</button>
+    `;
+  }
+
+  return `<div class="ui-inspector">
+    <div class="ui-inspector-head" style="--rcol:${col}">
+      <img src="assets/sprites/${it.icon || SLOT_ICONS[it.s]}.png" alt="${it.n}">
+      <div style="min-width:0;flex:1">
+        <div style="font-size:14.5px;font-weight:800;color:${col}">${it.n}</div>
+        <div style="font-size:11.5px;color:#6e4e2e;margin-top:2px">${RARITY_NAMES[it.t] || 'Phàm Phẩm'} · ${SLOTS[it.s] || 'Vật phẩm'}${it.stack > 1 ? ` · SL: ${it.stack}` : ''}</div>
+      </div>
+      <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" data-act="close_tt" title="Bỏ chọn" style="width:32px;height:32px;border-radius:50%;padding:0">✕</button>
+    </div>
+    <div class="ui-scroll" style="display:flex;flex-direction:column;gap:8px;font-size:12.5px">
+      <div class="tt-stats">${statLines.map((l) => `<div>• ${l}</div>`).join('')}</div>
+      ${diffHtml}
+      ${reqHtml}
+      ${missingMsg}
+    </div>
+    <div class="ui-inspector-actions">${actions}</div>
+  </div>`;
+}
+
+function renderStrongerOverlay(G) {
+  if (subModal !== 'stronger') return '';
+  const { P } = G;
+  const tips = [];
+  if ((P.statPts || 0) > 0) {
+    tips.push({
+      t: `Còn ${P.statPts} Điểm Tiềm Năng chưa cộng!`,
+      d: 'Mở tab Thuộc Tính để cộng vào Sức Mạnh / Linh Lực / Thể Chất giúp tăng ngay Đạo Hạnh.',
+      act: 'go_profile', btn: 'Cộng điểm ngay',
+    });
+  }
+  const betterIdx = P.bag.findIndex((it) => {
+    if (!EQUIP_SLOTS.includes(it.s)) return false;
+    if (!checkItemRequirements(P, it).ok) return false;
+    const cur = P.eq[it.s];
+    return itemPowerScore(it) > (cur ? itemPowerScore(cur) : 0);
+  });
+  if (betterIdx >= 0) {
+    const bit = P.bag[betterIdx];
+    tips.push({
+      t: `Có trang bị mạnh hơn trong túi: ${bit.n}`,
+      d: `Ô ${SLOTS[bit.s]} có thể nâng cấp ngay để tăng Đạo Hạnh.`,
+      act: `use_bag:${betterIdx}`, btn: 'Mặc ngay',
+    });
+  }
+  const need = xpNeed(P.lv);
+  if (P.xp >= need && P.lv < MAX_LV) {
+    tips.push({
+      t: `Đã đủ Tu Vi đột phá lên ${realmLabel(P.lv + 1)}!`,
+      d: 'Bấm nút Đột Phá (phím B) để tăng Cảnh Giới & nhận +5 Điểm Tiềm Năng.',
+      act: 'close_sub', btn: 'Đã hiểu',
+    });
+  }
+  const emptyRings = (P.rings || []).slice(0, P.lv >= 19 ? 4 : 3).filter((r) => r == null).length;
+  if (emptyRings > 0) {
+    tips.push({
+      t: `Còn ${emptyRings} ô Hồn Hoàn trống`,
+      d: 'Hãy săn Hồn Thú dã ngoại và hấp thụ Hồn Hoàn phát sáng để mở khóa Hồn Kỹ mới.',
+      act: 'close_sub', btn: 'Đã hiểu',
+    });
+  }
+  if (tips.length === 0) {
+    tips.push({
+      t: 'Tu vi đang ở trạng thái tối ưu!',
+      d: 'Hãy khám phá 10 khu vực, chiếm Địa Mạch (+200% Tu Vi) và săn Boss săn trang bị Thiên/Thần Phẩm.',
+      act: 'close_sub', btn: 'Tiếp tục tu luyện',
+    });
+  }
+  return `<div class="ui-suboverlay">
+    <div class="ui-suboverlay-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+        <strong style="color:#9A6300;font-size:15px">⚡ Gợi Ý Tăng Đạo Hạnh (Mạnh Hơn)</strong>
+        <button type="button" class="ui-close-btn" data-act="close_sub" style="width:32px;height:32px;min-width:32px;min-height:32px">✕</button>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        ${tips.map((tp) => `
+          <div class="ui-city-item">
+            <div class="ui-city-info">
+              <div class="ui-city-name">${tp.t}</div>
+              <div class="ui-city-sub">${tp.d}</div>
+            </div>
+            <button type="button" class="ui-btn ui-btn-xs ui-btn-gold" data-act="${tp.act}">${tp.btn}</button>
+          </div>`).join('')}
+      </div>
+    </div>
+  </div>`;
+}
+
+function buildBagGridCells(P) {
+  const filteredEntries = [];
+  for (let i = 0; i < P.bag.length; i++) {
+    if (matchesBagFilter(P.bag[i])) filteredEntries.push({ idx: i, it: P.bag[i] });
+  }
+  const start = bagPage * PAGE_SIZE;
+  let html = '';
+  for (let i = 0; i < PAGE_SIZE; i++) {
+    const entry = bagFilter === 'all' ? (P.bag[start + i] ? { idx: start + i, it: P.bag[start + i] } : null) : (filteredEntries[start + i] || null);
+    if (!entry) {
+      html += `<div class="ui-bag-cell empty"></div>`;
+      continue;
+    }
+    const { idx, it } = entry;
+    const col = ITEM_COLORS[it.t] || '#9ea7ad';
+    const isGear = EQUIP_SLOTS.includes(it.s);
+    const req = isGear ? checkItemRequirements(P, it) : { ok: true };
+    const cur = isGear && P.eq ? P.eq[it.s] : null;
+    const isBetter = isGear && req.ok && itemPowerScore(it) > (cur ? itemPowerScore(cur) : 0);
+    const isSel = selectedRef && selectedRef.source === 'bag' && selectedRef.key === idx;
+    html += `<button type="button" class="ui-bag-cell filled ${isSel ? 'selected' : ''}" data-bagidx="${idx}" style="--rcol:${col}" title="${it.n}">
+      <img src="assets/sprites/${it.icon || SLOT_ICONS[it.s]}.png" alt="${it.n}">
+      ${it.enh > 0 ? `<span class="xx-enh-tag">+${it.enh}</span>` : ''}
+      ${it.stack > 1 ? `<span class="xx-stack">${it.stack}</span>` : ''}
+      ${!req.ok ? `<span class="xx-badge-lock" title="Chưa đủ điều kiện">🔒</span>` : isBetter ? `<span class="xx-badge-up" title="Mạnh hơn đồ đang mặc">▲</span>` : ''}
+    </button>`;
+  }
+  return html;
+}
+
+function renderBag(G) {
+  const { P, sp } = G;
+  const daoHanh = computeDaoHanh(P);
+  const heroSprite = getPlayerOutfitSprite(P, G.gender, G.appearance);
+  const wpnSprite = getPlayerWeaponSprite(P, sp.id);
+  const pantsCol = P.eq && P.eq.pants ? (P.eq.pants.auraColor || ITEM_COLORS[P.eq.pants.t] || '#69f0ae') : null;
+  const outfitNames = [];
+  if (P.eq && P.eq.armor) outfitNames.push(P.eq.armor.n);
+  if (P.eq && P.eq.pants) outfitNames.push(P.eq.pants.n);
+  const outfitLabel = outfitNames.length ? outfitNames.join(' + ') : 'Thanh Vân Đạo Bào (Mặc định)';
+  const flashCls = equipFlashFlag ? ' equip-flash' : '';
+  equipFlashFlag = false;
+
+  const gridHtml = buildBagGridCells(P);
+  const pageTabsHtml = [0, 1, 2, 3, 4].map((pg) =>
+    `<button type="button" class="ui-page-pill ${pg === bagPage ? 'active' : ''}" data-page="${pg}">${pg + 1}</button>`
+  ).join('');
+
+  let bodyHtml = '';
+  if (bagViewTab === 'warehouse') {
+    const wh = P.warehouse || [];
+    const whCells = [];
+    for (let i = 0; i < 25; i++) {
+      const it = wh[i];
+      if (!it) {
+        whCells.push(`<div class="ui-bag-cell empty"></div>`);
+      } else {
+        const col = ITEM_COLORS[it.t] || '#9ea7ad';
+        const isSel = selectedRef && selectedRef.source === 'warehouse' && selectedRef.key === i;
+        whCells.push(`<button type="button" class="ui-bag-cell filled ${isSel ? 'selected' : ''}" data-whidx="${i}" style="--rcol:${col}" title="${it.n}">
+          <img src="assets/sprites/${it.icon || SLOT_ICONS[it.s]}.png" alt="${it.n}">
+          ${it.enh > 0 ? `<span class="xx-enh-tag">+${it.enh}</span>` : ''}
+          ${it.stack > 1 ? `<span class="xx-stack">${it.stack}</span>` : ''}
+        </button>`);
+      }
+    }
+
+    bodyHtml = `
+      <div class="ui-cols-3-bag">
+        <section class="ui-panel">
+          <div class="ui-panel-title">
+            <span>🎒 Túi Đồ (${P.bag.length}/${MAX_BAG})</span>
+            <div class="ui-bag-pages">${pageTabsHtml}</div>
+          </div>
+          <div class="ui-scroll">
+            <div class="ui-grid-5x5">${gridHtml}</div>
+          </div>
+        </section>
+
+        <section class="ui-panel">
+          <div class="ui-panel-title">
+            <span>📦 Kho Đồ Cá Nhân (${wh.length}/25)</span>
+            <span style="font-size:11.5px;color:#6e4e2e">An toàn — không bị bán nhầm</span>
+          </div>
+          <div class="ui-scroll">
+            <div class="ui-grid-5x5">${whCells.join('')}</div>
+          </div>
+        </section>
+
+        <aside class="ui-panel">
+          <div class="ui-panel-title">🔍 Chi Tiết &amp; Chuyển Đồ 2 Chiều</div>
+          <div id="bagInspectorBody">${renderInspectorHtml(G)}</div>
+        </aside>
+      </div>
+    `;
+  } else {
+    bodyHtml = `
+      <div class="ui-cols-3-bag">
+        <section class="ui-panel">
+          <div class="ui-panel-title">
+            <span>${P.name || 'Tu Sĩ'} · ${realmLabel(P.lv)}</span>
+            <span style="font-size:12px;color:#9a540c">Đạo Hạnh <b>${daoHanh.toLocaleString('vi-VN')}</b></span>
+          </div>
+          <div class="ui-scroll" style="display:flex;flex-direction:column;gap:8px">
+            <div class="ui-bag-paperdoll-grid">
+              <div class="ui-eq-col">
+                ${renderEquipSlotCell(P, 'talisman')}
+                ${renderEquipSlotCell(P, 'weapon')}
+                ${renderEquipSlotCell(P, 'bracer')}
+                ${renderEquipSlotCell(P, 'boots')}
+              </div>
+
+              <div class="xx-preview-stage${flashCls}" style="min-height:220px;margin:0">
+                <div class="xx-aura-ring"></div>
+                <div class="xx-paperdoll">
+                  ${pantsCol ? `<div class="xx-pants-aura" style="--pcol:${pantsCol}"></div>` : ''}
+                  <img class="xx-hero-img" src="assets/sprites/${heroSprite}.png" alt="Nhân vật">
+                  <img class="xx-wpn-img ${getWeaponAuraProfile(P.eq && P.eq.weapon ? P.eq.weapon.enh : 0).cssClass}" src="assets/sprites/${wpnSprite}.png" alt="Vũ khí">
+                </div>
+                <div class="xx-outfit-lbl" title="${outfitLabel}">${outfitLabel}</div>
+                <div class="xx-soul-tag">${sp.n}</div>
+              </div>
+
+              <div class="ui-eq-col">
+                ${renderEquipSlotCell(P, 'helm')}
+                ${renderEquipSlotCell(P, 'armor')}
+                ${renderEquipSlotCell(P, 'pants')}
+                ${renderEquipSlotCell(P, 'belt')}
+              </div>
+            </div>
+
+            <div class="ui-eq-bottom">
+              ${renderEquipSlotCell(P, 'ring')}
+              ${renderEquipSlotCell(P, 'necklace')}
+              ${renderEquipSlotCell(P, 'pendant')}
+              ${renderEquipSlotCell(P, 'soulbone')}
+            </div>
+
+            <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:4px">
+              <button type="button" class="ui-btn ui-btn-xs ui-btn-gold" data-act="open_stronger">⚡ Mạnh hơn</button>
+              <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" data-act="open_appearance">✨ Ngoại hình</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="ui-panel">
+          <div class="ui-panel-title">
+            <span>🎒 Ô Túi (${P.bag.length}/${MAX_BAG})</span>
+            <div class="ui-subtabs">
+              <button type="button" class="ui-subtab ${bagFilter === 'all' ? 'active' : ''}" data-bfilter="all">Tất cả</button>
+              <button type="button" class="ui-subtab ${bagFilter === 'gear' ? 'active' : ''}" data-bfilter="gear">Trang bị</button>
+              <button type="button" class="ui-subtab ${bagFilter === 'pill' ? 'active' : ''}" data-bfilter="pill">Đan &amp; Lô</button>
+              <button type="button" class="ui-subtab ${bagFilter === 'material' ? 'active' : ''}" data-bfilter="material">Nguyên liệu</button>
+            </div>
+          </div>
+          <div class="ui-scroll">
+            <div class="ui-grid-5x5">${gridHtml}</div>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:6px;border-top:1px solid #d7be8f">
+            <div class="ui-bag-pages">${pageTabsHtml}</div>
+            <div style="display:flex;gap:5px;flex-wrap:wrap">
+              ${G.isSafe && G.isSafe() ? `<button type="button" class="ui-btn ui-btn-xs ui-btn-gold" data-act="open_forge">🔨 Rèn</button>` : ''}
+              ${(G.isSafe && G.isSafe()) || canAlchemyAnywhere(P) ? `<button type="button" class="ui-btn ui-btn-xs ui-btn-gold" data-act="open_alchemy">🔥 Đan</button>` : ''}
+              <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" data-act="sort_bag">Xếp</button>
+              <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" data-act="open_wh">Kho</button>
+              <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" data-act="sell_weak">Bán yếu</button>
+            </div>
+          </div>
+        </section>
+
+        <aside class="ui-panel">
+          <div class="ui-panel-title">🔍 Chi Tiết Vật Phẩm</div>
+          <div id="bagInspectorBody">${renderInspectorHtml(G)}</div>
+        </aside>
+      </div>
+      ${renderStrongerOverlay(G)}
+    `;
+  }
+
+  openPage(G, {
+    id: bagViewTab === 'warehouse' ? 'warehouse' : 'bag',
+    icon: bagViewTab === 'warehouse' ? '📦' : '🎒',
+    title: bagViewTab === 'warehouse' ? 'Kho Đồ Cá Nhân & Chuyển Đồ' : 'Túi Đồ & Trang Bị Tiên Hiệp',
+    subtitle: `Ô túi ${P.bag.length}/${MAX_BAG} · Kho ${(P.warehouse || []).length}/25`,
+    theme: 'parchment',
+    tabs: getCharacterNavTabs(P),
+    activeTab: bagViewTab === 'warehouse' ? 'warehouse' : 'bag',
+    onTab: (tabId) => {
+      if (tabId === 'bag') { bagViewTab = 'bag'; selectedRef = null; renderBag(G); return; }
+      if (tabId === 'warehouse') { bagViewTab = 'warehouse'; selectedRef = null; renderBag(G); return; }
+      handleCharacterNavTab(G, tabId);
+    },
+    bodyHtml,
+    footerLeftHtml: `<span class="ui-hk-hint"><b>I</b> Túi Đồ · <b>C</b> Thuộc Tính · <b>K</b> Võ Học · <b>R</b> Cưỡi Thú · <b>ESC</b> Đóng</span>`,
+    footerRightHtml: `<button type="button" class="ui-btn ui-btn-sec" data-page-close="1">Đóng (ESC)</button>`,
+    reopen: () => renderBag(G),
+    onEsc: () => {
+      if (subModal) { subModal = null; renderBag(G); return true; }
+      return false;
+    },
+    onMount: (pageEl) => {
+      pageEl.onclick = (ev) => {
+        const b = ev.target.closest('button');
+        if (!b || b.dataset.uitab || b.dataset.uiClose || b.dataset.uiBack || b.dataset.pageClose) return;
+        audio.playUI();
+
+        if (b.dataset.bfilter) {
+          bagFilter = b.dataset.bfilter;
+          bagPage = 0;
+          selectedRef = null;
+          renderBag(G);
+          return;
+        }
+        if (b.dataset.page != null) {
+          bagPage = +b.dataset.page;
+          selectedRef = null;
+          renderBag(G);
+          return;
+        }
+        const updateSelectionInPlace = () => {
+          pageEl.querySelectorAll('.ui-bag-cell.selected, .ui-bag-cell.is-selected, .ui-slot-btn.selected, .ui-slot-btn.is-selected').forEach((el) => {
+            el.classList.remove('selected', 'is-selected');
+          });
+          if (selectedRef) {
+            let selSelector = '';
+            if (selectedRef.source === 'bag') selSelector = `button[data-bagidx="${selectedRef.key}"]`;
+            else if (selectedRef.source === 'eq') selSelector = `button[data-eqslot="${selectedRef.key}"]`;
+            else if (selectedRef.source === 'warehouse') selSelector = `button[data-whidx="${selectedRef.key}"]`;
+            const targetBtn = selSelector ? pageEl.querySelector(selSelector) : null;
+            if (targetBtn) targetBtn.classList.add('selected', 'is-selected');
+          }
+          const inspEl = pageEl.querySelector('#bagInspectorBody');
+          if (inspEl) inspEl.innerHTML = renderInspectorHtml(G);
+        };
+
+        if (b.dataset.bagidx != null) {
+          selectedRef = { source: 'bag', key: +b.dataset.bagidx };
+          updateSelectionInPlace();
+          return;
+        }
+        if (b.dataset.eqslot) {
+          if (P.eq && P.eq[b.dataset.eqslot]) {
+            selectedRef = { source: 'eq', key: b.dataset.eqslot };
+            updateSelectionInPlace();
+          }
+          return;
+        }
+        if (b.dataset.whidx != null) {
+          selectedRef = { source: 'warehouse', key: +b.dataset.whidx };
+          updateSelectionInPlace();
+          return;
+        }
+
+        const act = b.dataset.act || '';
+        if (act === 'close_tt') { selectedRef = null; updateSelectionInPlace(); return; }
+        if (act === 'close_sub') { subModal = null; renderBag(G); return; }
+        if (act === 'open_stronger') { subModal = 'stronger'; renderBag(G); return; }
+        if (act === 'open_appearance') { openAppearancePicker(G, false); return; }
+        if (act === 'open_wh') { bagViewTab = 'warehouse'; selectedRef = null; renderBag(G); return; }
+        if (act === 'go_profile') { G.openProfile(); return; }
+        if (act === 'open_forge') { closeAllPages(G); G.openForge(); return; }
+        if (act === 'open_alchemy') { closeAllPages(G); G.openAlchemy(); return; }
+
+        if (act === 'sort_bag') {
+          const merged = [];
+          for (const it of P.bag) {
+            if (it.s === 'consumable' || it.s === 'material') {
+              const ex = merged.find((m) => m.s === it.s && m.kind === it.kind && m.n === it.n);
+              if (ex) { ex.stack = (ex.stack || 1) + (it.stack || 1); continue; }
+            }
+            merged.push(it);
+          }
+          merged.sort((a, b2) => ((b2.t || 0) - (a.t || 0)) || String(a.s || a.slot || '').localeCompare(String(b2.s || b2.slot || '')) || (itemPowerScore(b2) - itemPowerScore(a)));
+          P.bag = merged;
+          selectedRef = null;
+          G.say('Đã sắp xếp & gộp vật phẩm trong túi!', 2);
+          renderBag(G);
+          return;
+        }
+
+        if (act === 'sell_weak') {
+          let gained = 0;
+          let count = 0;
+          P.bag = P.bag.filter((x) => {
+            if (!EQUIP_SLOTS.includes(x.s)) return true;
+            const cur = P.eq[x.s];
+            if (cur && itemPowerScore(x) <= itemPowerScore(cur)) {
+              gained += x.price || 18;
+              count++;
+              return false;
+            }
+            return true;
+          });
+          P.gold += gained;
+          selectedRef = null;
+          G.say(count > 0 ? `Đã bán ${count} trang bị yếu hơn (+${gained} Linh Thạch).` : 'Không có trang bị yếu hơn đồ đang mặc.', 2.5);
+          G.autoSave();
+          renderBag(G);
+          return;
+        }
+
+        if (act.startsWith('unequip:')) {
+          const slot = act.slice(8);
+          if (P.bag.length >= MAX_BAG) { G.say('Túi đồ đã đầy!', 2.5); return; }
+          const it = P.eq[slot];
+          if (it) {
+            P.eq[slot] = null;
+            P.bag.push(it);
+            equipFlashFlag = true;
+            recalcStats(P);
+            selectedRef = null;
+            G.autoSave();
+          }
+          renderBag(G);
+          return;
+        }
+
+        if (act.startsWith('use_bag:')) {
+          const idx = +act.slice(8);
+          const it = P.bag[idx];
+          if (!it) return;
+          if (EQUIP_SLOTS.includes(it.s)) {
+            const chk = checkItemRequirements(P, it);
+            if (!chk.ok) { G.say(`Chưa đủ điều kiện mang ${it.n}!`, 3); return; }
+            P.bag.splice(idx, 1);
+            if (P.eq[it.s]) P.bag.push(P.eq[it.s]);
+            P.eq[it.s] = it;
+            equipFlashFlag = true;
+            recalcStats(P);
+            audio.playPickup();
+            selectedRef = null;
+            subModal = null;
+            G.autoSave();
+            renderBag(G);
+          } else if (it.kind === 'pill_recipe') {
+            const res = learnPillRecipe(P, it.recipeId);
+            if (!res.ok) {
+              G.say(`📜 ${res.error} (Bạn có thể mang bán bản dư này trên Chợ/Sạp!)`, 3.5);
+              return;
+            }
+            G.say(`✨ Đã lĩnh ngộ Công Thức Đan [${res.recipe.name}]! Mở Đan Đường hoặc giao cho Đệ Tử luyện ngay.`, 4);
+            audio.playLevelUp?.();
+            it.stack = (it.stack || 1) - 1;
+            if (it.stack <= 0) { P.bag.splice(idx, 1); selectedRef = null; }
+            G.autoSave();
+            renderBag(G);
+          } else if (it.kind === 'furnace') {
+            const f = FURNACES_32_BY_ID[it.furnaceId];
+            if (!f) { G.say('Đan Lô không hợp lệ.', 2.5); return; }
+            if (!Array.isArray(P.ownedFurnaces)) P.ownedFurnaces = ['furnace_bronze'];
+            if (!P.ownedFurnaces.includes(f.id)) P.ownedFurnaces.push(f.id);
+            const holder = findDivineFurnaceHolder(P, f.id, 'player');
+            if (holder) {
+              G.say(`🔒 Đan Lô Cấp Thần [${f.name}] đang được ${holder.name} trang bị! Hãy đổi lò cho ${holder.name} trước.`, 3.8);
+              return;
+            }
+            P.furnaceId = f.id;
+            G.say(`🔥 Đã trang bị Đan Lô [${f.name}] (${f.tierLabel})!`, 3.5);
+            audio.playPickup();
+            G.autoSave();
+            renderBag(G);
+          } else if (it.s === 'consumable' || it.isCraftedPill || it.kind === 'crafted_pill') {
+            if (it.isCraftedPill || it.kind === 'crafted_pill') {
+              const ok = useCraftedPill(G, it);
+              if (!ok) return;
+            } else if (it.kind === 'hp_pill') {
+              const h = Math.round(P.mhp * 0.30);
+              P.hp = Math.min(P.mhp, P.hp + h);
+              G.say(`Đã dùng ${it.n} (+${h} HP — Đan Chợ Hạ Phẩm).`, 2.5);
+              audio.playHeal();
+            } else if (it.kind === 'mp_pill') {
+              const m = Math.round(P.mmp * 0.35);
+              P.mp = Math.min(P.mmp, P.mp + m);
+              G.say(`Đã dùng ${it.n} (+${m} Nội Năng — Đan Chợ Hạ Phẩm).`, 2.5);
+              audio.playHeal();
+            } else if (it.kind === 'tuvi_pill') {
+              G.gainXP(40);
+              G.say(`Đã dùng ${it.n} (+40 Tu Vi — Đan Chợ Hạ Phẩm).`, 2.5);
+              audio.playHeal();
+            } else if (it.kind === 'xp_scroll') {
+              G.gainXP(120);
+              G.say(`Lĩnh ngộ ${it.n} (+120 Tu Vi)!`, 3);
+              audio.playHeal();
+            }
+            it.stack = (it.stack || 1) - 1;
+            if (it.stack <= 0) { P.bag.splice(idx, 1); selectedRef = null; }
+            G.autoSave();
+            renderBag(G);
+          }
+          return;
+        }
+
+        if (act.startsWith('store_wh:')) {
+          const idx = +act.slice(9);
+          if (!P.warehouse) P.warehouse = [];
+          if (P.warehouse.length >= 25) { G.say('Kho đồ đã đầy (25/25)!', 2.5); return; }
+          const it = P.bag.splice(idx, 1)[0];
+          if (it) {
+            P.warehouse.push(it);
+            selectedRef = null;
+            G.say(`Đã cất ${it.n} vào Kho Đồ.`, 2);
+            G.autoSave();
+          }
+          renderBag(G);
+          return;
+        }
+
+        if (act.startsWith('take_wh:')) {
+          const idx = +act.slice(8);
+          if (P.bag.length >= MAX_BAG) { G.say('Túi đồ đã đầy!', 2.5); return; }
+          const it = (P.warehouse || []).splice(idx, 1)[0];
+          if (it) {
+            P.bag.push(it);
+            selectedRef = null;
+            G.autoSave();
+          }
+          renderBag(G);
+          return;
+        }
+
+        if (act.startsWith('sell_bag:')) {
+          const idx = +act.slice(9);
+          const it = P.bag.splice(idx, 1)[0];
+          if (it) {
+            const gain = (it.price || 18) * (it.stack || 1);
+            P.gold += gain;
+            selectedRef = null;
+            G.say(`Đã bán ${it.n} (+${gain} Linh Thạch).`, 2);
+            G.autoSave();
+          }
+          renderBag(G);
+        }
+      };
+    },
+  });
+}
+
+export function openAppearancePicker(G, returnToInn = false) {
+  const render = () => {
+    const bodyHtml = `
+      <div class="ui-panel" style="height:100%">
+        <div class="ui-panel-title">✨ Chọn Y Phục Võ Hồn hoặc 8 Ngoại Hình Tự Do (Miễn Phí)</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+          <button type="button" class="ui-btn ${G.gender !== 'female' && G.appearanceIdx === -1 ? 'ui-btn-gold' : 'ui-btn-sec'}" data-gen="male">♂ Y phục Phái (Nam)</button>
+          <button type="button" class="ui-btn ${G.gender === 'female' && G.appearanceIdx === -1 ? 'ui-btn-gold' : 'ui-btn-sec'}" data-gen="female">♀ Y phục Phái (Nữ)</button>
+        </div>
+        <div class="ui-scroll">
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px">
+            ${APPEARANCES.map((a, i) => {
+              const active = i === G.appearanceIdx;
+              return `<button type="button" class="ui-btn ${active ? 'ui-btn-gold' : 'ui-btn-sec'}" data-app="${i}" style="max-width:none;width:100%;justify-content:space-between">
+                <span>${active ? '✓ ' : ''}${a.n}</span>
+                <small style="opacity:0.8">${a.gender}</small>
+              </button>`;
+            }).join('')}
+          </div>
+        </div>
+      </div>
+    `;
+
+    openPage(G, {
+      id: 'appearancePicker',
+      icon: '✨',
+      title: 'Đổi Ngoại Hình & Giới Tính',
+      subtitle: `Giới tính hiện tại: ${G.gender === 'female' ? 'Nữ' : 'Nam'}`,
+      theme: 'parchment',
+      isSubPage: true,
+      onBack: returnToInn ? () => { closeAllPages(G); openShop(G, 'inn'); } : null,
+      bodyHtml,
+      footerRightHtml: `<button type="button" class="ui-btn ui-btn-sec" data-page-close="1">Đóng</button>`,
+      onMount: (pageEl) => {
+        pageEl.onclick = (ev) => {
+          const b = ev.target.closest('button');
+          if (!b || b.dataset.uiClose || b.dataset.uiBack || b.dataset.pageClose) return;
+          audio.playUI();
+          if (b.dataset.gen) {
+            G.gender = b.dataset.gen;
+            G.appearanceIdx = -1;
+            G.appearance = null;
+            G.autoSave();
+            G.say(`Đã đổi sang y phục ${G.sp.n} (${G.gender === 'female' ? 'Nữ' : 'Nam'})!`, 3);
+            render();
+            return;
+          }
+          if (b.dataset.app != null) {
+            const idx = +b.dataset.app;
+            G.appearanceIdx = idx;
+            G.appearance = APPEARANCES[idx] || APPEARANCES[0];
+            G.autoSave();
+            G.say(`Đã đổi ngoại hình sang ${G.appearance.n}!`, 3);
+            render();
+          }
+        };
+      },
+    });
+  };
+  render();
+}
+
+export function openShop(G, type = 'shop') {
+  const { P } = G;
+  if (!P || G.D) return;
+  const inn = type === 'inn';
+  const isCamp = typeof type === 'string' && type.startsWith('camp');
+  const isMainShop = !inn && !isCamp;
+
+  let items = [];
+  if (isCamp) {
+    items = getCampItems(type).map((c) => ({
+      label: c.label,
+      desc: c.item ? formatItemStats(c.item).join(' · ') : 'Trang bị dã ngoại quý hiếm',
+      cat: 'gear',
+      icon: (c.item && c.item.icon) || 'ico_weapon',
+      color: ITEM_COLORS[(c.item && c.item.t) || 1] || '#d4af37',
+      cost: c.cost,
+      sold: c.sold,
+      buy: () => {
+        if (P.bag.length >= MAX_BAG) {
+          P.gold += c.cost;
+          showToast('⚠ Túi đồ đã đầy!', 'error');
+          return false;
+        }
+        P.bag.push(c.item);
+        c.item.sold = 1;
+        return true;
+      },
+    }));
+    items.push({ label: 'Hồi Huyết Đan x3 (vào Túi)', desc: 'Hồi 30% HP tức thì khi chiến đấu', cat: 'supply', icon: 'ico_pill', color: '#4caf50', cost: 75, sold: false, buy: () => addItemToBag(P, makeConsumable('hp_pill', 3)) });
+    items.push({ label: 'Tụ Khí Đan x3 (vào Túi)', desc: 'Hồi phục Nội Năng nhanh chóng', cat: 'supply', icon: 'ico_pill', color: '#42a5f5', cost: 75, sold: false, buy: () => addItemToBag(P, makeConsumable('mp_pill', 3)) });
+  } else if (inn) {
+    items = [
+      { label: 'Nghỉ ngơi tại phòng thượng hạng', desc: 'Hồi phục 100% Sinh Lực & Nội Năng tức thì', cat: 'inn', icon: 'ico_pill', color: '#69f0ae', cost: 20, sold: false, buy: () => { P.hp = P.mhp; P.mp = P.mmp; return true; } },
+      { label: 'Nhập định qua đêm (+55 Tu Vi)', desc: 'Tĩnh tâm hấp thu linh khí trong đêm thanh vắng', cat: 'inn', icon: 'ico_soul_crystal', color: '#ce93d8', cost: 60, sold: false, buy: () => { G.gainXP(55); return true; } },
+      { label: 'Đổi Giới Tính / Ngoại Hình', desc: 'Chọn y phục Võ Hồn Nam/Nữ hoặc 8 ngoại hình tự do (Miễn phí)', cat: 'inn', icon: 'ico_armor', color: '#ffd97d', cost: 0, sold: false, isAppearance: true, buy: () => true },
+    ];
+  } else {
+    const tShop = Math.min(4, Math.floor(P.lv / 7));
+    const sampleGear = [
+      makeItem(Math.max(1, tShop), 'weapon'),
+      makeItem(Math.max(1, tShop), 'armor'),
+      makeItem(Math.max(1, tShop), 'pants'),
+      makeItem(Math.max(1, tShop), 'talisman'),
+      makeItem(Math.max(1, tShop), 'boots'),
+    ];
+    items = [
+      { label: 'Hồi Huyết Đan (Hạ Phẩm · 30% HP) x2', desc: 'Vào Túi Đồ · Dùng khi giao tranh', cat: 'supply', icon: 'ico_pill', color: '#69f0ae', cost: 40, sold: false, buy: () => addItemToBag(P, makeConsumable('hp_pill', 2)) },
+      { label: 'Tụ Linh Đan (Hạ Phẩm · +40 Tu Vi)', desc: 'Vào Túi Đồ · Tăng nhanh Tu Vi', cat: 'supply', icon: 'ico_pill', color: '#ce93d8', cost: 55, sold: false, buy: () => addItemToBag(P, makeConsumable('tuvi_pill', 1)) },
+      { label: 'Đá Cường Hóa x5', desc: 'Nguyên liệu rèn & đập đồ +1..+15 tại Lò Rèn', cat: 'supply', icon: 'ico_stone', color: '#90caf9', cost: 100, sold: false, buy: () => addItemToBag(P, makeMaterial('enhance_stone', 5)) },
+      { label: 'Bùa Bảo Hộ x1', desc: 'Chống tụt cấp khi cường hóa +7..+15', cat: 'supply', icon: 'ico_charm', color: '#ffd54f', cost: 120, sold: false, buy: () => addItemToBag(P, makeMaterial('protect_charm', 1)) },
+      { label: 'Linh Thảo Trăm Năm x3', desc: 'Dược liệu cơ bản cho Luyện Đan', cat: 'supply', icon: 'ico_herb', color: '#81c784', cost: 50, sold: false, buy: () => addItemToBag(P, makeMaterial('herb_100', 3)) },
+      { label: 'Đan Hồi Huyết nhanh (+1 phím H)', desc: 'Bổ sung trực tiếp vào bình thuốc phím H', cat: 'supply', icon: 'ico_pill', color: '#ef9a9a', cost: 30, sold: false, buy: () => { P.pot++; return true; } },
+      { label: 'Ngộ Đạo Cổ Quyển (+120 Tu Vi)', desc: 'Vào Túi Đồ · Đọc để lĩnh ngộ Tu Vi', cat: 'supply', icon: 'ico_scroll', color: '#ffab91', cost: 110, sold: false, buy: () => addItemToBag(P, makeConsumable('xp_scroll', 1)) },
+      { label: `Cường hóa Giáp cơ bản cấp ${P.ar + 1}`, desc: 'Tăng vĩnh viễn chỉ số phòng thủ nền tảng', cat: 'supply', icon: 'ico_armor', color: '#80cbc4', cost: 60 + P.ar * 70, sold: P.ar >= 6, buy: () => { P.ar++; recalcStats(P); return true; } },
+      { label: `Cường hóa Pháp Khí cơ bản cấp ${P.wp + 1}`, desc: 'Tăng vĩnh viễn sát thương Pháp Khí nền tảng', cat: 'supply', icon: 'ico_weapon', color: '#ffcc80', cost: 80 + P.wp * 90, sold: P.wp >= 6, buy: () => { P.wp++; return true; } },
+      ...sampleGear.map((it) => ({
+        label: `${it.n}`,
+        desc: `${RARITY_NAMES[it.t]} · ${SLOTS[it.s]} · ${formatItemStats(it).slice(0, 3).join(', ')}`,
+        cat: 'gear',
+        icon: it.icon || SLOT_ICONS[it.s],
+        color: ITEM_COLORS[it.t] || '#d4af37',
+        cost: Math.round((it.price || 50) * 2.1),
+        sold: false,
+        buy: () => addItemToBag(P, it),
+      })),
+    ];
+  }
+
+  const renderCard = (x, idx) => `
+    <div class="ui-city-item" style="border-left:3px solid ${x.color || '#d4af37'}">
+      <div class="ui-city-info">
+        <div class="ui-city-name" style="color:${x.color || '#f4ece0'}">${x.label}</div>
+        <div class="ui-city-sub">${x.desc || ''}</div>
+      </div>
+      <button type="button" class="ui-btn ui-btn-xs ${x.sold ? 'ui-btn-sec' : x.cost === 0 ? 'ui-btn-jade' : 'ui-btn-gold'}" data-shop-idx="${idx}" ${x.sold ? 'disabled' : ''}>
+        ${x.sold ? 'Đã mua / Tối đa' : x.cost === 0 ? 'Miễn phí' : `${x.cost.toLocaleString('vi-VN')} LT`}
+      </button>
+    </div>
+  `;
+
+  let bodyHtml = '';
+  if (isMainShop) {
+    const supplies = items.map((x, i) => ({ x, i })).filter((o) => o.x.cat !== 'gear');
+    const gears = items.map((x, i) => ({ x, i })).filter((o) => o.x.cat === 'gear');
+    bodyHtml = `
+      <div class="ui-grid-2-eq">
+        <section class="ui-panel">
+          <div class="ui-panel-title">🧪 Đan Dược, Nguyên Liệu & Cường Hóa (${supplies.length})</div>
+          <div class="ui-scroll" style="display:flex;flex-direction:column;gap:8px">
+            ${supplies.map(({ x, i }) => renderCard(x, i)).join('')}
+          </div>
+        </section>
+        <section class="ui-panel">
+          <div class="ui-panel-title">⚔️ Trang Bị Tụ Bảo Các — Phẩm Theo Cảnh Giới (${gears.length})</div>
+          <div style="font-size:12px;color:#524331;margin-bottom:4px">
+            Trang bị được tuyển chọn tương xứng cảnh giới <b>${realmLabel(P.lv)}</b>. Túi hiện tại: <b>${P.bag.length}/${MAX_BAG}</b> ô.
+          </div>
+          <div class="ui-scroll" style="display:flex;flex-direction:column;gap:8px">
+            ${gears.map(({ x, i }) => renderCard(x, i)).join('')}
+          </div>
+        </section>
+      </div>
+    `;
+  } else {
+    bodyHtml = `
+      <section class="ui-panel" style="height:100%">
+        <div class="ui-panel-title">${inn ? '🛏️ Dịch Vụ Quán Trọ Thanh Vân' : '⛺ Hàng Hóa Lều Thương Nhân'}</div>
+        <div style="font-size:12.5px;color:#524331;margin-bottom:6px">
+          ${inn ? 'Hồi phục sinh lực, nhập định qua đêm hoặc đổi diện mạo Võ Hồn miễn phí.' : `Vật phẩm đặc sản dã ngoại · Túi đồ: ${P.bag.length}/${MAX_BAG} ô.`}
+        </div>
+        <div class="ui-scroll" style="display:flex;flex-direction:column;gap:8px">
+          ${items.map((x, i) => renderCard(x, i)).join('')}
+        </div>
+      </section>
+    `;
+  }
+
+  openPage(G, {
+    id: isMainShop ? 'commerce_shop' : `shop_${type}`,
+    icon: inn ? '🏮' : isMainShop ? '⚖️' : '⛺',
+    title: inn ? 'Quán Trọ Thanh Vân' : isMainShop ? 'Thương Hội — Tụ Bảo Các' : 'Lều Thương Nhân Dã Ngoại',
+    subtitle: `Đan hồi nhanh (H): ${P.pot} · Túi: ${P.bag.length}/${MAX_BAG}`,
+    theme: 'ink',
+    tabs: isMainShop ? getCommerceNavTabs(G) : [],
+    activeTab: isMainShop ? 'shop' : '',
+    onTab: isMainShop ? (tabId) => handleCommerceNavTab(G, tabId) : null,
+    bodyHtml,
+    footerLeftHtml: `<span class="ui-hk-hint">Mua bán tức thì · Tự động lưu sau mỗi giao dịch</span>`,
+    footerRightHtml: `<button type="button" class="ui-btn ui-btn-sec" data-page-close="1">Đóng (ESC)</button>`,
+    onMount: (pageEl) => {
+      pageEl.onclick = (ev) => {
+        const b = ev.target.closest('button[data-shop-idx]');
+        if (!b) return;
+        audio.playUI();
+        const x = items[+b.dataset.shopIdx];
+        if (!x || x.sold) return;
+        if (x.isAppearance) {
+          openAppearancePicker(G, true);
+          return;
+        }
+        if (P.gold < x.cost) {
+          showToast('⚠ Không đủ Linh Thạch!', 'error');
+          return;
+        }
+        P.gold -= x.cost;
+        const ok = x.buy();
+        if (ok === false) return;
+        audio.playPickup();
+        showToast(`✅ Đã mua ${x.label}!`, 'success');
+        G.autoSave();
+        openShop(G, type);
+      };
+    },
+  });
+}

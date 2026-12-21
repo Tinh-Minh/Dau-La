@@ -1,0 +1,163 @@
+// Async Auth Service with LocalStorageAdapter (ready to swap to ApiDatabaseAdapter)
+
+const USERS_KEY = 'dtdl_users_v1';
+const SESSION_KEY = 'dtdl_session_v1';
+
+async function hashPassword(password) {
+  const text = `dtdl_salt_2026::${password}`;
+  try {
+    if (typeof crypto !== 'undefined' && crypto.subtle && typeof TextEncoder !== 'undefined') {
+      const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+      return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+    }
+  } catch {
+    // Fallback for non-secure local origins
+  }
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return `fnv_${(h >>> 0).toString(16).padStart(8, '0')}`;
+}
+
+function readUsers() {
+  try {
+    const raw = localStorage.getItem(USERS_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeUsers(list) {
+  try {
+    localStorage.setItem(USERS_KEY, JSON.stringify(list));
+  } catch {
+    // ignore quota error
+  }
+}
+
+function readSession() {
+  try {
+    const raw = sessionStorage.getItem(SESSION_KEY) || localStorage.getItem(SESSION_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeSession(user, remember = true) {
+  const payload = JSON.stringify({
+    id: user.id,
+    username: user.username,
+    displayName: user.displayName,
+    isGuest: !!user.isGuest,
+  });
+  try {
+    sessionStorage.setItem(SESSION_KEY, payload);
+    if (remember) localStorage.setItem(SESSION_KEY, payload);
+    else localStorage.removeItem(SESSION_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+function clearSession() {
+  try {
+    sessionStorage.removeItem(SESSION_KEY);
+    localStorage.removeItem(SESSION_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+export const LocalStorageAuthAdapter = {
+  async register({ username, password, confirmPassword, displayName }) {
+    const u = (username || '').trim();
+    const dn = (displayName || '').trim() || u;
+    if (!/^[a-zA-Z0-9_]{4,20}$/.test(u)) {
+      return { ok: false, field: 'username', error: 'Tên đăng nhập gồm 4–20 ký tự không dấu (a-z, 0-9, _).' };
+    }
+    if (!password || password.length < 6) {
+      return { ok: false, field: 'password', error: 'Mật khẩu tối thiểu 6 ký tự.' };
+    }
+    if (confirmPassword !== undefined && password !== confirmPassword) {
+      return { ok: false, field: 'confirm', error: 'Mật khẩu xác nhận không khớp.' };
+    }
+
+    const users = readUsers();
+    if (users.some((x) => x.username.toLowerCase() === u.toLowerCase())) {
+      return { ok: false, field: 'username', error: 'Tên đăng nhập này đã có người sử dụng.' };
+    }
+
+    const passwordHash = await hashPassword(password);
+    const user = {
+      id: `usr_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
+      username: u,
+      passwordHash,
+      displayName: dn.slice(0, 24),
+      isGuest: false,
+      createdAt: Date.now(),
+      lastLoginAt: Date.now(),
+    };
+    users.push(user);
+    writeUsers(users);
+    writeSession(user, true);
+    return { ok: true, user: { id: user.id, username: user.username, displayName: user.displayName, isGuest: false } };
+  },
+
+  async login({ username, password, remember = true }) {
+    const u = (username || '').trim();
+    if (!u) return { ok: false, field: 'username', error: 'Vui lòng nhập tên đăng nhập.' };
+    if (!password) return { ok: false, field: 'password', error: 'Vui lòng nhập mật khẩu.' };
+
+    const users = readUsers();
+    const found = users.find((x) => x.username.toLowerCase() === u.toLowerCase());
+    if (!found) {
+      return { ok: false, field: 'username', error: 'Tài khoản không tồn tại.' };
+    }
+    const hash = await hashPassword(password);
+    if (found.passwordHash !== hash) {
+      return { ok: false, field: 'password', error: 'Mật khẩu không chính xác.' };
+    }
+    found.lastLoginAt = Date.now();
+    writeUsers(users);
+    writeSession(found, remember);
+    return { ok: true, user: { id: found.id, username: found.username, displayName: found.displayName, isGuest: false } };
+  },
+
+  async loginGuest() {
+    const guest = {
+      id: 'guest_offline',
+      username: 'khach',
+      displayName: 'Tán Tu Vô Danh',
+      isGuest: true,
+    };
+    writeSession(guest, true);
+    return { ok: true, user: guest };
+  },
+
+  async logout() {
+    clearSession();
+    return { ok: true };
+  },
+
+  async getCurrentUser() {
+    return readSession();
+  },
+};
+
+let activeAdapter = LocalStorageAuthAdapter;
+
+export function setAuthAdapter(adapter) {
+  activeAdapter = adapter;
+}
+
+export const authService = {
+  register: (payload) => activeAdapter.register(payload),
+  login: (payload) => activeAdapter.login(payload),
+  loginGuest: () => activeAdapter.loginGuest(),
+  logout: () => activeAdapter.logout(),
+  getCurrentUser: () => activeAdapter.getCurrentUser(),
+};

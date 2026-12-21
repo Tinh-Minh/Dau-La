@@ -1,0 +1,470 @@
+// Registers every single pixel-art sprite, seamless ground tile, class x gender hero, weapon & walk sheet
+
+const SPRITE_KEYS = [
+  // 6 Class x Gender Hero Sprites + 3 Handheld Class Weapons (v6)
+  'hero_lnt_male', 'hero_lnt_female',
+  'hero_htc_male', 'hero_htc_female',
+  'hero_hph_male', 'hero_hph_female',
+  'wpn_lam_ngan', 'wpn_hao_thien', 'wpn_phuong_hoang',
+  // 13 Seamless Ground Tiles (v5)
+  'tile_grass_1', 'tile_grass_2', 'tile_road_cobble',
+  'tile_forest', 'tile_water_cave', 'tile_lightning',
+  'tile_desert', 'tile_demon', 'tile_snow',
+  'tile_immortal', 'tile_abyss', 'tile_divine', 'tile_city_stone',
+  // 6 Four-Frame Walk Cycle Strips (v5)
+  'walk_hero_thanh_van', 'walk_hero_linh_dao', 'walk_hero_xich_diem', 'walk_hero_phuong_vu',
+  'walk_beast_green_wolf', 'walk_beast_spirit_deer',
+  // 14 Ground Clutter, Lakeside Props, Diverse Trees & Mountains (v5)
+  'prop_grass_tuft', 'prop_bush_green', 'prop_flowers', 'prop_rock_cluster',
+  'prop_fallen_log', 'prop_reeds', 'prop_lotus', 'prop_wood_dock',
+  'prop_tree_ancient', 'prop_tree_pine', 'prop_tree_bamboo',
+  'prop_mountain_peak', 'prop_mountain_ridge', 'prop_cliff_rock',
+  // 8 Extra Playable Hero Appearances (Inn wardrobe)
+  'hero_thanh_van', 'hero_linh_dao', 'hero_xich_diem', 'hero_phuong_vu',
+  'hero_huyen_anh', 'hero_u_lan', 'hero_co_phong', 'hero_bang_tuyet',
+  // Classic 3 soul sprites (fallback/legacy)
+  'hero_lamnganthao', 'hero_haothienchuy', 'hero_hoaphuonghoang',
+  // 9 Story NPCs / Bosses (exact unique names)
+  'npc_moc_lao', 'npc_tieu_nguyet', 'npc_thanh_chu', 'npc_ho_phap',
+  'npc_tu_bao_cac', 'npc_quan_tro', 'npc_luc_uyen', 'npc_hac_y', 'npc_huyen_minh',
+  'npc_tieunguyet', 'npc_lucuyen',
+  // 6 Regional Merchants
+  'npc_merchant_forest', 'npc_merchant_desert', 'npc_merchant_ice',
+  'npc_merchant_demon', 'npc_merchant_water', 'npc_merchant_immortal',
+  // 8 Righteous / Civilian Wanderers
+  'wander_sword_m', 'wander_sword_f', 'wander_alchemist', 'wander_monk',
+  'wander_ronin', 'wander_elder', 'wander_noble_f', 'wander_villager',
+  // 4 Evil Cultivators + 3 City Guards
+  'evil_blade', 'evil_mage', 'evil_assassin', 'evil_brute',
+  'guard_spear', 'guard_blade', 'guard_captain',
+  // 30 Unique Region Spirit Beasts & Bosses
+  'beast_green_wolf', 'beast_spirit_deer', 'beast_silver_wolf_king',
+  'beast_poison_spider', 'beast_python', 'beast_treant',
+  'beast_water_dragon', 'beast_jade_tortoise', 'beast_crystal_fish',
+  'beast_thunder_eagle', 'beast_thunder_panther', 'beast_thunder_elephant',
+  'beast_white_tiger', 'beast_spirit_crane', 'beast_qilin',
+  'beast_scorpion', 'beast_sand_worm', 'beast_sphinx',
+  'beast_demon_imp', 'beast_hellhound', 'beast_lava_general',
+  'beast_shadow_wraith', 'beast_skeleton', 'beast_abyss_dragon',
+  'beast_snowwolf', 'beast_frost_bear', 'beast_ice_phoenix',
+  'beast_chaos_beast', 'beast_stone_angel', 'beast_ancient_dragon',
+  'boss_como',
+  // Classic Props, Bridges, Buildings, Arrays & Veins
+  'prop_tree_green', 'prop_tree_snow', 'prop_cactus', 'prop_rock_volcano',
+  'prop_palm', 'prop_lightning', 'prop_abyss_crystal', 'prop_peach',
+  'prop_divine_pillar', 'prop_moss_rock', 'prop_bone_totem', 'prop_lava_rock',
+  'bldg_shop', 'bldg_inn', 'bldg_tent', 'prop_portal',
+  'bridge_wood', 'bridge_desert', 'bridge_iron', 'bridge_ice', 'bridge_jade',
+  'array_teleport', 'vein_city', 'vein_wild',
+  // v7 Xianxia RPG equipment & item icons
+  'ico_talisman', 'ico_helm', 'ico_armor', 'ico_bracer', 'ico_boots', 'ico_ring', 'ico_necklace', 'ico_pendant', 'ico_soulbone', 'ico_belt', 'ico_hp_pill', 'ico_mp_pill', 'ico_spirit_stone', 'ico_soul_crystal', 'ico_chest', 'ico_scroll',
+  // v8 10 Mounts
+  'mount_wind_wolf', 'mount_jade_deer', 'mount_flame_lion', 'mount_thunder_tiger', 'mount_chaos_qilin',
+  'mount_spirit_crane', 'mount_sky_sword', 'mount_ice_phoenix', 'mount_flame_phoenix', 'mount_celestial_dragon',
+  // v10 8 Animated 4-Frame Mount Sprite Sheets (5 Ground + 3 Flying Birds)
+  'anim_mount_wind_wolf', 'anim_mount_jade_deer', 'anim_mount_flame_lion', 'anim_mount_thunder_tiger', 'anim_mount_chaos_qilin',
+  'anim_mount_spirit_crane', 'anim_mount_ice_phoenix', 'anim_mount_flame_phoenix',
+  // v11 Forging & Alchemy (16 Nano Banana Pixel-Art Sprites)
+  'npc_blacksmith', 'npc_alchemist', 'bldg_forge', 'bldg_alchemy',
+  'furnace_bronze', 'furnace_iron', 'furnace_purple', 'furnace_dragon',
+  'ico_enhance_stone', 'ico_protect_charm', 'ico_herb_100', 'ico_herb_1000', 'ico_herb_10000',
+  'ico_beast_core', 'ico_pill_waste', 'ico_pill_divine',
+  // v12 City Architecture & Scenic Props (12)
+  'bldg_palace', 'bldg_library', 'bldg_tavern', 'bldg_teahouse',
+  'bldg_auction', 'bldg_market_gate', 'bldg_bell_tower', 'bldg_pavilion',
+  'prop_stone_lantern', 'prop_stele', 'prop_willow', 'prop_waterfall',
+  // v12 High-Realm Spirit Beasts & Demon Bosses (12)
+  'beast_void_kirin', 'beast_thunder_sovereign', 'beast_blood_fiend', 'beast_abyss_hydra',
+  'beast_frost_titan', 'beast_chaos_phoenix', 'beast_nether_reaper', 'beast_sand_colossus',
+  'beast_jade_leviathan', 'beast_bone_emperor', 'beast_celestial_ape', 'beast_star_dragon',
+  // v12 Bustling City Townfolk NPCs (10)
+  'npc_scholar', 'npc_daoist_f', 'npc_fortuneteller', 'npc_farmer', 'npc_fisherman',
+  'npc_musician', 'npc_apprentice_smith', 'npc_pill_boy', 'npc_knight', 'npc_immortal_envoy',
+  // v12 8 Hidden Dungeon Portals
+  'portal_wolf_cave', 'portal_poison_maze', 'portal_dragon_palace', 'portal_thunder_hall',
+  'portal_pyramid', 'portal_blood_cavern', 'portal_nether_valley', 'portal_ice_palace',
+  // v12 Celestial Realm (6 Deities + Lingxiao Palace + Ascension Altar)
+  'god_emperor', 'god_thunder', 'god_fire', 'god_ice', 'god_war', 'god_alchemy',
+  'bldg_celestial_palace', 'prop_ascension_altar',
+  // v13: Giai doan 3 Market Stall, Arena Stage & NPCs
+  'prop_market_stall', 'prop_arena_stage', 'npc_arena_master', 'npc_trade_broker',
+  // Stage 4: Homestead, Farming, Life Skills & NPCs
+  'house_tier_1', 'house_tier_2', 'house_tier_3', 'house_tier_4', 'prop_homestead_gate', 'prop_cooking_stove', 'prop_spirit_coop', 'prop_garden_decor', 'crop_stage_0', 'crop_stage_1', 'crop_stage_2', 'crop_stage_3', 'pet_spirit_chicken', 'pet_spirit_koi', 'node_ore_vein', 'node_spirit_timber', 'npc_land_official', 'npc_seed_farmer', 'npc_inn_chef', 'npc_caravan_master', 'ico_fishing_rod', 'ico_dish_feast', 'ico_gift_box', 'ico_caravan_crate',
+  // Stage 5: Sect Buildings, Disciples (5 tiers) & Children (3 stages x 2 genders)
+  'sect_gate', 'sect_main_hall', 'sect_library', 'sect_training_ground', 'sect_herb_garden', 'disciple_mortal', 'disciple_spirit', 'disciple_earth', 'disciple_heaven', 'disciple_saint', 'child_boy_infant', 'child_girl_infant', 'child_boy_youth', 'child_girl_youth', 'child_boy_adult', 'child_girl_adult',
+  'npc_hermit_fisher', 'npc_broken_blade', 'npc_tipsy_daoist', 'npc_exiled_elder', 'npc_lost_noblewoman', 'npc_mad_smith', 'npc_runaway_alchemist', 'npc_mystery_beggar', 'npc_blind_seer', 'npc_retired_general', 'npc_flute_scholar', 'npc_night_assassin', 'npc_jade_merchant', 'npc_spirit_woodcutter', 'npc_teahouse_maiden', 'npc_iron_constable', 'npc_ice_swordswoman', 'npc_desert_trader', 'npc_shaolin_monk', 'npc_fox_tamer', 'npc_bone_hermit', 'npc_royal_physician', 'npc_zither_courtesan', 'npc_tavern_brawler', 'npc_prodigy_swordsman', 'npc_antique_appraiser', 'npc_poison_master', 'npc_furnace_keeper', 'npc_snow_hunter', 'npc_storyteller', 'npc_stone_artisan', 'npc_blind_swordsaint', 'npc_crane_immortal', 'npc_thunder_warden', 'npc_star_astronomer', 'npc_lotus_fairy', 'npc_heaven_gatekeeper', 'npc_jade_chronicler', 'npc_phoenix_matriarch', 'npc_silver_bounty', 'npc_dragon_boatman', 'npc_bamboo_painter', 'npc_chess_master', 'npc_spear_veteran', 'npc_mine_foreman', 'npc_autumn_monk', 'npc_celestial_envoy', 'npc_sword_emperor',
+  // v9 Full-body weapon-free Outfit sprites (7 Male + 7 Female, tiers 0..6) & 6 tiered Weapons
+  'outfit_male_tier0', 'outfit_male_tier1', 'outfit_male_tier2', 'outfit_male_tier3', 'outfit_male_tier4', 'outfit_male_tier5', 'outfit_male_tier6',
+  'outfit_female_tier0', 'outfit_female_tier1', 'outfit_female_tier2', 'outfit_female_tier3', 'outfit_female_tier4', 'outfit_female_tier5', 'outfit_female_tier6',
+  'visual_wpn_0', 'visual_wpn_1', 'visual_wpn_2', 'visual_wpn_3', 'visual_wpn_4', 'visual_wpn_5',
+  // Stage 2 (v17): 23 Faction Emblems, 17 New Faction Weapons & 8 Skill Category Icons (48 Nano Banana sprites)
+  'faction_lamnganthao', 'faction_haothienchuy', 'faction_hoaphuonghoang', 'faction_thatsatkiem',
+  'faction_uminhlinhmieu', 'faction_cuubaoluuly', 'faction_thaicuc', 'faction_hanbang',
+  'faction_cuutieuloi', 'faction_vandoc', 'faction_huyetsat', 'faction_thanhphong',
+  'faction_kimcuong', 'faction_tinhthan', 'faction_khoiloi', 'faction_nguthu',
+  'faction_amluat', 'faction_quycoc', 'faction_longtoc', 'faction_thienco',
+  'faction_cothuvien', 'faction_hondon', 'faction_duocvuong',
+  'weapon_thaicuc', 'weapon_hanbang', 'weapon_cuutieuloi', 'weapon_vandoc',
+  'weapon_huyetsat', 'weapon_thanhphong', 'weapon_kimcuong', 'weapon_tinhthan',
+  'weapon_khoiloi', 'weapon_nguthu', 'weapon_amluat', 'weapon_quycoc',
+  'weapon_longtoc', 'weapon_thienco', 'weapon_cothuvien', 'weapon_hondon',
+  'weapon_duocvuong',
+  'skicon_slash', 'skicon_bind', 'skicon_dash', 'skicon_barrage',
+  'skicon_shield', 'skicon_ultimate', 'skicon_manual', 'skicon_passive',
+  // Stage 3 (v18): 350 Unique Manual Cover/Jade Slip Nano Banana PNGs (300 Regular/High + 50 Divine)
+  'manual_001', 'manual_002', 'manual_003', 'manual_004', 'manual_005', 'manual_006', 'manual_007', 'manual_008', 'manual_009', 'manual_010',
+  'manual_011', 'manual_012', 'manual_013', 'manual_014', 'manual_015', 'manual_016', 'manual_017', 'manual_018', 'manual_019', 'manual_020',
+  'manual_021', 'manual_022', 'manual_023', 'manual_024', 'manual_025', 'manual_026', 'manual_027', 'manual_028', 'manual_029', 'manual_030',
+  'manual_031', 'manual_032', 'manual_033', 'manual_034', 'manual_035', 'manual_036', 'manual_037', 'manual_038', 'manual_039', 'manual_040',
+  'manual_041', 'manual_042', 'manual_043', 'manual_044', 'manual_045', 'manual_046', 'manual_047', 'manual_048', 'manual_049', 'manual_050',
+  'manual_051', 'manual_052', 'manual_053', 'manual_054', 'manual_055', 'manual_056', 'manual_057', 'manual_058', 'manual_059', 'manual_060',
+  'manual_061', 'manual_062', 'manual_063', 'manual_064', 'manual_065', 'manual_066', 'manual_067', 'manual_068', 'manual_069', 'manual_070',
+  'manual_071', 'manual_072', 'manual_073', 'manual_074', 'manual_075', 'manual_076', 'manual_077', 'manual_078', 'manual_079', 'manual_080',
+  'manual_081', 'manual_082', 'manual_083', 'manual_084', 'manual_085', 'manual_086', 'manual_087', 'manual_088', 'manual_089', 'manual_090',
+  'manual_091', 'manual_092', 'manual_093', 'manual_094', 'manual_095', 'manual_096', 'manual_097', 'manual_098', 'manual_099', 'manual_100',
+  'manual_101', 'manual_102', 'manual_103', 'manual_104', 'manual_105', 'manual_106', 'manual_107', 'manual_108', 'manual_109', 'manual_110',
+  'manual_111', 'manual_112', 'manual_113', 'manual_114', 'manual_115', 'manual_116', 'manual_117', 'manual_118', 'manual_119', 'manual_120',
+  'manual_121', 'manual_122', 'manual_123', 'manual_124', 'manual_125', 'manual_126', 'manual_127', 'manual_128', 'manual_129', 'manual_130',
+  'manual_131', 'manual_132', 'manual_133', 'manual_134', 'manual_135', 'manual_136', 'manual_137', 'manual_138', 'manual_139', 'manual_140',
+  'manual_141', 'manual_142', 'manual_143', 'manual_144', 'manual_145', 'manual_146', 'manual_147', 'manual_148', 'manual_149', 'manual_150',
+  'manual_151', 'manual_152', 'manual_153', 'manual_154', 'manual_155', 'manual_156', 'manual_157', 'manual_158', 'manual_159', 'manual_160',
+  'manual_161', 'manual_162', 'manual_163', 'manual_164', 'manual_165', 'manual_166', 'manual_167', 'manual_168', 'manual_169', 'manual_170',
+  'manual_171', 'manual_172', 'manual_173', 'manual_174', 'manual_175', 'manual_176', 'manual_177', 'manual_178', 'manual_179', 'manual_180',
+  'manual_181', 'manual_182', 'manual_183', 'manual_184', 'manual_185', 'manual_186', 'manual_187', 'manual_188', 'manual_189', 'manual_190',
+  'manual_191', 'manual_192', 'manual_193', 'manual_194', 'manual_195', 'manual_196', 'manual_197', 'manual_198', 'manual_199', 'manual_200',
+  'manual_201', 'manual_202', 'manual_203', 'manual_204', 'manual_205', 'manual_206', 'manual_207', 'manual_208', 'manual_209', 'manual_210',
+  'manual_211', 'manual_212', 'manual_213', 'manual_214', 'manual_215', 'manual_216', 'manual_217', 'manual_218', 'manual_219', 'manual_220',
+  'manual_221', 'manual_222', 'manual_223', 'manual_224', 'manual_225', 'manual_226', 'manual_227', 'manual_228', 'manual_229', 'manual_230',
+  'manual_231', 'manual_232', 'manual_233', 'manual_234', 'manual_235', 'manual_236', 'manual_237', 'manual_238', 'manual_239', 'manual_240',
+  'manual_241', 'manual_242', 'manual_243', 'manual_244', 'manual_245', 'manual_246', 'manual_247', 'manual_248', 'manual_249', 'manual_250',
+  'manual_251', 'manual_252', 'manual_253', 'manual_254', 'manual_255', 'manual_256', 'manual_257', 'manual_258', 'manual_259', 'manual_260',
+  'manual_261', 'manual_262', 'manual_263', 'manual_264', 'manual_265', 'manual_266', 'manual_267', 'manual_268', 'manual_269', 'manual_270',
+  'manual_271', 'manual_272', 'manual_273', 'manual_274', 'manual_275', 'manual_276', 'manual_277', 'manual_278', 'manual_279', 'manual_280',
+  'manual_281', 'manual_282', 'manual_283', 'manual_284', 'manual_285', 'manual_286', 'manual_287', 'manual_288', 'manual_289', 'manual_290',
+  'manual_291', 'manual_292', 'manual_293', 'manual_294', 'manual_295', 'manual_296', 'manual_297', 'manual_298', 'manual_299', 'manual_300',
+  'manual_301', 'manual_302', 'manual_303', 'manual_304', 'manual_305', 'manual_306', 'manual_307', 'manual_308', 'manual_309', 'manual_310',
+  'manual_311', 'manual_312', 'manual_313', 'manual_314', 'manual_315', 'manual_316', 'manual_317', 'manual_318', 'manual_319', 'manual_320',
+  'manual_321', 'manual_322', 'manual_323', 'manual_324', 'manual_325', 'manual_326', 'manual_327', 'manual_328', 'manual_329', 'manual_330',
+  'manual_331', 'manual_332', 'manual_333', 'manual_334', 'manual_335', 'manual_336', 'manual_337', 'manual_338', 'manual_339', 'manual_340',
+  'manual_341', 'manual_342', 'manual_343', 'manual_344', 'manual_345', 'manual_346', 'manual_347', 'manual_348', 'manual_349', 'manual_350',
+  // Stage 4 (v19): 32 Pill Furnaces + 108 Pill Recipes
+  'furnace_01', 'furnace_02', 'furnace_03', 'furnace_04', 'furnace_05', 'furnace_06', 'furnace_07', 'furnace_08', 'furnace_09', 'furnace_10', 'furnace_11', 'furnace_12', 'furnace_13', 'furnace_14', 'furnace_15', 'furnace_16', 'furnace_17', 'furnace_18', 'furnace_19', 'furnace_20', 'furnace_21', 'furnace_22', 'furnace_23', 'furnace_24', 'furnace_25', 'furnace_26', 'furnace_27', 'furnace_28', 'furnace_29', 'furnace_30', 'furnace_31', 'furnace_32',
+  'pillrec_001', 'pillrec_002', 'pillrec_003', 'pillrec_004', 'pillrec_005', 'pillrec_006', 'pillrec_007', 'pillrec_008', 'pillrec_009', 'pillrec_010', 'pillrec_011', 'pillrec_012', 'pillrec_013', 'pillrec_014', 'pillrec_015', 'pillrec_016', 'pillrec_017', 'pillrec_018', 'pillrec_019', 'pillrec_020', 'pillrec_021', 'pillrec_022', 'pillrec_023', 'pillrec_024', 'pillrec_025', 'pillrec_026', 'pillrec_027', 'pillrec_028', 'pillrec_029', 'pillrec_030', 'pillrec_031', 'pillrec_032', 'pillrec_033', 'pillrec_034', 'pillrec_035', 'pillrec_036', 'pillrec_037', 'pillrec_038', 'pillrec_039', 'pillrec_040', 'pillrec_041', 'pillrec_042', 'pillrec_043', 'pillrec_044', 'pillrec_045', 'pillrec_046', 'pillrec_047', 'pillrec_048', 'pillrec_049', 'pillrec_050', 'pillrec_051', 'pillrec_052', 'pillrec_053', 'pillrec_054', 'pillrec_055', 'pillrec_056', 'pillrec_057', 'pillrec_058', 'pillrec_059', 'pillrec_060', 'pillrec_061', 'pillrec_062', 'pillrec_063', 'pillrec_064', 'pillrec_065', 'pillrec_066', 'pillrec_067', 'pillrec_068', 'pillrec_069', 'pillrec_070', 'pillrec_071', 'pillrec_072', 'pillrec_073', 'pillrec_074', 'pillrec_075', 'pillrec_076', 'pillrec_077', 'pillrec_078', 'pillrec_079', 'pillrec_080', 'pillrec_081', 'pillrec_082', 'pillrec_083', 'pillrec_084', 'pillrec_085', 'pillrec_086', 'pillrec_087', 'pillrec_088', 'pillrec_089', 'pillrec_090', 'pillrec_091', 'pillrec_092', 'pillrec_093', 'pillrec_094', 'pillrec_095', 'pillrec_096', 'pillrec_097', 'pillrec_098', 'pillrec_099', 'pillrec_100', 'pillrec_101', 'pillrec_102', 'pillrec_103', 'pillrec_104', 'pillrec_105', 'pillrec_106', 'pillrec_107', 'pillrec_108',
+  // Sơn Môn & Gia Viên scenic props (Nano Banana)
+  'prop_incense_burner', 'prop_sect_banner', 'prop_sword_rack', 'prop_training_dummy', 'prop_stone_railing', 'prop_cloud_cliff', 'prop_pill_cauldron_outdoor', 'prop_stone_steps', 'prop_bamboo_fence_h', 'prop_bamboo_fence_v', 'prop_farm_soil_empty', 'prop_farm_soil_watered', 'prop_tea_table', 'prop_rockery_bonsai', 'prop_fishing_pier', 'prop_spirit_vein_lotus',
+];
+
+export const WALK_SHEET_MAP = {
+  hero_thanh_van: 'walk_hero_thanh_van',
+  hero_linh_dao: 'walk_hero_linh_dao',
+  hero_xich_diem: 'walk_hero_xich_diem',
+  hero_phuong_vu: 'walk_hero_phuong_vu',
+  beast_green_wolf: 'walk_beast_green_wolf',
+  beast_spirit_deer: 'walk_beast_spirit_deer',
+};
+
+export function getClassHeroSprite(soulId, gender = 'male') {
+  const g = gender === 'female' ? 'female' : 'male';
+  if (soulId === 'lamnganthao') return `hero_lnt_${g}`;
+  if (soulId === 'haothienchuy') return `hero_htc_${g}`;
+  if (soulId === 'hoaphuonghoang') return `hero_hph_${g}`;
+  if (soulId === 'thatsatkiem') return g === 'female' ? 'hero_linh_dao' : 'hero_thanh_van';
+  if (soulId === 'uminhlinhmieu') return g === 'female' ? 'hero_u_lan' : 'hero_huyen_anh';
+  if (soulId === 'cuubaoluulythap') return g === 'female' ? 'hero_bang_tuyet' : 'hero_co_phong';
+  return `hero_lnt_${g}`;
+}
+
+const FACTION_WEAPON_MAP = {
+  lamnganthao: 'wpn_lam_ngan',
+  haothienchuy: 'wpn_hao_thien',
+  hoaphuonghoang: 'wpn_phuong_hoang',
+  thatsatkiem: 'visual_wpn_1',
+  uminhlinhmieu: 'visual_wpn_2',
+  cuubaoluuly: 'visual_wpn_3',
+  thaicuc: 'weapon_thaicuc',
+  hanbang: 'weapon_hanbang',
+  cuutieuloi: 'weapon_cuutieuloi',
+  vandoc: 'weapon_vandoc',
+  huyetsat: 'weapon_huyetsat',
+  thanhphong: 'weapon_thanhphong',
+  kimcuong: 'weapon_kimcuong',
+  tinhthan: 'weapon_tinhthan',
+  khoiloi: 'weapon_khoiloi',
+  nguthu: 'weapon_nguthu',
+  amluat: 'weapon_amluat',
+  quycoc: 'weapon_quycoc',
+  longtoc: 'weapon_longtoc',
+  thienco: 'weapon_thienco',
+  cothuvien: 'weapon_cothuvien',
+  hondon: 'weapon_hondon',
+  duocvuong: 'weapon_duocvuong',
+};
+
+export function getClassWeaponSprite(soulId) {
+  return FACTION_WEAPON_MAP[soulId] || 'wpn_lam_ngan';
+}
+
+const CORE_PREFIXES = [
+  'hero_', 'outfit_', 'wpn_', 'visual_wpn_', 'weapon_',
+  'npc_', 'guard_', 'wander_', 'evil_',
+  'bldg_', 'ico_', 'skicon_', 'faction_',
+  'bridge_', 'array_', 'vein_', 'mount_', 'anim_mount_',
+  'walk_hero_', 'walk_beast_green_wolf', 'walk_beast_spirit_deer',
+];
+
+const CORE_EXACT = new Set([
+  'tile_grass_1', 'tile_grass_2', 'tile_city_stone', 'tile_road_cobble',
+  'prop_homestead_gate', 'sect_gate', 'prop_portal',
+  'beast_green_wolf', 'beast_spirit_deer', 'beast_silver_wolf_king',
+  'boss_como',
+]);
+
+function isCoreSprite(key) {
+  if (!key) return false;
+  if (CORE_EXACT.has(key)) return true;
+  for (let i = 0; i < CORE_PREFIXES.length; i++) {
+    if (key.startsWith(CORE_PREFIXES[i])) return true;
+  }
+  return false;
+}
+
+class AssetLoader {
+  constructor() {
+    this.images = {};
+    this.loaded = {};
+    this.tileVersion = 0;
+    this._keySet = new Set(SPRITE_KEYS);
+    this._tileBumpScheduled = false;
+  }
+
+  _scheduleTileVersionBump() {
+    if (this._tileBumpScheduled) return;
+    this._tileBumpScheduled = true;
+    const bump = () => {
+      this._tileBumpScheduled = false;
+      this.tileVersion++;
+    };
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(bump);
+    else setTimeout(bump, 16);
+  }
+
+  _ensureRequested(key) {
+    if (!key || this.images[key]) return;
+    if (!this._keySet.has(key)) return;
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => {
+      this.loaded[key] = true;
+      if (key.startsWith('tile_')) this._scheduleTileVersionBump();
+    };
+    img.onerror = () => { this.loaded[key] = false; };
+    img.src = `assets/sprites/${key}.png`;
+    this.images[key] = img;
+  }
+
+  loadAll() {
+    // GTA VI-style streaming: only load core sprites eagerly at startup;
+    // region tiles/beasts, 350 manual icons, 108 pill icons, etc. stream lazily on demand!
+    for (const key of SPRITE_KEYS) {
+      if (isCoreSprite(key)) this._ensureRequested(key);
+    }
+  }
+
+  prefetchKeys(keys) {
+    if (!Array.isArray(keys)) return;
+    for (let i = 0; i < keys.length; i++) {
+      this._ensureRequested(keys[i]);
+    }
+  }
+
+  releaseKeys(keys) {
+    if (!Array.isArray(keys)) return;
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      if (!k || isCoreSprite(k)) continue;
+      if (this.images[k]) {
+        try { this.images[k].src = ''; } catch { /* ignore */ }
+        delete this.images[k];
+        delete this.loaded[k];
+      }
+    }
+  }
+
+  getStats() {
+    let loaded = 0;
+    for (const k in this.loaded) {
+      if (this.loaded[k]) loaded++;
+    }
+    return {
+      requested: Object.keys(this.images).length,
+      loaded,
+      total: SPRITE_KEYS.length,
+    };
+  }
+
+  getImage(key) {
+    if (!key) return null;
+    if (!this.images[key]) this._ensureRequested(key);
+    const img = this.images[key];
+    return img && this.loaded[key] && img.naturalWidth > 0 ? img : null;
+  }
+
+  get(key) {
+    return this.getImage(key);
+  }
+
+  getSprite(key) {
+    return this.getImage(key);
+  }
+
+  drawSprite(ctx, key, x, y, w, h, flipX = false, fallbackFn = null) {
+    const img = this.getImage(key);
+    if (img) {
+      ctx.save();
+      ctx.translate(x, y);
+      if (flipX) ctx.scale(-1, 1);
+      ctx.drawImage(img, -w / 2, -h / 2, w, h);
+      ctx.restore();
+      return true;
+    }
+    if (fallbackFn) fallbackFn();
+    return false;
+  }
+
+  drawSwayingSprite(ctx, key, x, baseY, w, h, flipX = false, swayShear = 0, fallbackFn = null) {
+    const img = this.getImage(key);
+    if (img) {
+      ctx.save();
+      ctx.translate(x, baseY);
+      if (swayShear) ctx.transform(1, 0, swayShear, 1, 0, 0);
+      if (flipX) ctx.scale(-1, 1);
+      ctx.drawImage(img, -w / 2, -h, w, h);
+      ctx.restore();
+      return true;
+    }
+    if (fallbackFn) fallbackFn();
+    return false;
+  }
+
+  drawAnimatedEntity(ctx, key, x, feetY, w, h, opts = {}) {
+    const {
+      flipX = false,
+      moving = false,
+      now = 0,
+      phase = 0,
+      meditating = false,
+      lungeX = 0,
+      lungeY = 0,
+      extraRot = 0,
+      extraLift = 0,
+      hitFlash = false,
+      fallbackFn = null,
+    } = opts;
+
+    const walkKey = WALK_SHEET_MAP[key];
+    const walkImg = walkKey ? this.getImage(walkKey) : null;
+    const staticImg = this.getImage(key);
+
+    if (!walkImg && !staticImg) {
+      if (fallbackFn) fallbackFn();
+      return false;
+    }
+
+    let scaleX = 1;
+    let scaleY = 1;
+    let offsetY = -extraLift;
+    let rot = extraRot;
+
+    if (meditating) {
+      offsetY += -6 + Math.sin(now * 3.2 + phase) * 4;
+      scaleY = 1 + Math.sin(now * 3.2 + phase) * 0.025;
+      scaleX = 1 - Math.sin(now * 3.2 + phase) * 0.02;
+    } else if (moving) {
+      const wt = now * 11 + phase;
+      offsetY += -Math.abs(Math.sin(wt)) * 4.5;
+      rot += Math.sin(wt) * 0.065;
+      scaleY = 1 + Math.abs(Math.sin(wt)) * 0.04;
+      scaleX = 1 - Math.abs(Math.sin(wt)) * 0.03;
+    } else {
+      const breath = Math.sin(now * 3 + phase);
+      scaleY = 1 + breath * 0.035;
+      scaleX = 1 - breath * 0.025;
+    }
+
+    ctx.save();
+    ctx.translate(x + lungeX, feetY + offsetY + lungeY);
+    if (rot) ctx.rotate(rot);
+    ctx.scale(flipX ? -scaleX : scaleX, scaleY);
+    if (hitFlash) ctx.filter = 'brightness(2.1)';
+
+    if (walkImg) {
+      const frame = moving ? Math.floor((now * 8.5 + phase) % 4) : 0;
+      const fw = walkImg.naturalWidth / 4;
+      const fh = walkImg.naturalHeight;
+      ctx.drawImage(walkImg, frame * fw, 0, fw, fh, -w / 2, -h, w, h);
+    } else {
+      ctx.drawImage(staticImg, -w / 2, -h, w, h);
+    }
+
+    ctx.restore();
+    return true;
+  }
+}
+
+export const assets = new AssetLoader();
+
+
+// Calibrated default horizontal facing of each sprite (+1 = faces RIGHT by default, -1 = faces LEFT)
+// Verified visually & in-game: Hero sprites, all 10 Mount sprites, and Paperdoll overlays face RIGHT (+1).
+// Beasts and most NPCs face LEFT (-1) except npc_quan_tro & npc_merchant_imperial (+1).
+export const SPRITE_DEFAULT_FACING = {
+  npc_quan_tro: 1,
+  npc_merchant_imperial: 1,
+  npc_blacksmith: 1,
+  npc_alchemist: 1,
+  npc_scholar: 1, npc_daoist_f: 1, npc_fortuneteller: 1, npc_farmer: 1, npc_fisherman: 1,
+  npc_musician: 1, npc_apprentice_smith: 1, npc_pill_boy: 1, npc_knight: 1, npc_immortal_envoy: 1,
+  god_emperor: 1, god_thunder: 1, god_fire: 1, god_ice: 1, god_war: 1, god_alchemy: 1, npc_arena_master: 1, npc_trade_broker: 1,
+  npc_land_official: 1,
+  npc_seed_farmer: 1,
+  npc_inn_chef: 1,
+  npc_caravan_master: 1,
+  disciple_mortal: 1, disciple_spirit: 1, disciple_earth: 1, disciple_heaven: 1, disciple_saint: 1, child_boy_infant: 1, child_girl_infant: 1, child_boy_youth: 1, child_girl_youth: 1, child_boy_adult: 1, child_girl_adult: 1,
+};
+
+export function getSpriteDefaultFacing(spriteKey) {
+  if (!spriteKey) return 1;
+  if (spriteKey in SPRITE_DEFAULT_FACING) return SPRITE_DEFAULT_FACING[spriteKey];
+  if (
+    spriteKey.startsWith('outfit_') ||
+    spriteKey.startsWith('hero_') ||
+    spriteKey.startsWith('walk_hero_') ||
+    spriteKey.startsWith('mount_') ||
+    spriteKey.startsWith('anim_mount_') ||
+    spriteKey.startsWith('visual_')
+  ) {
+    return 1;
+  }
+  return -1;
+}
+
+export function shouldFlipSprite(spriteKey, desiredFacingX) {
+  const want = desiredFacingX < 0 ? -1 : 1;
+  return want !== getSpriteDefaultFacing(spriteKey);
+}
+
+// v9: Full-body seamless outfit swap (NO floating shirt/pants overlays!)
+export function getPlayerOutfitSprite(P, gender = 'male', appearance = null) {
+  if (appearance && appearance.sprite) return appearance.sprite;
+  const g = gender === 'female' ? 'female' : 'male';
+  const armor = P && P.eq ? P.eq.armor : null;
+  if (!armor) return `outfit_${g}_tier0`;
+  const outfitTier = Math.min(6, Math.max(1, (armor.t ?? 0) + 1));
+  return `outfit_${g}_tier${outfitTier}`;
+}
+
+export function getPlayerWeaponSprite(P, soulId) {
+  const eqW = P && P.eq ? (P.eq.weapon || P.eq.w) : null;
+  if (eqW && eqW.visualId) return eqW.visualId;
+  return getClassWeaponSprite(soulId);
+}

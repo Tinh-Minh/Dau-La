@@ -1,0 +1,259 @@
+import { realmLabel, xpNeed, TIER_NAMES, TIER_COLORS } from '../config/constants.js';
+import { getDetailedStats, recalcStats, unequipInvalidGear } from '../entities/player.js';
+import { getPlayerOutfitSprite, getPlayerWeaponSprite } from '../core/assetLoader.js';
+import { ITEM_COLORS } from '../config/items.js';
+import { FURNACES_32_BY_ID } from '../config/furnaces.js';
+import { hasRootBoneInjury, getRootBonePenalties } from './rootBoneSystem.js';
+import { audio } from '../core/audio.js';
+import { getWeaponAuraProfile } from './forging.js';
+import { openPage, closeAllPages, getCharacterNavTabs, handleCharacterNavTab } from '../core/uiManager.js';
+
+const ATTR_META = [
+  { k: 'str', name: 'Sức Mạnh (Lực Đạo)', desc: 'Tăng Công Vật Lý & sát thương đánh thường' },
+  { k: 'spi', name: 'Linh Lực (Tu Pháp)', desc: 'Tăng Công Hồn Kỹ, Nội Năng tối đa & hồi Nội Năng' },
+  { k: 'con', name: 'Thể Chất (Căn Cốt)', desc: 'Tăng Máu tối đa, Phòng Thủ & Cương Khí Hộ Thể' },
+  { k: 'agi', name: 'Thân Pháp (Tốc Độ)', desc: 'Tăng Tốc Độ chạy, Né Tránh & giảm hồi chiêu Lướt' },
+  { k: 'men', name: 'Tinh Thần (Thần Thức)', desc: 'Tăng Tỷ Lệ Bạo Kích, ST Bạo Kích & Kháng Độ Kiếp' },
+];
+
+const RESET_FEE = 80;
+
+export function openProfile(G, pendingAlloc = null) {
+  const { P, sp } = G;
+  if (!P) return;
+
+  const draft = pendingAlloc || { str: 0, spi: 0, con: 0, agi: 0, men: 0 };
+  const draftSum = Object.values(draft).reduce((a, b) => a + b, 0);
+  const availPts = Math.max(0, (P.statPts || 0) - draftSum);
+
+  // Preview stats with pending draft applied
+  const previewP = {
+    ...P,
+    attrs: {
+      str: (P.attrs.str || 5) + draft.str,
+      spi: (P.attrs.spi || 5) + draft.spi,
+      con: (P.attrs.con || 5) + draft.con,
+      agi: (P.attrs.agi || 5) + draft.agi,
+      men: (P.attrs.men || 5) + draft.men,
+    },
+  };
+  recalcStats(previewP);
+  const st = getDetailedStats(previewP);
+
+  const heroSprite = getPlayerOutfitSprite(P, G.gender, G.appearance);
+  const wpnSprite = getPlayerWeaponSprite(P, sp.id);
+  const pantsCol = P.eq && P.eq.pants ? (P.eq.pants.auraColor || ITEM_COLORS[P.eq.pants.t] || '#69f0ae') : null;
+  const outfitNames = [];
+  if (P.eq && P.eq.armor) outfitNames.push(P.eq.armor.n);
+  if (P.eq && P.eq.pants) outfitNames.push(P.eq.pants.n);
+  const outfitLabel = outfitNames.length ? outfitNames.join(' + ') : 'Thanh Vân Đạo Bào (Mặc định)';
+  const need = xpNeed(P.lv);
+  const xpPct = Math.min(100, Math.round((P.xp / Math.max(1, need)) * 100));
+  const title = P.lv >= 28 ? 'Hóa Thần Chí Tôn' : P.lv >= 19 ? 'Kim Đan Chân Nhân' : P.lv >= 10 ? 'Trúc Cơ Đạo Sĩ' : 'Luyện Khí Tán Tu';
+
+  const injured = hasRootBoneInjury(P);
+  const rbPen = getRootBonePenalties(P);
+  const activeFurnace = FURNACES_32_BY_ID[P.furnaceId] || null;
+  const pb = P.pillBuffs || {};
+  const activeBuffBadges = [];
+  if (pb.atk && pb.atk.t > 0) activeBuffBadges.push(`Công +${Math.round(((pb.atk.mult || 1) - 1) * 100)}% (${Math.ceil(pb.atk.t)}s)`);
+  if (pb.def && pb.def.t > 0) activeBuffBadges.push(`Thủ +${Math.round((pb.def.pct || 0) * 100)}% (${Math.ceil(pb.def.t)}s)`);
+  if (pb.spd && pb.spd.t > 0) activeBuffBadges.push(`Tốc +${Math.round(((pb.spd.mult || 1) - 1) * 100)}% (${Math.ceil(pb.spd.t)}s)`);
+  if (pb.crit && pb.crit.t > 0) activeBuffBadges.push(`Bạo +${Math.round(pb.crit.pct || 0)}% (${Math.ceil(pb.crit.t)}s)`);
+  if (pb.tribResist && pb.tribResist.t > 0) activeBuffBadges.push(`Kháng Kiếp +${Math.round(pb.tribResist.pct || 0)}% (${Math.ceil(pb.tribResist.t)}s)`);
+  if (pb.breakthrough && pb.breakthrough.t > 0) activeBuffBadges.push(`Đột Phá +${Math.round(pb.breakthrough.pct || 0)}% (${Math.ceil(pb.breakthrough.t)}s)`);
+  if (pb.poison > 0) activeBuffBadges.push(`☠️ Phế Đan -10% Tốc (${Math.ceil(pb.poison)}s)`);
+  const hasActivePillBuff = activeBuffBadges.length > 0;
+
+  const ringsHtml = (P.rings || []).map((r, idx) => {
+    if (!r) return `<div class="ring-pill empty">Ô ${idx + 1}: Trống</div>`;
+    const col = TIER_COLORS[r.tier] || '#ffd54a';
+    return `<div class="ring-pill" style="border-color:${col}"><span class="ring-dot" style="background:${col}"></span>${TIER_NAMES[r.tier]} · ${r.age.toLocaleString('vi-VN')} năm</div>`;
+  }).join('');
+
+  const attrRows = ATTR_META.map((m) => {
+    const baseVal = P.attrs[m.k] || 5;
+    const addVal = draft[m.k] || 0;
+    return `<div class="ui-stat-row">
+      <div style="min-width:0;flex:1">
+        <div style="font-size:13px;font-weight:800;color:#3d240f">${m.name}</div>
+        <div style="font-size:11.5px;color:#6e4e2e">${m.desc}</div>
+      </div>
+      <div style="font-size:15px;font-weight:800;color:#2b1d11;min-width:56px;text-align:right">
+        ${baseVal}${addVal > 0 ? `<span style="color:#1b873f;margin-left:3px">+${addVal}</span>` : ''}
+      </div>
+      <div style="display:flex;gap:5px;flex-shrink:0">
+        <button type="button" class="ui-btn ui-btn-xs ui-btn-gold" data-add="${m.k}:1"${availPts < 1 ? ' disabled' : ''}>+1</button>
+        <button type="button" class="ui-btn ui-btn-xs ui-btn-gold" data-add="${m.k}:5"${availPts < 5 ? ' disabled' : ''}>+5</button>
+      </div>
+    </div>`;
+  }).join('');
+
+  const bodyHtml = `
+    <div class="ui-cols-2-left">
+      <section class="ui-panel">
+        <div class="ui-panel-title">
+          <span>👤 ${P.name || 'Tu Sĩ'} · ${realmLabel(P.lv)}</span>
+          <span style="font-size:12px;color:#9a540c">Đạo Hạnh: <b>${st.daoHanh.toLocaleString('vi-VN')}</b></span>
+        </div>
+        <div class="ui-scroll" style="display:flex;flex-direction:column;gap:10px">
+          <div class="xx-preview-stage prof-stage" style="min-height:175px;margin:0">
+            <div class="xx-aura-ring"></div>
+            <div class="xx-paperdoll">
+              ${pantsCol ? `<div class="xx-pants-aura" style="--pcol:${pantsCol}"></div>` : ''}
+              <img class="xx-hero-img" src="assets/sprites/${heroSprite}.png" alt="Nhân vật">
+              <img class="xx-wpn-img ${getWeaponAuraProfile(P.eq && P.eq.weapon ? P.eq.weapon.enh : 0).cssClass}" src="assets/sprites/${wpnSprite}.png" alt="Vũ khí">
+            </div>
+            <div class="xx-outfit-lbl" title="${outfitLabel}">Trang phục: <b>${outfitLabel}</b></div>
+          </div>
+
+          <div class="prof-meta-card" style="margin:0">
+            <div><b>Danh hiệu:</b> ${title} · <b>Giới tính:</b> ${G.gender === 'female' ? 'Nữ' : 'Nam'}</div>
+            <div><b>Võ Hồn / Phái:</b> <span style="color:${sp.c};font-weight:800">${sp.n}</span> · <b>Tầm:</b> ${sp.basicRangeLabel || 'Cận chiến'}</div>
+            <div><b>Thiên Phú Luyện Đan:</b> ${P.alchemyTalent === 'dan_de' ? '<span style="color:#c62828;font-weight:800">🔥 Đan Đế (Tốc +30%, Tỷ lệ cao)</span>' : 'Tu Sĩ Thường'} · <b>Đan Lô:</b> ${activeFurnace ? activeFurnace.name : 'Lò Đồng'}</div>
+            <div class="prof-xp-wrap" style="margin-top:4px">
+              <span>Tu Vi: ${Math.floor(P.xp)} / ${need} (${xpPct}%)</span>
+              <div class="prof-xp-bar"><div style="width:${xpPct}%"></div></div>
+            </div>
+          </div>
+
+          <div class="ui-status-banner ${injured ? 'ui-status-warn' : 'ui-status-ok'}">
+            ${injured
+              ? `<b>⚠️ Thương Tổn Căn Cốt:</b> HP ×${Math.round(rbPen.hpMult * 100)}%, Công ×${Math.round(rbPen.atkMult * 100)}%, Tu Vi ×${Math.round(rbPen.meditationMult * 100)}%, Phản phệ ${Math.round(rbPen.backlashChance * 100)}%. Cần dùng Đan Sử Thi/Thần hoặc Phế Công Học Lại (tab Võ Học).`
+              : `<b>✦ Căn Cốt Khỏe Mạnh:</b> Kinh mạch thông suốt, không bị xung khắc công pháp.`}
+          </div>
+
+          <div>
+            <div style="font-size:12px;font-weight:800;color:#5c3718;margin-bottom:5px">Vòng Hồn Hoàn (${(P.rings || []).filter(Boolean).length}/${(P.rings || []).length})</div>
+            <div class="prof-rings">${ringsHtml}</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="ui-panel">
+        <div class="ui-panel-title">
+          <span>✨ Cộng Điểm Tiềm Năng (Khả dụng: <b style="color:#b45309">${availPts}</b>)</span>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button type="button" class="ui-btn ui-btn-xs ui-btn-gold" data-confirm="1"${draftSum === 0 ? ' disabled' : ''}>Xác nhận (+${draftSum})</button>
+            <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" data-clear-draft="1"${draftSum === 0 ? ' disabled' : ''}>Hủy chọn</button>
+            <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" data-reset-stats="1" title="Tẩy toàn bộ điểm đã cộng (${RESET_FEE} LT)">Tẩy Điểm (${RESET_FEE} LT)</button>
+          </div>
+        </div>
+
+        <div class="ui-scroll" style="display:flex;flex-direction:column;gap:10px">
+          <div>${attrRows}</div>
+
+          <div>
+            <div style="font-size:12.5px;font-weight:800;color:#5c3718;margin-bottom:6px">
+              📊 Chỉ Số Chiến Đấu Chi Tiết (Gốc + Điểm + Trang Bị${hasActivePillBuff ? ' + Buff Đan Tạm' : ''} = Tổng)
+            </div>
+            ${hasActivePillBuff ? `<div class="ui-status-banner ui-status-ok" style="margin-bottom:6px">🧪 <b>Buff Đan / Đan Lô đang hiệu lực:</b> ${activeBuffBadges.join(' · ')}</div>` : ''}
+            <div class="ui-combat-grid">
+              <div class="ui-combat-cell"><span>Máu tối đa</span><span>${st.hp.base} + ${st.hp.attr} + ${st.hp.eq} = <b>${st.hp.total}</b></span></div>
+              <div class="ui-combat-cell"><span>Nội Năng</span><span>${st.mp.base} + ${st.mp.attr} + ${st.mp.eq} = <b>${st.mp.total}</b> (+${st.mpRegen}/s)</span></div>
+              <div class="ui-combat-cell"><span>Cương Khí</span><span>${st.guard.base} + ${st.guard.attr} + ${st.guard.eq} = <b>${st.guard.total}</b></span></div>
+              <div class="ui-combat-cell"><span>Công Vật Lý</span><span>${st.atk.base} + ${st.atk.attr} + ${st.atk.eq}${pb.atk && pb.atk.t > 0 ? ` ×${(pb.atk.mult || 1).toFixed(2)}` : ''} = <b>${st.atk.total}</b></span></div>
+              <div class="ui-combat-cell"><span>Công Hồn Kỹ</span><span>${st.skillAtk.base} + ${st.skillAtk.attr} + ${st.skillAtk.eq} = <b>${st.skillAtk.total}</b></span></div>
+              <div class="ui-combat-cell"><span>Phòng Thủ</span><span>${st.def.base} + ${st.def.attr} + ${st.def.eq}${pb.def && pb.def.t > 0 ? ` (+${Math.round((pb.def.pct || 0) * 100)}% giảm ST)` : ''} = <b>${st.def.total}</b></span></div>
+              <div class="ui-combat-cell"><span>Bạo Kích</span><span><b>${st.critChance}%</b> (ST ×${st.critDmg}%)</span></div>
+              <div class="ui-combat-cell"><span>Né Tránh / Tốc</span><span><b>${st.dodge}%</b> · <b>${st.moveSpd}</b> px/s</span></div>
+              <div class="ui-combat-cell"><span>Kháng Độ Kiếp</span><span>Giảm <b>${st.tribResist}%</b> ST Lôi Kiếp</span></div>
+              <div class="ui-combat-cell"><span>Kỹ năng đã học</span><span><b>${(P.learnedSkills || []).length}/15</b> kỹ năng</span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  `;
+
+  openPage(G, {
+    id: 'profile',
+    icon: '👤',
+    title: 'Hồ Sơ & Thuộc Tính Nhân Vật',
+    subtitle: `${P.name || 'Tu Sĩ'} · ${realmLabel(P.lv)} · ${sp.n}`,
+    theme: 'parchment',
+    tabs: getCharacterNavTabs(P),
+    activeTab: 'profile',
+    onTab: (tabId) => {
+      if (tabId === 'profile') return;
+      handleCharacterNavTab(G, tabId);
+    },
+    bodyHtml,
+    footerLeftHtml: `<span class="ui-hk-hint"><b>C</b> Hồ Sơ · <b>I</b> Túi · <b>K</b> Võ Học · <b>R</b> Cưỡi Thú · <b>ESC</b> Đóng</span>`,
+    footerRightHtml: `
+      <button type="button" class="ui-btn ui-btn-sm ui-btn-sec" data-ctrlmode="1">${G.controlMode === 'pc' ? '🖥 Chế độ PC' : '📱 Chế độ Mobile'}</button>
+      <button type="button" class="ui-btn ui-btn-sm ui-btn-danger" data-logout="1">Đăng xuất</button>
+    `,
+    reopen: () => openProfile(G, draft),
+    onMount: (pageEl) => {
+      pageEl.onclick = (ev) => {
+        const b = ev.target.closest('button');
+        if (!b || b.dataset.uitab || b.dataset.uiClose || b.dataset.uiBack || b.dataset.pageClose) return;
+        audio.playUI();
+
+        if (b.dataset.ctrlmode) {
+          G.toggleControlMode();
+          openProfile(G, draft);
+          return;
+        }
+        if (b.dataset.logout) {
+          closeAllPages(G);
+          G.logoutAccount();
+          return;
+        }
+        if (b.dataset.add) {
+          const [k, amtStr] = b.dataset.add.split(':');
+          const amt = Math.min(availPts, +amtStr);
+          if (amt > 0) {
+            draft[k] = (draft[k] || 0) + amt;
+            openProfile(G, draft);
+          }
+          return;
+        }
+        if (b.dataset.clearDraft) {
+          openProfile(G, { str: 0, spi: 0, con: 0, agi: 0, men: 0 });
+          return;
+        }
+        if (b.dataset.confirm && draftSum > 0) {
+          for (const k of Object.keys(draft)) {
+            P.attrs[k] = (P.attrs[k] || 5) + draft[k];
+          }
+          P.statPts = Math.max(0, (P.statPts || 0) - draftSum);
+          P.spentPts = (P.spentPts || 0) + draftSum;
+          recalcStats(P);
+          P.hp = Math.min(P.mhp, P.hp + draft.con * 14);
+          P.mp = Math.min(P.mmp, P.mp + draft.spi * 8);
+          audio.playBreakthrough();
+          G.say(`Đã cộng ${draftSum} điểm thuộc tính! Đạo Hạnh tăng lên ${getDetailedStats(P).daoHanh.toLocaleString('vi-VN')}.`, 3.5);
+          G.autoSave();
+          openProfile(G);
+          return;
+        }
+        if (b.dataset.resetStats) {
+          if ((P.spentPts || 0) <= 0) {
+            G.say('Bạn chưa cộng điểm tiềm năng nào để tẩy.', 2.5);
+            return;
+          }
+          if (P.gold < RESET_FEE) {
+            G.say(`Cần ${RESET_FEE} Linh Thạch để Tẩy Điểm!`, 3);
+            return;
+          }
+          P.gold -= RESET_FEE;
+          P.statPts = (P.statPts || 0) + P.spentPts;
+          P.spentPts = 0;
+          P.attrs = { str: 5, spi: 5, con: 5, agi: 5, men: 5 };
+          const removed = unequipInvalidGear(P);
+          recalcStats(P);
+          audio.playSkill();
+          if (removed.length > 0) {
+            G.say(`Đã Tẩy Điểm! Tự động tháo về túi ${removed.length} món không còn đủ chỉ số: ${removed.join(', ')}.`, 4.5);
+          } else {
+            G.say('Đã Tẩy Điểm thành công! Toàn bộ điểm tiềm năng đã được hoàn trả.', 3.5);
+          }
+          G.autoSave();
+          openProfile(G);
+        }
+      };
+    },
+  });
+}

@@ -1,0 +1,361 @@
+import { audio } from './audio.js';
+
+/**
+ * Centralized Full-Page UI Layer Manager for Đấu Tu Đại Lục.
+ * - Strict z-index layering:
+ *   1: Canvas | 10-30: HUD | 1000: Full-Page UI | 1200: Sub-overlay/Tooltip | 1400: Toast
+ * - Auto-toggles `body.ui-page-open` whenever ANY page or legacy `#ov` is open so HUD never overlaps.
+ * - Single active page stack with clean `← Quay lại` (sub-page) and `ESC` / `×` handling.
+ */
+
+let backdropEl = null;
+let toastEl = null;
+let activePage = null; // { id, reopen, onClose, onEsc }
+const pageStack = [];  // array of { id, reopen }
+let boundG = null;
+let initialized = false;
+
+function ensureDom() {
+  if (!backdropEl) {
+    backdropEl = document.getElementById('uiPageBackdrop');
+    if (!backdropEl) {
+      backdropEl = document.createElement('div');
+      backdropEl.id = 'uiPageBackdrop';
+      backdropEl.className = 'ui-page-backdrop';
+      backdropEl.hidden = true;
+      document.body.appendChild(backdropEl);
+    }
+  }
+  if (!toastEl) {
+    toastEl = document.getElementById('uiToastLayer');
+    if (!toastEl) {
+      toastEl = document.createElement('div');
+      toastEl.id = 'uiToastLayer';
+      toastEl.className = 'ui-toast-layer';
+      document.body.appendChild(toastEl);
+    }
+  }
+  return backdropEl;
+}
+
+export function syncHudVisibility(G = boundG) {
+  const ov = (G && G.ov) || document.getElementById('ov');
+  const pageVisible = !!(backdropEl && !backdropEl.hidden);
+  const ovVisible = !!(ov && !ov.hidden);
+  const isOpen = pageVisible || ovVisible;
+  document.body.classList.toggle('ui-page-open', isOpen);
+}
+
+export function isAnyPageOpen(G = boundG) {
+  const ov = (G && G.ov) || document.getElementById('ov');
+  return !!((backdropEl && !backdropEl.hidden) || (ov && !ov.hidden));
+}
+
+export function initUIManager(G) {
+  boundG = G;
+  ensureDom();
+  if (initialized) {
+    syncHudVisibility(G);
+    return;
+  }
+  initialized = true;
+
+  // Observe legacy #ov hidden/attribute mutations so UI-2 modals also auto-hide HUD cleanly
+  const ov = (G && G.ov) || document.getElementById('ov');
+  if (ov && typeof MutationObserver !== 'undefined') {
+    const mo = new MutationObserver(() => syncHudVisibility(boundG));
+    mo.observe(ov, { attributes: true, attributeFilter: ['hidden', 'class', 'style'] });
+  }
+
+  // Global ESC handler (capture phase so it works reliably across all pages)
+  window.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    const g = boundG;
+    if (!g) return;
+    // Do not close auth / character creator when player has not entered the world yet
+    if (!g.P) return;
+
+    if (backdropEl && !backdropEl.hidden) {
+      e.preventDefault();
+      e.stopPropagation();
+      audio.playUI();
+      if (activePage && typeof activePage.onEsc === 'function') {
+        const handled = activePage.onEsc();
+        if (handled) return;
+      }
+      if (pageStack.length > 0) {
+        goBackPage(g);
+      } else {
+        closeAllPages(g);
+      }
+      return;
+    }
+
+    // Also allow ESC to close legacy #ov modals when in-game
+    if (g.ov && !g.ov.hidden) {
+      e.preventDefault();
+      e.stopPropagation();
+      audio.playUI();
+      g.ov.hidden = true;
+      g.ov.classList.remove('xianxia-modal', 'bag-mode');
+      g.pause = 0;
+      syncHudVisibility(g);
+    }
+  }, true);
+
+  // Backdrop click outside the page window closes cleanly
+  backdropEl.addEventListener('mousedown', (e) => {
+    if (e.target === backdropEl && boundG && boundG.P) {
+      audio.playUI();
+      closeAllPages(boundG);
+    }
+  });
+
+  syncHudVisibility(G);
+}
+
+/**
+ * Open a full-screen Xianxia UI Page.
+ * @param {object} G - Game state
+ * @param {object} cfg - Page configuration
+ */
+export function openPage(G, cfg) {
+  if (!G) return null;
+  initUIManager(G);
+  const root = ensureDom();
+
+  // Cleanup previous active page
+  if (activePage) {
+    if (cfg.isSubPage && activePage.reopen && activePage.id !== cfg.id) {
+      pageStack.push({ id: activePage.id, reopen: activePage.reopen });
+    } else if (!cfg.isSubPage && activePage.id !== cfg.id) {
+      pageStack.length = 0;
+    }
+    if (typeof activePage.onClose === 'function') {
+      try { activePage.onClose(); } catch { /* ignore cleanup error */ }
+    }
+  } else if (!cfg.isSubPage) {
+    pageStack.length = 0;
+  }
+
+  // Hide legacy #ov if open
+  if (G.ov && !G.ov.hidden) {
+    G.ov.hidden = true;
+    G.ov.classList.remove('xianxia-modal', 'bag-mode');
+  }
+
+  G.pause = 1;
+  const theme = cfg.theme === 'parchment' ? 'ui-theme-parchment' : 'ui-theme-ink';
+  const showBack = pageStack.length > 0 || !!cfg.onBack;
+
+  const tabsHtml = Array.isArray(cfg.tabs) && cfg.tabs.length > 0
+    ? `<nav class="ui-nav-tabs" role="tablist">
+        ${cfg.tabs.map((t) => `
+          <button type="button" class="ui-nav-tab ${t.id === cfg.activeTab ? 'active' : ''}" data-uitab="${t.id}" role="tab" aria-selected="${t.id === cfg.activeTab ? 'true' : 'false'}">
+            ${t.icon ? `<span class="ui-tab-ico">${t.icon}</span>` : ''}<span>${t.label}</span>${t.badge ? `<span class="ui-tab-badge">${t.badge}</span>` : ''}
+          </button>
+        `).join('')}
+      </nav>`
+    : '';
+
+  const defaultResources = G.P
+    ? `<div class="ui-res-pills">
+        <span class="ui-res-pill" title="Linh Thạch"><img src="assets/sprites/ico_spirit_stone.png" alt="LT"><span>${(G.P.gold || 0).toLocaleString('vi-VN')}</span></span>
+        <span class="ui-res-pill" title="Hồn Tinh"><img src="assets/sprites/ico_soul_crystal.png" alt="HT"><span>${(G.P.spiritCrystal || 0).toLocaleString('vi-VN')}</span></span>
+      </div>`
+    : '';
+
+  const resourcesHtml = cfg.resourcesHtml !== undefined ? cfg.resourcesHtml : defaultResources;
+
+  root.innerHTML = `
+    <div class="ui-page ${theme} ${cfg.pageClass || ''}" data-page-id="${cfg.id || 'page'}" role="dialog" aria-modal="true">
+      <header class="ui-header">
+        <div class="ui-header-left">
+          ${showBack ? `<button type="button" class="ui-back-btn" data-ui-back="1" title="Quay lại">← ${cfg.backLabel || 'Quay lại'}</button>` : ''}
+          <div class="ui-title-block">
+            <h2 class="ui-title">${cfg.icon ? `<span class="ui-title-ico">${cfg.icon}</span>` : ''}${cfg.title || ''}</h2>
+            ${cfg.subtitle ? `<div class="ui-subtitle">${cfg.subtitle}</div>` : ''}
+          </div>
+        </div>
+        ${tabsHtml}
+        <div class="ui-header-right">
+          ${resourcesHtml}
+          <button type="button" class="ui-close-btn" data-ui-close="1" title="Đóng (ESC)" aria-label="Đóng">✕</button>
+        </div>
+      </header>
+      <main class="ui-body ${cfg.bodyClass || ''}">
+        ${cfg.bodyHtml || ''}
+      </main>
+      <footer class="ui-footer">
+        <div class="ui-footer-left">${cfg.footerLeftHtml || '<span class="ui-hk-hint">Nhấn <b>ESC</b> hoặc <b>✕</b> để đóng</span>'}</div>
+        <div class="ui-footer-right">${cfg.footerRightHtml || ''}</div>
+      </footer>
+    </div>
+  `;
+
+  root.hidden = false;
+  syncHudVisibility(G);
+
+  const pageEl = root.querySelector('.ui-page');
+
+  activePage = {
+    id: cfg.id || 'page',
+    reopen: cfg.reopen || null,
+    onClose: cfg.onClose || null,
+    onEsc: cfg.onEsc || null,
+  };
+
+  // Wire header controls
+  const closeBtn = pageEl.querySelector('[data-ui-close]');
+  if (closeBtn) {
+    closeBtn.onclick = () => {
+      audio.playUI();
+      closeAllPages(G);
+    };
+  }
+  const backBtn = pageEl.querySelector('[data-ui-back]');
+  if (backBtn) {
+    backBtn.onclick = () => {
+      audio.playUI();
+      if (typeof cfg.onBack === 'function') {
+        cfg.onBack();
+      } else {
+        goBackPage(G);
+      }
+    };
+  }
+  if (typeof cfg.onTab === 'function') {
+    pageEl.querySelectorAll('[data-uitab]').forEach((btn) => {
+      btn.onclick = () => {
+        audio.playUI();
+        cfg.onTab(btn.dataset.uitab);
+      };
+    });
+  }
+
+  // Wire any generic close button inside body/footer
+  pageEl.querySelectorAll('[data-page-close]').forEach((btn) => {
+    btn.onclick = () => {
+      audio.playUI();
+      closeAllPages(G);
+    };
+  });
+
+  if (typeof cfg.onMount === 'function') {
+    cfg.onMount(pageEl, {
+      close: () => closeAllPages(G),
+      goBack: () => goBackPage(G),
+    });
+  }
+
+  return pageEl;
+}
+
+export function goBackPage(G = boundG) {
+  if (activePage && typeof activePage.onClose === 'function') {
+    try { activePage.onClose(); } catch { /* ignore */ }
+  }
+  activePage = null;
+  const prev = pageStack.pop();
+  if (prev && typeof prev.reopen === 'function') {
+    prev.reopen();
+    return true;
+  }
+  closeAllPages(G);
+  return false;
+}
+
+export function closeAllPages(G = boundG) {
+  if (activePage && typeof activePage.onClose === 'function') {
+    try { activePage.onClose(); } catch { /* ignore */ }
+  }
+  activePage = null;
+  pageStack.length = 0;
+  if (backdropEl) {
+    backdropEl.hidden = true;
+    backdropEl.innerHTML = '';
+  }
+  if (G && G.ov) {
+    G.ov.hidden = true;
+    G.ov.classList.remove('xianxia-modal', 'bag-mode');
+  }
+  if (G && G.P) {
+    G.pause = 0;
+  }
+  syncHudVisibility(G);
+}
+
+/**
+ * Compatibility wrapper for `G.showModal(title, html)` used by UI-2 modules
+ * (Sect, Family, Homestead, CompanionAlchemy, SkillTeaching, etc.) so every
+ * modal immediately renders inside the isolated full-page frame and hides HUD.
+ */
+export function openLegacyModal(G, title, bodyHtml, opts = {}) {
+  return openPage(G, {
+    id: opts.id || `legacy_${String(title || '').slice(0, 24)}`,
+    title: title || 'Thông Tin',
+    theme: opts.theme || 'ink',
+    isSubPage: !!opts.isSubPage,
+    onBack: opts.onBack || null,
+    bodyClass: 'ui-legacy-body',
+    bodyHtml: `<div class="ui-legacy-scroll">${bodyHtml}</div>`,
+    footerRightHtml: `<button type="button" class="ui-btn ui-btn-sec" data-page-close="1">Đóng (ESC)</button>`,
+  });
+}
+
+/**
+ * Helper to build the shared primary character navigation tabs.
+ */
+export function getCharacterNavTabs(P) {
+  const pts = (P && P.statPts) || 0;
+  return [
+    { id: 'bag', icon: '🎒', label: 'Túi Đồ' },
+    { id: 'warehouse', icon: '📦', label: 'Kho Đồ' },
+    { id: 'profile', icon: '👤', label: 'Thuộc Tính', badge: pts > 0 ? `+${pts}` : '' },
+    { id: 'martialArts', icon: '🥋', label: 'Võ Học' },
+    { id: 'mounts', icon: '🐎', label: 'Thú Cưỡi' },
+    { id: 'worldMap', icon: '🗺️', label: 'Bản Đồ' },
+    { id: 'settings', icon: '⚙️', label: 'Cài Đặt' },
+  ];
+}
+
+export function handleCharacterNavTab(G, tabId) {
+  if (!G) return;
+  if (tabId === 'bag') G.openBag?.('bag');
+  else if (tabId === 'warehouse') G.openBag?.('warehouse');
+  else if (tabId === 'profile') G.openProfile?.();
+  else if (tabId === 'martialArts') G.openMartialArts?.();
+  else if (tabId === 'mounts') G.openMounts?.();
+  else if (tabId === 'worldMap') G.openWorldMap?.();
+  else if (tabId === 'settings') G.openSettings?.();
+}
+
+export function getCommerceNavTabs(G) {
+  const stallCount = (G && G.stall && G.stall.items) ? G.stall.items.length : 0;
+  return [
+    { id: 'shop', icon: '🏮', label: 'Tụ Bảo Các' },
+    { id: 'stall', icon: '🏪', label: 'Sạp Hàng Cá Nhân', badge: stallCount > 0 ? `${stallCount}/8` : '' },
+    { id: 'market', icon: '⚖️', label: 'Chợ Liên Tài Khoản' },
+    { id: 'direct', icon: '🤝', label: 'Giao Dịch Trực Tiếp' },
+  ];
+}
+
+export function handleCommerceNavTab(G, tabId) {
+  if (!G) return;
+  if (tabId === 'shop') G.openShop?.('shop');
+  else if (tabId === 'stall') G.openStall?.();
+  else if (tabId === 'market') G.openMarket?.('market');
+  else if (tabId === 'direct') G.openMarket?.('direct');
+}
+
+export function showToast(msg, kind = 'info', durationMs = 2800) {
+  ensureDom();
+  const item = document.createElement('div');
+  item.className = `ui-toast ui-toast-${kind}`;
+  item.textContent = msg;
+  toastEl.appendChild(item);
+  setTimeout(() => {
+    item.classList.add('ui-toast-out');
+    setTimeout(() => item.remove(), 260);
+  }, durationMs);
+}

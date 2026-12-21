@@ -1,0 +1,497 @@
+import { getRootBonePenalties } from './rootBoneSystem.js';
+import { getEquippedSkill } from './skillLoadout.js';
+import { FACTION_BY_ID } from '../config/factions.js';
+import { getBasicAttackProfile } from '../config/basicAttackProfiles.js';
+import { spawnFactionSkillAnimation } from '../render/skillAnimations.js';
+import { TIER_COLORS, ringPowerMult, ringCdFactor } from '../config/constants.js';
+import { guardMax, playerAtk, playerSkillAtk, getDetailedStats } from '../entities/player.js';
+import { audio } from '../core/audio.js';
+import { isFlyingMounted, canLandHere } from './mounts.js';
+
+export function mitigate(dmg, atkLv, target) {
+  const mult = Math.max(0.12, Math.min(3.0, Math.pow(1.13, atkLv - (target.lv || 1))));
+  const attrDef = target.attrs ? Math.floor((target.attrs.con || 5) * 0.35) : 0;
+  const def = (target.ar || 0) + (target.ae || 0) + attrDef;
+  return Math.max(1, Math.round((dmg * mult) / (1 + def * 0.14 + (target.lv || 1) * 0.02)));
+}
+
+export function absorbGuard(target, dmg) {
+  if (target.gq == null) target.gq = guardMax(target);
+  target.gt = 3;
+  const absorbed = Math.min(target.gq, dmg);
+  target.gq -= absorbed;
+  if (absorbed > 0) target.guardFlash = 1.2;
+  return dmg - absorbed;
+}
+
+export function regenGuard(target, dt) {
+  if (target.guardFlash > 0) target.guardFlash = Math.max(0, target.guardFlash - dt);
+  if (target.gt > 0) target.gt -= dt;
+  else {
+    const mx = guardMax(target);
+    target.gq = Math.min(mx, (target.gq == null ? mx : target.gq) + (5 + (target.lv || 1)) * dt);
+  }
+}
+
+export function rollPlayerCrit(P, dmg) {
+  const st = getDetailedStats(P);
+  const isCrit = Math.random() * 100 < st.critChance;
+  return {
+    dmg: isCrit ? Math.round(dmg * (st.critDmg / 100)) : dmg,
+    isCrit,
+  };
+}
+
+export function findAimAngle(G, maxRange = 360) {
+  const { P, E } = G;
+  // In PC Mode, always aim directly toward mouse cursor in world space!
+  if (G.controlMode === 'pc' && G.mouseWorld && G.mouseWorld.valid) {
+    return Math.atan2(G.mouseWorld.y - P.y, G.mouseWorld.x - P.x);
+  }
+  let best = null;
+  let bd = maxRange;
+  for (const e of E) {
+    if (e.dead) continue;
+    if ((e.t === 'npc' && !e.hostile) || (e.t === 'guard' && !G.wanted)) continue;
+    const d = Math.hypot(e.x - P.x, e.y - P.y);
+    if (d < bd) { bd = d; best = e; }
+  }
+  return best ? Math.atan2(best.y - P.y, best.x - P.x) : P.face;
+}
+
+export function resolveAimTarget(G, range, aimOverride = null) {
+  const { P } = G;
+  if (aimOverride && aimOverride.angle != null) {
+    const a = aimOverride.angle;
+    if (aimOverride.targetX != null && aimOverride.targetY != null) {
+      const dx = aimOverride.targetX - P.x;
+      const dy = aimOverride.targetY - P.y;
+      const d = Math.hypot(dx, dy);
+      const clamped = Math.min(range, d);
+      const ang = d > 1 ? Math.atan2(dy, dx) : a;
+      return { angle: ang, x: P.x + Math.cos(ang) * clamped, y: P.y + Math.sin(ang) * clamped };
+    }
+    const dist = Math.min(range, aimOverride.dist != null ? aimOverride.dist : range * 0.72);
+    return { angle: a, x: P.x + Math.cos(a) * dist, y: P.y + Math.sin(a) * dist };
+  }
+
+  // PC mode: exact mouse world coordinates clamped to skill range
+  if (G.controlMode === 'pc' && G.mouseWorld && G.mouseWorld.valid) {
+    const dx = G.mouseWorld.x - P.x;
+    const dy = G.mouseWorld.y - P.y;
+    const d = Math.hypot(dx, dy);
+    const a = d > 1 ? Math.atan2(dy, dx) : P.face;
+    const clamped = Math.min(range, d);
+    return { angle: a, x: P.x + Math.cos(a) * clamped, y: P.y + Math.sin(a) * clamped };
+  }
+
+  // Mobile quick-tap: auto-target nearest enemy within range
+  let best = null;
+  let bd = range;
+  for (const e of G.E) {
+    if (e.dead) continue;
+    if ((e.t === 'npc' && !e.hostile) || (e.t === 'guard' && !G.wanted)) continue;
+    const d = Math.hypot(e.x - P.x, e.y - P.y);
+    if (d < bd) { bd = d; best = e; }
+  }
+  if (best) {
+    return { angle: Math.atan2(best.y - P.y, best.x - P.x), x: best.x, y: best.y };
+  }
+  const a = P.face;
+  return { angle: a, x: P.x + Math.cos(a) * Math.min(range, 160), y: P.y + Math.sin(a) * Math.min(range, 160) };
+}
+
+
+function dismountForCombat(G) {
+  const { P } = G;
+  if (!P || !P.mounted) return true;
+  if (isFlyingMounted(P) && !canLandHere(G, P.x, P.y)) {
+    G.say('Hãy bay vào đất liền trước khi tấn công!', 2.2);
+    return false;
+  }
+  P.mounted = false;
+  P.mountCombatLock = 1.5;
+  return true;
+}
+
+export function playerAttack(G, aimOverride = null) {
+  const { P, sp, E, FX } = G;
+  if (!P || P.ca > 0 || P.absorbing) return;
+  if (!dismountForCombat(G)) return;
+
+  const step = P.comboReset > 0 ? (P.comboStep + 1) % 3 : 0;
+  P.comboStep = step;
+  P.comboReset = 1.15;
+
+  const prof = getBasicAttackProfile(sp.id);
+  const isRanged = prof.mode.startsWith('ranged');
+  const basicRange = sp.basicRange || (isRanged ? 340 : 130);
+
+  P.ca = prof.cooldown + (prof.group === 'blade' && step === 2 ? 0.06 : 0);
+  const aim = resolveAimTarget(G, basicRange, aimOverride);
+  const a = aim.angle;
+  const rawA = playerAtk(P) * (step === 2 ? 1.24 : 1.0);
+  P.face = a;
+  if (Math.abs(Math.cos(a)) > 0.05) P.facingX = Math.cos(a) < 0 ? -1 : 1;
+  P.med = false;
+
+  P.animState = 'attack';
+  P.animDuration = prof.duration + (prof.group === 'blade' && step === 2 ? 0.05 : 0);
+  P.animTimer = P.animDuration;
+  P.activeSkillIdx = -1;
+  P.atkAnim = P.animDuration;
+  P.atkAngle = a;
+
+  const handOx = P.x + Math.cos(a) * 20;
+  const handOy = P.y + Math.sin(a) * 20;
+
+  // Ranged basic attacks — distinct shape, color, trail & launch VFX per faction (NO shared orange fireball)
+  if (isRanged) {
+    if (prof.mode === 'ranged_slash') {
+      audio.playAttack();
+      FX.push({ k: 'sword_slash', x: P.x, y: P.y, a, step, range: 64, life: 0.22, m: 0.22, c: prof.primary, c2: prof.secondary });
+    } else if (prof.mode === 'ranged_fan') {
+      audio.playAttack();
+      FX.push({ k: 'fan_sweep', x: P.x, y: P.y, a, step, range: 68, life: 0.26, m: 0.26, c: prof.primary, c2: prof.secondary });
+    } else if (prof.mode === 'ranged_cast') {
+      audio.playFireball();
+      FX.push({ k: 'cast_sigil', x: handOx, y: handOy, a, r: step === 2 ? 22 : 16, life: 0.24, m: 0.24, c: prof.primary, c2: prof.secondary });
+    } else {
+      audio.playAttack();
+    }
+
+    const spd = prof.speed || 500;
+    const life = Math.max(0.38, basicRange / spd);
+    const angles = [];
+    let dmgMult = 1.0;
+
+    if (prof.mode === 'ranged_fan' && step === 2) {
+      angles.push(a - 0.14, a, a + 0.14);
+      dmgMult = 0.56;
+    } else if (prof.dualOnFinisher && step === 2) {
+      angles.push(a - 0.065, a + 0.065);
+      dmgMult = 0.68;
+    } else {
+      angles.push(a + (step === 1 ? 0.025 : step === 2 ? -0.025 : 0));
+    }
+
+    for (const ang of angles) {
+      const { dmg, isCrit } = rollPlayerCrit(P, Math.max(1, Math.round(rawA * dmgMult)));
+      G.shoot(handOx, handOy, ang, spd, dmg, 'p', prof.primary, (prof.radius || 9) + (step === 2 ? 1.5 : 0), P.lv, 0, {
+        shape: prof.shape,
+        trail: prof.trail,
+        c2: prof.secondary,
+        step,
+        explode: prof.explode ? (step === 2 ? prof.explode + 12 : prof.explode) : 0,
+        life,
+        isCrit,
+      });
+    }
+
+    for (let k = 0; k < 3; k++) {
+      const spread = a + (Math.random() - 0.5) * 0.55;
+      FX.push({
+        k: 'p', x: handOx, y: handOy,
+        vx: Math.cos(spread) * (75 + Math.random() * 55),
+        vy: Math.sin(spread) * (75 + Math.random() * 55),
+        c: k % 2 === 0 ? prof.primary : prof.secondary,
+        r: 3.2, life: 0.2, m: 0.2,
+      });
+    }
+    if (step === 2 && prof.shake) G.shake = Math.max(G.shake || 0, prof.shake);
+    return;
+  }
+
+  // Melee basic attacks — distinct weapon swings, thrusts, cleaves, palms & claws
+  audio.playAttack();
+  const reach = basicRange + (step === 2 ? 18 : 0);
+
+  if (prof.mode === 'melee_vine') {
+    FX.push({ k: 'vine_whip', x: P.x, y: P.y, a, step, range: reach, life: 0.24, m: 0.24, c: prof.primary });
+    for (let k = 0; k < 5; k++) {
+      const ang = a + (Math.random() - 0.5) * 0.9;
+      const spd = 110 + Math.random() * 90;
+      FX.push({ k: 'leaf', x: P.x + Math.cos(a) * 28, y: P.y + Math.sin(a) * 28, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, rot: Math.random() * 6, c: '#7be495', life: 0.42, m: 0.42 });
+    }
+  } else if (prof.mode === 'melee_hammer') {
+    FX.push({ k: 'hammer_smash', x: P.x, y: P.y, a, step, enraged: P.buff > 0, life: 0.28, m: 0.28, c: P.buff > 0 ? '#ffab40' : prof.primary });
+    if (step === 2) {
+      const ix = P.x + Math.cos(a) * 56;
+      const iy = P.y + Math.sin(a) * 56;
+      G.shake = Math.max(G.shake || 0, prof.shake || 0.22);
+      FX.push({ k: 'fissure', x: ix, y: iy, r: 62, c: prof.primary, life: 0.65, m: 0.65 });
+      for (let k = 0; k < 7; k++) {
+        const ang = Math.random() * Math.PI * 2;
+        FX.push({ k: 'dust', x: ix, y: iy, vx: Math.cos(ang) * 70, vy: Math.sin(ang) * 70, r: 5, c: 'rgba(195,180,150,0.8)', life: 0.4, m: 0.4 });
+      }
+    }
+  } else if (prof.mode === 'melee_cleave') {
+    FX.push({ k: 'blade_cleave', x: P.x, y: P.y, a, step, range: Math.min(96, reach * 0.68), life: 0.26, m: 0.26, c: prof.primary, c2: prof.secondary });
+    if (step === 2) G.shake = Math.max(G.shake || 0, prof.shake || 0.14);
+  } else if (prof.mode === 'melee_thrust') {
+    FX.push({ k: 'spear_thrust', x: P.x, y: P.y, a, step, range: Math.min(118, reach * 0.78), life: 0.24, m: 0.24, c: prof.primary, c2: prof.secondary });
+    if (step === 2) G.shake = Math.max(G.shake || 0, prof.shake || 0.08);
+  } else if (prof.mode === 'melee_palm') {
+    FX.push({ k: 'palm_shockwave', x: P.x, y: P.y, a, step, range: Math.min(88, reach * 0.68), life: 0.24, m: 0.24, c: prof.primary, c2: prof.secondary });
+    if (step === 2) G.shake = Math.max(G.shake || 0, prof.shake || 0.12);
+  } else if (prof.mode === 'melee_claw') {
+    FX.push({ k: 'claw_slash', x: P.x, y: P.y, a, step, range: Math.min(82, reach * 0.65), life: 0.22, m: 0.22, c: prof.primary, c2: prof.secondary });
+  } else {
+    FX.push({ k: 'sword_slash', x: P.x, y: P.y, a, step, range: 66, life: 0.22, m: 0.22, c: prof.primary, c2: prof.secondary });
+  }
+
+  for (const e of E) {
+    if (e.dead) continue;
+    const dist = Math.hypot(e.x - P.x, e.y - P.y);
+    const g = Math.abs(((Math.atan2(e.y - P.y, e.x - P.x) - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+    const arc = prof.arc || 1.2;
+    if (dist < reach + e.r && g < arc) {
+      const { dmg, isCrit } = rollPlayerCrit(P, rawA);
+      G.hurtEnemy(e, dmg, false, isCrit);
+    }
+  }
+}
+
+export function castSkill(G, i, aimOverride = null) {
+  const { P, sp, E, FX } = G;
+  if (!P || P.absorbing) return;
+  if (!Array.isArray(P.cd) || P.cd.length < 7) P.cd = [0, 0, 0, 0, 0, 0, 0];
+  if (!Array.isArray(P.rings) || P.rings.length < 7) {
+    P.rings = [...(P.rings || []), null, null, null, null, null, null, null].slice(0, 7);
+  }
+  const s = getEquippedSkill(P, sp, i);
+  if (!s) {
+    G.say('Ô kỹ năng này chưa được trang bị! Bấm K (Võ Học) để gắn chiêu.', 2.5);
+    return;
+  }
+  const ring = P.rings[i];
+  if ((P.cd[i] || 0) > 0) return;
+  if (P.mp < (s.c || 0)) {
+    G.say('Không đủ Nội Năng để thi triển chiêu này!', 1.8);
+    return;
+  }
+  if (!dismountForCombat(G)) return;
+
+  const skillFaction = (s.factionId && FACTION_BY_ID[s.factionId]) || sp;
+  const branch = ring ? ((s.branches || []).find((b) => b.id === ring.branchId) || {}) : {};
+  const pMult = (ring ? ringPowerMult(ring) : 1.0) * (branch.dMult || 1);
+  const cdFactor = ring ? ringCdFactor(ring) : 1.0;
+  const skillRange = s.range || s.r || 260;
+
+  P.mp -= (s.c || 0);
+  P.cd[i] = (s.cd || 4) * cdFactor;
+  P.med = false;
+
+  const aim = resolveAimTarget(G, skillRange, aimOverride);
+  const a = aim.angle;
+  const A = playerSkillAtk(P);
+  const sig = skillFaction && skillFaction.visualSignature;
+  const c = (ring && TIER_COLORS[ring.tier]) || (sig && sig.primaryColor) || '#ffd54a';
+  P.face = a;
+  if (Math.abs(Math.cos(a)) > 0.05) P.facingX = Math.cos(a) < 0 ? -1 : 1;
+
+  P.animState = 'cast';
+  P.activeSkillIdx = i;
+  P.animDuration = (s.role === 'ultimate' || i >= 5) ? 0.68 : 0.46;
+  P.animTimer = P.animDuration;
+  P.atkAnim = 0.30;
+  P.atkAngle = a;
+
+  const skillName = branch.name ? `${s.n} · ${branch.name}` : s.n;
+  FX.push({ k: 't', x: P.x, y: P.y - 46, txt: skillName, c, life: 1.35, m: 1.35 });
+
+  // Root Bone Injury backlash (5% Max HP damage occasionally when casting skills)
+  const rbPen = getRootBonePenalties(P);
+  if (rbPen.active && Math.random() < rbPen.backlashChance) {
+    const blDmg = Math.max(5, Math.round(P.mhp * rbPen.backlashHpPct));
+    P.hp = Math.max(1, P.hp - blDmg);
+    FX.push({ k: 't', x: P.x, y: P.y - 62, txt: `💔 Tẩu Hỏa Phản Phệ -${blDmg}`, c: '#ff1744', life: 1.4, m: 1.4 });
+  }
+
+  // Spawn signature multi-layer faction & skill-role animation
+  spawnFactionSkillAnimation(G, skillFaction, s, aim, i);
+
+  // 0. DASH / BLINK STRIKE SKILLS (role === 'dash' or t === 'dash')
+  if (s.t === 'dash') {
+    audio.playDash ? audio.playDash() : audio.playSkill();
+    const dashDist = Math.min(skillRange, 220);
+    const startX = P.x;
+    const startY = P.y;
+    const endX = P.x + Math.cos(a) * dashDist;
+    const endY = P.y + Math.sin(a) * dashDist;
+    P.x = endX;
+    P.y = endY;
+    P.inv = Math.max(P.inv || 0, 0.35);
+    for (const e of E) {
+      if (e.dead) continue;
+      // Point-to-segment distance along dash trajectory
+      const vx = endX - startX, vy = endY - startY;
+      const len2 = vx * vx + vy * vy || 1;
+      const tProj = Math.max(0, Math.min(1, ((e.x - startX) * vx + (e.y - startY) * vy) / len2));
+      const px = startX + tProj * vx;
+      const py = startY + tProj * vy;
+      if (Math.hypot(e.x - px, e.y - py) < (s.width || 48) + e.r) {
+        const { dmg, isCrit } = rollPlayerCrit(P, A * (s.d || 1.6) * pMult);
+        G.hurtEnemy(e, dmg, false, isCrit);
+        if (s.s) e.slow = Math.max(e.slow || 0, s.s);
+      }
+    }
+    return;
+  }
+
+  // 1. HEAL SKILLS
+  if (s.t === 'heal') {
+    audio.playHeal();
+    const heal = Math.round((s.d + P.lv * 7 + (P.attrs ? P.attrs.spi * 3 : 0)) * (branch.hMult || 1) * Math.max(1, (ring ? ringPowerMult(ring) : 1) * 0.7));
+    P.hp = Math.min(P.mhp, P.hp + heal);
+    FX.push({ k: 't', x: P.x, y: P.y - 26, txt: `+${heal}`, c: '#69f0ae', life: 0.95, m: 0.95 });
+
+    if (sp.id === 'hoaphuonghoang') {
+      FX.push({ k: 'phoenix_cocoon', x: P.x, y: P.y, r: 78, life: 0.9, m: 0.9 });
+    } else {
+      FX.push({ k: 'life_pillar', x: P.x, y: P.y, r: 74, life: 0.95, m: 0.95 });
+    }
+
+    if (branch.fullGuard) { P.gq = guardMax(P); P.guardFlash = 1.2; }
+    if (branch.healComp && G.companions) {
+      for (const comp of G.companions) {
+        if (comp.downTimer <= 0) comp.hp = Math.min(comp.mhp, comp.hp + heal);
+      }
+    }
+    if (branch.burnNova) {
+      FX.push({ k: 'r', x: P.x, y: P.y, r: 155, c: '#ff7043', life: 0.55, m: 0.55 });
+      for (const e of E) {
+        if (!e.dead && Math.hypot(e.x - P.x, e.y - P.y) < 155 + e.r) {
+          G.hurtEnemy(e, A * 1.8, false);
+        }
+      }
+    }
+    return;
+  }
+
+  // 2. BUFF SKILLS
+  if (s.t === 'buff') {
+    audio.playSkill();
+    P.buff = branch.buffDur || s.d;
+    P.buffMult = branch.buffMult || 2.0;
+    G.shake = Math.max(G.shake || 0, 0.25);
+    FX.push({ k: 'rage_pillar', x: P.x, y: P.y, r: 95, life: 0.85, m: 0.85 });
+    if (branch.fullGuard) { P.gq = guardMax(P); P.guardFlash = 1.2; }
+    if (branch.selfHealPct) P.hp = Math.min(P.mhp, P.hp + Math.round(P.mhp * branch.selfHealPct));
+    return;
+  }
+
+  audio.playSkill();
+
+  // 3. AOE / TARGETED CIRCLE / CONE SKILLS
+  if (s.t === 'aoe' || branch.asAoe) {
+    const rad = (branch.r || s.aoeRadius || s.r || 150) * (branch.rMult || 1);
+    const isCircle = s.aimType === 'circle' && !branch.asAoe;
+    const isCone = s.aimType === 'cone';
+    const cx = isCircle ? aim.x : P.x;
+    const cy = isCircle ? aim.y : P.y;
+
+    if (sp.id === 'lamnganthao') {
+      if (i === 0) FX.push({ k: 'vine_bind', x: cx, y: cy, r: rad, life: 0.85, m: 0.85 });
+      else if (i === 1) FX.push({ k: 'vine_storm', x: cx, y: cy, r: rad, life: 0.85, m: 0.85 });
+      else { G.shake = Math.max(G.shake || 0, 0.32); FX.push({ k: 'vine_forest', x: cx, y: cy, r: rad, life: 1.05, m: 1.05 }); }
+    } else if (sp.id === 'haothienchuy') {
+      if (i === 0) { G.shake = Math.max(G.shake || 0, 0.26); FX.push({ k: 'hammer_cone', x: P.x, y: P.y, a, r: rad, life: 0.65, m: 0.65 }); }
+      else if (i === 1) { G.shake = Math.max(G.shake || 0, 0.4); FX.push({ k: 'sky_hammer', x: cx, y: cy, r: rad, life: 0.9, m: 0.9 }); }
+      else { G.shake = Math.max(G.shake || 0, 0.45); FX.push({ k: 'hammer_cyclone', x: cx, y: cy, r: rad, life: 1.05, m: 1.05 }); }
+    } else if (sp.id === 'hoaphuonghoang') {
+      G.shake = Math.max(G.shake || 0, 0.36);
+      FX.push({ k: 'phoenix_swoop', x: cx, y: cy, a, r: rad, life: 1.0, m: 1.0 });
+    } else {
+      FX.push({ k: 'r', x: cx, y: cy, r: rad, c, life: 0.55, m: 0.55 });
+    }
+
+    let totalDealt = 0;
+    for (const e of E) {
+      if (e.dead) continue;
+      const dist = Math.hypot(e.x - cx, e.y - cy);
+      let hit = dist < rad + e.r;
+      if (hit && isCone) {
+        const g = Math.abs(((Math.atan2(e.y - P.y, e.x - P.x) - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+        hit = g < (s.width || 1.35) * 0.65;
+      }
+      if (hit) {
+        const { dmg, isCrit } = rollPlayerCrit(P, A * s.d * pMult);
+        const dealt = G.hurtEnemy(e, dmg, false, isCrit);
+        totalDealt += dealt;
+        const slowDur = branch.slow || s.s || 0;
+        if (slowDur) e.slow = Math.max(e.slow || 0, slowDur);
+        if (sp.id === 'lamnganthao' && (i === 0 || i === 3)) {
+          e.rooted = Math.max(e.rooted || 0, slowDur || 3.2);
+        }
+      }
+    }
+    if (branch.lifesteal && totalDealt > 0) {
+      const h = Math.round(totalDealt * branch.lifesteal);
+      P.hp = Math.min(P.mhp, P.hp + h);
+      FX.push({ k: 't', x: P.x, y: P.y - 24, txt: `+${h}`, c: '#69f0ae', life: 0.8, m: 0.8 });
+    }
+    if (branch.selfHealPct) {
+      P.hp = Math.min(P.mhp, P.hp + Math.round(P.mhp * branch.selfHealPct));
+    }
+  } else if (s.t === 'bolt') {
+    const cnt = branch.multi || 1;
+    const spd = 480;
+    const life = Math.max(0.5, skillRange / spd);
+    for (let k = 0; k < cnt; k++) {
+      const off = cnt > 1 ? (k - 0.5) * 0.14 : 0;
+      const { dmg, isCrit } = rollPlayerCrit(P, A * s.d * pMult);
+      G.shoot(P.x + Math.cos(a) * 18, P.y + Math.sin(a) * 18, a + off, spd, dmg, 'p', '#ff5722', branch.bigBolt ? 16 : 13, P.lv, 0, {
+        trail: 'phoenix',
+        explode: branch.bigBolt ? 96 : 74,
+        life,
+        isCrit,
+      });
+    }
+  } else if (s.t === 'fan') {
+    FX.push({ k: 'phoenix_wings', x: P.x, y: P.y, a, life: 0.65, m: 0.65 });
+    const cnt = branch.fanCount || 6;
+    const spd = i === 3 ? 520 : 450;
+    const life = Math.max(0.55, skillRange / spd);
+    for (let k = 0; k < cnt; k++) {
+      const spread = i === 3 ? 0.11 : (cnt > 5 ? 0.16 : 0.2);
+      const { dmg, isCrit } = rollPlayerCrit(P, A * s.d * pMult);
+      G.shoot(P.x + Math.cos(a) * 14, P.y + Math.sin(a) * 14, a + (k - (cnt - 1) / 2) * spread, spd, dmg, 'p', '#ffab40', i === 3 ? 11 : 8, P.lv, branch.slow || 0, {
+        trail: i === 3 ? 'phoenix' : 'feather',
+        explode: i === 3 ? 54 : 36,
+        life,
+        isCrit,
+      });
+    }
+  }
+}
+
+export function playerDash(G) {
+  const { P } = G;
+  if (!P || P.cdash > 0 || P.st < 24) return;
+  const st = getDetailedStats(P);
+  P.st -= 24;
+  P.cdash = +(0.48 * st.dashCdMult).toFixed(2);
+  P.inv = 0.24;
+  P.dt = 0.18;
+  P.med = false;
+  P.animState = 'dash';
+  P.animDuration = 0.22;
+  P.animTimer = 0.22;
+  if (P.absorbing) {
+    P.absorbing = null;
+    G.say('Đã hủy hấp thụ Hồn Hoàn!', 2);
+  }
+  P.dv = { x: Math.cos(P.face) * 410, y: Math.sin(P.face) * 410 };
+  audio.playDash();
+  for (let i = 0; i < 6; i++) {
+    G.FX.push({
+      k: 'p',
+      x: P.x + (Math.random() - 0.5) * 16,
+      y: P.y + (Math.random() - 0.5) * 16,
+      vx: -Math.cos(P.face) * 60 + (Math.random() - 0.5) * 40,
+      vy: -Math.sin(P.face) * 60 + (Math.random() - 0.5) * 40,
+      c: G.sp.c, r: 4, life: 0.35, m: 0.35,
+    });
+  }
+}
