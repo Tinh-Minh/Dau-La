@@ -2,7 +2,7 @@ import { findAnyFurnaceHolder, detachFurnaceOwnership } from './companionAlchemy
 // Collapsible World Chat HUD + Full-Page Chat (Thế Giới / Mua Bán / Hệ Thống) with clickable Item Trade Cards
 import { chatService } from '../services/chatService.js';
 import { marketService } from '../services/marketService.js';
-import { ITEM_COLORS, getMarketPrice, addItemToBag } from '../config/items.js';
+import { MAX_BAG, ITEM_COLORS, getMarketPrice, addItemToBag, syncFurnaceOwnershipOnReceive } from '../config/items.js';
 import { audio } from '../core/audio.js';
 import { openPage, showToast } from '../core/uiManager.js';
 
@@ -10,13 +10,6 @@ let activeFullChatRefresh = null;
 
 function escapeHtml(s) {
   return (s || '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
-}
-
-function syncFurnaceOnBuy(P, item) {
-  if (item && item.kind === 'furnace' && item.furnaceId) {
-    if (!Array.isArray(P.ownedFurnaces)) P.ownedFurnaces = ['furnace_bronze'];
-    if (!P.ownedFurnaces.includes(item.furnaceId)) P.ownedFurnaces.push(item.furnaceId);
-  }
 }
 
 export function openFullChatPage(G, initialChannel = 'world') {
@@ -228,13 +221,18 @@ export function openFullChatPage(G, initialChannel = 'world') {
             return;
           }
           if (b.dataset.fchatbuy) {
+            if (G.P.bag.length >= MAX_BAG) {
+              showToast(`⚠ Túi đồ đã đầy (${G.P.bag.length}/${MAX_BAG})! Hãy dọn bớt chỗ trước khi mua.`, 'error', 3500);
+              return;
+            }
             const myUid = G.user ? G.user.id : 'guest_offline';
             const myName = G.P.name || (G.user ? G.user.displayName : 'Tu Sĩ');
             const res = await marketService.buyListing({ listingId: b.dataset.fchatbuy, buyerId: myUid, buyerName: myName, buyerGold: G.P.gold });
             if (!res.ok) { showToast(`⚠ ${res.error}`, 'error', 3500); return; }
-            G.P.gold -= res.price;
-            addItemToBag(G.P, res.item);
-            syncFurnaceOnBuy(G.P, res.item);
+            if (res.serverGold != null) G.P.gold = Number(res.serverGold);
+            else G.P.gold -= res.price;
+            if (!addItemToBag(G.P, res.item)) G.P.bag.push(res.item);
+            syncFurnaceOwnershipOnReceive(G.P, res.item);
             audio.playPickup();
             showToast(`✅ Đã mua [${res.item.n}] giá ${res.price} LT!`, 'success', 3800);
             G.say(`✅ Đã mua [${res.item.n}] từ kênh Chat giá ${res.price} LT!`, 4.5);
@@ -371,6 +369,10 @@ export function initWorldChatUI(G) {
       return;
     }
     if (b.dataset.chatbuy && G.P) {
+      if (G.P.bag.length >= MAX_BAG) {
+        G.say(`⚠ Túi đồ đã đầy (${G.P.bag.length}/${MAX_BAG})! Hãy dọn bớt chỗ trước khi mua.`, 3.5);
+        return;
+      }
       const uid = G.user ? G.user.id : 'guest_offline';
       const myName = G.P.name || (G.user ? G.user.displayName : 'Tu Sĩ');
       const res = await marketService.buyListing({ listingId: b.dataset.chatbuy, buyerId: uid, buyerName: myName, buyerGold: G.P.gold });
@@ -378,9 +380,10 @@ export function initWorldChatUI(G) {
         G.say(`⚠ ${res.error}`, 3.5);
         return;
       }
-      G.P.gold -= res.price;
-      addItemToBag(G.P, res.item);
-      syncFurnaceOnBuy(G.P, res.item);
+      if (res.serverGold != null) G.P.gold = Number(res.serverGold);
+      else G.P.gold -= res.price;
+      if (!addItemToBag(G.P, res.item)) G.P.bag.push(res.item);
+      syncFurnaceOwnershipOnReceive(G.P, res.item);
       audio.playPickup();
       G.say(`✅ Đã mua [${res.item.n}] từ kênh Chat giá ${res.price} LT!`, 4.5);
       G.autoSave();

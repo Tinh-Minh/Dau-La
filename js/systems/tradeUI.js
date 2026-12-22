@@ -3,7 +3,7 @@ import { transferDivineFurnaceOwnership } from '../config/furnaces.js';
 // Unified Trade Broker UI: Cross-Account Market (5% fee + Payouts) & Atomic 2-Sided Direct Trade
 import { marketService, MARKET_FEE_RATE } from '../services/marketService.js';
 import { chatService } from '../services/chatService.js';
-import { getMarketPrice, ITEM_COLORS, SLOTS, addItemToBag, makeItem, makeMaterial } from '../config/items.js';
+import { MAX_BAG, getMarketPrice, ITEM_COLORS, SLOTS, addItemToBag, canAddItemToBag, syncFurnaceOwnershipOnReceive, makeItem, makeMaterial } from '../config/items.js';
 import { getRegionalPriceBreakdown, getHotRegionSummary } from './economyEngine.js';
 import { getRegionAt } from '../config/worldData.js';
 import { audio } from '../core/audio.js';
@@ -50,12 +50,14 @@ export function openMarketAndTradeUI(G, initialTab = 'market') {
 
   const render = async () => {
     const pendingCount = await marketService.getPendingPayoutCount(uid);
+    let currentListings = [];
     let bodyHtml = '';
     let footerLeftHtml = `<span class="ui-hk-hint">Phí sàn Chợ: <b>${Math.round(MARKET_FEE_RATE * 100)}%</b> · Giao dịch thật giữa mọi tài khoản trên máy</span>`;
     let footerRightHtml = `<button type="button" class="ui-btn ui-btn-sec" data-page-close="1">Đóng (ESC)</button>`;
 
     if (viewMode === 'market') {
       const listings = await marketService.listListings({ slot: filterSlot, search: searchQ });
+      currentListings = listings;
 
       const marketListHtml = !listings.length
         ? `<div class="ui-inspector-empty">Không có tin đăng nào phù hợp.</div>`
@@ -283,15 +285,17 @@ export function openMarketAndTradeUI(G, initialTab = 'market') {
             return;
           }
           if (b.dataset.buy) {
+            const targetListing = currentListings.find((l) => l.id === b.dataset.buy);
+            if (targetListing ? !canAddItemToBag(G.P, targetListing.item) : G.P.bag.length >= MAX_BAG) {
+              showToast(`⚠ Túi đồ đã đầy (${G.P.bag.length}/${MAX_BAG})! Hãy dọn bớt ô trước khi mua.`, 'error', 3500);
+              return;
+            }
             const res = await marketService.buyListing({ listingId: b.dataset.buy, buyerId: uid, buyerName: myName, buyerGold: G.P.gold });
             if (!res.ok) { showToast(`⚠ ${res.error}`, 'error', 3500); return; }
             if (res.serverGold != null) G.P.gold = Number(res.serverGold);
             else G.P.gold -= res.price;
-            addItemToBag(G.P, res.item);
-            if (res.item && res.item.kind === 'furnace' && res.item.furnaceId) {
-              if (!Array.isArray(G.P.ownedFurnaces)) G.P.ownedFurnaces = ['furnace_bronze'];
-              if (!G.P.ownedFurnaces.includes(res.item.furnaceId)) G.P.ownedFurnaces.push(res.item.furnaceId);
-            }
+            if (!addItemToBag(G.P, res.item)) G.P.bag.push(res.item);
+            syncFurnaceOwnershipOnReceive(G.P, res.item);
             showToast(`✅ Mua thành công [${res.item.n}] giá ${res.price} LT!`, 'success', 3800);
             G.say(`✅ Mua thành công [${res.item.n}] từ ${res.sellerName} giá ${res.price} LT!`, 4.5);
             audio.playPickup();
@@ -301,13 +305,15 @@ export function openMarketAndTradeUI(G, initialTab = 'market') {
             return;
           }
           if (b.dataset.cancel) {
+            const targetMine = currentListings.find((l) => l.id === b.dataset.cancel);
+            if (targetMine ? !canAddItemToBag(G.P, targetMine.item) : G.P.bag.length >= MAX_BAG) {
+              showToast(`⚠ Túi đồ đã đầy (${G.P.bag.length}/${MAX_BAG})! Hãy dọn bớt ô trước khi gỡ hàng.`, 'error', 3500);
+              return;
+            }
             const res = await marketService.cancelListing({ listingId: b.dataset.cancel, sellerId: uid });
             if (res.ok) {
-              addItemToBag(G.P, res.item);
-              if (res.item && res.item.kind === 'furnace' && res.item.furnaceId) {
-                if (!Array.isArray(G.P.ownedFurnaces)) G.P.ownedFurnaces = ['furnace_bronze'];
-                if (!G.P.ownedFurnaces.includes(res.item.furnaceId)) G.P.ownedFurnaces.push(res.item.furnaceId);
-              }
+              if (!addItemToBag(G.P, res.item)) G.P.bag.push(res.item);
+              syncFurnaceOwnershipOnReceive(G.P, res.item);
               showToast(`Đã gỡ [${res.item.n}] về Túi.`, 'info');
               G.autoSave();
             }
@@ -378,6 +384,11 @@ export function openMarketAndTradeUI(G, initialTab = 'market') {
               }
             }
             const pItems = [...partnerOfferIndices].map((i) => partner.items[i]).filter(Boolean);
+            const projectedBagLen = G.P.bag.length - myItems.length + pItems.length;
+            if (projectedBagLen > MAX_BAG) {
+              showToast(`⚠ Túi đồ không đủ chỗ nhận ${pItems.length} vật phẩm (cần tối đa ${MAX_BAG} ô)!`, 'error', 3500);
+              return;
+            }
             const res = await marketService.executeAtomicDirectTrade({
               myItems, myGold: myOfferGold, partnerItems: pItems, partnerGold: partnerOfferGold, partnerName: partner.name,
             });
@@ -391,11 +402,8 @@ export function openMarketAndTradeUI(G, initialTab = 'market') {
             }
             G.P.gold = G.P.gold - res.givenGold + res.receivedGold;
             for (const it of res.receivedItems) {
-              addItemToBag(G.P, it);
-              if (it && it.kind === 'furnace' && it.furnaceId) {
-                if (!Array.isArray(G.P.ownedFurnaces)) G.P.ownedFurnaces = ['furnace_bronze'];
-                if (!G.P.ownedFurnaces.includes(it.furnaceId)) G.P.ownedFurnaces.push(it.furnaceId);
-              }
+              if (!addItemToBag(G.P, it)) G.P.bag.push(it);
+              syncFurnaceOwnershipOnReceive(G.P, it);
             }
             myOfferIndices.clear();
             myOfferGold = 0;

@@ -1,7 +1,8 @@
 // Auction House (Đấu Giá Hội) & Pawnshop / Loan System (Tiệm Cầm Đồ & Vay Nợ) — Batch 5
 // Periodic rare lots with live NPC bidders, equipment pawning with buyback, loans with due dates & debt penalties.
 
-import { makeItem, makeMaterial, getMarketPrice, addItemToBag, ITEM_COLORS } from '../config/items.js';
+import { makeItem, makeMaterial, getMarketPrice, addItemToBag, canAddItemToBag, syncFurnaceOwnershipOnReceive, ITEM_COLORS } from '../config/items.js';
+import { findAnyFurnaceHolder, detachFurnaceOwnership } from './companionAlchemy.js';
 import { getWorldClockInfo } from './worldClock.js';
 import { ensureEconomyState } from './economyEngine.js';
 import { spreadRumor } from './rumorEngine.js';
@@ -83,6 +84,9 @@ export function placeAuctionBid(G, lotId, rng = Math.random) {
   const myBid = lot.currentBid + step;
   if ((P.gold || 0) < myBid) {
     return { ok: false, msg: `Cần ít nhất ${myBid.toLocaleString('vi-VN')} LT để trả giá!` };
+  }
+  if (lot.roundsLeft <= 1 && !canAddItemToBag(P, lot.item)) {
+    return { ok: false, msg: 'Túi đồ đã đầy (125/125)! Hãy dọn bớt chỗ trước khi chốt đấu giá.' };
   }
 
   lot.currentBid = myBid;
@@ -172,11 +176,18 @@ export function pawnBagItem(G, bagIdx) {
   const it = P.bag[bagIdx];
   if (!it) return { ok: false, msg: 'Không tìm thấy vật phẩm.' };
   if (it.kind === 'furnace' && it.isDivineUnique) return { ok: false, msg: 'Không thể cầm cố Đan Lô Cấp Thần!' };
+  if (it.kind === 'furnace' && it.furnaceId) {
+    const holder = findAnyFurnaceHolder(P, it.furnaceId);
+    if (holder) {
+      return { ok: false, msg: `🔒 Đan Lô [${it.n}] đang được ${holder.name} trang bị! Hãy tháo/đổi lò khác trước khi cầm cố.` };
+    }
+  }
   const mRef = getMarketPrice(it) * (it.stack || 1);
   const payout = Math.max(10, Math.round(mRef * 0.60));
   const redeemPrice = Math.max(15, Math.round(mRef * 0.75));
   const ci = getWorldClockInfo(G.worldClock);
   P.bag.splice(bagIdx, 1);
+  if (it.kind === 'furnace' && it.furnaceId) detachFurnaceOwnership(P, it.furnaceId);
   P.gold = (P.gold || 0) + payout;
   P.pawnedItems.unshift({
     id: `pawn_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
@@ -199,6 +210,7 @@ export function redeemPawnedItem(G, pawnId) {
   if (!rec || rec.status !== 'pawned') return { ok: false, msg: 'Vật phẩm đã chuộc hoặc quá hạn.' };
   if ((P.gold || 0) < rec.redeemPrice) return { ok: false, msg: `Cần ${rec.redeemPrice} LT để chuộc lại.` };
   if (!addItemToBag(P, rec.item)) return { ok: false, msg: 'Túi đồ đã đầy (125/125)! Hãy dọn bớt chỗ trước khi chuộc đồ.' };
+  syncFurnaceOwnershipOnReceive(P, rec.item);
   P.gold -= rec.redeemPrice;
   rec.status = 'redeemed';
   audio.playPickup();

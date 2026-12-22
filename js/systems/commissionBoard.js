@@ -144,6 +144,22 @@ export function ensureCommissions(P, clock = null) {
   return P.commissions;
 }
 
+function isValidCommissionPill(it, minRank) {
+  if (!it) return false;
+  const isPill = Boolean(
+    it.isCraftedPill
+    || it.kind === 'crafted_pill'
+    || it.kind === 'hp_pill'
+    || it.kind === 'mp_pill'
+    || it.kind === 'tuvi_pill'
+  );
+  if (!isPill) return false;
+  if (it.isWaste || it.quality === 'waste' || it.pillQuality === 'waste') return false;
+  const qKey = it.quality || it.pillQuality || (it.isMarketPill ? 'low' : 'mid');
+  const q = QUALITY_RANK[qKey] ?? 1;
+  return q >= minRank;
+}
+
 export function canFulfillCommission(P, com) {
   if (!P || !com || !com.req) return { ok: false, progress: 'Không hợp lệ' };
   const r = com.req;
@@ -155,11 +171,7 @@ export function canFulfillCommission(P, com) {
     const minR = QUALITY_RANK[r.minQuality || 'low'] ?? 1;
     let count = 0;
     for (const it of (P.bag || [])) {
-      if (it && it.s === 'consumable' && !it.isWaste && it.quality !== 'waste' && it.pillQuality !== 'waste') {
-        const qKey = it.quality || it.pillQuality || 'mid';
-        const q = QUALITY_RANK[qKey] ?? 2;
-        if (q >= minR) count += (it.stack || 1);
-      }
+      if (isValidCommissionPill(it, minR)) count += (it.stack || 1);
     }
     const qLbl = QUALITY_LABEL[r.minQuality] || 'Đan thường+';
     return { ok: count >= r.qty, progress: `${Math.min(count, r.qty)}/${r.qty} (${qLbl})` };
@@ -206,10 +218,7 @@ export function turnInCommission(G, comId) {
     const minR = QUALITY_RANK[r.minQuality || 'low'] ?? 1;
     for (let i = P.bag.length - 1; i >= 0 && need > 0; i--) {
       const it = P.bag[i];
-      if (!it || it.s !== 'consumable' || it.isWaste || it.quality === 'waste' || it.pillQuality === 'waste') continue;
-      const qKey = it.quality || it.pillQuality || 'mid';
-      const q = QUALITY_RANK[qKey] ?? 2;
-      if (q < minR) continue;
+      if (!isValidCommissionPill(it, minR)) continue;
       const stk = it.stack || 1;
       if (stk <= need) {
         need -= stk;

@@ -1,7 +1,8 @@
-import { findDivineFurnaceHolder } from './companionAlchemy.js';
+import { findDivineFurnaceHolder, findAnyFurnaceHolder, detachFurnaceOwnership } from './companionAlchemy.js';
 import { learnPillRecipe } from '../config/pillRecipes100.js';
 import { FURNACES_32_BY_ID } from '../config/furnaces.js';
 import {
+  MAX_BAG, addItemToBag, canAddItemToBag,
   EQUIP_SLOTS, SLOTS, SLOT_ICONS, ITEM_COLORS, RARITY_NAMES,
   getCampItems, makeItem, makeConsumable, makeMaterial, checkItemRequirements,
   itemPowerScore, formatItemStats,
@@ -18,7 +19,7 @@ import { getPlayerOutfitSprite, getPlayerWeaponSprite } from '../core/assetLoade
 import { audio } from '../core/audio.js';
 import { openPage, closeAllPages, getCharacterNavTabs, handleCharacterNavTab, getCommerceNavTabs, handleCommerceNavTab, showToast } from '../core/uiManager.js';
 
-export const MAX_BAG = 125; // 5 pages × 25 slots
+export { MAX_BAG, addItemToBag, canAddItemToBag };
 const PAGE_SIZE = 25;
 
 let bagPage = 0;
@@ -46,7 +47,7 @@ export function maybeDropLoot(G, enemy) {
     const herbKind = lv >= 22 && Math.random() < 0.25 ? 'herb_10000' : lv >= 10 && Math.random() < 0.45 ? 'herb_1000' : 'herb_100';
     addItemToBag(G.P, makeMaterial(herbKind, enemy.boss ? 2 : 1));
   }
-  if (enemy.t === 'b' && Math.random() < (enemy.boss ? 0.90 : enemy.elite ? 0.55 : 0.28)) {
+  if ((enemy.t === 'wolf' || enemy.t === 'b') && Math.random() < (enemy.boss ? 0.90 : enemy.elite ? 0.55 : 0.28)) {
     addItemToBag(G.P, makeMaterial('beast_core', 1));
   }
   if (Math.random() < rate && G.P.bag.length < MAX_BAG) {
@@ -58,20 +59,6 @@ export function maybeDropLoot(G, enemy) {
     G.say(`Nhặt được ${it.n} (${RARITY_NAMES[it.t]}) — Bấm Túi (I) để xem.`, 4);
     audio.playPickup();
   }
-}
-
-export function addItemToBag(P, item) {
-  if (!item) return false;
-  if (item.s === 'consumable' || item.s === 'material') {
-    const ex = P.bag.find((x) => x.s === item.s && x.kind === item.kind && x.n === item.n);
-    if (ex) {
-      ex.stack = (ex.stack || 1) + (item.stack || 1);
-      return true;
-    }
-  }
-  if (P.bag.length >= MAX_BAG) return false;
-  P.bag.push(item);
-  return true;
 }
 
 export function usePotion(G) {
@@ -682,6 +669,14 @@ function renderBag(G) {
           const idx = +act.slice(9);
           if (!P.warehouse) P.warehouse = [];
           if (P.warehouse.length >= 25) { G.say('Kho đồ đã đầy (25/25)!', 2.5); return; }
+          const preview = P.bag[idx];
+          if (preview && preview.kind === 'furnace' && preview.furnaceId) {
+            const holder = findAnyFurnaceHolder(P, preview.furnaceId);
+            if (holder) {
+              G.say(`🔒 Đan Lô [${preview.n}] đang được ${holder.name} trang bị! Hãy tháo/đổi lò khác trước khi cất kho.`, 3.8);
+              return;
+            }
+          }
           const it = P.bag.splice(idx, 1)[0];
           if (it) {
             P.warehouse.push(it);
@@ -708,8 +703,22 @@ function renderBag(G) {
 
         if (act.startsWith('sell_bag:')) {
           const idx = +act.slice(9);
+          const preview = P.bag[idx];
+          if (!preview) return;
+          if (preview.kind === 'furnace' && preview.isDivineUnique) {
+            G.say(`🔒 Không thể bán Đan Lô Cấp Thần [${preview.n}] cho tiệm tạp hóa! Hãy bày Sạp hoặc đăng Chợ.`, 4);
+            return;
+          }
+          if (preview.kind === 'furnace' && preview.furnaceId) {
+            const holder = findAnyFurnaceHolder(P, preview.furnaceId);
+            if (holder) {
+              G.say(`🔒 Đan Lô [${preview.n}] đang được ${holder.name} trang bị! Hãy tháo/đổi lò khác trước khi bán.`, 3.8);
+              return;
+            }
+          }
           const it = P.bag.splice(idx, 1)[0];
           if (it) {
+            if (it.kind === 'furnace' && it.furnaceId) detachFurnaceOwnership(P, it.furnaceId);
             const gain = (it.price || 18) * (it.stack || 1);
             P.gold += gain;
             selectedRef = null;
@@ -803,11 +812,7 @@ export function openShop(G, type = 'shop') {
       cost: c.cost,
       sold: c.sold,
       buy: () => {
-        if (P.bag.length >= MAX_BAG) {
-          P.gold += c.cost;
-          showToast('⚠ Túi đồ đã đầy!', 'error');
-          return false;
-        }
+        if (P.bag.length >= MAX_BAG) return false;
         P.bag.push(c.item);
         c.item.sold = 1;
         return true;
@@ -929,9 +934,12 @@ export function openShop(G, type = 'shop') {
           showToast('⚠ Không đủ Linh Thạch!', 'error');
           return;
         }
-        P.gold -= x.cost;
         const ok = x.buy();
-        if (ok === false) return;
+        if (ok === false) {
+          showToast(`⚠ Túi đồ đã đầy (${P.bag.length}/${MAX_BAG})!`, 'error');
+          return;
+        }
+        P.gold -= x.cost;
         audio.playPickup();
         showToast(`✅ Đã mua ${x.label}!`, 'success');
         G.autoSave();

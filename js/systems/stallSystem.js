@@ -2,7 +2,7 @@ import { findAnyFurnaceHolder, detachFurnaceOwnership } from './companionAlchemy
 import { transferDivineFurnaceOwnership } from '../config/furnaces.js';
 import { rollRandomPersonality, decideStallAction } from './npcPersonality.js';
 // Market Stall System (Bày Sạp Chợ Trời) + Smart NPC Visitor AI (Buy / Haggle / Reject)
-import { getMarketPrice, ITEM_COLORS, addItemToBag } from '../config/items.js';
+import { getMarketPrice, ITEM_COLORS, addItemToBag, syncFurnaceOwnershipOnReceive } from '../config/items.js';
 import { getRegionalMarketPrice, getRegionalPriceBreakdown, recordMarketSale, rollNpcNeed, doesItemMatchNpcNeed, getHotRegionSummary } from './economyEngine.js';
 import { spreadRumor } from './rumorEngine.js';
 import { adjustNpcSentiment } from './npcMemory.js';
@@ -41,11 +41,8 @@ function pushStallHistory(st, entry) {
 
 function restoreItemToPlayerBag(P, item) {
   if (!item) return;
-  addItemToBag(P, item);
-  if (item.kind === 'furnace' && item.furnaceId) {
-    if (!Array.isArray(P.ownedFurnaces)) P.ownedFurnaces = ['furnace_bronze'];
-    if (!P.ownedFurnaces.includes(item.furnaceId)) P.ownedFurnaces.push(item.furnaceId);
-  }
+  if (!addItemToBag(P, item)) P.bag.push(item);
+  syncFurnaceOwnershipOnReceive(P, item);
 }
 
 // Pure evaluation logic for NPC visitor inspecting a stall item

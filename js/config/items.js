@@ -302,11 +302,23 @@ export function consumeMaterialFromBag(P, kind, qty) {
   return rem === 0;
 }
 
-export function addItemToBag(P, item, maxBag = 125) {
+export const MAX_BAG = 125; // 5 pages × 25 slots
+
+export function canAddItemToBag(P, item, maxBag = MAX_BAG) {
+  if (!P || !item) return false;
+  const bag = Array.isArray(P.bag) ? P.bag : [];
+  if (item.s === 'consumable' || item.s === 'material') {
+    const existing = bag.find((b) => b && b.s === item.s && b.kind === item.kind && b.n === item.n);
+    if (existing) return true;
+  }
+  return bag.length < maxBag;
+}
+
+export function addItemToBag(P, item, maxBag = MAX_BAG) {
   if (!P || !item) return false;
   if (!P.bag) P.bag = [];
   if (item.s === 'consumable' || item.s === 'material') {
-    const existing = P.bag.find((b) => b.s === item.s && b.kind === item.kind && b.n === item.n);
+    const existing = P.bag.find((b) => b && b.s === item.s && b.kind === item.kind && b.n === item.n);
     if (existing) {
       existing.stack = (existing.stack || 1) + (item.stack || 1);
       return true;
@@ -315,6 +327,12 @@ export function addItemToBag(P, item, maxBag = 125) {
   if (P.bag.length >= maxBag) return false;
   P.bag.push(item);
   return true;
+}
+
+export function syncFurnaceOwnershipOnReceive(P, item) {
+  if (!P || !item || item.kind !== 'furnace' || !item.furnaceId) return;
+  if (!Array.isArray(P.ownedFurnaces)) P.ownedFurnaces = ['furnace_bronze'];
+  if (!P.ownedFurnaces.includes(item.furnaceId)) P.ownedFurnaces.push(item.furnaceId);
 }
 
 export function makeConsumable(kind = 'hp_pill', count = 1) {
@@ -531,7 +549,7 @@ export function getMarketPrice(it) {
   if (q === 'waste' || it.isWaste) unit = Math.max(3, Math.round(unit * 0.30));
   else if (q === 'mid') unit = Math.round(unit * 1.25);
   else if (q === 'high') unit = Math.round(unit * 1.85);
-  else if (q === 'top') unit = Math.round(unit * 2.60);
+  else if (q === 'top' || q === 'supreme') unit = Math.round(unit * 2.60);
   else if (q === 'divine') unit = Math.round(unit * 5.00);
 
   return Math.max(5, Math.round(unit));

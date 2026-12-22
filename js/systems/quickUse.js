@@ -6,6 +6,7 @@ import { equipFishingRodById, getActiveFishingRod, startFishingMiniGame } from '
 import { plantSeedOnPlot, getTotalSeedCount } from './farming.js';
 import { useCraftedPill } from './alchemy.js';
 import { FURNACES_32_BY_ID } from '../config/furnaces.js';
+import { findDivineFurnaceHolder } from './companionAlchemy.js';
 import { getPlotCoords } from './homestead.js';
 import { syncFarmPlots } from './farming.js';
 
@@ -134,6 +135,18 @@ export function triggerQuickSlot(G, slotIdx) {
   if (slot.kind === 'furnace' && slot.furnaceId) {
     const f = FURNACES_32_BY_ID[slot.furnaceId];
     if (!f) return false;
+    const ownsFurnace = P.furnaceId === f.id
+      || (Array.isArray(P.bag) && P.bag.some((x) => x && x.kind === 'furnace' && x.furnaceId === f.id))
+      || (Array.isArray(P.ownedFurnaces) && P.ownedFurnaces.includes(f.id));
+    if (!ownsFurnace) {
+      G.say?.(`Không còn Đan Lô [${f.name}] trong sở hữu!`, 2.8);
+      return false;
+    }
+    const holder = findDivineFurnaceHolder(P, f.id, 'player');
+    if (holder) {
+      G.say?.(`🔒 Đan Lô Cấp Thần [${f.name}] đang được ${holder.name} trang bị! Hãy đổi lò cho ${holder.name} trước.`, 3.8);
+      return false;
+    }
     P.furnaceId = f.id;
     audio.playPickup?.();
     G.say?.(`🔥 Đã đổi nhanh sang Đan Lô [${f.name}]!`, 2.8);
@@ -162,6 +175,14 @@ export function triggerQuickSlot(G, slotIdx) {
     P.mp = Math.min(P.mmp, P.mp + m);
     audio.playHeal?.();
     G.say?.(`Dùng nhanh ${it.n} (+${m} MP).`, 2.2);
+  } else if (it.kind === 'tuvi_pill') {
+    G.gainXP?.(40);
+    audio.playHeal?.();
+    G.say?.(`Dùng nhanh ${it.n} (+40 Tu Vi).`, 2.5);
+  } else if (it.kind === 'xp_scroll') {
+    G.gainXP?.(120);
+    audio.playHeal?.();
+    G.say?.(`Lĩnh ngộ nhanh ${it.n} (+120 Tu Vi)!`, 2.8);
   } else {
     G.say?.(`Mở Túi Đồ (I) để sử dụng ${it.n}.`, 2.4);
     return false;
@@ -194,7 +215,10 @@ export function syncQuickUseBar(G, force = false) {
       count = String(getTotalSeedCount(P, s.cropId));
     } else if (s.kind === 'furnace') {
       active = P.furnaceId === s.furnaceId;
-      count = active ? '✓' : '1';
+      const own = active
+        || (Array.isArray(P.bag) && P.bag.some((x) => x && x.kind === 'furnace' && x.furnaceId === s.furnaceId))
+        || (Array.isArray(P.ownedFurnaces) && P.ownedFurnaces.includes(s.furnaceId));
+      count = active ? '✓' : (own ? '1' : '0');
     } else {
       const n = P.bag.filter((x) => x && x.n === s.fullName).reduce((sum, x) => sum + (x.stack || 1), 0);
       count = String(n);
