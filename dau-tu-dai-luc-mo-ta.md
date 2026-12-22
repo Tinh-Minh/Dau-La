@@ -146,3 +146,7 @@
 - **`css/ui-pages.css`:** Cho phép `.ui-nav-tabs` xuống dòng (`flex-wrap: wrap; max-width: 100%; min-width: 0;`), sửa triệt để lỗi tràn ngang `+147px` (`dlgW: 1360`, `dlgScrollW: 1357`, `overflowPx: 0`).
 - **`js/systems/alchemy.js`:** Đổi màu chữ `"Vùng Hỏa Hầu Hoàn Hảo"` sang `#3e2723` rõ nét trên nền kem.
 - **Kiểm chứng thực tế trên Chrome (`http://localhost:8080`):** Toàn bộ **Chợ, Đơn Hàng, Đấu Giá, Sạp Hàng, Giao Dịch, Lò Rèn, Đan Đường, Hồ Sơ PASS**, **0 lỗi Console**, **0 lỗi 404 / mạng**.
+
+
+### I. Lưu Quy Tắc Kiểm Chứng & Phòng Lỗi (`AGENTS.md`)
+- Tạo `AGENTS.md` (theo đề xuất `/learn` đã được người dùng duyệt) gồm 4 quy tắc bắt buộc: đọc file thật trước khi kết luận lỗi, đối chiếu trực tiếp bảng ID gốc (`worldData.js` / `items.js`), kiểm tra an toàn giao dịch trước khi trừ tài nguyên, và kiểm chứng kép (`node --check` + unit test + test trực tiếp trên Chrome).
