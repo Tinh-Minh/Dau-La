@@ -816,8 +816,8 @@ export function openAlchemyUI(G) {
   const talentHtml = isDanDe
     ? `<div class="ui-status-banner ui-status-ok">🔥 <b>Thiên Phú Đan Đế</b> (Thiên Sinh Đan Tâm) · Vùng lửa ×2 · +35% Thượng/Cực Phẩm · Mở khóa Thần Đan!</div>`
     : P.alchemyTalentChecked
-      ? `<div class="ui-status-banner" style="background:#efe2c6;border:1px solid #c9ad7c;color:#4a3118">☯ <b>Đan Sư Cần Cù</b> · Chưa có duyên Thiên Sinh Đan Tâm (vẫn luyện được Trung/Thượng Phẩm khi Tinh Thần &amp; Lò cao).</div>`
-      : `<div class="ui-status-banner" style="background:#fff6dc;border:1px solid #d4a652;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+      ? `<div class="ui-status-banner" style="background:rgba(20,48,80,0.82);border:1px solid rgba(145,198,242,0.45);color:#dceeff">☯ <b>Đan Sư Cần Cù</b> · Chưa có duyên Thiên Sinh Đan Tâm (vẫn luyện được Trung/Thượng Phẩm khi Tinh Thần &amp; Lò cao).</div>`
+      : `<div class="ui-status-banner" style="background:rgba(24,56,92,0.86);border:1px solid rgba(255,215,102,0.55);color:#eef6ff;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
           <span>☯ <b>Khảo Nghiệm Đan Đạo</b> (15% tài khoản mang ẩn mệnh Thiên Sinh Đan Tâm)</span>
           <button type="button" class="ui-btn ui-btn-xs ui-btn-gold" data-alact="awaken" title="${awaken.reasons.join(' | ')}">🔥 Khảo Nghiệm</button>
         </div>`;
@@ -855,12 +855,12 @@ export function openAlchemyUI(G) {
         </div>
         ${talentHtml}
         <div class="ui-scroll" style="display:flex;flex-direction:column;gap:10px">
-          <div style="display:flex;align-items:center;gap:14px;padding:12px;border-radius:3px;background:#fff8e8;border:1.5px solid #cbb07e">
+          <div style="display:flex;align-items:center;gap:14px;padding:12px;border-radius:6px;background:rgba(16,42,72,0.82);border:1.5px solid rgba(145,198,242,0.48);color:#eef6ff">
             <img src="assets/sprites/${furnace.sprite}.png" alt="${furnace.name}" style="width:74px;height:74px;object-fit:contain;image-rendering:pixelated;flex-shrink:0">
             <div style="min-width:0;flex:1">
-              <div style="font-size:15px;font-weight:800;color:#4a250a">${recipe.name}</div>
-              <div style="font-size:12px;color:#5b3d1e;margin-top:3px">${recipe.desc || ''}</div>
-              <div style="font-size:12px;margin-top:5px"><b>Phí lửa:</b> ${recipe.gold} LT · <b>Tinh Thần yêu cầu:</b> ${recipe.minMen}</div>
+              <div style="font-size:15px;font-weight:800;color:#ffe28a">${recipe.name}</div>
+              <div style="font-size:12px;color:#cfe4fa;margin-top:3px">${recipe.desc || ''}</div>
+              <div style="font-size:12px;color:#eef6ff;margin-top:5px"><b>Phí lửa:</b> ${recipe.gold} LT · <b>Tinh Thần yêu cầu:</b> ${recipe.minMen}</div>
             </div>
           </div>
 

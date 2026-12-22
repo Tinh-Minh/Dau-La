@@ -410,7 +410,7 @@ export function openForgeUI(G, preselectId = null) {
       const enh = item.enh || 0;
       const active = selItem && item.id === selItem.id;
       return `<button type="button" class="ui-mount-card ${active ? 'selected' : ''}" data-fgsel="${item.id}" style="padding:7px 9px;margin-bottom:6px">
-        <img src="assets/sprites/${item.icon || SLOT_ICONS[item.s]}.png" alt="${item.n}" style="width:38px;height:38px;image-rendering:pixelated">
+        <img src="assets/sprites/${item.icon || SLOT_ICONS[item.s] || 'ico_chest'}.png" alt="${item.n}" style="width:38px;height:38px;image-rendering:pixelated">
         <div style="min-width:0;flex:1">
           <div style="font-size:12.5px;font-weight:800;color:${col}">${item.n}${enh > 0 ? ` <span style="color:#b45309">+${enh}</span>` : ''}</div>
           <div style="font-size:11px;color:#6e4e2e">${SLOTS[item.s]} · ${RARITY_NAMES[item.t]}${equipped ? ' · <b>Đang mặc</b>' : ''}</div>
@@ -446,7 +446,7 @@ export function openForgeUI(G, preselectId = null) {
           <div class="ui-scroll" style="display:flex;flex-direction:column;gap:10px">
             <div class="fg-stage-box" style="min-height:190px;margin:0;border-radius:3px">
               <canvas id="forgeCanvas" width="320" height="180"></canvas>
-              <img class="fg-center-icon ${aura.cssClass}" src="assets/sprites/${selItem.icon || SLOT_ICONS[selItem.s]}.png" alt="${selItem.n}">
+              <img class="fg-center-icon ${aura.cssClass}" src="assets/sprites/${selItem.icon || SLOT_ICONS[selItem.s] || 'ico_chest'}.png" alt="${selItem.n}">
               <div class="fg-enh-badge">+${info.curEnh}</div>
               ${selItem.s === 'weapon' ? `<div class="fg-aura-tag">${aura.label}</div>` : ''}
             </div>

@@ -670,8 +670,12 @@ export function renderSectWorldRich(ctx, G, vLeft, vRight, vTop, vBottom, now, r
     if (bImg) {
       ctx.drawImage(bImg, br.x - br.w / 2, br.y - br.h / 2, br.w, br.h);
     } else {
-      ctx.fillStyle = '#b9a684';
-      ctx.fillRect(br.x - br.w / 2, br.y - br.h / 2, br.w, br.h);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(215, 195, 150, 0.55)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 4]);
+      ctx.strokeRect(br.x - br.w / 2, br.y - br.h / 2, br.w, br.h);
+      ctx.restore();
     }
   }
 
@@ -720,8 +724,14 @@ export function renderSectWorldRich(ctx, G, vLeft, vRight, vTop, vBottom, now, r
         if (img) {
           ctx.drawImage(img, loc.x - w / 2, feetY - h, w, h);
         } else {
-          ctx.fillStyle = '#5c4033';
-          ctx.fillRect(loc.x - w / 2, feetY - h, w, h);
+          ctx.save();
+          ctx.strokeStyle = 'rgba(255, 213, 79, 0.45)';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([8, 6]);
+          ctx.beginPath();
+          ctx.ellipse(loc.x, feetY - 16, w * 0.36, 20, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
         }
         // Dynamic Golden Signboard on Sơn Môn Gate
         if (b.isGate) {
@@ -880,8 +890,12 @@ export function renderHomesteadWorldRich(ctx, G, vLeft, vRight, vTop, vBottom, n
     if (pierImg) {
       ctx.drawImage(pierImg, pier.x - 74, pier.y - 54, 148, 108);
     } else {
-      ctx.fillStyle = '#8d6e63';
-      ctx.fillRect(pier.x - 68, pier.y - 36, 136, 72);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(215, 185, 140, 0.5)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 4]);
+      ctx.strokeRect(pier.x - 68, pier.y - 36, 136, 72);
+      ctx.restore();
     }
     ctx.restore();
     localLabels.push({ x: pier.x, y: pier.y - 62, text: '🎣 Cầu Câu Cá & Ao Koi [E]', color: '#80deea' });

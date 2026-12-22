@@ -3,8 +3,8 @@
 // - version.json is ALWAYS fetched from network (no cache) for instant update detection.
 // - HTML/JS/CSS use network-first so updates arrive reliably; sprites use cache-first after streaming.
 
-const SHELL_CACHE = 'dtdl-shell-v2';
-const RUNTIME_CACHE = 'dtdl-runtime-v1';
+const SHELL_CACHE = 'dtdl-shell-v3';
+const RUNTIME_CACHE = 'dtdl-runtime-v2';
 const SHELL_FILES = [
   './',
   './index.html',

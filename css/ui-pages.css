@@ -36,10 +36,18 @@ body.ui-page-open #gameUpdateBanner {
 }
 
 /* 2. FULL-SCREEN BACKDROP (z-index: 1000) */
-.ui-page canvas {
+.ui-page canvas:not(#forgeCanvas) {
   position: static !important;
   inset: auto !important;
   max-width: 100% !important;
+  display: block;
+}
+.ui-page #forgeCanvas {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  pointer-events: none;
   display: block;
 }
 

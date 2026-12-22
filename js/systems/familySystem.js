@@ -272,10 +272,10 @@ export function openFamilyModal(G) {
       ? fam.children.map((ch) => {
           const q = getQualityDef(ch.quality);
           const st = CHILD_STAGES[ch.stage];
-          const img = typeof assets.getSprite === 'function' ? assets.getSprite(getChildSprite(ch)) : (assets.sprites ? assets.sprites[getChildSprite(ch)] : null);
+          const childSpriteKey = getChildSprite(ch) || 'child_boy_infant';
           const upCost = getCompanionRealmUpgradeCost(ch);
           return `<div class="ui-city-item" style="border-left:3px solid ${q.color};align-items:flex-start;gap:12px">
-            ${img ? `<img src="${img.src}" style="width:52px;height:64px;object-fit:contain;background:#F3E7C9;border-radius:3px;padding:3px;flex-shrink:0">` : ''}
+            <img src="assets/sprites/${childSpriteKey}.png" alt="${ch.name}" style="width:52px;height:64px;object-fit:contain;image-rendering:pixelated;background:#F3E7C9;border-radius:3px;padding:3px;flex-shrink:0">
             <div style="flex:1;min-width:0">
               <div style="font-size:14px;font-weight:800;color:${q.color}">${ch.name} (${ch.gender === 'male' ? 'Bé Trai' : 'Bé Gái'}) · ${q.label}</div>
               <div style="font-size:12px;color:#1B5599;margin-top:2px">${st.label} · Lv.${ch.lv} · ${ch.bloodline}</div>

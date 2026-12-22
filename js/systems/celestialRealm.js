@@ -209,6 +209,8 @@ export function clampToCelestialGround(ent, prevX, prevY) {
 export function enterCelestialRealm(G) {
   if (!G.P || G.inCelestialRealm) return;
   if (G.dungeon) G.exitDungeon(false);
+  G.inHomestead = false;
+  G.inSect = false;
   G.lowerWorldCache = {
     x: G.P.x,
     y: G.P.y,
@@ -217,6 +219,7 @@ export function enterCelestialRealm(G) {
     rings: G.groundRings,
   };
   G.inCelestialRealm = true;
+  assets.prefetchCelestialAssets?.();
   G.E = [];
   G.B = [];
   G.groundRings = [];
@@ -512,7 +515,12 @@ export function renderCelestialRealm(ctx, G, vLeft, vRight, vTop, vBottom, now, 
         ctx.fillStyle = 'rgba(0,0,0,0.22)';
         ctx.beginPath(); ctx.ellipse(pal.x + pal.w / 2, pal.y + pal.h - 10, pal.w * 0.48, 28, 0, 0, Math.PI * 2); ctx.fill();
         assets.drawSprite(ctx, pal.sprite, pal.x + pal.w / 2, pal.y + pal.h / 2 - 12, pal.w + 40, pal.h + 70, false, () => {
-          ctx.fillStyle = '#ffd54a'; ctx.fillRect(pal.x, pal.y, pal.w, pal.h);
+          ctx.save();
+          ctx.strokeStyle = 'rgba(255, 213, 74, 0.72)';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([8, 5]);
+          ctx.strokeRect(pal.x, pal.y, pal.w, pal.h);
+          ctx.restore();
         });
         ctx.fillStyle = '#b45309';
         ctx.font = '800 16px system-ui, sans-serif';

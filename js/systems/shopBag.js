@@ -161,7 +161,7 @@ function renderInspectorHtml(G) {
 
   return `<div class="ui-inspector">
     <div class="ui-inspector-head" style="--rcol:${col}">
-      <img src="assets/sprites/${it.icon || SLOT_ICONS[it.s]}.png" alt="${it.n}">
+      <img src="assets/sprites/${it.icon || SLOT_ICONS[it.s] || 'ico_chest'}.png" alt="${it.n}">
       <div style="min-width:0;flex:1">
         <div style="font-size:14.5px;font-weight:800;color:${col}">${it.n}</div>
         <div style="font-size:11.5px;color:#6e4e2e;margin-top:2px">${RARITY_NAMES[it.t] || 'Phàm Phẩm'} · ${SLOTS[it.s] || 'Vật phẩm'}${it.stack > 1 ? ` · SL: ${it.stack}` : ''}</div>
@@ -267,7 +267,7 @@ function buildBagGridCells(P) {
     const isBetter = isGear && req.ok && itemPowerScore(it) > (cur ? itemPowerScore(cur) : 0);
     const isSel = selectedRef && selectedRef.source === 'bag' && selectedRef.key === idx;
     html += `<button type="button" class="ui-bag-cell filled ${isSel ? 'selected' : ''}" data-bagidx="${idx}" style="--rcol:${col}" title="${it.n}">
-      <img src="assets/sprites/${it.icon || SLOT_ICONS[it.s]}.png" alt="${it.n}">
+      <img src="assets/sprites/${it.icon || SLOT_ICONS[it.s] || 'ico_chest'}.png" alt="${it.n}">
       ${it.enh > 0 ? `<span class="xx-enh-tag">+${it.enh}</span>` : ''}
       ${it.stack > 1 ? `<span class="xx-stack">${it.stack}</span>` : ''}
       ${!req.ok ? `<span class="xx-badge-lock" title="Chưa đủ điều kiện">🔒</span>` : isBetter ? `<span class="xx-badge-up" title="Mạnh hơn đồ đang mặc">▲</span>` : ''}
@@ -306,7 +306,7 @@ function renderBag(G) {
         const col = ITEM_COLORS[it.t] || '#9ea7ad';
         const isSel = selectedRef && selectedRef.source === 'warehouse' && selectedRef.key === i;
         whCells.push(`<button type="button" class="ui-bag-cell filled ${isSel ? 'selected' : ''}" data-whidx="${i}" style="--rcol:${col}" title="${it.n}">
-          <img src="assets/sprites/${it.icon || SLOT_ICONS[it.s]}.png" alt="${it.n}">
+          <img src="assets/sprites/${it.icon || SLOT_ICONS[it.s] || 'ico_chest'}.png" alt="${it.n}">
           ${it.enh > 0 ? `<span class="xx-enh-tag">+${it.enh}</span>` : ''}
           ${it.stack > 1 ? `<span class="xx-stack">${it.stack}</span>` : ''}
         </button>`);
@@ -807,7 +807,7 @@ export function openShop(G, type = 'shop') {
       label: c.label,
       desc: c.item ? formatItemStats(c.item).join(' · ') : 'Trang bị dã ngoại quý hiếm',
       cat: 'gear',
-      icon: (c.item && c.item.icon) || 'ico_weapon',
+      icon: (c.item && c.item.icon) || 'visual_wpn_1',
       color: ITEM_COLORS[(c.item && c.item.t) || 1] || '#d4af37',
       cost: c.cost,
       sold: c.sold,
@@ -818,11 +818,11 @@ export function openShop(G, type = 'shop') {
         return true;
       },
     }));
-    items.push({ label: 'Hồi Huyết Đan x3 (vào Túi)', desc: 'Hồi 30% HP tức thì khi chiến đấu', cat: 'supply', icon: 'ico_pill', color: '#4caf50', cost: 75, sold: false, buy: () => addItemToBag(P, makeConsumable('hp_pill', 3)) });
-    items.push({ label: 'Tụ Khí Đan x3 (vào Túi)', desc: 'Hồi phục Nội Năng nhanh chóng', cat: 'supply', icon: 'ico_pill', color: '#42a5f5', cost: 75, sold: false, buy: () => addItemToBag(P, makeConsumable('mp_pill', 3)) });
+    items.push({ label: 'Hồi Huyết Đan x3 (vào Túi)', desc: 'Hồi 30% HP tức thì khi chiến đấu', cat: 'supply', icon: 'ico_hp_pill', color: '#4caf50', cost: 75, sold: false, buy: () => addItemToBag(P, makeConsumable('hp_pill', 3)) });
+    items.push({ label: 'Tụ Khí Đan x3 (vào Túi)', desc: 'Hồi phục Nội Năng nhanh chóng', cat: 'supply', icon: 'ico_mp_pill', color: '#42a5f5', cost: 75, sold: false, buy: () => addItemToBag(P, makeConsumable('mp_pill', 3)) });
   } else if (inn) {
     items = [
-      { label: 'Nghỉ ngơi tại phòng thượng hạng', desc: 'Hồi phục 100% Sinh Lực & Nội Năng tức thì', cat: 'inn', icon: 'ico_pill', color: '#69f0ae', cost: 20, sold: false, buy: () => { P.hp = P.mhp; P.mp = P.mmp; return true; } },
+      { label: 'Nghỉ ngơi tại phòng thượng hạng', desc: 'Hồi phục 100% Sinh Lực & Nội Năng tức thì', cat: 'inn', icon: 'ico_hp_pill', color: '#69f0ae', cost: 20, sold: false, buy: () => { P.hp = P.mhp; P.mp = P.mmp; return true; } },
       { label: 'Nhập định qua đêm (+55 Tu Vi)', desc: 'Tĩnh tâm hấp thu linh khí trong đêm thanh vắng', cat: 'inn', icon: 'ico_soul_crystal', color: '#ce93d8', cost: 60, sold: false, buy: () => { G.gainXP(55); return true; } },
       { label: 'Đổi Giới Tính / Ngoại Hình', desc: 'Chọn y phục Võ Hồn Nam/Nữ hoặc 8 ngoại hình tự do (Miễn phí)', cat: 'inn', icon: 'ico_armor', color: '#ffd97d', cost: 0, sold: false, isAppearance: true, buy: () => true },
     ];
@@ -836,15 +836,15 @@ export function openShop(G, type = 'shop') {
       makeItem(Math.max(1, tShop), 'boots'),
     ];
     items = [
-      { label: 'Hồi Huyết Đan (Hạ Phẩm · 30% HP) x2', desc: 'Vào Túi Đồ · Dùng khi giao tranh', cat: 'supply', icon: 'ico_pill', color: '#69f0ae', cost: 40, sold: false, buy: () => addItemToBag(P, makeConsumable('hp_pill', 2)) },
-      { label: 'Tụ Linh Đan (Hạ Phẩm · +40 Tu Vi)', desc: 'Vào Túi Đồ · Tăng nhanh Tu Vi', cat: 'supply', icon: 'ico_pill', color: '#ce93d8', cost: 55, sold: false, buy: () => addItemToBag(P, makeConsumable('tuvi_pill', 1)) },
-      { label: 'Đá Cường Hóa x5', desc: 'Nguyên liệu rèn & đập đồ +1..+15 tại Lò Rèn', cat: 'supply', icon: 'ico_stone', color: '#90caf9', cost: 100, sold: false, buy: () => addItemToBag(P, makeMaterial('enhance_stone', 5)) },
-      { label: 'Bùa Bảo Hộ x1', desc: 'Chống tụt cấp khi cường hóa +7..+15', cat: 'supply', icon: 'ico_charm', color: '#ffd54f', cost: 120, sold: false, buy: () => addItemToBag(P, makeMaterial('protect_charm', 1)) },
-      { label: 'Linh Thảo Trăm Năm x3', desc: 'Dược liệu cơ bản cho Luyện Đan', cat: 'supply', icon: 'ico_herb', color: '#81c784', cost: 50, sold: false, buy: () => addItemToBag(P, makeMaterial('herb_100', 3)) },
-      { label: 'Đan Hồi Huyết nhanh (+1 phím H)', desc: 'Bổ sung trực tiếp vào bình thuốc phím H', cat: 'supply', icon: 'ico_pill', color: '#ef9a9a', cost: 30, sold: false, buy: () => { P.pot++; return true; } },
+      { label: 'Hồi Huyết Đan (Hạ Phẩm · 30% HP) x2', desc: 'Vào Túi Đồ · Dùng khi giao tranh', cat: 'supply', icon: 'ico_hp_pill', color: '#69f0ae', cost: 40, sold: false, buy: () => addItemToBag(P, makeConsumable('hp_pill', 2)) },
+      { label: 'Tụ Linh Đan (Hạ Phẩm · +40 Tu Vi)', desc: 'Vào Túi Đồ · Tăng nhanh Tu Vi', cat: 'supply', icon: 'ico_soul_crystal', color: '#ce93d8', cost: 55, sold: false, buy: () => addItemToBag(P, makeConsumable('tuvi_pill', 1)) },
+      { label: 'Đá Cường Hóa x5', desc: 'Nguyên liệu rèn & đập đồ +1..+15 tại Lò Rèn', cat: 'supply', icon: 'ico_enhance_stone', color: '#90caf9', cost: 100, sold: false, buy: () => addItemToBag(P, makeMaterial('enhance_stone', 5)) },
+      { label: 'Bùa Bảo Hộ x1', desc: 'Chống tụt cấp khi cường hóa +7..+15', cat: 'supply', icon: 'ico_protect_charm', color: '#ffd54f', cost: 120, sold: false, buy: () => addItemToBag(P, makeMaterial('protect_charm', 1)) },
+      { label: 'Linh Thảo Trăm Năm x3', desc: 'Dược liệu cơ bản cho Luyện Đan', cat: 'supply', icon: 'ico_herb_100', color: '#81c784', cost: 50, sold: false, buy: () => addItemToBag(P, makeMaterial('herb_100', 3)) },
+      { label: 'Đan Hồi Huyết nhanh (+1 phím H)', desc: 'Bổ sung trực tiếp vào bình thuốc phím H', cat: 'supply', icon: 'ico_hp_pill', color: '#ef9a9a', cost: 30, sold: false, buy: () => { P.pot++; return true; } },
       { label: 'Ngộ Đạo Cổ Quyển (+120 Tu Vi)', desc: 'Vào Túi Đồ · Đọc để lĩnh ngộ Tu Vi', cat: 'supply', icon: 'ico_scroll', color: '#ffab91', cost: 110, sold: false, buy: () => addItemToBag(P, makeConsumable('xp_scroll', 1)) },
       { label: `Cường hóa Giáp cơ bản cấp ${P.ar + 1}`, desc: 'Tăng vĩnh viễn chỉ số phòng thủ nền tảng', cat: 'supply', icon: 'ico_armor', color: '#80cbc4', cost: 60 + P.ar * 70, sold: P.ar >= 6, buy: () => { P.ar++; recalcStats(P); return true; } },
-      { label: `Cường hóa Pháp Khí cơ bản cấp ${P.wp + 1}`, desc: 'Tăng vĩnh viễn sát thương Pháp Khí nền tảng', cat: 'supply', icon: 'ico_weapon', color: '#ffcc80', cost: 80 + P.wp * 90, sold: P.wp >= 6, buy: () => { P.wp++; return true; } },
+      { label: `Cường hóa Pháp Khí cơ bản cấp ${P.wp + 1}`, desc: 'Tăng vĩnh viễn sát thương Pháp Khí nền tảng', cat: 'supply', icon: 'visual_wpn_1', color: '#ffcc80', cost: 80 + P.wp * 90, sold: P.wp >= 6, buy: () => { P.wp++; return true; } },
       ...sampleGear.map((it) => ({
         label: `${it.n}`,
         desc: `${RARITY_NAMES[it.t]} · ${SLOTS[it.s]} · ${formatItemStats(it).slice(0, 3).join(', ')}`,

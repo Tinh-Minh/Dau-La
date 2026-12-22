@@ -43,6 +43,7 @@ export const SLOT_ICONS = {
   soulbone: 'ico_soulbone',
   consumable: 'ico_hp_pill',
   material: 'ico_spirit_stone',
+  special: 'ico_chest',
 };
 
 // 6 Rarity Tiers: Trắng / Lục / Lam / Tím / Cam / Đỏ

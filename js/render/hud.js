@@ -125,6 +125,7 @@ function drawJxBar(ctx, x, y, w, h, v, m, cTop, cBot, text = null) {
   ctx.stroke();
 
   if (text) {
+    ctx.save();
     ctx.fillStyle = '#fff9eb';
     ctx.font = '700 9.5px system-ui, sans-serif';
     ctx.textAlign = 'center';
@@ -133,7 +134,7 @@ function drawJxBar(ctx, x, y, w, h, v, m, cTop, cBot, text = null) {
     ctx.lineWidth = 2.2;
     ctx.strokeText(text, x + w / 2, y + h / 2 + 0.5);
     ctx.fillText(text, x + w / 2, y + h / 2 + 0.5);
-    ctx.textBaseline = 'alphabetic';
+    ctx.restore();
   }
 }
 
@@ -296,6 +297,7 @@ function drawMobileHUD(ctx, G, VW, VH, now) {
   const ci = getWorldClockInfo(G.worldClock);
   ctx.fillStyle = '#e9dcc4';
   ctx.font = '700 10px system-ui, sans-serif';
+  ctx.textAlign = 'left';
   ctx.fillText(ellipsizeText(ctx, `ĐH ${computeDaoHanh(P).toLocaleString('vi-VN')} · 💎${P.gold} · HH ${ringsCount}/${maxRings} · ${ci.icon}${ci.timeText}`, bw), bx, 93);
   ctx.restore();
 

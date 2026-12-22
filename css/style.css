@@ -1610,8 +1610,8 @@ body.mode-pc #c { cursor: crosshair; }
 .al-rec-head { display: flex; justify-content: space-between; font-size: 13px; color: #3a230b; margin-bottom: 3px; }
 .al-rec-desc { font-size: 11.5px; color: #5b3d1e; margin-bottom: 6px; }
 .al-mats-row { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 6px; }
-.al-mat-pill { font-size: 11px; padding: 2px 7px; border-radius: 999px; background: #eef7ee; border: 1px solid #81c784; color: #1b5e20; }
-.al-mat-pill.low { background: #ffebee; border-color: #e57373; color: #b71c1c; }
+.al-mat-pill { font-size: 11px; padding: 3px 8px; border-radius: 999px; background: rgba(18, 68, 48, 0.88); border: 1px solid #4ade80; color: #eafff2; }
+.al-mat-pill.low { background: rgba(112, 26, 32, 0.88); border-color: #f87171; color: #ffe4e6; }
 .al-warn-box { font-size: 11px; color: #b71c1c; background: #ffebee; border: 1px solid #ef9a9a; border-radius: 6px; padding: 5px 7px; margin-bottom: 6px; }
 #alFlameCanvas { width: 100%; height: 72px; border-radius: 7px; background: #f3e5c7; border: 1px solid #caa86c; display: block; margin-bottom: 7px; }
 .al-ctrl-row { display: flex; gap: 6px; }
@@ -1759,7 +1759,9 @@ body.mode-pc #c { cursor: crosshair; }
 }
 .faction-grid-23 {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  grid-auto-rows: auto;
+  align-items: stretch;
   gap: 8px;
   width: min(940px, 95vw);
   max-height: 40vh;
@@ -1770,8 +1772,16 @@ body.mode-pc #c { cursor: crosshair; }
   border-radius: 12px;
 }
 .faction-grid-23 .class-card {
-  padding: 8px 6px;
-  min-height: 112px;
+  padding: 6px 6px 8px;
+  gap: 4px;
+  min-height: 150px;
+  height: auto;
+  justify-content: flex-start;
+  box-sizing: border-box;
+}
+.faction-grid-23 .class-card .c-title {
+  font-size: 13px;
+  line-height: 1.25;
 }
 .faction-grid-23 .preview-stage {
   height: 52px;
@@ -1845,6 +1855,12 @@ body.mode-pc #c { cursor: crosshair; }
 }
 #ov p, #ov .hint, #ov label, #ov small {
   color: #524331 !important;
+}
+#ov .faction-grid-23 .class-card small {
+  color: #ffd882 !important;
+}
+#ov .card strong, #ov .card b {
+  color: #7a4400 !important;
 }
 #ov .card, #ov .auth-box, #ov .auth-card, #ov .faction-card, #ov .spirit-card, #ov .slot-card, #ov .panel, #ov .box {
   background: #FCFBF7 !important;

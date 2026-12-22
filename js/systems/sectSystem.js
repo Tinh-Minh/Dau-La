@@ -358,6 +358,7 @@ export function enterSectMap(G) {
     G._sectReturnPos = { x: G.P.x, y: G.P.y };
   }
   G.inSect = true;
+  assets.prefetchSectAssets?.();
   G.P.x = SECT_LOCS.gate.x;
   G.P.y = SECT_LOCS.gate.y - 115;
   grantTeleportGrace(getSelfPlayerId(G), 3000);
@@ -427,6 +428,7 @@ export function renderSectWorld(ctx, G, vLeft, vRight, vTop, vBottom, now, rende
 export function openSectModal(G, initialTab = 'overview') {
   const P = G.P;
   if (!P) return;
+  assets.prefetchSectAssets?.();
 
   if (!P.sect || !P.sect.founded) {
     const check = canFoundSect(P);

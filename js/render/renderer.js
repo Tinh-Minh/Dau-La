@@ -1023,7 +1023,12 @@ export function renderWorld(ctx, G, VW, VH, now) {
       ctx.translate(b.x + b.w / 2, b.y + b.h / 2);
       if (b.dir === 'h') ctx.rotate(Math.PI / 2);
       assets.drawSprite(ctx, b.sprite, 0, 0, b.dir === 'h' ? b.h + 24 : b.w + 24, b.dir === 'h' ? b.w + 18 : b.h + 18, false, () => {
-        ctx.fillStyle = '#8d6e63'; ctx.fillRect(-b.w / 2, -b.h / 2, b.w, b.h);
+        ctx.save();
+        ctx.strokeStyle = 'rgba(215, 180, 120, 0.72)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 4]);
+        ctx.strokeRect(-b.w / 2, -b.h / 2, b.w, b.h);
+        ctx.restore();
       });
       ctx.restore();
     }
@@ -1151,7 +1156,11 @@ export function renderWorld(ctx, G, VW, VH, now) {
           draw: () => {
             drawShadow(ctx, st.x, st.y + 28, 52, 16);
             assets.drawSprite(ctx, 'prop_market_stall', st.x, st.y - 6, 118, 122, false, () => {
-              ctx.fillStyle = '#8d6e63'; ctx.fillRect(st.x - 40, st.y - 25, 80, 50);
+              ctx.save();
+              ctx.strokeStyle = 'rgba(255, 215, 64, 0.5)';
+              ctx.setLineDash([6, 4]);
+              ctx.strokeRect(st.x - 40, st.y - 25, 80, 50);
+              ctx.restore();
             });
             ctx.fillStyle = 'rgba(20, 14, 30, 0.85)';
             ctx.strokeStyle = '#ffd740';
@@ -1200,7 +1209,11 @@ export function renderWorld(ctx, G, VW, VH, now) {
           draw: () => {
             drawShadow(ctx, b.x + b.w / 2, b.y + b.h - 2, b.w * 0.55, 16);
             assets.drawSprite(ctx, b.sprite, b.x + b.w / 2, b.y + b.h / 2 - 6, b.w + 24, b.h + 44, false, () => {
-              ctx.fillStyle = '#6d4c41'; ctx.fillRect(b.x, b.y, b.w, b.h);
+              ctx.save();
+              ctx.strokeStyle = 'rgba(255, 224, 178, 0.45)';
+              ctx.setLineDash([8, 6]);
+              ctx.strokeRect(b.x, b.y, b.w, b.h);
+              ctx.restore();
             });
             ctx.save();
             ctx.font = '700 12px system-ui, sans-serif';

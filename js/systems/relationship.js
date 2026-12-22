@@ -378,8 +378,8 @@ export function openNpcInteractionModal(G, npc, primaryAction = null, primaryLab
     const isNeg = (rec.score || 0) < 0;
     const pct = Math.min(100, Math.round((Math.abs(rec.score || 0) / 1000) * 100));
     const remGifts = Math.max(0, GIFT_LIMIT_PER_CYCLE - rec.giftsInCycle);
-    const img = assets.get(npc.sprite || 'npc_scholar');
-    const portraitSrc = img ? img.src : '';
+    const portraitKey = npc.sprite || 'npc_scholar';
+    const portraitSrc = `assets/sprites/${portraitKey}.png`;
 
     const tabs = [
       { id: 'menu', icon: '🤝', label: 'Giao Tiếp' },

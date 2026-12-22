@@ -161,6 +161,7 @@ export function enterHomestead(G) {
     G._homesteadReturnPos = { x: G.P.x, y: G.P.y };
   }
   G.inHomestead = true;
+  assets.prefetchHomesteadAssets?.();
   G.P.x = HS_LOCS.gate.x;
   G.P.y = HS_LOCS.gate.y - 95;
   grantTeleportGrace(getSelfPlayerId(G), 3000);

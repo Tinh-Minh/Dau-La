@@ -86,7 +86,7 @@ function buildFaction(def) {
 export const FACTIONS = [
   // ===== 6 LEGACY FACTIONS (Indices 0..5 — 100% Backwards-Compatible!) =====
   buildFaction({
-    id: 'lamnganthao', n: 'Lam Ngân Thảo', element: 'Mộc', sprite: 'hero_lamnganthao', weaponSprite: 'weapon_lamnganthao',
+    id: 'lamnganthao', n: 'Lam Ngân Thảo', element: 'Mộc', sprite: 'hero_lamnganthao', weaponSprite: 'wpn_lam_ngan',
     c: '#69f0ae', d: 'Khống chế dây leo, hút sinh lực & hồi phục bền bỉ', rng: 0, basicRange: 210,
     visualSignature: { motion: 'whip_lash', coreColor: '#b9f6ca', rimColor: '#00c853', particleColor: '#69f0ae', particleShape: 'leaf', audioStyle: 'nature', glyph: '藤' },
     skills: [
@@ -103,7 +103,7 @@ export const FACTIONS = [
     ],
   }),
   buildFaction({
-    id: 'haothienchuy', n: 'Hạo Thiên Chùy', element: 'Lực/Thổ', sprite: 'hero_haothienchuy', weaponSprite: 'weapon_haothienchuy',
+    id: 'haothienchuy', n: 'Hạo Thiên Chùy', element: 'Lực/Thổ', sprite: 'hero_haothienchuy', weaponSprite: 'wpn_hao_thien',
     c: '#cfd8dc', d: 'Cận chiến phá giáp cực mạnh, chấn động đại địa', rng: 0, basicRange: 125, basicAimType: 'cone',
     visualSignature: { motion: 'hammer_slam', coreColor: '#ffe082', rimColor: '#546e7a', particleColor: '#ffab40', particleShape: 'rock_shard', audioStyle: 'heavy', glyph: '錘' },
     skills: [
@@ -120,7 +120,7 @@ export const FACTIONS = [
     ],
   }),
   buildFaction({
-    id: 'hoaphuonghoang', n: 'Hỏa Phượng Hoàng', element: 'Hỏa', sprite: 'hero_hoaphuonghoang', weaponSprite: 'weapon_hoaphuonghoang',
+    id: 'hoaphuonghoang', n: 'Hỏa Phượng Hoàng', element: 'Hỏa', sprite: 'hero_hoaphuonghoang', weaponSprite: 'wpn_phuong_hoang',
     c: '#ff7043', d: 'Tầm xa thiêu đốt rực lửa, bùng nổ diện rộng', rng: 1, basicRange: 360,
     visualSignature: { motion: 'wing_cast', coreColor: '#fff176', rimColor: '#ff3d00', particleColor: '#ff7043', particleShape: 'feather', audioStyle: 'fire', glyph: '鳳' },
     skills: [
@@ -137,7 +137,7 @@ export const FACTIONS = [
     ],
   }),
   buildFaction({
-    id: 'thatsatkiem', n: 'Thất Sát Kiếm', element: 'Kim', sprite: 'hero_thanh_van', weaponSprite: 'weapon_thatsatkiem',
+    id: 'thatsatkiem', n: 'Thất Sát Kiếm', element: 'Kim', sprite: 'hero_thanh_van', weaponSprite: 'visual_wpn_1',
     c: '#80deea', d: 'Kiếm khí bạch kim sắc bén, xuyên phá cực hạn', rng: 1, basicRange: 320,
     visualSignature: { motion: 'sword_slash', coreColor: '#ffffff', rimColor: '#00b0ff', particleColor: '#80deea', particleShape: 'sword_petal', audioStyle: 'blade', glyph: '劍' },
     skills: [
@@ -154,7 +154,7 @@ export const FACTIONS = [
     ],
   }),
   buildFaction({
-    id: 'uminhlinhmieu', n: 'U Minh Linh Miêu', element: 'Ám', sprite: 'hero_u_lan', weaponSprite: 'weapon_uminhlinhmieu',
+    id: 'uminhlinhmieu', n: 'U Minh Linh Miêu', element: 'Ám', sprite: 'hero_u_lan', weaponSprite: 'visual_wpn_2',
     c: '#ba68c8', d: 'Thích khách bóng tối, tốc độ cực cao & hút máu', rng: 0, basicRange: 130, basicAimType: 'cone',
     visualSignature: { motion: 'claw_flurry', coreColor: '#ea80fc', rimColor: '#4a148c', particleColor: '#ba68c8', particleShape: 'claw', audioStyle: 'shadow', glyph: '影' },
     skills: [
@@ -171,7 +171,7 @@ export const FACTIONS = [
     ],
   }),
   buildFaction({
-    id: 'cuubaoluuly', n: 'Cửu Bảo Lưu Ly Tháp', element: 'Quang', sprite: 'hero_linh_dao', weaponSprite: 'weapon_cuubaoluuly',
+    id: 'cuubaoluuly', n: 'Cửu Bảo Lưu Ly Tháp', element: 'Quang', sprite: 'hero_linh_dao', weaponSprite: 'visual_wpn_3',
     c: '#ffd54f', d: 'Thánh quang trận pháp, hồi phục & tăng cường toàn diện', rng: 1, basicRange: 340,
     visualSignature: { motion: 'pagoda_halo', coreColor: '#ffffff', rimColor: '#ffd740', particleColor: '#80deea', particleShape: 'prism', audioStyle: 'holy', glyph: '塔' },
     skills: [

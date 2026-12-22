@@ -489,9 +489,9 @@ export function openMountsUI(G) {
             <canvas id="mtPreviewCanvas" width="460" height="270"></canvas>
           </div>
 
-          <div class="mt-detail-box" style="margin:0;padding:10px 12px;border-radius:3px;background:#fff8e8;border:1px solid #d7be8f;font-size:12.5px;line-height:1.5">
+          <div class="mt-detail-box" style="margin:0;padding:10px 12px;border-radius:6px;background:rgba(16,42,72,0.82);border:1px solid rgba(145,198,242,0.48);color:#eef6ff;font-size:12.5px;line-height:1.5">
             <div><b>Phân loại:</b> ${curSel.type === 'flying' ? 'Thú Trên Trời — Bay vượt sông suối, hồ nước, cây cối & bụi rậm!' : 'Thú Dưới Đất — Phi nước đại kèm hào quang nguyên tố rực rỡ.'}</div>
-            <div style="margin-top:4px;color:#5b3d1e">${curSel.desc}</div>
+            <div style="margin-top:4px;color:#cfe4fa">${curSel.desc}</div>
           </div>
 
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:auto">

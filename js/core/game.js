@@ -402,6 +402,7 @@ G.enterDungeon = (id) => {
   resetOverworldMonstersToHome(G.E);
   G.overworldCache = { x: G.P.x, y: G.P.y, E: G.E, B: G.B, rings: G.groundRings };
   G.dungeon = buildDungeon(id);
+  assets.prefetchDungeonAssets?.();
   G.E = G.dungeon.enemies;
   G.B = []; G.groundRings = [];
   G.pendingNpcInteract = null;
@@ -753,7 +754,7 @@ function showTitleMenu() {
         <img class="wpn-prev" src="assets/sprites/${wpnKey}.png" alt="Vũ khí ${s.n}">
       </div>
       <div class="c-title" style="color:${s.c}">${i + 1}. ${s.n}</div>
-      <div class="c-desc">${s.element || ''} · ${s.weaponName || ''}<br><small style="color:#9A6300">${s.basicRangeLabel || ''}</small></div>
+      <div class="c-desc">${s.element || ''} · ${s.weaponName || ''}<br><small style="color:#ffd882">${s.basicRangeLabel || ''}</small></div>
     </div>`;
   }
   html += `</div>`;
@@ -761,7 +762,7 @@ function showTitleMenu() {
   html += `<div class="card" style="width:min(940px,95vw);text-align:left;font-size:12px">
     <div><strong style="color:${selectedSoul.c}">${selectedSoul.n}</strong> — ${selectedSoul.d}</div>
     <div style="margin-top:4px"><strong>6 Chủ Động:</strong> ${skillsHtml}</div>
-    ${passivesHtml ? `<div style="margin-top:3px;color:#1E6B3A"><strong>2 Bị Động:</strong> ${passivesHtml}</div>` : ''}
+    ${passivesHtml ? `<div style="margin-top:3px;color:#145a32"><strong>2 Bị Động:</strong> ${passivesHtml}</div>` : ''}
   </div>`;
   html += `<div class="btn-row">
     <button data-start="1">⚔ Bắt đầu chơi (${selectedSoul.n} · ${creatorGender === 'female' ? 'Nữ' : 'Nam'})</button>

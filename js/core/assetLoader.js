@@ -209,7 +209,43 @@ const CORE_PREFIXES = [
   'guard_', 'wander_', 'evil_',
   'bldg_', 'ico_', 'skicon_',
   'bridge_', 'array_', 'vein_',
+  'sect_', 'house_tier_', 'portal_',
   'walk_hero_', 'walk_beast_green_wolf', 'walk_beast_spirit_deer',
+];
+
+const SECT_ASSET_KEYS = [
+  'sect_gate', 'sect_main_hall', 'sect_library', 'sect_training_ground', 'sect_herb_garden',
+  'prop_incense_burner', 'prop_sect_banner', 'prop_sword_rack', 'prop_training_dummy',
+  'prop_stone_railing', 'prop_cloud_cliff', 'prop_pill_cauldron_outdoor', 'prop_stone_steps',
+  'prop_willow', 'prop_peach', 'prop_lotus', 'prop_stone_lantern', 'prop_stele',
+  'tile_forest', 'tile_city_stone', 'tile_road_cobble', 'tile_grass_1', 'tile_grass_2',
+  'bridge_jade', 'bridge_wood', 'array_teleport',
+  'disciple_mortal', 'disciple_spirit', 'disciple_earth', 'disciple_heaven', 'disciple_saint',
+];
+
+const HOMESTEAD_ASSET_KEYS = [
+  'house_tier_1', 'house_tier_2', 'house_tier_3', 'house_tier_4',
+  'prop_homestead_gate', 'prop_cooking_stove', 'prop_spirit_coop', 'prop_garden_decor',
+  'prop_bamboo_fence_h', 'prop_bamboo_fence_v', 'prop_farm_soil_empty', 'prop_farm_soil_watered',
+  'prop_tea_table', 'prop_rockery_bonsai', 'prop_fishing_pier', 'prop_spirit_vein_lotus',
+  'prop_pill_cauldron_outdoor', 'prop_stone_lantern', 'prop_peach', 'prop_willow', 'prop_lotus',
+  'bldg_forge', 'crop_stage_0', 'crop_stage_1', 'crop_stage_2', 'crop_stage_3',
+  'pet_spirit_chicken', 'pet_spirit_koi',
+  'tile_grass_1', 'tile_grass_2', 'tile_forest', 'tile_road_cobble', 'tile_city_stone',
+  'child_boy_infant', 'child_girl_infant', 'child_boy_youth', 'child_girl_youth', 'child_boy_adult', 'child_girl_adult',
+];
+
+const CELESTIAL_ASSET_KEYS = [
+  'bldg_celestial_palace', 'prop_ascension_altar', 'prop_divine_pillar', 'prop_cloud_cliff',
+  'tile_immortal', 'tile_divine', 'tile_city_stone',
+  'god_emperor', 'god_thunder', 'god_fire', 'god_ice', 'god_war', 'god_alchemy',
+  'npc_immortal_envoy', 'npc_celestial_envoy', 'npc_crane_immortal', 'npc_lotus_fairy',
+  'npc_heaven_gatekeeper', 'npc_star_astronomer', 'npc_sword_emperor', 'npc_phoenix_matriarch',
+];
+
+const DUNGEON_ASSET_KEYS = [
+  'ico_chest', 'prop_portal', 'tile_water_cave', 'tile_demon', 'tile_abyss', 'tile_snow',
+  'tile_lightning', 'tile_desert', 'tile_forest',
 ];
 
 const CORE_EXACT = new Set([
@@ -243,6 +279,8 @@ class AssetLoader {
   constructor() {
     this.images = {};
     this.loaded = {};
+    this.retryCount = {};
+    this.retryTimers = {};
     this.tileVersion = 0;
     this._keySet = new Set(SPRITE_KEYS);
     this._tileBumpScheduled = false;
@@ -259,18 +297,55 @@ class AssetLoader {
     else setTimeout(bump, 16);
   }
 
-  _ensureRequested(key) {
-    if (!key || this.images[key]) return;
+  _ensureRequested(key, attempt = 0) {
+    if (!key || typeof Image === 'undefined') return;
     if (!this._keySet.has(key)) return;
+    if (this.images[key] && this.loaded[key] !== false) return;
+    if (attempt === 0 && this.retryTimers[key]) return;
+
     const img = new Image();
     img.decoding = 'async';
     img.onload = () => {
       this.loaded[key] = true;
+      this.retryCount[key] = 0;
+      if (this.retryTimers[key]) {
+        clearTimeout(this.retryTimers[key]);
+        delete this.retryTimers[key];
+      }
       if (key.startsWith('tile_')) this._scheduleTileVersionBump();
     };
-    img.onerror = () => { this.loaded[key] = false; };
-    img.src = `assets/sprites/${key}.png`;
+    img.onerror = () => {
+      this.loaded[key] = false;
+      const tries = (this.retryCount[key] || 0) + 1;
+      this.retryCount[key] = tries;
+      if (tries <= 3 && typeof setTimeout === 'function') {
+        const delay = tries === 1 ? 750 : tries === 2 ? 1800 : 3500;
+        this.retryTimers[key] = setTimeout(() => {
+          delete this.retryTimers[key];
+          delete this.images[key];
+          this._ensureRequested(key, tries);
+        }, delay);
+      }
+    };
+    img.src = attempt > 0 ? `assets/sprites/${key}.png?r=${attempt}` : `assets/sprites/${key}.png`;
     this.images[key] = img;
+    this.loaded[key] = undefined;
+  }
+
+  prefetchSectAssets() {
+    this.prefetchKeys(SECT_ASSET_KEYS);
+  }
+
+  prefetchHomesteadAssets() {
+    this.prefetchKeys(HOMESTEAD_ASSET_KEYS);
+  }
+
+  prefetchCelestialAssets() {
+    this.prefetchKeys(CELESTIAL_ASSET_KEYS);
+  }
+
+  prefetchDungeonAssets() {
+    this.prefetchKeys(DUNGEON_ASSET_KEYS);
   }
 
   loadAll() {
@@ -315,7 +390,9 @@ class AssetLoader {
 
   getImage(key) {
     if (!key) return null;
-    if (!this.images[key]) this._ensureRequested(key);
+    if (!this.images[key] || (this.loaded[key] === false && !this.retryTimers[key] && (this.retryCount[key] || 0) <= 3)) {
+      this._ensureRequested(key, this.retryCount[key] || 0);
+    }
     const img = this.images[key];
     return img && this.loaded[key] && img.naturalWidth > 0 ? img : null;
   }
