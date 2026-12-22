@@ -233,3 +233,19 @@
 - Tạo **`download/index.html`**: giao diện tối giản xanh lam chuyên dùng để tải **`dau-tu-dai-luc-mobile.apk`** từ GitHub Releases (`releases/latest/download/dau-tu-dai-luc-mobile.apk`), tự đọc `version.json` để hiện phiên bản, ghi chú cập nhật, mã build và hướng dẫn cài đặt 3 bước trên Android.
 - Cập nhật **`.github/workflows/deploy.yml`**: GitHub Pages chỉ đóng gói và xuất bản thư mục `public/` gồm `index.html` (trang tải), `version.json`, và `assets/icons/icon-192.png`/`icon-512.png` — **không** xuất bản bản game web lên GitHub Pages.
 - File `index.html` gốc của game vẫn được giữ nguyên để phục vụ phát triển nội bộ và để `build-apk.yml` đóng gói vào file `.apk`.
+
+
+## Thiết Kế Lại UI Chuyên Dụng Mobile & Đóng Gói App Độc Lập (APK + Windows EXE)
+- **UI Mobile App (`css/mobile-ui.css`, gắn vào `index.html`):**
+  - Hỗ trợ đầy đủ `env(safe-area-inset-*)` cho màn hình tai thỏ và thanh cử chỉ Android.
+  - `#topTools`: thu gọn thành 1 hàng trượt ngang mượt (`flex-wrap: nowrap; overflow-x: auto`), không che màn hình chơi.
+  - `#worldChat`: dời lên góc trên-trái, không còn đè lên joystick và cụm nút trái.
+  - `#L` và `#R`: cụm nút ngón cái ARPG gọn đẹp (`sk-btn` tròn, `sk-ult` nổi bật, `dash-btn` riêng, nút `Đánh` lớn).
+  - `#quickUseBar` và `#companionCmdBar`: xếp tách biệt ở giữa đáy (hoặc phía trên `#R` với màn dọc hẹp `<= 680px`), không chồng lấn.
+  - Toàn bộ modal `.ui-page` chuyển sang **toàn màn hình `100vw × 100dvh`** trên thiết bị nhỏ (`<= 900px` hoặc chiều cao `<= 540px`).
+- **App Windows PC độc lập (`desktop/main.js`, `desktop/package.json`, `.github/workflows/build-exe.yml`):**
+  - Dùng Electron đóng gói toàn bộ tài nguyên game vào `desktop/www/` bên trong file **`dau-tu-dai-luc-windows.exe`** (chạy trực tiếp trên PC, không cần web/GitHub Pages, hỗ trợ `F11` toàn màn hình).
+  - GitHub Actions (`windows-latest`) tự động build và đính kèm `dau-tu-dai-luc-windows.exe` vào cùng Release với `dau-tu-dai-luc-mobile.apk`.
+- **Cập nhật trang tải (`download/index.html`) & `version.json` (`v1.2.0`):**
+  - Bổ sung 2 nút tải rõ ràng: **Android (`.apk`)** và **PC Windows (`.exe`)**.
+  - Đẩy commit và tag **`v1.2.0`** lên GitHub.

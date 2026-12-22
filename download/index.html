@@ -3,27 +3,25 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Tải Đấu Tu Đại Lục — Android APK</title>
+  <title>Tải Đấu Tu Đại Lục — Android APK & PC Windows EXE</title>
   <link rel="icon" type="image/png" href="./assets/icons/icon-192.png" />
   <style>
     :root {
       --bg-top: #18365b;
       --bg-mid: #122846;
       --bg-bot: #0b192e;
-      --card: rgba(24, 52, 86, 0.88);
+      --card: rgba(24, 52, 86, 0.90);
       --border: rgba(147, 197, 253, 0.28);
       --text: #eef4fc;
       --muted: #b6cbe6;
       --gold-1: #f6c453;
       --gold-2: #d18d1c;
       --gold-ink: #1e1303;
+      --sky-1: #38bdf8;
+      --sky-2: #0284c7;
     }
 
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
 
     body {
       min-height: 100vh;
@@ -40,7 +38,7 @@
 
     .card {
       width: 100%;
-      max-width: 440px;
+      max-width: 460px;
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 20px;
@@ -69,12 +67,7 @@
       background: #0d1d34;
     }
 
-    h1 {
-      font-size: 24px;
-      font-weight: 800;
-      letter-spacing: 0.2px;
-      margin-bottom: 8px;
-    }
+    h1 { font-size: 24px; font-weight: 800; letter-spacing: 0.2px; margin-bottom: 8px; }
 
     .badges {
       display: flex;
@@ -94,10 +87,8 @@
       color: #dbeafe;
     }
 
-    .badge.android {
-      color: #86efac;
-      border-color: rgba(134, 239, 172, 0.36);
-    }
+    .badge.android { color: #86efac; border-color: rgba(134, 239, 172, 0.36); }
+    .badge.win { color: #7dd3fc; border-color: rgba(125, 211, 252, 0.36); }
 
     .notes {
       text-align: left;
@@ -111,8 +102,12 @@
       color: var(--muted);
     }
 
-    .notes strong {
-      color: var(--text);
+    .notes strong { color: var(--text); }
+
+    .btn-group {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
     }
 
     .btn-download {
@@ -124,18 +119,24 @@
       padding: 14px 18px;
       border-radius: 12px;
       text-decoration: none;
-      font-size: 16px;
+      font-size: 15.5px;
       font-weight: 800;
-      color: var(--gold-ink);
-      background: linear-gradient(180deg, var(--gold-1), var(--gold-2));
-      box-shadow: 0 6px 18px rgba(209, 141, 28, 0.35);
       transition: transform 0.12s ease, filter 0.12s ease;
     }
 
-    .btn-download:active {
-      transform: scale(0.98);
-      filter: brightness(0.96);
+    .btn-download.apk {
+      color: var(--gold-ink);
+      background: linear-gradient(180deg, var(--gold-1), var(--gold-2));
+      box-shadow: 0 6px 18px rgba(209, 141, 28, 0.35);
     }
+
+    .btn-download.exe {
+      color: #061828;
+      background: linear-gradient(180deg, var(--sky-1), var(--sky-2));
+      box-shadow: 0 6px 18px rgba(2, 132, 199, 0.32);
+    }
+
+    .btn-download:active { transform: scale(0.98); filter: brightness(0.96); }
 
     .btn-sub {
       display: inline-block;
@@ -146,9 +147,7 @@
       text-decoration: none;
     }
 
-    .btn-sub:hover {
-      text-decoration: underline;
-    }
+    .btn-sub:hover { text-decoration: underline; }
 
     .steps {
       margin-top: 20px;
@@ -173,11 +172,7 @@
       color: var(--muted);
     }
 
-    .foot {
-      margin-top: 16px;
-      font-size: 11.5px;
-      color: #8ea9cc;
-    }
+    .foot { margin-top: 16px; font-size: 11.5px; color: #8ea9cc; }
   </style>
 </head>
 <body>
@@ -188,21 +183,29 @@
     <h1>Đấu Tu Đại Lục</h1>
     <div class="badges">
       <span class="badge android">Android APK</span>
-      <span class="badge" id="verBadge">v1.1.0</span>
+      <span class="badge win">Windows EXE</span>
+      <span class="badge" id="verBadge">v1.2.0</span>
     </div>
 
-    <div class="notes" id="notesBox">
+    <div class="notes">
       <strong>Nội dung bản mới:</strong>
-      <span id="notesText">Bản phát hành APK v1.1.0: Bản đồ mở rộng ×50, 480 bãi quái, sửa lỗi Bí Cảnh & tái xuất ngẫu nhiên, trồng trọt thực tế, câu cá trực tiếp trên map, kho giới hạn & thanh sử dụng nhanh.</span>
+      <span id="notesText">Phiên bản App độc lập v1.2.0: Thiết kế lại UI chuyên dụng cho Mobile và bổ sung đóng gói app PC Windows (.exe) bên cạnh Android (.apk).</span>
     </div>
 
-    <a
-      class="btn-download"
-      id="downloadBtn"
-      href="https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk"
-    >
-      ⬇ Tải APK về điện thoại (.apk)
-    </a>
+    <div class="btn-group">
+      <a
+        class="btn-download apk"
+        href="https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk"
+      >
+        ⬇ Tải cho Android (.apk)
+      </a>
+      <a
+        class="btn-download exe"
+        href="https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-windows.exe"
+      >
+        ⬇ Tải cho PC Windows (.exe)
+      </a>
+    </div>
 
     <a
       class="btn-sub"
@@ -214,15 +217,14 @@
     </a>
 
     <section class="steps">
-      <h2>Hướng dẫn cài đặt trên Android</h2>
+      <h2>Hướng dẫn cài đặt</h2>
       <ol>
-        <li>Bấm nút <strong>Tải APK về điện thoại (.apk)</strong> ở trên.</li>
-        <li>Mở file <code>dau-tu-dai-luc-mobile.apk</code> vừa tải xong.</li>
-        <li>Nếu điện thoại hỏi quyền, chọn <strong>Cho phép cài đặt ứng dụng không rõ nguồn gốc</strong> rồi nhấn <strong>Cài đặt</strong>.</li>
+        <li><strong>Android:</strong> Tải <code>dau-tu-dai-luc-mobile.apk</code>, mở file và chọn <em>Cho phép cài đặt ứng dụng không rõ nguồn gốc</em>.</li>
+        <li><strong>PC Windows:</strong> Tải <code>dau-tu-dai-luc-windows.exe</code>, mở trực tiếp để chơi (nhấn <code>F11</code> để toàn màn hình).</li>
       </ol>
     </section>
 
-    <div class="foot" id="buildInfo">Trang tải chính thức · Chỉ cung cấp file cài đặt Android APK</div>
+    <div class="foot" id="buildInfo">Trang chỉ dùng để tải ứng dụng cài đặt độc lập (Android &amp; PC).</div>
   </main>
 
   <script>
@@ -230,15 +232,11 @@
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!data) return;
-        if (data.version) {
-          document.getElementById('verBadge').textContent = 'v' + data.version;
-        }
-        if (data.notes) {
-          document.getElementById('notesText').textContent = data.notes;
-        }
+        if (data.version) document.getElementById('verBadge').textContent = 'v' + data.version;
+        if (data.notes) document.getElementById('notesText').textContent = data.notes;
         if (data.build) {
           document.getElementById('buildInfo').textContent =
-            'Bản dựng: ' + data.build + ' · Chỉ cung cấp file cài đặt Android APK';
+            'Bản dựng: ' + data.build + ' · App độc lập Android (.apk) & PC Windows (.exe)';
         }
       })
       .catch(() => {});

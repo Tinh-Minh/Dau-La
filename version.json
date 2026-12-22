@@ -1,6 +1,6 @@
 {
-  "version": "1.1.0",
-  "build": "202612221145",
+  "version": "1.2.0",
+  "build": "202612221250",
   "channel": "stable",
-  "notes": "Bản phát hành APK v1.1.0: Bản đồ mở rộng ×50, 480 bãi quái, sửa lỗi Bí Cảnh & tái xuất ngẫu nhiên, trồng trọt thực tế, câu cá trực tiếp trên map, kho giới hạn & thanh sử dụng nhanh, giao diện xanh lam, kết nối Supabase."
+  "notes": "Phiên bản App độc lập v1.2.0: Thiết kế lại UI chuyên dụng cho Mobile (safe-area, thanh top trượt ngang, cụm nút ngón cái, modal toàn màn hình) + Bổ sung đóng gói file cài đặt PC Windows (.exe) bên cạnh Android (.apk)."
 }

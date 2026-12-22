@@ -1,0 +1,381 @@
+/* ==========================================================================
+   ĐẤU TU ĐẠI LỤC — MOBILE APP UI REDESIGN (css/mobile-ui.css)
+   Thiết kế chuẩn game ARPG mobile (tối ưu cảm ứng, tai thỏ/safe-area,
+   không đè nút, không tràn màn hình ngang, tự chuyển mượt giữa Mobile & PC).
+   ========================================================================== */
+
+/* Safe-area support for notched Android phones & gesture navigation bars */
+:root {
+  --sa-top: env(safe-area-inset-top, 0px);
+  --sa-right: env(safe-area-inset-right, 0px);
+  --sa-bottom: env(safe-area-inset-bottom, 0px);
+  --sa-left: env(safe-area-inset-left, 0px);
+}
+
+/* Disable accidental text selection / pull-to-refresh inside the native app */
+body.mode-mobile,
+body.mode-mobile #wrap,
+body.mode-mobile #ui {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  overscroll-behavior: none;
+}
+
+/* 1. TOP UTILITY RIBBON (#topTools) — 1 hàng trượt ngang gọn đẹp */
+body.mode-mobile #topTools {
+  top: max(6px, var(--sa-top)) !important;
+  right: max(8px, var(--sa-right)) !important;
+  left: max(8px, var(--sa-left)) !important;
+  max-width: none !important;
+  width: auto !important;
+  flex-wrap: nowrap !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  justify-content: flex-start !important;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  gap: 5px !important;
+  padding: 5px 7px !important;
+  border-radius: 12px !important;
+  background: linear-gradient(180deg, rgba(16, 36, 62, 0.90), rgba(10, 22, 40, 0.94)) !important;
+  border: 1px solid rgba(147, 197, 253, 0.42) !important;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.48) !important;
+}
+body.mode-mobile #topTools::-webkit-scrollbar {
+  display: none;
+}
+body.mode-mobile #topTools button {
+  flex: 0 0 auto !important;
+  width: 36px !important;
+  height: 36px !important;
+  border-radius: 9px !important;
+  font-size: 15px !important;
+  border: 1px solid rgba(147, 197, 253, 0.35) !important;
+  background: rgba(24, 52, 86, 0.90) !important;
+  color: #f4f8ff !important;
+}
+body.mode-mobile #topTools button#ctrlModeBtn {
+  width: auto !important;
+  padding: 0 10px !important;
+  font-size: 11px !important;
+  font-weight: 800;
+  color: #fde68a !important;
+}
+
+/* 2. ZOOM PILL (#zoomTools) — Gọn sát cạnh phải dưới ribbon */
+body.mode-mobile #zoomTools {
+  top: calc(max(6px, var(--sa-top)) + 52px) !important;
+  right: max(8px, var(--sa-right)) !important;
+  left: auto !important;
+  bottom: auto !important;
+  padding: 3px 5px !important;
+  border-radius: 10px !important;
+  background: rgba(12, 27, 48, 0.86) !important;
+  border: 1px solid rgba(147, 197, 253, 0.35) !important;
+}
+body.mode-mobile #zoomTools button {
+  width: 30px !important;
+  height: 28px !important;
+  font-size: 13px !important;
+  border-radius: 7px !important;
+}
+body.mode-mobile #zoomTools button#zoomLbl {
+  width: 44px !important;
+  font-size: 10.5px !important;
+}
+
+/* 3. WORLD CHAT (#worldChat) — Đưa lên góc trên-trái, KHÔNG đè joystick/nút */
+body.mode-mobile #worldChat {
+  top: calc(max(6px, var(--sa-top)) + 52px) !important;
+  left: max(8px, var(--sa-left)) !important;
+  bottom: auto !important;
+  right: auto !important;
+  width: min(226px, 46vw) !important;
+  max-height: 120px !important;
+  border-radius: 10px !important;
+  background: linear-gradient(180deg, rgba(14, 30, 52, 0.86), rgba(9, 19, 34, 0.92)) !important;
+  border: 1px solid rgba(147, 197, 253, 0.36) !important;
+}
+body.mode-mobile #worldChat.collapsed {
+  width: auto !important;
+  max-height: none !important;
+}
+body.mode-mobile #worldChat #chatMessages {
+  max-height: 54px !important;
+  font-size: 11px !important;
+}
+body.mode-mobile #worldChat .wc-foot input {
+  font-size: 12px !important;
+  min-height: 28px !important;
+}
+
+/* 4. LEFT UTILITY CLUSTER (#L) — Gọn dọc mép trái dưới-giữa, reset right/top từ style.css */
+body.mode-mobile #L {
+  left: max(8px, var(--sa-left)) !important;
+  right: auto !important;
+  top: auto !important;
+  bottom: calc(max(10px, var(--sa-bottom)) + 16px) !important;
+  width: fit-content !important;
+  height: auto !important;
+  display: grid !important;
+  grid-template-columns: repeat(2, auto) !important;
+  gap: 5px !important;
+  align-items: center !important;
+}
+body.mode-mobile #L button {
+  width: auto !important;
+  min-width: 66px !important;
+  height: 34px !important;
+  padding: 0 9px !important;
+  border-radius: 999px !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  border: 1px solid rgba(253, 224, 138, 0.55) !important;
+  background: linear-gradient(180deg, rgba(25, 53, 86, 0.88), rgba(14, 30, 52, 0.94)) !important;
+  color: #f8fafc !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.42) !important;
+}
+body.mode-mobile #L button[data-k="u"] {
+  grid-column: span 2 !important;
+  background: linear-gradient(180deg, #e09f2d, #a5640f) !important;
+  color: #1c1002 !important;
+  border-color: #fde68a !important;
+}
+
+/* 5. RIGHT COMBAT PAD (#R) — Cụm chiêu tròn + nút Đánh lớn dễ bấm bằng ngón cái */
+body.mode-mobile #R {
+  right: max(10px, var(--sa-right)) !important;
+  bottom: max(10px, var(--sa-bottom)) !important;
+  display: grid !important;
+  grid-template-columns: repeat(4, 48px) !important;
+  gap: 6px !important;
+  align-items: center !important;
+  justify-items: center !important;
+}
+body.mode-mobile #R button.sk-btn {
+  width: 48px !important;
+  height: 48px !important;
+  border-radius: 50% !important;
+  border: 1.5px solid rgba(217, 176, 97, 0.85) !important;
+  background: radial-gradient(circle at 38% 28%, rgba(38, 72, 114, 0.94), rgba(14, 28, 48, 0.96)) !important;
+  color: #fff6dc !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.48) !important;
+  touch-action: none !important;
+}
+body.mode-mobile #R button.sk-ult {
+  width: 50px !important;
+  height: 50px !important;
+  border-color: #fbbf24 !important;
+  background: radial-gradient(circle at 38% 28%, rgba(124, 58, 237, 0.92), rgba(46, 16, 101, 0.96)) !important;
+  box-shadow: 0 0 14px rgba(196, 181, 253, 0.45) !important;
+}
+body.mode-mobile #R button.dash-btn {
+  width: 48px !important;
+  height: 48px !important;
+  border-radius: 50% !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+  border: 1.5px solid #38bdf8 !important;
+  background: radial-gradient(circle at 38% 28%, rgba(14, 116, 144, 0.92), rgba(12, 46, 68, 0.96)) !important;
+  color: #e0f2fe !important;
+}
+body.mode-mobile #R .a {
+  grid-column: span 4 !important;
+  width: 100% !important;
+  height: 52px !important;
+  border-radius: 999px !important;
+  font-size: 15px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.4px;
+  border: 2px solid #fde68a !important;
+  background: linear-gradient(180deg, #dc2626, #8f141e) !important;
+  color: #fff8e7 !important;
+  box-shadow: 0 6px 18px rgba(185, 28, 28, 0.45) !important;
+}
+
+/* Cancel skill drag zone centered nicely above combat pad */
+body.mode-mobile #skillCancelZone {
+  top: calc(max(6px, var(--sa-top)) + 56px) !important;
+  left: 50% !important;
+  transform: translateX(-50%) !important;
+  padding: 8px 18px !important;
+  border-radius: 999px !important;
+  font-size: 13px !important;
+  font-weight: 800 !important;
+}
+
+/* 6. QUICK-USE BAR (#quickUseBar) — Giữa đáy màn hình, KHÔNG đè #R */
+body.mode-mobile #quickUseBar {
+  left: 50% !important;
+  right: auto !important;
+  bottom: max(10px, var(--sa-bottom)) !important;
+  transform: translateX(-50%) !important;
+  gap: 4px !important;
+  padding: 4px 6px !important;
+  border-radius: 12px !important;
+  max-width: calc(100vw - 24px) !important;
+  background: linear-gradient(180deg, rgba(16, 36, 62, 0.90), rgba(10, 22, 40, 0.95)) !important;
+  border: 1px solid rgba(147, 197, 253, 0.45) !important;
+}
+body.mode-mobile #quickUseBar .qub-lbl {
+  display: none !important;
+}
+body.mode-mobile #quickUseBar button[data-qslot] {
+  width: 52px !important;
+  height: 38px !important;
+  border-radius: 8px !important;
+}
+
+/* 7. COMPANION COMMAND BAR (#companionCmdBar) — Xếp ngay trên Quick-Use Bar */
+body.mode-mobile #companionCmdBar {
+  left: 50% !important;
+  right: auto !important;
+  top: auto !important;
+  bottom: calc(max(10px, var(--sa-bottom)) + 52px) !important;
+  transform: translateX(-50%) !important;
+  max-width: min(360px, 58vw) !important;
+  overflow-x: auto !important;
+  flex-wrap: nowrap !important;
+  scrollbar-width: none;
+  padding: 3px 6px !important;
+  border-radius: 999px !important;
+  background: rgba(12, 27, 48, 0.88) !important;
+  border: 1px solid rgba(147, 197, 253, 0.35) !important;
+}
+body.mode-mobile #companionCmdBar::-webkit-scrollbar {
+  display: none;
+}
+body.mode-mobile #companionCmdBar .ccb-lbl {
+  display: none !important;
+}
+body.mode-mobile #companionCmdBar button {
+  flex: 0 0 auto !important;
+  height: 28px !important;
+  padding: 0 9px !important;
+  font-size: 11px !important;
+}
+
+/* 8. VERY NARROW PHONES (Portrait <= 680px): keep quickUseBar cleanly above #R */
+@media (max-width: 680px) {
+  body.mode-mobile #R {
+    grid-template-columns: repeat(4, 42px) !important;
+    gap: 5px !important;
+  }
+  body.mode-mobile #R button.sk-btn,
+  body.mode-mobile #R button.dash-btn {
+    width: 42px !important;
+    height: 42px !important;
+  }
+  body.mode-mobile #R button.sk-ult {
+    width: 44px !important;
+    height: 44px !important;
+  }
+  body.mode-mobile #R .a {
+    height: 44px !important;
+    font-size: 13.5px !important;
+  }
+  body.mode-mobile #quickUseBar {
+    left: max(8px, var(--sa-left)) !important;
+    transform: none !important;
+    bottom: max(10px, var(--sa-bottom)) !important;
+    padding: 3px 4px !important;
+  }
+  body.mode-mobile #quickUseBar button[data-qslot] {
+    width: 38px !important;
+    height: 36px !important;
+  }
+  body.mode-mobile #companionCmdBar {
+    bottom: calc(max(10px, var(--sa-bottom)) + 162px) !important;
+    left: 50% !important;
+    max-width: 94vw !important;
+  }
+  body.mode-mobile #L {
+    bottom: calc(max(10px, var(--sa-bottom)) + 56px) !important;
+  }
+  body.mode-mobile #L button {
+    min-width: 56px !important;
+    height: 31px !important;
+    font-size: 10.5px !important;
+    padding: 0 7px !important;
+  }
+}
+
+/* 9. FULL-SCREEN NATIVE-FEEL MODALS ON MOBILE (Bag, Profile, Map, Shop, etc.) */
+@media (max-width: 900px), (max-height: 540px) {
+  .ui-page-backdrop {
+    padding: 0 !important;
+  }
+  .ui-page {
+    width: 100vw !important;
+    height: 100dvh !important;
+    max-width: 100vw !important;
+    max-height: 100dvh !important;
+    border-radius: 0 !important;
+    border-left: none !important;
+    border-right: none !important;
+  }
+  .ui-header {
+    padding: max(8px, var(--sa-top)) max(12px, var(--sa-right)) 8px max(12px, var(--sa-left)) !important;
+    min-height: 50px !important;
+    flex-wrap: wrap !important;
+    gap: 6px !important;
+  }
+  .ui-title {
+    font-size: 15px !important;
+  }
+  .ui-subtitle {
+    display: none !important;
+  }
+  .ui-nav-tabs {
+    width: 100% !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+  }
+  .ui-body {
+    -webkit-overflow-scrolling: touch;
+    padding: 10px max(10px, var(--sa-right)) 14px max(10px, var(--sa-left)) !important;
+  }
+  .ui-footer {
+    padding: 8px max(12px, var(--sa-right)) max(8px, var(--sa-bottom)) max(12px, var(--sa-left)) !important;
+  }
+  .ui-btn {
+    min-height: 36px !important;
+  }
+}
+
+/* 10. AUTH / LOGIN SCREEN & UPDATE BANNER MOBILE FIT */
+@media (max-width: 900px), (max-height: 540px) {
+  #ov {
+    padding: max(14px, var(--sa-top)) 14px max(18px, var(--sa-bottom)) !important;
+    overflow-y: auto !important;
+    justify-content: flex-start !important;
+  }
+  #ov h1 {
+    font-size: 22px !important;
+    margin-bottom: 6px !important;
+  }
+  #ov #menu {
+    width: 100% !important;
+    max-width: 380px !important;
+    box-sizing: border-box !important;
+  }
+  #ov input,
+  #ov select,
+  #ov textarea {
+    box-sizing: border-box !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+  #gameUpdateBanner {
+    top: auto !important;
+    bottom: max(10px, var(--sa-bottom)) !important;
+    left: 10px !important;
+    right: 10px !important;
+    transform: none !important;
+    max-width: none !important;
+    font-size: 12px !important;
+  }
+}
+

@@ -1,0 +1,36 @@
+{
+  "name": "dau-tu-dai-luc-desktop",
+  "version": "1.1.0",
+  "description": "Đấu Tu Đại Lục — Standalone Windows PC App (Electron)",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win portable --x64"
+  },
+  "build": {
+    "appId": "com.dautudailuc.game",
+    "productName": "Dau Tu Dai Luc",
+    "files": [
+      "main.js",
+      "www/**/*"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ],
+      "artifactName": "dau-tu-dai-luc-windows.exe",
+      "icon": "www/assets/icons/icon-512.png"
+    },
+    "portable": {
+      "artifactName": "dau-tu-dai-luc-windows.exe"
+    }
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  }
+}
+
