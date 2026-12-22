@@ -19,6 +19,7 @@ import { resolveEntityCollisions, pointInRect } from './collision.js';
 import { hasSave, saveGameState, loadGameState, clearSave } from './saveSystem.js';
 import { authService } from '../services/authService.js';
 import { initSupabaseCloud, getCloudStatus } from '../services/supabaseCloud.js';
+import { initRealtimeMultiplayer, updateRealtimeMultiplayer, stopRealtimeMultiplayer } from '../services/realtimeMultiplayer.js';
 initSupabaseCloud();
 import { openProfile } from '../systems/profileUI.js';
 import { toggleMount, openMountsUI, updateMountTrail, isFlyingMounted, getActiveMount } from '../systems/mounts.js';
@@ -215,6 +216,7 @@ G.openSect = () => openSectModal(G);
 G.openFamily = () => openFamilyModal(G);
 G.addMaterial = (kind, qty = 1) => addItemToBag(G.P, makeMaterial(kind, qty));
 G.logoutAccount = async () => {
+  stopRealtimeMultiplayer();
   if (G.P) await saveGameState(G);
   await authService.logout();
   G.user = null;
@@ -485,6 +487,7 @@ function startNewGame(soulIdx, gender, charName) {
   claimPendingMarketPayouts(G, true);
   arenaService.registerPlayerSnapshot({ userId: G.user ? G.user.id : 'guest_offline', displayName: G.P.name, P: G.P, soulIdx: G.soulIdx, soulName: G.sp.n, sprite: getClassHeroSprite(G.sp.id, G.gender) });
   G.autoSave();
+  initRealtimeMultiplayer(G);
 }
 
 async function continueSavedGame() {
@@ -524,6 +527,7 @@ async function continueSavedGame() {
   ov.hidden = true;
   ov.classList.remove('bag-mode', 'xianxia-modal');
   G.say(`Chào mừng ${G.P.name} trở lại Đại Lục! (${G.sp.n} · ${realmLabel(G.P.lv)})`, 3.5);
+  initRealtimeMultiplayer(G);
 }
 
 let creatorGender = 'male';
@@ -968,6 +972,7 @@ function update(dt) {
   updateMapStreamer(G, dt);
   updatePortalRespawns(G, dt);
   updateMonsterCampStreamer(G, dt);
+  updateRealtimeMultiplayer(G, dt);
   updateWorldClock(G.worldClock, dt);
   updateInWorldFishing(G, dt);
   updateEconomy(G, dt);

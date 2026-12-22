@@ -11,6 +11,8 @@ import { findNearestGatherNode, gatherFromNode, openCookingUI, openCaravanUI, op
 import { MAIN_QUESTS, SIDE_QUESTS } from '../config/quests.js';
 import { NPCS, PORTALS, LINH_MACH, TRIBULATION_GROUND, REGIONS, HD, TN, RUMORS, THUNDER_PILLARS, ASCENSION_ALTAR } from '../config/worldData.js';
 import { isPortalClosed, getPortalCoords, getPortalRemainingSec } from './portalManager.js';
+import { getVisibleRemotePlayers } from '../services/realtimeMultiplayer.js';
+import { openRemotePlayerMenu } from './playerInteractionUI.js';
 import { makeItem, makeMaterial, makeConsumable, addItemToBag } from '../config/items.js';
 import { spawnHacDaoPhu } from '../entities/enemy.js';
 import { findNearestNPC } from '../entities/npc.js';
@@ -686,7 +688,13 @@ export function findClickableNpcAt(G, wx, wy, zoom = 1) {
     return best;
   }
 
-  // 5. Overworld Named City NPCs (highest priority)
+  // 5. Remote Online Players (click/tap to inspect, duel, PK, party, trade, whisper, friend)
+  for (const rp of getVisibleRemotePlayers(G)) {
+    consider('remote_player', rp, rp.x, rp.y, npcHitR + 6, rp.name || 'Tu Sĩ Online', 32);
+  }
+  if (best) return best;
+
+  // 5b. Overworld Named City NPCs (highest NPC priority)
   for (const npc of NPCS) {
     consider('city_npc', npc, npc.x, npc.y, npcHitR, npc.nm, 26);
   }
@@ -718,6 +726,8 @@ export function findClickableNpcAt(G, wx, wy, zoom = 1) {
 export function interactWithClickableTarget(G, target) {
   if (!G || !G.P || !target) return false;
   switch (target.kind) {
+    case 'remote_player':
+      return openRemotePlayerMenu(G, target.obj);
     case 'city_npc':
       return openNamedNpcInteraction(G, target.obj);
     case 'wander_npc': {

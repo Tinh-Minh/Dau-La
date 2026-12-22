@@ -1,6 +1,6 @@
 {
-  "version": "1.4.1",
-  "build": "202612221805",
+  "version": "1.5.0",
+  "build": "202612221812",
   "channel": "stable",
-  "notes": "Fix v1.4.1: Fullscreen tràn viền trên Android (ẩn thanh trạng thái đen), cụm icon góc trên-phải thu/mở 2 hàng bằng nút mũi tên (◀/▶) với 100% nút hoạt động, thu gọn cỡ chữ/bố cục toàn bộ popup giảm cuộn dọc."
+  "notes": "Multiplayer Real-Time (v1.5.0): Kết nối WebSocket trực tiếp qua Supabase Realtime, thấy & di chuyển cùng người chơi khác, bấm vào người chơi để Tỉ Thí 1v1, PK Đỏ, Tổ Đội, Giao Dịch, Kết Bạn, Nhắn Mật & Vẫy Chào."
 }

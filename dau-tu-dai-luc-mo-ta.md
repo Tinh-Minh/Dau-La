@@ -325,3 +325,17 @@
 - **Thu gọn toàn bộ popup mobile (`css/ui-pages.css`):**
   - Khung popup đổi sang dạng card gọn **`min(96vw, 860px) × min(92dvh, 460px)`** bo góc, giảm kích thước header (`32px`), tab (`10.5px`), nút đóng (`26×26px`), cỡ chữ nội dung (`11px`), padding/gap/button và chuyển `.ui-combat-grid` sang **2 cột** để hiện nhiều thông tin hơn, giảm tối đa cuộn dọc.
 - Đồng bộ `game.html` → `www/index.html`, cập nhật `version.json` (**`1.4.1`**) và đẩy commit + tag **`v1.4.1`** lên GitHub.
+
+
+## Multiplayer Real-Time, PK & Menu Tương Tác Người Chơi (`v1.5.0`)
+- **`js/services/realtimeMultiplayer.js`:**
+  - Kết nối WebSocket trực tiếp tới **Supabase Realtime** (giao thức Phoenix Channels thuần, không cần thư viện ngoài, hoạt động ngay trên APK, EXE và web).
+  - Đồng bộ vị trí/trạng thái người chơi real-time (~10 Hz + keepalive `2.2s`), nội suy mượt (`lerp`), tự dọn người chơi rời mạng sau `12s`, lọc đúng tầng/bản đồ (`inDungeon`, `inCelestial`, `inHomestead`, `inSect`).
+  - Hỗ trợ đầy đủ event real-time: **`pos`**, **`pk_duel_req` / `pk_duel_reply`**, **`pk_hit` / `pk_defeat`**, **`party_req` / `party_reply`**, **`trade_req`**, **`whisper`**, **`friend_req`**, **`emote`**.
+- **`js/systems/playerInteractionUI.js`:**
+  - Chạm/click vào bất kỳ người chơi online nào trên map sẽ mở menu tương tác gọn đẹp: **Mời Tỉ Thí 1v1**, **Bật/Tắt PK Đỏ** (chặn PK đỏ trong thành/vùng an toàn), **Mời Tổ Đội**, **Giao Dịch**, **Kết Bạn** (lưu bền vững `P.friends` trong `saveSystem.js`), **Vẫy Chào** (floating emote), **Nhắn Mật**.
+  - Popup nhận lời mời Tỉ Thí & Tổ Đội trực tiếp.
+- **Nối dây vào `game.js`, `renderer.js`, `story.js`, `combat.js`, `saveSystem.js`:**
+  - Vẽ người chơi online trong cùng hàng đợi Y-sort với vòng sáng PK/Tỉ Thí, thanh máu HP, nhãn tên xanh lá (hoặc đỏ khi PK).
+  - `tryDamageRemotePlayers` trong `combat.js` gây sát thương real-time khi đang Tỉ Thí hoặc PK Đỏ ngoài thành.
+- Đẩy commit và tag **`v1.5.0`** lên GitHub.

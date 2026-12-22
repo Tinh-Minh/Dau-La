@@ -8,6 +8,7 @@ import { guardMax, playerAtk, playerSkillAtk, getDetailedStats } from '../entiti
 import { audio } from '../core/audio.js';
 import { isFlyingMounted, canLandHere } from './mounts.js';
 import { damageEquippedDurability } from './forging.js';
+import { tryDamageRemotePlayers } from '../services/realtimeMultiplayer.js';
 
 export function mitigate(dmg, atkLv, target) {
   const mult = Math.max(0.12, Math.min(3.0, Math.pow(1.13, atkLv - (target.lv || 1))));
@@ -146,6 +147,9 @@ export function playerAttack(G, aimOverride = null) {
 
   const handOx = P.x + Math.cos(a) * 20;
   const handOy = P.y + Math.sin(a) * 20;
+
+  // Real-time PK / Duel check against online players
+  tryDamageRemotePlayers(G, P.x + Math.cos(a) * Math.min(basicRange * 0.5, 90), P.y + Math.sin(a) * Math.min(basicRange * 0.5, 90), Math.max(68, basicRange * 0.6), rawA, false);
 
   // Ranged basic attacks — distinct shape, color, trail & launch VFX per faction (NO shared orange fireball)
   if (isRanged) {
@@ -312,6 +316,8 @@ export function castSkill(G, i, aimOverride = null) {
 
   // Spawn signature multi-layer faction & skill-role animation
   spawnFactionSkillAnimation(G, skillFaction, s, aim, i);
+  // Real-time PK / Duel skill damage check against online players
+  tryDamageRemotePlayers(G, P.x + Math.cos(a) * Math.min(skillRange * 0.5, 110), P.y + Math.sin(a) * Math.min(skillRange * 0.5, 110), Math.max(96, skillRange * 0.7), playerSkillAtk(P, i), true);
 
   // 0. DASH / BLINK STRIKE SKILLS (role === 'dash' or t === 'dash')
   if (s.t === 'dash') {

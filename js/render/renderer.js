@@ -6,6 +6,7 @@ import { SECT_OVERWORLD_GATE, renderSectWorld } from '../systems/sectSystem.js';
 import { HOMESTEAD_OVERWORLD_GATE, renderHomesteadWorld } from '../systems/homestead.js';
 import { renderGatherNodes, renderInWorldFishing } from '../systems/lifeSkills.js';
 import { isPortalClosed, getPortalCoords } from '../systems/portalManager.js';
+import { getVisibleRemotePlayers } from '../services/realtimeMultiplayer.js';
 import {
   REGIONS,
   BRIDGES,
@@ -1360,6 +1361,57 @@ export function renderWorld(ctx, G, VW, VH, now) {
     for (const r of G.groundRings) {
       if (r.x < vLeft || r.x > vRight || r.y < vTop || r.y > vBottom) continue;
       drawGroundRing(ctx, r, now);
+    }
+
+    // Real-time online players (Supabase Realtime Broadcast)
+    const remotePlayers = getVisibleRemotePlayers(G);
+    for (let i = 0; i < remotePlayers.length; i++) {
+      const rp = remotePlayers[i];
+      if (!rp || rp.x < vLeft - 80 || rp.x > vRight + 80 || rp.y < vTop - 80 || rp.y > vBottom + 80) continue;
+      const feetY = rp.y + 20;
+      const rdx = rp.x - (rp._px ?? rp.x);
+      if (Math.abs(rdx) > 0.25) rp._facingX = rdx < 0 ? -1 : 1;
+      else if (rp._facingX == null) rp._facingX = Math.cos(rp.face || 0) < 0 ? -1 : 1;
+      const rMoving = Math.abs(rdx) > 0.35 || Math.abs(rp.y - (rp._py ?? rp.y)) > 0.35;
+      rp._px = rp.x; rp._py = rp.y;
+      const rpSprite = getPlayerOutfitSprite({ wp: 0, ar: 0, eq: {} }, rp.gender || 'male', null);
+      const isDuelTarget = G.activeDuel && G.activeDuel.targetId === rp.id;
+      const isRedPk = rp.pkMode === 'pk';
+      renderQueue.push({
+        y: feetY,
+        draw: () => {
+          if (isDuelTarget || isRedPk) {
+            ctx.save();
+            ctx.strokeStyle = isDuelTarget ? '#ffd54a' : '#ff5252';
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.ellipse(rp.x, feetY, 20, 8, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          }
+          drawShadow(ctx, rp.x, feetY, 15, 6);
+          assets.drawAnimatedEntity(ctx, rpSprite, rp.x, feetY, 54, 54, {
+            flipX: shouldFlipSprite(rpSprite, rp._facingX),
+            moving: rMoving,
+            now,
+            phase: (rp.id || '').length * 0.7,
+            fallbackFn: () => {
+              ctx.fillStyle = isRedPk ? '#ef5350' : '#4fc3f7';
+              ctx.beginPath();
+              ctx.arc(rp.x, rp.y, 14, 0, Math.PI * 2);
+              ctx.fill();
+            },
+          });
+        },
+      });
+      labels.push({
+        x: rp.x,
+        y: rp.y - 34,
+        text: `${isRedPk ? '💀 ' : '🟢 '}${rp.name} (Lv.${rp.lv || 1})`,
+        color: isRedPk ? '#ff8a80' : '#86efac',
+        hpRatio: Math.max(0, Math.min(1, (rp.hp || 0) / Math.max(1, rp.mhp || 1))),
+        isComp: true,
+      });
     }
 
     if (G.companions) {
