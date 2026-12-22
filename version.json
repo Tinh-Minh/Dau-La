@@ -1,6 +1,6 @@
 {
-  "version": "1.2.0",
-  "build": "202612221250",
+  "version": "1.2.1",
+  "build": "202612221506",
   "channel": "stable",
-  "notes": "Phiên bản App độc lập v1.2.0: Thiết kế lại UI chuyên dụng cho Mobile (safe-area, thanh top trượt ngang, cụm nút ngón cái, modal toàn màn hình) + Bổ sung đóng gói file cài đặt PC Windows (.exe) bên cạnh Android (.apk)."
+  "notes": "Cập nhật Mức 1 (v1.2.1): App .apk và .exe tự kiểm tra phiên bản mới từ GitHub khi mở game và hiện nút tải 1 chạm (giữ nguyên dữ liệu)."
 }

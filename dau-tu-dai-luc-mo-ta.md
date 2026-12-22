@@ -249,3 +249,12 @@
 - **Cập nhật trang tải (`download/index.html`) & `version.json` (`v1.2.0`):**
   - Bổ sung 2 nút tải rõ ràng: **Android (`.apk`)** và **PC Windows (`.exe`)**.
   - Đẩy commit và tag **`v1.2.0`** lên GitHub.
+
+
+## Nâng Cấp Auto-Updater Mức 1 Cho App `.apk` & `.exe` (`v1.2.1`)
+- **`js/core/autoUpdater.js`:**
+  - Tách biệt đọc phiên bản **nội bộ `./version.json`** (đóng gói trong `.apk`/`.exe`) và kiểm tra **từ xa** qua GitHub Pages (`tinh-minh.github.io/Dau-La/version.json`) kèm dự phòng `raw.githubusercontent.com`.
+  - So sánh semver chuẩn (`compareSemver`) + mã `build`, chỉ báo khi bản trên GitHub thực sự mới hơn bản đang cài.
+  - Khi bấm nút cập nhật: tự lưu tiến trình (`saveGameState`), sau đó kích hoạt tải thẳng **`dau-tu-dai-luc-mobile.apk`** (Android) hoặc **`dau-tu-dai-luc-windows.exe`** (Windows PC) từ GitHub Releases.
+- **`desktop/main.js`:** Thêm `setWindowOpenHandler` mở link tải `.exe` bằng trình duyệt/download manager của Windows, không rời khỏi cửa sổ game.
+- Đẩy commit và tag **`v1.2.1`** lên GitHub.

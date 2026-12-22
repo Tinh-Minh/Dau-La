@@ -1,21 +1,52 @@
-// In-Game Auto-Updater & Mobile PWA Install Manager
-// - Periodically polls ./version.json (no-store) on startup, every 2 minutes, and on tab focus.
-// - Detects new versions pushed to Git/GitHub Pages and displays an in-game update banner.
-// - Auto-saves game progress before activating the new Service Worker & reloading cleanly.
-// - Captures `beforeinstallprompt` for 1-tap install on Android/Mobile home screen.
+// In-Game Auto-Updater & Mobile App Manager (Level 1: Remote Check + 1-Tap APK/EXE Download)
+// - Reads bundled ./version.json as the installed app version (works offline inside APK & EXE).
+// - Polls remote GitHub version.json (no-store) on startup, every 2 min, and when returning to app.
+// - When a newer version is available, displays an unobtrusive update banner in-game.
+// - Auto-saves game progress and triggers direct APK (Android) / EXE (Windows) download from Releases.
 
 import { saveGameState } from './saveSystem.js';
 
 const LOCAL_VERSION_KEY = 'dtdl_installed_version_v1';
 const CHECK_INTERVAL_MS = 2 * 60 * 1000;
+const REMOTE_VERSION_URLS = [
+  'https://tinh-minh.github.io/Dau-La/version.json',
+  'https://raw.githubusercontent.com/Tinh-Minh/Dau-La/main/version.json',
+];
+export const APK_DOWNLOAD_URL = 'https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk';
+export const EXE_DOWNLOAD_URL = 'https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-windows.exe';
 
-let currentVersion = { version: '1.0.0', build: '202612220045', notes: '' };
+let currentVersion = { version: '1.2.1', build: '202612221506', notes: '' };
 let pendingUpdate = null;
 let deferredInstallPrompt = null;
 let swRegistration = null;
 let checkTimer = null;
 let dismissedBuild = null;
 let boundG = null;
+
+export function detectAppPlatform() {
+  if (typeof window === 'undefined') return 'web';
+  const ua = navigator.userAgent || '';
+  if (window.Capacitor?.getPlatform?.() === 'android' || (/Android/i.test(ua) && (window.Capacitor || /wv/i.test(ua)))) {
+    return 'android';
+  }
+  if (/Electron/i.test(ua) || location.protocol === 'file:') {
+    return 'windows';
+  }
+  return 'web';
+}
+
+export function compareSemver(a, b) {
+  const pa = String(a || '0.0.0').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+  const pb = String(b || '0.0.0').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+  const len = Math.max(pa.length, pb.length, 3);
+  for (let i = 0; i < len; i++) {
+    const x = pa[i] || 0;
+    const y = pb[i] || 0;
+    if (x > y) return 1;
+    if (x < y) return -1;
+  }
+  return 0;
+}
 
 function readStoredVersion() {
   try {
@@ -40,9 +71,15 @@ function storeVersion(info) {
 }
 
 function isNewerBuild(remote, local) {
-  if (!remote || !remote.build) return false;
-  if (!local || !local.build) return false;
-  return String(remote.build) !== String(local.build) || String(remote.version) !== String(local.version);
+  if (!remote || !remote.version) return false;
+  if (!local || !local.version) return true;
+  const cmp = compareSemver(remote.version, local.version);
+  if (cmp > 0) return true;
+  if (cmp < 0) return false;
+  if (remote.build && local.build) {
+    return String(remote.build) > String(local.build);
+  }
+  return false;
 }
 
 function removeUpdateBanner() {
@@ -79,11 +116,16 @@ function showUpdateBanner(G, remote) {
     'font:600 12.5px/1.35 system-ui, Tahoma, sans-serif',
   ].join(';');
 
+  const platform = detectAppPlatform();
+  const actionLabel = platform === 'android'
+    ? '⬇ Tải APK mới'
+    : (platform === 'windows' ? '⬇ Tải EXE mới' : 'Cập nhật ngay');
+
   const safeNotes = remote.notes ? ` — ${String(remote.notes).slice(0, 90)}` : '';
   bar.innerHTML = `
-    <span style="flex:1;min-width:190px">✨ <b>Phiên bản mới v${remote.version}</b> (${remote.build})${safeNotes}</span>
+    <span style="flex:1;min-width:190px">✨ <b>Phiên bản mới v${remote.version}</b>${remote.build ? ` (${remote.build})` : ''}${safeNotes}</span>
     <div style="display:flex;gap:6px;flex-shrink:0">
-      <button type="button" id="updNowBtn" style="border:1px solid #ffe082;background:linear-gradient(180deg,#f59e0b,#b45309);color:#fff;font-weight:700;padding:5px 11px;border-radius:6px;cursor:pointer">Cập nhật ngay</button>
+      <button type="button" id="updNowBtn" style="border:1px solid #ffe082;background:linear-gradient(180deg,#f59e0b,#b45309);color:#fff;font-weight:700;padding:5px 11px;border-radius:6px;cursor:pointer">${actionLabel}</button>
       <button type="button" id="updLaterBtn" style="border:1px solid rgba(255,255,255,0.28);background:rgba(255,255,255,0.08);color:#e6dcc7;font-weight:600;padding:5px 10px;border-radius:6px;cursor:pointer">Để sau</button>
     </div>
   `;
@@ -112,11 +154,24 @@ export function getAppVersionInfo() {
 
 export async function applyGameUpdate(G = boundG) {
   removeUpdateBanner();
-  if (G && G.say) G.say('Đang lưu tiến trình và cập nhật lên phiên bản mới...', 4);
+  const platform = detectAppPlatform();
+  if (G && G.say) G.say('Đang lưu tiến trình trước khi cập nhật...', 4);
 
   try {
     if (G && G.P) await saveGameState(G);
   } catch { /* ignore save error during emergency update */ }
+
+  if (platform === 'android') {
+    window.open(APK_DOWNLOAD_URL, '_blank', 'noopener,noreferrer');
+    G?.say?.('Đã mở tải file APK mới. Tải xong hãy nhấn mở để cài đè giữ nguyên dữ liệu!', 5);
+    return;
+  }
+
+  if (platform === 'windows') {
+    window.open(EXE_DOWNLOAD_URL, '_blank', 'noopener,noreferrer');
+    G?.say?.('Đã mở tải file EXE mới. Tải xong mở bản mới để tiếp tục chơi!', 5);
+    return;
+  }
 
   if (pendingUpdate) {
     storeVersion(pendingUpdate);
@@ -140,36 +195,57 @@ export async function applyGameUpdate(G = boundG) {
   window.location.replace(url.toString());
 }
 
+async function fetchJsonNoStore(url) {
+  const sep = url.includes('?') ? '&' : '?';
+  const res = await fetch(`${url}${sep}t=${Date.now()}`, { cache: 'no-store' });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+async function loadLocalBundledVersion() {
+  try {
+    const local = await fetchJsonNoStore('./version.json');
+    if (local && local.version) {
+      currentVersion = local;
+      storeVersion(local);
+      return local;
+    }
+  } catch { /* ignore */ }
+  return readStoredVersion() || currentVersion;
+}
+
+async function fetchRemoteVersion() {
+  for (const url of REMOTE_VERSION_URLS) {
+    try {
+      const data = await fetchJsonNoStore(url);
+      if (data && data.version) return data;
+    } catch { /* try next mirror */ }
+  }
+  return null;
+}
+
 export async function checkForGameUpdate(G = boundG, { manual = false } = {}) {
   try {
-    const res = await fetch(`./version.json?t=${Date.now()}`, { cache: 'no-store' });
-    if (!res.ok) return { ok: false, reason: `HTTP ${res.status}` };
-    const remote = await res.json();
-    if (!remote || !remote.version || !remote.build) {
-      return { ok: false, reason: 'invalid_manifest' };
+    const local = await loadLocalBundledVersion();
+    const remote = await fetchRemoteVersion();
+
+    if (!remote) {
+      if (manual && G?.say) G.say('Không kết nối được máy chủ cập nhật (kiểm tra mạng).', 3);
+      return { ok: false, reason: 'remote_unreachable' };
     }
 
-    const stored = readStoredVersion();
-    if (!stored) {
-      // First visit: record baseline version cleanly
-      currentVersion = remote;
-      storeVersion(remote);
-      if (manual && G?.say) G.say(`Bạn đang ở phiên bản mới nhất: v${remote.version} (${remote.build}).`, 3);
-      return { ok: true, hasUpdate: false, version: remote };
-    }
-
-    currentVersion = stored;
-    if (isNewerBuild(remote, stored)) {
+    currentVersion = local;
+    if (isNewerBuild(remote, local)) {
       pendingUpdate = remote;
       dismissedBuild = manual ? null : dismissedBuild;
       showUpdateBanner(G, remote);
-      return { ok: true, hasUpdate: true, version: remote };
+      return { ok: true, hasUpdate: true, version: remote, local };
     }
 
     if (manual && G?.say) {
-      G.say(`✓ Game đang ở bản mới nhất v${remote.version} (${remote.build}).`, 3);
+      G.say(`✓ Game đang ở bản mới nhất v${local.version} (${local.build}).`, 3);
     }
-    return { ok: true, hasUpdate: false, version: remote };
+    return { ok: true, hasUpdate: false, version: local };
   } catch (err) {
     if (manual && G?.say) G.say('Không thể kiểm tra cập nhật lúc này (kiểm tra kết nối mạng).', 3);
     return { ok: false, reason: String(err) };

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, globalShortcut } = require('electron');
+const { app, BrowserWindow, globalShortcut, shell } = require('electron');
 const path = require('path');
 
 let mainWindow = null;
@@ -21,6 +21,14 @@ function createWindow() {
   });
 
   mainWindow.setMenuBarVisibility(false);
+  // Open external update/download links in the OS browser instead of replacing the game window
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) {
+      shell.openExternal(url);
+      return { action: 'deny' };
+    }
+    return { action: 'allow' };
+  });
   // Load bundled game assets directly from inside the .exe — no web host required!
   mainWindow.loadFile(path.join(__dirname, 'www', 'index.html'));
 
