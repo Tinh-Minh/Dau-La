@@ -1,6 +1,6 @@
 {
-  "version": "1.4.0",
-  "build": "202612221750",
+  "version": "1.4.1",
+  "build": "202612221805",
   "channel": "stable",
-  "notes": "Đại tu UI Mobile 16:9 (v1.4.0): bố cục HUD 4 góc gọn nhẹ kèm minimap tròn và cụm chiêu cung quạt có nhãn, sửa nút hủy chiêu tròn màu đỏ chỉ hiện khi vuốt, và rà soát chống tràn/đè toàn bộ 23 trang popup."
+  "notes": "Fix v1.4.1: Fullscreen tràn viền trên Android (ẩn thanh trạng thái đen), cụm icon góc trên-phải thu/mở 2 hàng bằng nút mũi tên (◀/▶) với 100% nút hoạt động, thu gọn cỡ chữ/bố cục toàn bộ popup giảm cuộn dọc."
 }

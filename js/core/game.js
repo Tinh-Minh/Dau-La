@@ -1392,15 +1392,33 @@ if (typeof document !== 'undefined') {
   const moreBtn = document.getElementById('mobileMoreBtn');
   const moreDrawer = document.getElementById('mobileMoreDrawer');
   const moreCloseBtn = document.getElementById('mobileMoreCloseBtn');
+  const toolsToggleBtn = document.getElementById('mobileToolsToggleBtn');
+  const toolsGrid = document.getElementById('mobileToolsGrid');
   const chatBtn = document.getElementById('mobileChatBtn');
 
+  if (toolsToggleBtn && toolsGrid) {
+    toolsToggleBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      audio.unlock();
+      audio.playUI();
+      const openNext = !document.body.classList.contains('mobile-tools-open');
+      document.body.classList.toggle('mobile-tools-open', openNext);
+      toolsGrid.hidden = !openNext;
+      toolsToggleBtn.setAttribute('aria-expanded', String(openNext));
+      if (openNext && moreDrawer) moreDrawer.hidden = true;
+    });
+  }
   if (moreBtn && moreDrawer) {
     moreBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       audio.unlock();
       audio.playUI();
       moreDrawer.hidden = !moreDrawer.hidden;
-      if (!moreDrawer.hidden) document.body.classList.remove('mobile-chat-open');
+      if (!moreDrawer.hidden) {
+        document.body.classList.remove('mobile-chat-open');
+        document.body.classList.remove('mobile-tools-open');
+        if (toolsGrid) toolsGrid.hidden = true;
+      }
     });
   }
   if (moreCloseBtn && moreDrawer) {
@@ -1417,13 +1435,23 @@ if (typeof document !== 'undefined') {
       audio.playUI();
       const openNext = !document.body.classList.contains('mobile-chat-open');
       document.body.classList.toggle('mobile-chat-open', openNext);
-      if (openNext && moreDrawer) moreDrawer.hidden = true;
+      if (openNext) {
+        if (moreDrawer) moreDrawer.hidden = true;
+        document.body.classList.remove('mobile-tools-open');
+        if (toolsGrid) toolsGrid.hidden = true;
+        if (toolsToggleBtn) toolsToggleBtn.setAttribute('aria-expanded', 'false');
+      }
     });
   }
   document.addEventListener('pointerdown', (e) => {
     const t = e.target;
     if (moreDrawer && !moreDrawer.hidden && !t.closest('#mobileMoreDrawer, #mobileMoreBtn')) {
       moreDrawer.hidden = true;
+    }
+    if (document.body.classList.contains('mobile-tools-open') && !t.closest('#mobileToolsGrid, #mobileToolsToggleBtn')) {
+      document.body.classList.remove('mobile-tools-open');
+      if (toolsGrid) toolsGrid.hidden = true;
+      if (toolsToggleBtn) toolsToggleBtn.setAttribute('aria-expanded', 'false');
     }
     if (document.body.classList.contains('mobile-chat-open') && !t.closest('#worldChat, #mobileChatBtn')) {
       document.body.classList.remove('mobile-chat-open');

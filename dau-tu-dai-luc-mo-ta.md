@@ -313,3 +313,15 @@
 - **Kiểm chứng (`GATE_RESULT.md`):**
   - `node --check` đạt **6/6** file JS (`hud.js`, `input.js`, `uiManager.js`, `game.js`, `settingsUI.js`, `shopBag.js`) và `sw.js` (0 lỗi cú pháp).
   - Kiểm chứng trực tiếp trên Chromium 1248 (`http://localhost:8080/game.html`) ở các độ phân giải `640×360`, `844×390`, `854×480`, `960×540` và dọc `390×844` + hồi quy PC `1280×720`: **0 lỗi Console/pageerror**, **0 lỗi HTTP mới** trong gameplay/HUD/popup, R1 `#skillCancelZone` hoạt động đúng, R2 4 cụm HUD không đè nhau, **23/23 popup** hiển thị vừa khung không tràn ngang/đè nút.
+
+
+## Fix Fullscreen Tràn Viền Android, Icon 2 Hàng Ẩn/Hiện & Thu Gọn Popup (`v1.4.1`)
+- **Ẩn thanh trạng thái đen trên Android (`.github/workflows/build-apk.yml`):**
+  - Cấu hình `android:windowFullscreen="true"` và `android:windowLayoutInDisplayCutoutMode="shortEdges"` trong `styles.xml`.
+  - Bổ sung `hideSystemBars()` (`WindowCompat.setDecorFitsSystemWindows(false)` + `WindowInsetsControllerCompat` ẩn `systemBars()`) trong `MainActivity.java` (`onCreate` & `onWindowFocusChanged`) để game tràn viền 100%.
+- **Cụm icon góc trên-phải thu/mở 2 hàng bằng nút mũi tên (`game.html`, `css/mobile-ui.css`, `js/core/game.js`, `js/core/uiManager.js`):**
+  - Thêm nút mũi tên **`#mobileToolsToggleBtn` (`◀`/`▶`)** ngay cạnh bánh răng cài đặt.
+  - Khi bấm mũi tên sẽ mở **`#mobileToolsGrid`** gồm đúng **2 hàng × 5 icon có nhãn ngắn** (Hàng 1: `Túi`, `Võ học`, `Hồ sơ`, `Bản đồ`, `Chợ` · Hàng 2: `N.vụ`, `Thú`, `Nhà`, `S.môn`, `Chat`) — 100% nút đều mở đúng chức năng ngay lập tức (bỏ 2 nút ngữ cảnh `e`/`p` gây cảm giác "bấm không ăn" trên thanh này). Bấm mũi tên lần nữa hoặc mở popup sẽ tự ẩn cả 2 hàng.
+- **Thu gọn toàn bộ popup mobile (`css/ui-pages.css`):**
+  - Khung popup đổi sang dạng card gọn **`min(96vw, 860px) × min(92dvh, 460px)`** bo góc, giảm kích thước header (`32px`), tab (`10.5px`), nút đóng (`26×26px`), cỡ chữ nội dung (`11px`), padding/gap/button và chuyển `.ui-combat-grid` sang **2 cột** để hiện nhiều thông tin hơn, giảm tối đa cuộn dọc.
+- Đồng bộ `game.html` → `www/index.html`, cập nhật `version.json` (**`1.4.1`**) và đẩy commit + tag **`v1.4.1`** lên GitHub.

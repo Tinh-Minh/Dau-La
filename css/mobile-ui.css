@@ -97,15 +97,16 @@ body.mode-mobile #L {
 /* Strict PC vs Mobile top-right button isolation + [hidden] safeguard */
 body.mode-mobile #topTools button.pc-only,
 body.mode-pc #topTools button.mobile-only,
+body.mode-pc #mobileToolsGrid,
 body.mode-mobile #topTools button[hidden],
 body.mode-mobile #mobileMoreDrawer button[hidden] {
   display: none !important;
 }
 
-/* 1. TOP-RIGHT CRISP WHITE ICON RIBBON (#topTools) — Left of circular minimap */
+/* 1. TOP-RIGHT COLLAPSIBLE 2-ROW ICON GRID (#topTools + #mobileToolsToggleBtn) */
 body.mode-mobile #topTools {
-  top: max(8px, var(--sa-top)) !important;
-  right: calc(max(10px, var(--sa-right)) + var(--mm-size) + 10px) !important;
+  top: max(6px, var(--sa-top)) !important;
+  right: calc(max(8px, var(--sa-right)) + var(--mm-size) + 8px) !important;
   left: auto !important;
   width: auto !important;
   max-width: none !important;
@@ -113,23 +114,84 @@ body.mode-mobile #topTools {
   display: flex !important;
   flex-direction: row !important;
   flex-wrap: nowrap !important;
-  align-items: center !important;
+  align-items: flex-start !important;
   justify-content: flex-end !important;
-  gap: 3px !important;
+  gap: 4px !important;
   padding: 0 !important;
   border-radius: 0 !important;
   background: transparent !important;
   border: none !important;
   box-shadow: none !important;
   overflow: visible !important;
-  z-index: 30;
+  z-index: 32;
 }
 
-body.mode-mobile #topTools button.mobile-only:not([hidden]) {
+body.mode-mobile #mobileToolsGrid {
+  display: none !important;
+  grid-template-columns: repeat(5, 44px) !important;
+  gap: 4px !important;
+  padding: 5px 6px !important;
+  border-radius: 10px !important;
+  background: rgba(11, 22, 38, 0.86) !important;
+  border: 1px solid rgba(255, 255, 255, 0.24) !important;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.52) !important;
+  backdrop-filter: blur(8px) !important;
+}
+
+body.mode-mobile.mobile-tools-open #mobileToolsGrid {
+  display: grid !important;
+}
+
+body.mode-mobile #mobileToolsGrid button {
+  position: relative !important;
+  width: 44px !important;
+  height: 36px !important;
+  border-radius: 7px !important;
+  padding: 2px 1px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 1px !important;
+  background: rgba(255, 255, 255, 0.08) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  box-shadow: none !important;
+  color: var(--hud-ink) !important;
+  touch-action: manipulation !important;
+}
+
+body.mode-mobile #mobileToolsGrid button .mtg-lbl {
+  font-size: 8.5px !important;
+  font-weight: 700 !important;
+  line-height: 1 !important;
+  white-space: nowrap !important;
+  color: #e2e8f0 !important;
+}
+
+body.mode-mobile #mobileToolsGrid button:active {
+  transform: scale(0.92);
+  background: rgba(245, 196, 81, 0.22) !important;
+}
+
+body.mode-mobile #topTools button.mob-arrow-btn {
+  width: 28px !important;
+  height: 30px !important;
+  border-radius: 8px !important;
+  background: rgba(11, 22, 38, 0.72) !important;
+  border: 1px solid rgba(255, 255, 255, 0.32) !important;
+  color: var(--hud-gold) !important;
+  touch-action: manipulation !important;
+}
+
+body.mode-mobile.mobile-tools-open #topTools button.mob-arrow-btn svg {
+  transform: rotate(180deg);
+}
+
+body.mode-mobile #topTools > button.mobile-only:not([hidden]) {
   position: relative !important;
   flex: 0 0 auto !important;
-  width: 34px !important;
-  height: 34px !important;
+  width: 30px !important;
+  height: 30px !important;
   border-radius: 50% !important;
   padding: 0 !important;
   display: inline-flex !important;
@@ -143,19 +205,28 @@ body.mode-mobile #topTools button.mobile-only:not([hidden]) {
   backdrop-filter: none !important;
 }
 
-body.mode-mobile #topTools #mobileChatBtn {
-  touch-action: manipulation !important;
+body.mode-mobile #topTools > button.mob-arrow-btn {
+  background: rgba(11, 22, 38, 0.72) !important;
+  border: 1px solid rgba(255, 255, 255, 0.36) !important;
+  border-radius: 8px !important;
+  color: var(--hud-gold) !important;
+  filter: none !important;
 }
 
-body.mode-mobile #topTools button.mobile-only:active {
+body.mode-mobile #topTools > button.mobile-only:active {
   transform: scale(0.9);
   background: rgba(255, 255, 255, 0.14) !important;
 }
 
 @media (max-width: 720px) {
-  body.mode-mobile #topTools button.mobile-only:not([hidden]) {
-    width: 30px !important;
-    height: 30px !important;
+  body.mode-mobile #mobileToolsGrid {
+    grid-template-columns: repeat(5, 40px) !important;
+    gap: 3px !important;
+    padding: 4px !important;
+  }
+  body.mode-mobile #mobileToolsGrid button {
+    width: 40px !important;
+    height: 33px !important;
   }
 }
 

@@ -67,21 +67,38 @@ jobs:
           fs.mkdirSync(pluginDir, { recursive: true });
           fs.copyFileSync('mobile/android-plugins/ApkUpdaterPlugin.java', `${pluginDir}/ApkUpdaterPlugin.java`);
 
+          const stylesPath = 'android/app/src/main/res/values/styles.xml';
+          if (fs.existsSync(stylesPath)) {
+            let st = fs.readFileSync(stylesPath, 'utf8');
+            if (!st.includes('windowLayoutInDisplayCutoutMode')) {
+              st = st.replace(
+                '</style>',
+                '        <item name="android:windowFullscreen">true</item>\n        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>\n    </style>'
+              );
+              fs.writeFileSync(stylesPath, st, 'utf8');
+            }
+          }
+
           const mainAct = `${pluginDir}/MainActivity.java`;
           if (fs.existsSync(mainAct)) {
             let java = fs.readFileSync(mainAct, 'utf8');
             if (!java.includes('ApkUpdaterPlugin.class')) {
-              if (!java.includes('import android.os.Bundle;')) {
-                java = java.replace('import com.getcapacitor.BridgeActivity;', 'import android.os.Bundle;\nimport com.getcapacitor.BridgeActivity;');
-              }
+              const imports = [
+                'import android.os.Bundle;',
+                'import androidx.core.view.WindowCompat;',
+                'import androidx.core.view.WindowInsetsCompat;',
+                'import androidx.core.view.WindowInsetsControllerCompat;',
+                'import com.getcapacitor.BridgeActivity;'
+              ].join('\n');
+              java = java.replace('import com.getcapacitor.BridgeActivity;', imports);
               java = java.replace(
                 /public class MainActivity extends BridgeActivity\s*\{/,
-                `public class MainActivity extends BridgeActivity {\n    @Override\n    public void onCreate(Bundle savedInstanceState) {\n        registerPlugin(ApkUpdaterPlugin.class);\n        super.onCreate(savedInstanceState);\n    }\n`
+                `public class MainActivity extends BridgeActivity {\n    private void hideSystemBars() {\n        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);\n        WindowInsetsControllerCompat c = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());\n        if (c != null) {\n            c.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);\n            c.hide(WindowInsetsCompat.Type.systemBars());\n        }\n    }\n    @Override\n    public void onCreate(Bundle savedInstanceState) {\n        registerPlugin(ApkUpdaterPlugin.class);\n        super.onCreate(savedInstanceState);\n        hideSystemBars();\n    }\n    @Override\n    public void onWindowFocusChanged(boolean hasFocus) {\n        super.onWindowFocusChanged(hasFocus);\n        if (hasFocus) hideSystemBars();\n    }\n`
               );
               fs.writeFileSync(mainAct, java, 'utf8');
             }
           }
-          console.log('Configured sensorLandscape + native ApkUpdaterPlugin');
+          console.log('Configured immersive fullscreen + sensorLandscape + native ApkUpdaterPlugin');
           EOF
           npx cap sync android
 

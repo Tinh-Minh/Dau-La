@@ -47,7 +47,11 @@ export function syncHudVisibility(G = boundG) {
   if (isOpen) {
     const mmd = document.getElementById('mobileMoreDrawer');
     if (mmd) mmd.hidden = true;
-    document.body.classList.remove('mobile-chat-open');
+    const mtg = document.getElementById('mobileToolsGrid');
+    if (mtg) mtg.hidden = true;
+    const mtb = document.getElementById('mobileToolsToggleBtn');
+    if (mtb) mtb.setAttribute('aria-expanded', 'false');
+    document.body.classList.remove('mobile-chat-open', 'mobile-tools-open');
   }
 }
 
