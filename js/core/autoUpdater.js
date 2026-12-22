@@ -15,8 +15,11 @@ const REMOTE_VERSION_URLS = [
 export const APK_DOWNLOAD_URL = 'https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk';
 export const EXE_DOWNLOAD_URL = 'https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-windows.exe';
 
-let currentVersion = { version: '1.2.1', build: '202612221506', notes: '' };
+let currentVersion = { version: '1.3.0', build: '202612221515', notes: '' };
 let pendingUpdate = null;
+let desktopUpdateDownloaded = false;
+let desktopUnsubscribe = null;
+let apkProgressListener = null;
 let deferredInstallPrompt = null;
 let swRegistration = null;
 let checkTimer = null;
@@ -117,13 +120,17 @@ function showUpdateBanner(G, remote) {
   ].join(';');
 
   const platform = detectAppPlatform();
-  const actionLabel = platform === 'android'
-    ? '⬇ Tải APK mới'
-    : (platform === 'windows' ? '⬇ Tải EXE mới' : 'Cập nhật ngay');
+  const hasDesktopBridge = typeof window !== 'undefined' && !!window.desktopUpdater;
+  const hasAndroidBridge = typeof window !== 'undefined' && !!window.Capacitor?.Plugins?.ApkUpdater;
+  const actionLabel = hasDesktopBridge
+    ? (desktopUpdateDownloaded ? '🔄 Khởi động lại & Cài đặt' : '⬇ Đang tải tự động...')
+    : (hasAndroidBridge
+      ? '⬇ Tải & Cài trong app'
+      : (platform === 'android' ? '⬇ Tải APK mới' : (platform === 'windows' ? '⬇ Tải EXE mới' : 'Cập nhật ngay')));
 
   const safeNotes = remote.notes ? ` — ${String(remote.notes).slice(0, 90)}` : '';
   bar.innerHTML = `
-    <span style="flex:1;min-width:190px">✨ <b>Phiên bản mới v${remote.version}</b>${remote.build ? ` (${remote.build})` : ''}${safeNotes}</span>
+    <span id="updText" style="flex:1;min-width:190px">✨ <b>Phiên bản mới v${remote.version}</b>${remote.build ? ` (${remote.build})` : ''}${safeNotes}</span>
     <div style="display:flex;gap:6px;flex-shrink:0">
       <button type="button" id="updNowBtn" style="border:1px solid #ffe082;background:linear-gradient(180deg,#f59e0b,#b45309);color:#fff;font-weight:700;padding:5px 11px;border-radius:6px;cursor:pointer">${actionLabel}</button>
       <button type="button" id="updLaterBtn" style="border:1px solid rgba(255,255,255,0.28);background:rgba(255,255,255,0.08);color:#e6dcc7;font-weight:600;padding:5px 10px;border-radius:6px;cursor:pointer">Để sau</button>
@@ -152,15 +159,64 @@ export function getAppVersionInfo() {
   };
 }
 
-export async function applyGameUpdate(G = boundG) {
-  removeUpdateBanner();
-  const platform = detectAppPlatform();
-  if (G && G.say) G.say('Đang lưu tiến trình trước khi cập nhật...', 4);
+function updateBannerText(txt, btnLabel = null) {
+  const el = document.getElementById('updText');
+  if (el) el.innerHTML = txt;
+  if (btnLabel) {
+    const btn = document.getElementById('updNowBtn');
+    if (btn) btn.textContent = btnLabel;
+  }
+}
 
+export async function applyGameUpdate(G = boundG) {
+  const platform = detectAppPlatform();
+  const desktopBridge = typeof window !== 'undefined' ? window.desktopUpdater : null;
+  const apkPlugin = typeof window !== 'undefined' ? window.Capacitor?.Plugins?.ApkUpdater : null;
+
+  if (G && G.say) G.say('Đang lưu tiến trình trước khi cập nhật...', 4);
   try {
     if (G && G.P) await saveGameState(G);
   } catch { /* ignore save error during emergency update */ }
 
+  // LEVEL 2 (PC Windows): electron-updater silent download + restart & install
+  if (desktopBridge) {
+    if (desktopUpdateDownloaded) {
+      await desktopBridge.install();
+      return;
+    }
+    updateBannerText('⏳ Đang tự động tải bản cập nhật Windows...', 'Đang tải...');
+    await desktopBridge.download().catch(() => {});
+    return;
+  }
+
+  // LEVEL 2 (Android APK): native Capacitor plugin downloads inside app + launches OS installer
+  if (apkPlugin) {
+    try {
+      if (!apkProgressListener) {
+        apkProgressListener = await apkPlugin.addListener('downloadProgress', (ev) => {
+          const pct = Math.max(0, Math.min(100, Number(ev?.percent || 0)));
+          updateBannerText(`⬇ Đang tải bản cập nhật APK trong app: <b>${pct}%</b>`, `${pct}%`);
+        });
+      }
+      updateBannerText('⏳ Đang kết nối máy chủ tải APK mới...', 'Đang tải...');
+      const res = await apkPlugin.downloadAndInstall({ url: APK_DOWNLOAD_URL });
+      if (res && res.needsPermission) {
+        G?.say?.('Hãy bật "Cho phép cài đặt ứng dụng không rõ nguồn gốc" rồi bấm Cập nhật lại.', 5);
+        updateBannerText('⚠️ Cần cấp quyền cài đặt bản cập nhật trong Cài đặt Android', 'Thử lại');
+        return;
+      }
+      removeUpdateBanner();
+      G?.say?.('Đã tải xong! Xác nhận Cài đặt trên hộp thoại Android để cập nhật giữ nguyên dữ liệu.', 5);
+      return;
+    } catch (err) {
+      G?.say?.(`Tải trong app thất bại, mở link tải dự phòng...`, 4);
+      window.open(APK_DOWNLOAD_URL, '_blank', 'noopener,noreferrer');
+      removeUpdateBanner();
+      return;
+    }
+  }
+
+  removeUpdateBanner();
   if (platform === 'android') {
     window.open(APK_DOWNLOAD_URL, '_blank', 'noopener,noreferrer');
     G?.say?.('Đã mở tải file APK mới. Tải xong hãy nhấn mở để cài đè giữ nguyên dữ liệu!', 5);
@@ -310,6 +366,29 @@ export function initAutoUpdater(G) {
         });
       })
       .catch(() => {});
+  }
+
+  // Bind Electron native auto-updater events (Level 2 PC Windows)
+  if (window.desktopUpdater && !desktopUnsubscribe) {
+    desktopUnsubscribe = window.desktopUpdater.onStatus((ev) => {
+      if (!ev) return;
+      if (ev.state === 'available') {
+        pendingUpdate = { version: ev.version || 'mới', build: '', notes: ev.notes || '' };
+        desktopUpdateDownloaded = false;
+        showUpdateBanner(boundG, pendingUpdate);
+      } else if (ev.state === 'downloading') {
+        const pct = Math.max(0, Math.min(100, Number(ev.percent || 0)));
+        if (!document.getElementById('gameUpdateBanner') && pendingUpdate) {
+          showUpdateBanner(boundG, pendingUpdate);
+        }
+        updateBannerText(`⬇ Đang tự tải bản cập nhật Windows: <b>${pct}%</b>`, `${pct}%`);
+      } else if (ev.state === 'downloaded') {
+        desktopUpdateDownloaded = true;
+        pendingUpdate = pendingUpdate || { version: ev.version || 'mới', build: '', notes: '' };
+        showUpdateBanner(boundG, pendingUpdate);
+        updateBannerText(`✅ Đã tải xong <b>v${ev.version || pendingUpdate.version}</b>! Sẵn sàng cài đặt.`, '🔄 Khởi động lại & Cài đặt');
+      }
+    });
   }
 
   // Initial check shortly after startup + periodic checks + check when returning to app

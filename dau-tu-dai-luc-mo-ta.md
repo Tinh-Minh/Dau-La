@@ -274,3 +274,13 @@
   - **`index.html` + `css/mobile-ui.css`:** thêm **`#rotateLandscapeOverlay`** tự hiện khi máy ở chế độ dọc (`@media (orientation: portrait) and (max-width: 900px)`), ẩn hoàn toàn giao diện game cho đến khi xoay ngang.
   - **`js/core/game.js`:** gọi `screen.orientation?.lock?.('landscape')` khi chuyển sang chế độ Mobile.
 - Đẩy commit và tag **`v1.2.2`** lên GitHub.
+
+
+## Nâng Cấp Auto-Updater Mức 2 — Tự Tải & Cài Đặt Trong App (`v1.3.0`)
+- **PC Windows (`desktop/package.json`, `desktop/preload.js`, `desktop/main.js`, `.github/workflows/build-exe.yml`):**
+  - Chuyển target Windows từ `portable` sang **`nsis`** (`dau-tu-dai-luc-windows.exe` + `latest.yml` + `.blockmap`) để hỗ trợ **`electron-updater`** đầy đủ.
+  - Tự động kiểm tra, tải ngầm `%` trong game và gọi **`quitAndInstall()`** để tự cài đè & khởi động lại app.
+- **Android APK (`mobile/android-plugins/ApkUpdaterPlugin.java`, `.github/workflows/build-apk.yml`):**
+  - Bổ sung plugin native Capacitor **`ApkUpdaterPlugin`** (zero dependency bên thứ 3), tải trực tiếp `.apk` mới vào bộ nhớ app kèm tiến trình **`0–100%`**, sau đó mở hộp thoại cài đặt gốc của Android qua `FileProvider` (`REQUEST_INSTALL_PACKAGES`).
+- **Cầu nối client (`js/core/autoUpdater.js`):** Tự nhận diện `window.desktopUpdater` (Windows) hoặc `window.Capacitor.Plugins.ApkUpdater` (Android), hiển thị tiến trình tải ngay trong `#gameUpdateBanner`, giữ fallback web/local.
+- Đẩy commit và tag **`v1.3.0`** lên GitHub.

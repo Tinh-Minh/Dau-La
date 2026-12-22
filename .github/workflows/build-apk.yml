@@ -46,9 +46,41 @@ jobs:
               /<activity([^>]*android:name="\.MainActivity"[^>]*)>/,
               '<activity$1 android:screenOrientation="sensorLandscape">'
             );
-            fs.writeFileSync(p, xml, 'utf8');
-            console.log('Locked AndroidManifest.xml to sensorLandscape');
           }
+          if (!xml.includes('REQUEST_INSTALL_PACKAGES')) {
+            xml = xml.replace(
+              '</manifest>',
+              '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n</manifest>'
+            );
+          }
+          fs.writeFileSync(p, xml, 'utf8');
+
+          const fpPath = 'android/app/src/main/res/xml/file_paths.xml';
+          let fp = fs.existsSync(fpPath) ? fs.readFileSync(fpPath, 'utf8') : '<?xml version="1.0" encoding="utf-8"?>\n<paths xmlns:android="http://schemas.android.com/apk/res/android">\n</paths>';
+          if (!fp.includes('external-files-path')) {
+            fp = fp.replace('</paths>', '    <external-files-path name="apk_updates" path="Download/" />\n</paths>');
+            fs.writeFileSync(fpPath, fp, 'utf8');
+          }
+
+          const pluginDir = 'android/app/src/main/java/com/dautudailuc/game';
+          fs.mkdirSync(pluginDir, { recursive: true });
+          fs.copyFileSync('mobile/android-plugins/ApkUpdaterPlugin.java', `${pluginDir}/ApkUpdaterPlugin.java`);
+
+          const mainAct = `${pluginDir}/MainActivity.java`;
+          if (fs.existsSync(mainAct)) {
+            let java = fs.readFileSync(mainAct, 'utf8');
+            if (!java.includes('ApkUpdaterPlugin.class')) {
+              if (!java.includes('import android.os.Bundle;')) {
+                java = java.replace('import com.getcapacitor.BridgeActivity;', 'import android.os.Bundle;\nimport com.getcapacitor.BridgeActivity;');
+              }
+              java = java.replace(
+                /public class MainActivity extends BridgeActivity\s*\{/,
+                `public class MainActivity extends BridgeActivity {\n    @Override\n    public void onCreate(Bundle savedInstanceState) {\n        registerPlugin(ApkUpdaterPlugin.class);\n        super.onCreate(savedInstanceState);\n    }\n`
+              );
+              fs.writeFileSync(mainAct, java, 'utf8');
+            }
+          }
+          console.log('Configured sensorLandscape + native ApkUpdaterPlugin');
           EOF
           npx cap sync android
 

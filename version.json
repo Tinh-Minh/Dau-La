@@ -1,6 +1,6 @@
 {
-  "version": "1.2.2",
-  "build": "202612221512",
+  "version": "1.3.0",
+  "build": "202612221515",
   "channel": "stable",
-  "notes": "Fix toàn diện UI Mobile màn hình ngang (không còn đè khung nhân vật, minimap hay chat) + Khóa bắt buộc màn hình ngang (sensorLandscape trong APK & overlay xoay máy)."
+  "notes": "Auto-Updater Mức 2 (v1.3.0): PC Windows tự tải ngầm & tự khởi động lại cập nhật bằng electron-updater (NSIS + latest.yml); Android tải APK ngay trong app bằng plugin native ApkUpdaterPlugin."
 }
