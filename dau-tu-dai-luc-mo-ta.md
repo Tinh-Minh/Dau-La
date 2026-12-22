@@ -292,3 +292,24 @@
   - Chuyển file game chính sang **`game.html`**.
   - Đặt trang chỉ tải APK + EXE (`download/index.html`) trực tiếp thành **`index.html`** ở thư mục gốc.
   - Cập nhật **`.github/workflows/build-apk.yml`** và **`.github/workflows/build-exe.yml`** copy `game.html` → `www/index.html` khi đóng gói `.apk` và `.exe` (giữ nguyên toàn bộ `sw.js`, `manifest.json`, `desktop/main.js`).
+
+
+## Đại Tu Giao Diện Mobile 16:9, Sửa Nút Hủy Chiêu & Khắc Phục Đè Popup (`v1.4.0`)
+
+- **R1 — Sửa nút hủy chiêu (`#skillCancelZone`) (`game.html`, `css/style.css`, `css/mobile-ui.css`, `js/core/input.js`):**
+  - Chuyển `#skillCancelZone` sang biểu tượng dấu `✕` hình tròn nền đỏ, kích thước `box-sizing: border-box` bằng đúng kích thước nút kỹ năng (`--sk-size`), đặt phía trên cụm chiêu `s5`/`s6` và lệch trái so với minimap.
+  - Bổ sung rule `#ui [hidden], #skillCancelZone[hidden] { display: none !important; }` và reset `top`/`left`/`transform`, đảm bảo nút hủy chiêu ẩn hoàn toàn ở trạng thái bình thường, chỉ hiện khi nhấn vuốt kỹ năng (`pointerdown` → `pointermove`) và tự dọn trạng thái trên `pointerup`, `pointercancel`, `lostpointercapture`, `blur`, `visibilitychange`.
+- **R2 — Đại tu giao diện HUD Mobile màn hình ngang 16:9 4 cụm (`game.html`, `css/mobile-ui.css`, `js/render/hud.js`, `js/core/input.js`, `js/core/game.js`):**
+  - **Góc trên-trái (`js/render/hud.js`, `js/core/game.js`):** Avatar tròn kèm vòng tiến trình XP vàng `#F5C451`, thông tin cấp độ / cảnh giới / Đạo Hạnh / Linh Thạch gọn nhẹ, tối đa 1 pill trạng thái và thẻ nhiệm vụ bán trong suốt bên dưới; hỗ trợ chạm avatar mở Hồ sơ (`openProfile`) và chạm thẻ nhiệm vụ mở Nhật ký Nhiệm vụ (`openQuestLogModal`).
+  - **Góc trên-phải (`game.html`, `css/mobile-ui.css`, `js/render/hud.js`):** Minimap tròn (`--mm-size: clamp(76px, 21dvh, 96px)`) kèm cụm icon SVG trắng đơn sắc gọn một hàng (`#topTools` bỏ nền dày và ẩn các nút `.pc-only`) và nút `#mobileMoreBtn` ở mép minimap để mở `#mobileMoreDrawer`.
+  - **Gom gọn HUD phụ & chống trùng ID (`js/core/game.js`, `js/render/hud.js`, `js/systems/settingsUI.js`):** Đưa đủ 7 action (`stall`, `market`, `arena`, `homestead`, `fish`, `sect`, `family`) vào `handleAction(k)` thống nhất; `applyControlMode('mobile')` chuyển trực tiếp các node `#companionCmdBar`, `#quickUseBar`, `#zoomTools` vào `#mobileDrawerModules` (và trả về `#ui` khi về `pc`) không nhân bản ID; `syncSkillButtons(G)` cập nhật nhãn/badge qua child spans mà không ghi đè SVG.
+  - **Góc dưới-giữa & biểu ngữ nổi (`js/render/hud.js`, `css/mobile-ui.css`):** Thanh HP mảnh (`#4ADE80`/`#16A34A`, chuyển `#EF4444` khi HP thấp) kèm thanh MP `#38BDF8` mảnh bên dưới và pill Hồn Hoàn; căn chỉnh `#hagglePopup`, banner Địa Mạch/Tu Luyện, hộp thoại `G.D` và toast `G.mt` tránh chồng lấn các góc HUD.
+  - **Góc dưới-phải (`css/mobile-ui.css`, `js/render/hud.js`):** Cụm chiến đấu hình cung quạt `#R` gồm nút Đánh thường tròn lớn (`--atk-size`), 2 nút phụ (`Lướt` `d` và `Cưỡi` `mount`), cùng 7 nút kỹ năng `s0..s6` xếp cung 2 tầng có nhãn ngắn `.sk-name` bên dưới và viền vàng `#F5C451` cho Tuyệt Kỹ (loại bỏ hiệu ứng tím trên nút chiêu mobile).
+- **R3 — Rà soát & sửa lỗi đè toàn bộ 23 trang popup trên 16:9 (`css/ui-pages.css`, `css/mobile-ui.css`, `js/core/uiManager.js`, `js/systems/settingsUI.js`, `js/systems/shopBag.js`):**
+  - Gộp toàn bộ rule responsive popup vào `css/ui-pages.css` (gỡ phần trùng lặp khỏi `css/mobile-ui.css`), bổ sung định nghĩa `.ui-grid-2-eq`, `.ui-grid-2-wide`, `.ui-grid-3` và mở rộng media query sang `@media (max-width: 960px), (max-height: 540px)` với `animation: none` trên mobile.
+  - Áp dụng bố cục toàn màn hình `100vw × 100dvh`, thanh tab cuộn ngang, `.ui-panel { overflow-y: auto; }` chống cắt nút trên màn hình thấp `360..480px`, thu gọn chiều cao khung stage (`wmap`, `mount`, `forging`, `shopBag`, `profileUI`, `alchemy`), tối ưu `#ov` đăng nhập & chọn 23 võ hồn, và ẩn `#gameUpdateBanner` khi `body.ui-page-open`.
+  - `uiManager.js` tự động đóng `#mobileMoreDrawer` và tắt `body.mobile-chat-open` khi mở modal; `settingsUI.js` và `shopBag.js` đồng bộ nút âm thanh / nút bỏ chọn `32×32`.
+- **Đóng gói & Cache (`version.json`, `sw.js`, `www/`):** Nâng `version.json` lên `1.4.0`, cập nhật `SHELL_CACHE = 'dtdl-shell-v2'` và thêm `./css/mobile-ui.css`, `./game.html` vào `SHELL_FILES` trong `sw.js`, đồng bộ `game.html` → `www/index.html`.
+- **Kiểm chứng (`GATE_RESULT.md`):**
+  - `node --check` đạt **6/6** file JS (`hud.js`, `input.js`, `uiManager.js`, `game.js`, `settingsUI.js`, `shopBag.js`) và `sw.js` (0 lỗi cú pháp).
+  - Kiểm chứng trực tiếp trên Chromium 1248 (`http://localhost:8080/game.html`) ở các độ phân giải `640×360`, `844×390`, `854×480`, `960×540` và dọc `390×844` + hồi quy PC `1280×720`: **0 lỗi Console/pageerror**, **0 lỗi HTTP mới** trong gameplay/HUD/popup, R1 `#skillCancelZone` hoạt động đúng, R2 4 cụm HUD không đè nhau, **23/23 popup** hiển thị vừa khung không tràn ngang/đè nút.

@@ -146,8 +146,15 @@ export function openSettingsUI(G) {
         if (muteBtn) {
           muteBtn.onclick = () => {
             const muted = audio.toggleMute();
-            const hudMute = document.querySelector('#topTools button[data-k="mute"]');
-            if (hudMute) hudMute.textContent = muted ? '🔇' : '🔊';
+            if (typeof G.refreshSkillButtons === 'function') {
+              G.refreshSkillButtons();
+            } else {
+              document.querySelectorAll('[data-k="mute"]').forEach((el) => {
+                const lblEl = el.querySelector('.btn-lbl');
+                if (lblEl) lblEl.textContent = muted ? 'Âm: Tắt' : 'Âm: Bật';
+                else if (el.classList.contains('pc-only') || el.closest('#topTools')) el.textContent = muted ? '🔇' : '🔊';
+              });
+            }
             render();
           };
         }

@@ -11,14 +11,77 @@ import { getQuestObjective } from '../systems/story.js';
 import { getPlayerWildVein, WILD_CAPTURE_TIME, WILD_MAX_SLOTS } from '../systems/spiritVein.js';
 import { assets, getPlayerOutfitSprite } from '../core/assetLoader.js';
 import { getWorldClockInfo } from '../systems/worldClock.js';
+import { audio } from '../core/audio.js';
 
-// Shared Top-Right VLTK 2.0 Minimap geometry (also used by game.js tap detection!)
-export function getMinimapRect(VW) {
+let _cachedSafeInsets = { top: 0, right: 0, bottom: 0, left: 0 };
+function refreshSafeInsets() {
+  if (typeof document === 'undefined' || typeof getComputedStyle !== 'function') return;
+  const cs = getComputedStyle(document.documentElement);
+  _cachedSafeInsets = {
+    top: parseFloat(cs.getPropertyValue('--sa-top')) || 0,
+    right: parseFloat(cs.getPropertyValue('--sa-right')) || 0,
+    bottom: parseFloat(cs.getPropertyValue('--sa-bottom')) || 0,
+    left: parseFloat(cs.getPropertyValue('--sa-left')) || 0,
+  };
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener('resize', refreshSafeInsets, { passive: true });
+  window.addEventListener('orientationchange', refreshSafeInsets, { passive: true });
+  if (typeof document !== 'undefined') {
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', refreshSafeInsets, { once: true });
+    } else {
+      refreshSafeInsets();
+    }
+  }
+}
+function getSafeInsets() {
+  return _cachedSafeInsets;
+}
+
+function ellipsizeText(ctx, text, maxW) {
+  const s = String(text || '');
+  if (ctx.measureText(s).width <= maxW) return s;
+  let out = s;
+  while (out.length > 1 && ctx.measureText(`${out}…`).width > maxW) {
+    out = out.slice(0, -1);
+  }
+  return `${out}…`;
+}
+
+// Shared Top-Right Minimap geometry (PC: VLTK 2.0 rect; Mobile: 16:9 circular minimap)
+export function getMinimapRect(VW, VH = 390, G = null) {
+  if (G && G.controlMode === 'mobile') {
+    const sa = getSafeInsets();
+    const mmSize = Math.round(Math.max(76, Math.min(96, (VH || 390) * 0.21)));
+    const mx = Math.round(VW - Math.max(10, sa.right + 8) - mmSize);
+    const my = Math.round(Math.max(8, sa.top + 6));
+    return { x: mx, y: my, w: mmSize, h: mmSize, circular: true, r: mmSize / 2 };
+  }
   const mw = 184;
   const mh = 112;
   const mx = Math.max(10, VW - mw - 12);
   const my = 52;
-  return { x: mx, y: my, w: mw, h: mh };
+  return { x: mx, y: my, w: mw, h: mh, circular: false };
+}
+
+// Shared Top-Left Mobile HUD hit targets (Avatar -> Profile, Quest Card -> Quest Log)
+export function getMobileHudHitRects(VW, VH, G) {
+  const sa = getSafeInsets();
+  const left = Math.max(10, sa.left + 8);
+  const top = Math.max(8, sa.top + 6);
+  const avX = left + 24;
+  const avY = top + 24;
+  const P = G && G.P;
+  const hasBuff = P ? getActiveBuffPills(P).length > 0 : false;
+  const qx = left;
+  const qy = top + (hasBuff ? 70 : 52);
+  const qw = VW <= 720 ? 182 : 224;
+  const qh = 38;
+  return {
+    avatarRect: { x: avX - 24, y: avY - 24, w: 48, h: 48, cx: avX, cy: avY, r: 23 },
+    questRect: { x: qx, y: qy, w: qw, h: qh },
+  };
 }
 
 function drawJxPanel(ctx, x, y, w, h, radius = 8) {
@@ -120,9 +183,459 @@ function getActiveBuffPills(P) {
   return pills;
 }
 
+function drawMobileHUD(ctx, G, VW, VH, now) {
+  const { P, sp, cam, dungeon } = G;
+  if (!P) return;
+  const sa = getSafeInsets();
+  const left = Math.max(10, sa.left + 8);
+  const top = Math.max(8, sa.top + 6);
+
+  // 1. Objective compass arrow
+  const o = getQuestObjective(G);
+  if (o && !G.inSect && !G.inHomestead) {
+    const d = Math.hypot(o.x - P.x, o.y - P.y);
+    const sx = o.x - cam.x;
+    const sy = o.y - cam.y - 34 + Math.sin(now * 4) * 3;
+    ctx.fillStyle = '#F5C451';
+    ctx.strokeStyle = '#0D1624';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    if (sx > 20 && sx < VW - 20 && sy > 20 && sy < VH - 20) {
+      ctx.moveTo(sx, sy - 9); ctx.lineTo(sx + 7, sy); ctx.lineTo(sx, sy + 9); ctx.lineTo(sx - 7, sy); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    } else {
+      const a = Math.atan2(sy - VH / 2, sx - VW / 2);
+      const k = Math.min((VW / 2 - 28) / Math.abs(Math.cos(a) || 1e-6), (VH / 2 - 28) / Math.abs(Math.sin(a) || 1e-6));
+      const ex = VW / 2 + Math.cos(a) * k;
+      const ey = VH / 2 + Math.sin(a) * k;
+      ctx.save(); ctx.translate(ex, ey); ctx.rotate(a);
+      ctx.moveTo(12, 0); ctx.lineTo(-8, -9); ctx.lineTo(-8, 9); ctx.closePath();
+      ctx.fill(); ctx.stroke(); ctx.restore();
+      ctx.save();
+      ctx.font = '700 10.5px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#F4F8FF';
+      ctx.shadowColor = 'rgba(0,0,0,0.9)';
+      ctx.shadowBlur = 3;
+      ctx.fillText(`${Math.floor(d / 10)}m`, ex - Math.cos(a) * 24, ey - Math.sin(a) * 24 + 4);
+      ctx.restore();
+    }
+  }
+
+  // 2. REGION 1: TOP-LEFT CIRCULAR AVATAR + XP ARC + COMPACT IDENTITY + QUEST CARD
+  const avR = 20;
+  const avX = left + 24;
+  const avY = top + 24;
+  const need = xpNeed(P.lv);
+  const xpRatio = Math.max(0, Math.min(1, P.xp / Math.max(1, need)));
+
+  ctx.save();
+  const avGrad = ctx.createRadialGradient(avX, avY - 4, 3, avX, avY, avR);
+  avGrad.addColorStop(0, '#24364d');
+  avGrad.addColorStop(1, '#0d1624');
+  ctx.fillStyle = avGrad;
+  ctx.beginPath(); ctx.arc(avX, avY, avR, 0, Math.PI * 2); ctx.fill();
+
+  ctx.save();
+  ctx.beginPath(); ctx.arc(avX, avY, avR - 1.5, 0, Math.PI * 2); ctx.clip();
+  const pSprite = getPlayerOutfitSprite(P, G.gender, G.appearance);
+  const pImg = assets.getImage(pSprite);
+  if (pImg) {
+    ctx.drawImage(pImg, avX - 18, avY - 18, 36, 40);
+  } else {
+    ctx.fillStyle = sp?.c || '#F5C451';
+    ctx.beginPath(); ctx.arc(avX, avY, 11, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+
+  // Silver-white rim + outer XP arc
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(avX, avY, avR, 0, Math.PI * 2); ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.arc(avX, avY, avR + 3, 0, Math.PI * 2); ctx.stroke();
+  if (xpRatio > 0.005) {
+    ctx.strokeStyle = '#F5C451';
+    ctx.lineWidth = 2.5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(avX, avY, avR + 3, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * xpRatio);
+    ctx.stroke();
+    ctx.lineCap = 'butt';
+  }
+
+  // Compact identity block (no opaque rectangle, clean shadow)
+  const idX = left + 50;
+  const maxW = VW <= 720 ? 132 : 178;
+  ctx.textAlign = 'left';
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.9)';
+  ctx.shadowBlur = 4;
+  ctx.shadowOffsetY = 1;
+
+  ctx.font = '700 11px system-ui, sans-serif';
+  ctx.fillStyle = '#F4F8FF';
+  ctx.fillText(ellipsizeText(ctx, `Lv.${P.lv} · ${realmLabel(P.lv)}`, maxW), idX, top + 16);
+
+  ctx.font = '700 10.5px system-ui, sans-serif';
+  ctx.fillStyle = '#F5C451';
+  ctx.fillText(ellipsizeText(ctx, `ĐH ${computeDaoHanh(P).toLocaleString('vi-VN')} · 💎${P.gold}`, maxW), idX, top + 31);
+
+  const buffPills = getActiveBuffPills(P);
+  const hasBuff = buffPills.length > 0;
+  if (hasBuff) {
+    const buffStr = buffPills.length > 1 ? `${buffPills[0].text} +${buffPills.length - 1}` : buffPills[0].text;
+    ctx.font = '700 9.5px system-ui, sans-serif';
+    const clippedBuff = ellipsizeText(ctx, buffStr, maxW - 12);
+    const pillW = Math.min(maxW, Math.ceil(ctx.measureText(clippedBuff).width) + 12);
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
+    ctx.fillStyle = 'rgba(13, 22, 36, 0.58)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.roundRect(idX, top + 37, pillW, 16, 8); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#E2EEFB';
+    ctx.fillText(clippedBuff, idX + 6, top + 48.5);
+  }
+  ctx.restore();
+
+  // Translucent Quest Card below
+  const qx = left;
+  const qy = top + (hasBuff ? 70 : 52);
+  const qw = VW <= 720 ? 182 : 224;
+  const qh = 38;
+  const q = MAIN_QUESTS[G.qi];
+  const qTitle = G.done ? 'Thần Vực Hỗn Nguyên' : q.n;
+  const qSub = G.done
+    ? 'Tự do tu luyện & khám phá'
+    : G.qs === 0
+      ? `Gặp ${NPCS[q.g].nm}`
+      : G.qs === 2
+        ? `Về gặp ${NPCS[q.g].nm}`
+        : `Tiến độ: ${q.t === 'lv' ? P.lv : G.pr}/${q.k}`;
+
+  ctx.save();
+  ctx.fillStyle = 'rgba(13, 22, 36, 0.54)';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.20)';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.roundRect(qx, qy, qw, qh, 6); ctx.fill(); ctx.stroke();
+
+  // Golden diamond icon
+  ctx.fillStyle = '#F5C451';
+  ctx.beginPath();
+  ctx.moveTo(qx + 12, qy + 7.5);
+  ctx.lineTo(qx + 16, qy + 11.5);
+  ctx.lineTo(qx + 12, qy + 15.5);
+  ctx.lineTo(qx + 8, qy + 11.5);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.textAlign = 'left';
+  ctx.font = '700 10.5px system-ui, sans-serif';
+  ctx.fillStyle = '#F5C451';
+  ctx.fillText(ellipsizeText(ctx, qTitle, qw - 26), qx + 21, qy + 15);
+  ctx.font = '600 9.5px system-ui, sans-serif';
+  ctx.fillStyle = '#E2EEFB';
+  ctx.fillText(ellipsizeText(ctx, qSub, qw - 18), qx + 10, qy + 30);
+  ctx.restore();
+
+  // 3. REGION 2: TOP-RIGHT CIRCULAR MINIMAP
+  const mm = getMinimapRect(VW, VH, G);
+  const cx = mm.x + mm.r;
+  const cy = mm.y + mm.r;
+  const r = mm.r;
+
+  ctx.save();
+  ctx.fillStyle = 'rgba(13, 22, 36, 0.72)';
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+
+  ctx.save();
+  ctx.beginPath(); ctx.arc(cx, cy, r - 2, 0, Math.PI * 2); ctx.clip();
+  const innerX = mm.x + 2, innerY = mm.y + 2, innerW = mm.w - 4, innerH = mm.h - 4;
+  const mapW = G.inSect ? SECT_W : G.inHomestead ? HOMESTEAD_W : G.inCelestialRealm ? CELESTIAL_W : (dungeon ? dungeon.w : WW);
+  const mapH = G.inSect ? SECT_H : G.inHomestead ? HOMESTEAD_H : G.inCelestialRealm ? CELESTIAL_H : (dungeon ? dungeon.h : WH);
+  const sxMap = innerW / mapW;
+  const syMap = innerH / mapH;
+
+  if (G.inSect) {
+    ctx.fillStyle = '#264b3b';
+    ctx.fillRect(innerX, innerY, innerW, innerH);
+    ctx.fillStyle = '#25879c';
+    ctx.beginPath();
+    ctx.ellipse(innerX + SECT_POND.x * sxMap, innerY + SECT_POND.y * syMap, SECT_POND.rx * sxMap, SECT_POND.ry * syMap, 0, 0, Math.PI * 2);
+    ctx.fill();
+    for (const [loc, col] of [[SECT_LOCS.mainHall, '#F5C451'], [SECT_LOCS.gate, '#F5C451'], [SECT_LOCS.teleport, '#38BDF8']]) {
+      ctx.fillStyle = col;
+      ctx.fillRect(innerX + loc.x * sxMap - 2, innerY + loc.y * syMap - 2, 4, 4);
+    }
+  } else if (G.inHomestead) {
+    ctx.fillStyle = '#386336';
+    ctx.fillRect(innerX, innerY, innerW, innerH);
+    ctx.fillStyle = '#26a69a';
+    ctx.beginPath();
+    ctx.ellipse(innerX + HS_LOCS.pond.x * sxMap, innerY + HS_LOCS.pond.y * syMap, HS_LOCS.pond.rx * sxMap, HS_LOCS.pond.ry * syMap, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#F5C451';
+    ctx.fillRect(innerX + HS_LOCS.house.x * sxMap - 2.5, innerY + HS_LOCS.house.y * syMap - 2.5, 5, 5);
+  } else if (G.inCelestialRealm) {
+    ctx.fillStyle = '#181432';
+    ctx.fillRect(innerX, innerY, innerW, innerH);
+    ctx.fillStyle = '#475569';
+    for (const isl of (CELESTIAL_ISLANDS || [])) {
+      ctx.beginPath();
+      ctx.ellipse(innerX + isl.x * sxMap, innerY + isl.y * syMap, isl.rx * sxMap, isl.ry * syMap, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (!dungeon) {
+    for (const reg of REGIONS) {
+      ctx.fillStyle = reg.bg;
+      ctx.fillRect(innerX + reg.x * sxMap, innerY + reg.y * syMap, reg.w * sxMap, reg.h * syMap);
+    }
+    for (const v of (G.wildVeins || [])) {
+      ctx.fillStyle = v.owner === 'player' ? '#4ADE80' : (Math.sin(now * 6) > 0 ? '#FB923C' : '#F5C451');
+      ctx.beginPath();
+      ctx.arc(innerX + v.x * sxMap, innerY + v.y * syMap, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else {
+    ctx.fillStyle = 'rgba(38, 52, 74, 0.85)';
+    ctx.fillRect(innerX, innerY, innerW, innerH);
+  }
+
+  // Player dot
+  ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = '#ef4444';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.arc(innerX + P.x * sxMap, innerY + P.y * syMap, 3.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  if (o && !G.inSect && !G.inHomestead && !G.inCelestialRealm) {
+    ctx.fillStyle = '#F5C451';
+    ctx.fillRect(innerX + o.x * sxMap - 2, innerY + o.y * syMap - 2, 4, 4);
+  }
+  ctx.restore();
+
+  // Crisp silver-white circular rim
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.82)';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath(); ctx.arc(cx, cy, r - 0.5, 0, Math.PI * 2); ctx.stroke();
+  ctx.restore();
+
+  // 4. REGION 3: BOTTOM-CENTER SLIM HP / MP BAR + SPIRIT RING PILL
+  const barW = Math.round(Math.max(148, Math.min(236, VW * 0.23)));
+  const barX = Math.round(VW / 2 - barW / 2);
+  const barY = Math.round(VH - Math.max(20, sa.bottom + 16));
+  const hpRatio = Math.max(0, Math.min(1, P.hp / Math.max(1, P.mhp)));
+  const mpRatio = Math.max(0, Math.min(1, P.mp / Math.max(1, P.mmp)));
+
+  ctx.save();
+  // Spirit Ring count pill on left tip
+  const ringsArr = Array.isArray(P.rings) ? P.rings : [];
+  const ringsCount = ringsArr.filter(Boolean).length;
+  const maxRings = ringsArr.length || 7;
+  const ringTxt = `${ringsCount}/${maxRings}`;
+  ctx.font = '700 9.5px system-ui, sans-serif';
+  const ringPillW = Math.max(26, Math.ceil(ctx.measureText(ringTxt).width) + 10);
+  const ringPillX = barX - ringPillW - 6;
+  ctx.fillStyle = 'rgba(13, 22, 36, 0.68)';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.26)';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.roundRect(ringPillX, barY - 2, ringPillW, 15, 7); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#F5C451';
+  ctx.textAlign = 'center';
+  ctx.fillText(ringTxt, ringPillX + ringPillW / 2, barY + 8.5);
+
+  // Slim 8px HP bar
+  ctx.fillStyle = 'rgba(13, 22, 36, 0.68)';
+  ctx.beginPath(); ctx.roundRect(barX, barY, barW, 8, 4); ctx.fill();
+  if (hpRatio > 0.002) {
+    const hpGrad = ctx.createLinearGradient(barX, barY, barX, barY + 8);
+    if (hpRatio < 0.28) {
+      hpGrad.addColorStop(0, '#F87171');
+      hpGrad.addColorStop(1, '#DC2626');
+    } else {
+      hpGrad.addColorStop(0, '#4ADE80');
+      hpGrad.addColorStop(1, '#16A34A');
+    }
+    ctx.fillStyle = hpGrad;
+    ctx.beginPath(); ctx.roundRect(barX + 1, barY + 1, Math.max(2, (barW - 2) * hpRatio), 6, 3); ctx.fill();
+  }
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.roundRect(barX, barY, barW, 8, 4); ctx.stroke();
+
+  // Ultra-slim 3px MP bar underneath
+  ctx.fillStyle = 'rgba(13, 22, 36, 0.65)';
+  ctx.beginPath(); ctx.roundRect(barX, barY + 10, barW, 3, 1.5); ctx.fill();
+  if (mpRatio > 0.002) {
+    ctx.fillStyle = '#38BDF8';
+    ctx.beginPath(); ctx.roundRect(barX, barY + 10, Math.max(2, barW * mpRatio), 3, 1.5); ctx.fill();
+  }
+
+  // Numeric HP label centered just above slim bar
+  ctx.font = '700 10px system-ui, sans-serif';
+  ctx.fillStyle = '#F4F8FF';
+  ctx.textAlign = 'center';
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.92)';
+  ctx.shadowBlur = 3;
+  ctx.shadowOffsetY = 1;
+  ctx.fillText(`${Math.ceil(P.hp)}/${P.mhp}`, VW / 2, barY - 4);
+  ctx.restore();
+
+  // 5. Safe Banners (Wild Spirit Vein & Auto-Train)
+  const wv = getPlayerWildVein(G);
+  if (wv) {
+    const vbw = Math.min(220, Math.max(150, VW - 380));
+    const vbx = Math.round(VW / 2 - vbw / 2);
+    const vby = 46;
+    ctx.save();
+    ctx.fillStyle = 'rgba(13, 22, 36, 0.78)';
+    ctx.strokeStyle = 'rgba(245, 196, 81, 0.5)';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.roundRect(vbx, vby, vbw, 40, 7); ctx.fill(); ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.font = '700 10.5px system-ui, sans-serif';
+    if (wv.owner === 'player') {
+      ctx.fillStyle = '#4ADE80';
+      ctx.fillText(ellipsizeText(ctx, `Địa Mạch (+200% TV) · ${wv.occupants}/${WILD_MAX_SLOTS}`, vbw - 12), VW / 2, vby + 16);
+      ctx.fillStyle = '#F4F8FF';
+      ctx.font = '10px system-ui, sans-serif';
+      ctx.fillText(wv.state === 'contested' ? '⚠ Đang bị tập kích!' : 'Thiền để tu luyện nhanh!', VW / 2, vby + 31);
+    } else {
+      const label = wv.state === 'contested'
+        ? `⚠ Giao tranh! (${wv.captureProg.toFixed(0)}/${WILD_CAPTURE_TIME}s)`
+        : `Chiếm Địa Mạch: ${wv.captureProg.toFixed(1)}/${WILD_CAPTURE_TIME}s`;
+      ctx.fillStyle = wv.state === 'contested' ? '#F87171' : '#F5C451';
+      ctx.fillText(ellipsizeText(ctx, label, vbw - 12), VW / 2, vby + 15);
+      const rProg = Math.max(0, Math.min(1, wv.captureProg / Math.max(1, WILD_CAPTURE_TIME)));
+      ctx.fillStyle = 'rgba(0,0,0,0.6)';
+      ctx.beginPath(); ctx.roundRect(vbx + 10, vby + 23, vbw - 20, 8, 4); ctx.fill();
+      ctx.fillStyle = wv.state === 'contested' ? '#EF4444' : '#F5C451';
+      ctx.beginPath(); ctx.roundRect(vbx + 10, vby + 23, Math.max(2, (vbw - 20) * rProg), 8, 4); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  const trainSummary = getCompanionAutoTrainSummary(G);
+  if (trainSummary) {
+    ctx.save();
+    ctx.font = '700 10.5px system-ui, sans-serif';
+    const maxTw = Math.max(150, Math.min(240, VW - 360));
+    const clippedTrain = ellipsizeText(ctx, trainSummary, maxTw - 16);
+    const tw = Math.min(maxTw, Math.ceil(ctx.measureText(clippedTrain).width) + 18);
+    const bxT = Math.round((VW - tw) / 2);
+    const byT = wv ? 92 : 46;
+    ctx.fillStyle = 'rgba(13, 22, 36, 0.78)';
+    ctx.strokeStyle = 'rgba(74, 222, 128, 0.45)';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.roundRect(bxT, byT, tw, 22, 6); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#86EFAC';
+    ctx.textAlign = 'center';
+    ctx.fillText(clippedTrain, VW / 2, byT + 14.5);
+    ctx.restore();
+  }
+
+  // 6. Absorption progress bar
+  if (P.absorbing) {
+    const ab = P.absorbing;
+    const abw = 200;
+    const abx = VW / 2 - abw / 2;
+    const aby = VH / 2 - 58;
+    drawJxBar(ctx, abx, aby, abw, 14, ab.timer, ab.dur, ab.risky ? '#EF4444' : '#F5C451', ab.risky ? '#991B1B' : '#B45309');
+    ctx.fillStyle = '#F4F8FF';
+    ctx.font = '700 10.5px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(ab.risky ? '⚠ Đang hấp thụ (nguy hiểm)...' : 'Đang hấp thụ Hồn Hoàn...', VW / 2, aby - 6);
+  }
+
+  // 7. Virtual joystick visual indicator
+  const ps = G.input ? G.input.getJoyAnchor() : null;
+  if (ps) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(ps.ox, ps.oy, 44, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = 'rgba(245, 196, 81, 0.52)';
+    ctx.beginPath(); ctx.arc(ps.x, ps.y, 18, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  // 8. Safe Dialog Box (dynamic height) or Toast
+  if (G.D) {
+    const l = G.D.l[G.D.i];
+    const w = VW < 520 ? VW - 28 : Math.min(VW - 256, 410);
+    ctx.save();
+    ctx.font = '12.5px system-ui, sans-serif';
+    const lines = [];
+    let s = '';
+    for (const k of String(l[1] || '').split(' ')) {
+      if (ctx.measureText(s + k).width > w - 28 && s) {
+        lines.push(s.trimEnd());
+        s = '';
+      }
+      s += k + ' ';
+    }
+    if (s.trim()) lines.push(s.trimEnd());
+    const dh = Math.max(106, 46 + lines.length * 18 + 26);
+    const x0 = Math.max(12, Math.min((VW - w) / 2, VW - 246 - w));
+    const y0 = Math.max(104, Math.round((VH - dh) / 2));
+
+    ctx.fillStyle = 'rgba(13, 22, 36, 0.90)';
+    ctx.strokeStyle = 'rgba(245, 196, 81, 0.65)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.roundRect(x0, y0, w, dh, 10); ctx.fill(); ctx.stroke();
+
+    ctx.fillStyle = '#F5C451';
+    ctx.font = '800 13.5px system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(`✦ ${l[0]}`, x0 + 14, y0 + 23);
+
+    ctx.fillStyle = '#F4F8FF';
+    ctx.font = '12.5px system-ui, sans-serif';
+    lines.forEach((ln, idx) => ctx.fillText(ln, x0 + 14, y0 + 46 + idx * 18));
+
+    ctx.fillStyle = '#F5C451';
+    ctx.textAlign = 'right';
+    ctx.font = '700 11px system-ui, sans-serif';
+    ctx.fillText('Chạm / E / Space để tiếp ▸', x0 + w - 14, y0 + dh - 12);
+    ctx.restore();
+  } else if (G.mt > 0) {
+    ctx.save();
+    ctx.font = '700 12px system-ui, sans-serif';
+    const maxToastW = Math.min(Math.max(160, VW - 280), 320);
+    const ws = String(G.msg || '').split(' ');
+    let l = '';
+    const ls = [];
+    for (const k of ws) {
+      if (ctx.measureText(l + k).width > maxToastW && l) { ls.push(l.trimEnd()); l = ''; }
+      l += k + ' ';
+    }
+    if (l.trim()) ls.push(l.trimEnd());
+    const bw = maxToastW + 24;
+    const bh = ls.length * 17 + 12;
+    const bx = VW / 2 - bw / 2;
+    const by = VH - 62 - bh + 18;
+    ctx.fillStyle = 'rgba(13, 22, 36, 0.84)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 8); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#F4F8FF';
+    ctx.textAlign = 'center';
+    ls.forEach((txt, i) => ctx.fillText(txt, VW / 2, by + 18 + i * 17));
+    ctx.restore();
+  }
+}
+
 export function drawHUD(ctx, G, VW, VH, now) {
   const { P, sp, cam, dungeon } = G;
   if (!P) return;
+  if (G.controlMode === 'mobile') {
+    drawMobileHUD(ctx, G, VW, VH, now);
+    return;
+  }
 
   // 1. Objective compass arrow
   const o = getQuestObjective(G);
@@ -479,10 +992,12 @@ export function syncSkillButtons(G) {
     if (b) {
       b.hidden = false;
       const label = empty ? '·' : cdVal > 0 ? `${Math.ceil(cdVal)}` : (i === 6 ? 'Q' : `${i + 1}`);
-      if (b.dataset.lbl !== label) {
+      const shortName = empty ? 'Trống' : sk.n.split(' ').slice(0, 2).join(' ');
+      if (b.dataset.lbl !== label || b.dataset.skname !== shortName) {
         b.dataset.lbl = label;
+        b.dataset.skname = shortName;
         const iconHtml = sk && sk.icon ? `<img class="sk-mini-ico" src="assets/sprites/${sk.icon}.png" alt="">` : '';
-        b.innerHTML = `${iconHtml}<span>${label}</span>`;
+        b.innerHTML = `${iconHtml}<span class="sk-cd">${label}</span><span class="sk-name">${shortName}</span>`;
       }
       b.style.opacity = op;
       b.title = sk ? `${sk.n} (${sk.c || 0} MP · CD ${sk.cd || 4}s)` : 'Ô trống — Bấm K (Võ Học) để gắn chiêu';
@@ -498,24 +1013,52 @@ export function syncSkillButtons(G) {
     }
   }
   const hideBreak = P.xp < xpNeed(P.lv) || P.lv >= MAX_LV;
-  if (ui.upb) ui.upb.hidden = hideBreak;
-  if (ui.pcUpb) ui.pcUpb.hidden = hideBreak;
-  if (ui.medb) ui.medb.textContent = P.med ? 'Dừng thiền' : 'Thiền';
-  if (ui.mountb) {
-    ui.mountb.textContent = P.mounted ? 'Xuống thú' : 'Cưỡi';
-    ui.mountb.classList.toggle('mounted-on', !!P.mounted);
-  }
-  if (ui.pcMountb) {
-    const mb = ui.pcMountb.querySelector('b');
-    if (mb) mb.textContent = P.mounted ? 'Xuống' : 'Cưỡi';
-    ui.pcMountb.classList.toggle('mounted-on', !!P.mounted);
-  }
-  if (ui.potb) ui.potb.textContent = `Đan ${P.pot}`;
-  if (ui.pcPotb) { const b = ui.pcPotb.querySelector('b'); if (b) b.textContent = `Đan ${P.pot}`; }
-  if (ui.profBtn) ui.profBtn.textContent = (P.statPts || 0) > 0 ? `👤+${P.statPts}` : '👤';
+  document.querySelectorAll('[data-k="u"]').forEach((el) => { el.hidden = hideBreak; });
+  document.querySelectorAll('[data-k="mount"]').forEach((el) => {
+    el.classList.toggle('mounted-on', !!P.mounted);
+    const lblEl = el.querySelector('.btn-lbl') || el.querySelector('b');
+    if (lblEl) lblEl.textContent = P.mounted ? 'Xuống' : 'Cưỡi';
+    else if (el.closest('#L')) el.textContent = P.mounted ? 'Xuống thú' : 'Cưỡi';
+  });
+  document.querySelectorAll('[data-k="m"]').forEach((el) => {
+    el.classList.toggle('is-active', !!P.med);
+    const lblEl = el.querySelector('.btn-lbl');
+    if (lblEl) lblEl.textContent = P.med ? 'Dừng thiền' : 'Thiền';
+    else if (el.closest('#L')) el.textContent = P.med ? 'Dừng thiền' : 'Thiền';
+  });
+  document.querySelectorAll('[data-k="p"]').forEach((el) => {
+    const badge = el.querySelector('.hud-badge');
+    if (badge) {
+      badge.textContent = P.pot > 0 ? String(P.pot) : '';
+    } else {
+      const bEl = el.querySelector('b');
+      if (bEl) bEl.textContent = `Đan ${P.pot}`;
+      else if (el.closest('#L')) el.textContent = `Đan ${P.pot}`;
+    }
+  });
+  document.querySelectorAll('[data-k="mute"]').forEach((el) => {
+    const lblEl = el.querySelector('.btn-lbl');
+    if (lblEl) lblEl.textContent = audio.muted ? 'Âm: Tắt' : 'Âm: Bật';
+    else if (el.classList.contains('pc-only')) el.textContent = audio.muted ? '🔇' : '🔊';
+  });
+  const pts = P.statPts || 0;
+  document.querySelectorAll('[data-k="profile"]').forEach((el) => {
+    const badge = el.querySelector('.hud-badge');
+    if (badge) badge.textContent = pts > 0 ? `+${pts}` : '';
+  });
+  if (ui.profBtn) ui.profBtn.textContent = pts > 0 ? `👤+${pts}` : '👤';
+  document.querySelectorAll('[data-k="ctrlMode"]').forEach((el) => {
+    const lblEl = el.querySelector('.btn-lbl');
+    if (lblEl) lblEl.textContent = G.controlMode === 'pc' ? 'Chế độ: PC' : 'Chế độ: Mobile';
+  });
   if (ui.ctrlModeBtn) ui.ctrlModeBtn.textContent = G.controlMode === 'pc' ? '🖥 PC' : '📱 Mobile';
-  if (ui.compb) {
-    ui.compb.hidden = !G.companions || G.companions.length === 0;
-    if (!ui.compb.hidden) ui.compb.textContent = G.compMode === 'follow' ? '🤝' : '✋';
-  }
+  const hideComp = !G.companions || G.companions.length === 0;
+  document.querySelectorAll('[data-k="comp"]').forEach((el) => {
+    el.hidden = hideComp;
+    if (!hideComp) {
+      const lblEl = el.querySelector('.btn-lbl');
+      if (lblEl) lblEl.textContent = G.compMode === 'follow' ? 'Theo sát' : 'Đứng chờ';
+      else el.textContent = G.compMode === 'follow' ? '🤝' : '✋';
+    }
+  });
 }

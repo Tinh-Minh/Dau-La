@@ -58,7 +58,9 @@ canvas {
 }
 
 #ui button:active { transform: scale(0.92); background: rgba(255, 209, 102, 0.35); }
-#ui button[hidden] { display: none !important; }
+#ui button[hidden],
+#ui [hidden],
+#skillCancelZone[hidden] { display: none !important; }
 
 #topTools {
   position: absolute;
@@ -136,8 +138,8 @@ canvas {
 }
 
 #R button[data-k="s3"] {
-  border-color: #a855f7;
-  box-shadow: 0 0 10px rgba(168, 85, 247, 0.45);
+  border-color: rgba(255, 255, 255, 0.5);
+  box-shadow: none;
 }
 
 #R .a {
@@ -1667,7 +1669,8 @@ body.mode-pc #c { cursor: crosshair; }
 .stall-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; background: rgba(0,0,0,0.28); border-radius: 6px; margin-bottom: 4px; font-size: 12px; }
 .stall-price-ctl { display: flex; align-items: center; gap: 5px; }
 .price-inp { width: 68px; text-align: right; background: rgba(0,0,0,0.5); border: 1px solid rgba(255,215,64,0.45); color: #ffd740; border-radius: 5px; padding: 3px 5px; font-weight: 700; }
-.btn-mini { padding: 4px 8px !important; font-size: 11px !important; width: auto !important; margin: 0 !important; }
+#ui .btn-mini,
+.btn-mini { width: auto !important; height: auto !important; min-height: 24px !important; border-radius: 6px !important; padding: 3px 8px !important; font-size: 11px !important; margin: 0 !important; }
 .stall-actions, .trade-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
 .trade-tabs button, .stall-actions button { flex: 1; min-width: 100px; padding: 7px 8px; font-size: 12px; }
 .direct-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }

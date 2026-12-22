@@ -28,23 +28,126 @@
 
   <div id="ui">
     <div id="topTools">
-      <button data-k="ctrlMode" id="ctrlModeBtn" title="Đổi chế độ điều khiển PC / Mobile">🖥 PC</button>
-      <button data-k="profile" id="profBtn" title="Hồ sơ & Thuộc tính (C)">👤</button>
-      <button data-k="martialArts" id="maBtn" title="Võ Học 23 Phái & 7 Ô Kỹ Năng (K)">🥋</button>
-      <button data-k="wmap" title="Bản đồ đại lục (Tab)">🗺️</button>
-      <button data-k="save" title="Lưu game thủ công">💾</button>
-      <button data-k="mute" title="Âm thanh">🔊</button>
-      <button data-k="comp" title="Chế độ đồng đội" hidden>🤝</button>
-      <button data-k="stall" title="Bày Sạp Chợ Trời">🏪</button>
-      <button data-k="market" title="Chợ Liên Tài Khoản & Giao Dịch">⚖️</button>
-      <button data-k="arena" title="Lôi Đài Tỉ Thí & Đặt Cược">⚔️</button>
-      <button data-k="homestead" title="Gia Viên & Nông Trại">🏡</button>
-      <button data-k="fish" title="Câu Cá Ven Bờ / Ao Nhà">🎣</button>
-      <button data-k="sect" title="Sơn Môn & Đệ Tử">⛩️</button>
-      <button data-k="family" title="Đạo Lữ & Gia Đình">💖</button>
-      <button data-k="qlog" title="Nhiệm vụ & Bí Cảnh (L)">📜</button>
-      <button data-k="mountsUI" title="Kho Thú Cưỡi">🐎</button>
-      <button data-k="settings" title="Cài đặt & Bảng Phím Tắt">⚙️</button>
+      <button class="pc-only" data-k="ctrlMode" id="ctrlModeBtn" title="Đổi chế độ điều khiển PC / Mobile">🖥 PC</button>
+      <button class="pc-only" data-k="profile" id="profBtn" title="Hồ sơ & Thuộc tính (C)">👤</button>
+      <button class="pc-only" data-k="martialArts" id="maBtn" title="Võ Học 23 Phái & 7 Ô Kỹ Năng (K)">🥋</button>
+      <button class="pc-only" data-k="wmap" title="Bản đồ đại lục (Tab)">🗺️</button>
+      <button class="pc-only" data-k="save" title="Lưu game thủ công">💾</button>
+      <button class="pc-only" data-k="mute" title="Âm thanh">🔊</button>
+      <button class="pc-only" data-k="comp" title="Chế độ đồng đội" hidden>🤝</button>
+      <button class="pc-only" data-k="stall" title="Bày Sạp Chợ Trời">🏪</button>
+      <button class="pc-only" data-k="market" title="Chợ Liên Tài Khoản & Giao Dịch">⚖️</button>
+      <button class="pc-only" data-k="arena" title="Lôi Đài Tỉ Thí & Đặt Cược">⚔️</button>
+      <button class="pc-only" data-k="homestead" title="Gia Viên & Nông Trại">🏡</button>
+      <button class="pc-only" data-k="fish" title="Câu Cá Ven Bờ / Ao Nhà">🎣</button>
+      <button class="pc-only" data-k="sect" title="Sơn Môn & Đệ Tử">⛩️</button>
+      <button class="pc-only" data-k="family" title="Đạo Lữ & Gia Đình">💖</button>
+      <button class="pc-only" data-k="qlog" title="Nhiệm vụ & Bí Cảnh (L)">📜</button>
+      <button class="pc-only" data-k="mountsUI" title="Kho Thú Cưỡi">🐎</button>
+      <button class="pc-only" data-k="settings" title="Cài đặt & Bảng Phím Tắt">⚙️</button>
+
+      <!-- Mobile 16:9 Top-Right Crisp White Icon Ribbon -->
+      <button class="mobile-only mob-break-btn" data-k="u" hidden title="Đột phá cảnh giới" aria-label="Đột phá">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="M6 11l6-6 6 6"/></svg>
+        <span class="btn-lbl">Đột phá</span>
+      </button>
+      <button class="mobile-only" data-k="b" title="Túi Đồ" aria-label="Túi Đồ">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8h12l1 12H5L6 8z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/><path d="M9 13h6"/></svg>
+      </button>
+      <button class="mobile-only" data-k="martialArts" title="Võ Học & Kỹ Năng" aria-label="Võ Học">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4.5l5 5-9.5 9.5H5v-5l9.5-9.5z"/><path d="M12 7l5 5"/><path d="M4 20h6"/></svg>
+      </button>
+      <button class="mobile-only" data-k="market" title="Chợ & Thương Hội" aria-label="Chợ">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="19" r="1.6"/><circle cx="17" cy="19" r="1.6"/><path d="M3 4h2.4l2 10.5h10.8l2-7.5H6.2"/></svg>
+      </button>
+      <button class="mobile-only" data-k="e" title="Tương tác / Nhặt / Hấp thụ" aria-label="Tương tác">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.4 5.6L20 11l-5.6 2.4L12 19l-2.4-5.6L4 11l5.6-2.4L12 3z"/></svg>
+      </button>
+      <button class="mobile-only" data-k="p" title="Dùng Đan Hồi Huyết" aria-label="Dùng Đan">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6"/><path d="M10 3v4l-4.5 7.5A4 4 0 0 0 9 20h6a4 4 0 0 0 3.5-5.5L14 7V3"/><path d="M8.5 14h7"/></svg>
+        <span class="hud-badge"></span>
+      </button>
+      <button class="mobile-only" id="mobileChatBtn" type="button" title="Kênh Chat" aria-label="Kênh Chat">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H8l-4 4V5z"/><path d="M8 10h8"/><path d="M8 13h5"/></svg>
+      </button>
+      <button class="mobile-only" data-k="settings" title="Cài đặt" aria-label="Cài đặt">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+    </div>
+
+    <button id="mobileMoreBtn" class="mobile-only" type="button" title="Menu tính năng" aria-label="Mở rộng">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+    </button>
+
+    <div id="mobileMoreDrawer" class="mobile-only" hidden>
+      <div class="mmd-head">
+        <span>Tính năng &amp; Tiện ích</span>
+        <button id="mobileMoreCloseBtn" type="button" aria-label="Đóng">✕</button>
+      </div>
+      <div class="mmd-grid">
+        <button data-k="profile" title="Hồ sơ &amp; Thuộc tính">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>
+          <span class="btn-lbl">Hồ sơ</span>
+          <span class="hud-badge"></span>
+        </button>
+        <button data-k="mountsUI" title="Kho Thú Cưỡi">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17l3-7 5-3 5 2 3 4-3 1-2 3"/><path d="M7 17v3"/><path d="M15 17v3"/></svg>
+          <span class="btn-lbl">Thú Cưỡi</span>
+        </button>
+        <button data-k="m" title="Ngồi thiền tu luyện">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="6" r="2.5"/><path d="M7 16c1.5-3 3.5-4.5 5-4.5s3.5 1.5 5 4.5"/><path d="M4 19h16"/></svg>
+          <span class="btn-lbl">Thiền</span>
+        </button>
+        <button data-k="wmap" title="Bản Đồ Đại Lục">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>
+          <span class="btn-lbl">Bản Đồ</span>
+        </button>
+        <button data-k="qlog" title="Nhiệm Vụ &amp; Bí Cảnh">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M6 4h11a2 2 0 0 1 2 2v14H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M8 9h7"/><path d="M8 13h7"/><path d="M8 17h4"/></svg>
+          <span class="btn-lbl">Nhiệm Vụ</span>
+        </button>
+        <button data-k="stall" title="Bày Sạp Chợ Trời">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M3 9l2-5h14l2 5"/><path d="M4 9v11h16V9"/><path d="M9 20v-6h6v6"/></svg>
+          <span class="btn-lbl">Sạp Hàng</span>
+        </button>
+        <button data-k="arena" title="Lôi Đài Tỉ Thí">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M5 19L19 5"/><path d="M15 5h4v4"/><path d="M5 5l14 14"/></svg>
+          <span class="btn-lbl">Lôi Đài</span>
+        </button>
+        <button data-k="homestead" title="Gia Viên &amp; Nông Trại">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M3 11l9-7 9 7"/><path d="M6 10v10h12V10"/></svg>
+          <span class="btn-lbl">Gia Viên</span>
+        </button>
+        <button data-k="fish" title="Câu Cá">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M6 18c4-1 8-5 10-12"/><path d="M16 6l2 4-4 1"/><path d="M4 20c3-1 6-1 9 0"/></svg>
+          <span class="btn-lbl">Câu Cá</span>
+        </button>
+        <button data-k="sect" title="Sơn Môn &amp; Đệ Tử">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 8h16"/><path d="M6 5h12"/><path d="M8 8v12"/><path d="M16 8v12"/><path d="M3 20h18"/></svg>
+          <span class="btn-lbl">Sơn Môn</span>
+        </button>
+        <button data-k="family" title="Đạo Lữ &amp; Gia Đình">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M12 20s-7-4.5-7-9.5A4 4 0 0 1 12 7a4 4 0 0 1 7 3.5C19 15.5 12 20 12 20z"/></svg>
+          <span class="btn-lbl">Gia Đình</span>
+        </button>
+        <button data-k="save" title="Lưu game">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M5 4h11l3 3v13H5V4z"/><path d="M8 4v5h7V4"/><rect x="8" y="14" width="8" height="6"/></svg>
+          <span class="btn-lbl">Lưu</span>
+        </button>
+        <button data-k="mute" title="Bật / Tắt Âm thanh">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 9 9 9 14 5 14 19 9 15 5 15"/><path d="M17.5 8.5a5 5 0 0 1 0 7"/></svg>
+          <span class="btn-lbl">Âm: Bật</span>
+        </button>
+        <button data-k="ctrlMode" title="Chuyển chế độ PC / Mobile">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><rect x="3" y="5" width="18" height="12" rx="2"/><line x1="8" y1="20" x2="16" y2="20"/></svg>
+          <span class="btn-lbl">Chế độ: Mobile</span>
+        </button>
+        <button data-k="comp" title="Chế độ đồng đội" hidden>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="9" cy="8" r="3"/><circle cx="16" cy="9" r="2.5"/><path d="M3 19a6 6 0 0 1 12 0"/></svg>
+          <span class="btn-lbl">Đồng đội</span>
+        </button>
+      </div>
+      <div id="mobileDrawerModules"></div>
     </div>
 
     <div id="zoomTools" aria-label="Thu phóng camera">
@@ -64,7 +167,9 @@
       <button data-k="profile">Nhân Vật</button>
     </div>
 
-    <div id="skillCancelZone" hidden>✕ Hủy chiêu</div>
+    <div id="skillCancelZone" hidden role="button" aria-label="Hủy chiêu">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+    </div>
 
     <div id="R" class="mobile-only">
       <button data-k="s0" class="sk-btn">1</button>
@@ -74,8 +179,18 @@
       <button data-k="s4" class="sk-btn">5</button>
       <button data-k="s5" class="sk-btn">6</button>
       <button data-k="s6" class="sk-btn sk-ult">Q</button>
-      <button data-k="d" class="dash-btn">Lướt</button>
-      <button data-k="a" class="a">Đánh</button>
+      <button data-k="d" class="dash-btn" aria-label="Lướt">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h11"/><path d="M11 7l5 5-5 5"/><path d="M3 7h5"/><path d="M3 17h5"/></svg>
+        <span class="btn-lbl">Lướt</span>
+      </button>
+      <button data-k="mount" class="mount-btn" aria-label="Cưỡi thú">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17l3-7 5-3 5 2 3 4-3 1-2 3"/><path d="M7 17v3"/><path d="M15 17v3"/></svg>
+        <span class="btn-lbl">Cưỡi</span>
+      </button>
+      <button data-k="a" class="a" aria-label="Đánh thường">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4.5l5 5-9.5 9.5H5v-5l9.5-9.5z"/><path d="M12 7l5 5"/></svg>
+        <span class="btn-lbl">Đánh</span>
+      </button>
     </div>
 
     <!-- Sleek Centered PC Hotbar (shown in PC Mode) -->

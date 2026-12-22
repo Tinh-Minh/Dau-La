@@ -44,6 +44,11 @@ export function syncHudVisibility(G = boundG) {
   const ovVisible = !!(ov && !ov.hidden);
   const isOpen = pageVisible || ovVisible;
   document.body.classList.toggle('ui-page-open', isOpen);
+  if (isOpen) {
+    const mmd = document.getElementById('mobileMoreDrawer');
+    if (mmd) mmd.hidden = true;
+    document.body.classList.remove('mobile-chat-open');
+  }
 }
 
 export function isAnyPageOpen(G = boundG) {
@@ -197,6 +202,11 @@ export function openPage(G, cfg) {
   syncHudVisibility(G);
 
   const pageEl = root.querySelector('.ui-page');
+  const bodyEl = pageEl.querySelector('.ui-body');
+  if (bodyEl) bodyEl.scrollTop = 0;
+  pageEl.querySelectorAll('.ui-panel, .ui-scroll').forEach((el) => {
+    el.scrollTop = 0;
+  });
 
   activePage = {
     id: cfg.id || 'page',

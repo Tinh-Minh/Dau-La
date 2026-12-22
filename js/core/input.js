@@ -40,6 +40,17 @@ export function bindInput(cv, getSize, handlers) {
     cz.classList.toggle('active', !!active);
   }
 
+  function resetMobileAim() {
+    mobileAim = null;
+    setCancelZoneVisible(false, false);
+    if (handlers.onAimUpdate) handlers.onAimUpdate({ active: false });
+  }
+
+  window.addEventListener('blur', resetMobileAim);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) resetMobileAim();
+  });
+
   function isOverCancelZone(clientX, clientY) {
     const cz = getCancelZone();
     if (!cz || cz.hidden) return false;
@@ -60,7 +71,7 @@ export function bindInput(cv, getSize, handlers) {
         e.preventDefault();
         e.stopPropagation();
         audio.unlock();
-        b.setPointerCapture(e.pointerId);
+        try { b.setPointerCapture(e.pointerId); } catch { /* ignore */ }
         mobileAim = {
           skillIdx: sIdx,
           ptrId: e.pointerId,
@@ -105,11 +116,9 @@ export function bindInput(cv, getSize, handlers) {
       const endMobileSkill = (e) => {
         if (!mobileAim || e.pointerId !== mobileAim.ptrId) return;
         const st = mobileAim;
-        mobileAim = null;
-        setCancelZoneVisible(false, false);
-        if (handlers.onAimUpdate) handlers.onAimUpdate({ active: false });
-        if (st.cancelled) {
-          if (handlers.onCancelSkill) handlers.onCancelSkill();
+        resetMobileAim();
+        if (e.type === 'pointercancel' || e.type === 'lostpointercapture' || st.cancelled) {
+          if (st.cancelled && handlers.onCancelSkill) handlers.onCancelSkill();
           return;
         }
         if (st.dragged) {
@@ -126,6 +135,7 @@ export function bindInput(cv, getSize, handlers) {
 
       b.addEventListener('pointerup', endMobileSkill);
       b.addEventListener('pointercancel', endMobileSkill);
+      b.addEventListener('lostpointercapture', endMobileSkill);
       return;
     }
 
@@ -137,6 +147,15 @@ export function bindInput(cv, getSize, handlers) {
       b.addEventListener('pointerleave', () => {
         if (heldSkillKey == null && handlers.onAimUpdate) handlers.onAimUpdate({ active: false });
       });
+    }
+
+    if (b.closest('#mobileMoreDrawer, #zoomTools')) {
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        audio.unlock();
+        handlers.onAction(k);
+      });
+      return;
     }
 
     b.addEventListener('pointerdown', (e) => {

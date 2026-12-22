@@ -59,7 +59,7 @@ import { checkQuestProgress, interact, triggerDuelChoice, openQuestLogModal, fin
 import { maybeDropLoot, usePotion, openBag, openShop, openAppearancePicker } from '../systems/shopBag.js';
 import { updateFX } from '../render/vfx.js';
 import { renderWorld } from '../render/renderer.js';
-import { syncSkillButtons, getMinimapRect } from '../render/hud.js';
+import { syncSkillButtons, getMinimapRect, getMobileHudHitRects } from '../render/hud.js';
 import { openWorldMapModal } from '../render/worldMap.js';
 import { initUIManager, openLegacyModal, closeAllPages } from './uiManager.js';
 import { openSettingsUI } from '../systems/settingsUI.js';
@@ -154,9 +154,35 @@ function applyControlMode(mode) {
   document.body.classList.toggle('mode-pc', G.controlMode === 'pc');
   document.body.classList.toggle('mode-mobile', G.controlMode === 'mobile');
   if (ui.ctrlModeBtn) ui.ctrlModeBtn.textContent = G.controlMode === 'pc' ? '🖥 PC' : '📱 Mobile';
+
+  // Live DOM reparenting (zero duplicate IDs)
+  const uiRoot = document.getElementById('ui');
+  const drawer = document.getElementById('mobileMoreDrawer');
+  const drawerModules = document.getElementById('mobileDrawerModules');
+  const haggleAnchor = document.getElementById('hagglePopup');
+  const modNodes = [
+    document.getElementById('companionCmdBar'),
+    document.getElementById('quickUseBar'),
+    document.getElementById('zoomTools'),
+  ].filter(Boolean);
+
   if (G.controlMode === 'mobile') {
+    if (drawerModules) {
+      modNodes.forEach((n) => drawerModules.appendChild(n));
+    }
     try { screen.orientation?.lock?.('landscape').catch?.(() => {}); } catch { /* ignore */ }
+  } else {
+    if (drawer) drawer.hidden = true;
+    document.body.classList.remove('mobile-chat-open');
+    if (uiRoot) {
+      modNodes.forEach((n) => {
+        if (haggleAnchor && haggleAnchor.parentNode === uiRoot) uiRoot.insertBefore(n, haggleAnchor);
+        else uiRoot.appendChild(n);
+      });
+    }
   }
+
+  if (G.P) syncSkillButtons(G);
   try { localStorage.setItem('dtdl_ctrl_mode', G.controlMode); } catch { /* ignore */ }
 }
 
@@ -745,6 +771,10 @@ function showTitleMenu() {
 let rawAimInput = { active: false };
 
 function handleAction(k, extraAim = null) {
+  if (['profile', 'mountsUI', 'wmap', 'qlog', 'stall', 'market', 'arena', 'homestead', 'fish', 'sect', 'family', 'martialArts', 'b', 'settings', 'ctrlMode', 'save'].includes(k)) {
+    const mmd = document.getElementById('mobileMoreDrawer');
+    if (mmd) mmd.hidden = true;
+  }
   if (k === 'ctrlMode') { G.toggleControlMode(); return; }
   if (G.D && k !== 'e') { G.advanceDialog(); return; }
   if (!G.P) return;
@@ -756,7 +786,7 @@ function handleAction(k, extraAim = null) {
     saveGameState(G).then((ok) => G.say(ok ? 'Đã lưu tiến trình tài khoản!' : 'Không thể lưu game.', 2.5));
     audio.playUI(); return;
   }
-  if (k === 'mute') { ui.muteb.textContent = audio.toggleMute() ? '🔇' : '🔊'; return; }
+  if (k === 'mute') { audio.toggleMute(); syncSkillButtons(G); return; }
   if (k === 'comp') {
     G.compMode = G.compMode === 'follow' ? 'wait' : 'follow';
     G.say(G.compMode === 'follow' ? 'Đồng đội: Theo sát & Tấn công' : 'Đồng đội: Đứng chờ', 2);
@@ -767,6 +797,13 @@ function handleAction(k, extraAim = null) {
   if (k === 'martialArts') { openMartialArtsModal(G); return; }
   if (k === 'b') { openBag(G); return; }
   if (k === 'mountsUI') { openMountsUI(G); return; }
+  if (k === 'stall') { G.openStall(); return; }
+  if (k === 'market') { G.openMarket(); return; }
+  if (k === 'arena') { G.openArena(); return; }
+  if (k === 'homestead') { G.openHomestead(); return; }
+  if (k === 'fish') { G.startFishing(); return; }
+  if (k === 'sect') { G.openSect(); return; }
+  if (k === 'family') { G.openFamily(); return; }
   if (k === 'settings') { openSettingsUI(G); return; }
   if (G.pause) return;
   if (k === 'a') {
@@ -816,10 +853,28 @@ G.input = bindInput(cv, () => ({ VW, VH }), {
   },
   onCanvasTap: (q) => {
     if (G.D) { G.advanceDialog(); return true; }
-    const mmr = getMinimapRect(VW);
-    if (G.P && !G.pause && q && q.x >= mmr.x && q.x <= mmr.x + mmr.w && q.y >= mmr.y && q.y <= mmr.y + mmr.h) {
-      openWorldMapModal(G);
-      return true;
+    const mmr = getMinimapRect(VW, VH, G);
+    if (G.P && !G.pause && q) {
+      const hitMM = mmr.circular
+        ? Math.hypot(q.x - (mmr.x + mmr.r), q.y - (mmr.y + mmr.r)) <= mmr.r
+        : (q.x >= mmr.x && q.x <= mmr.x + mmr.w && q.y >= mmr.y && q.y <= mmr.y + mmr.h);
+      if (hitMM) {
+        openWorldMapModal(G);
+        return true;
+      }
+      if (G.controlMode === 'mobile') {
+        const { avatarRect, questRect } = getMobileHudHitRects(VW, VH, G);
+        if (Math.hypot(q.x - avatarRect.cx, q.y - avatarRect.cy) <= avatarRect.r) {
+          audio.playUI();
+          openProfile(G);
+          return true;
+        }
+        if (q.x >= questRect.x && q.x <= questRect.x + questRect.w && q.y >= questRect.y && q.y <= questRect.y + questRect.h) {
+          audio.playUI();
+          openQuestLogModal(G);
+          return true;
+        }
+      }
     }
     if (G.P && !G.pause && q) {
       const z = Math.max(0.10, G.cam.zoom || 1);
@@ -1329,19 +1384,52 @@ function loop(ts) {
   syncSkillButtons(G);
 }
 
-document.getElementById('topTools')?.addEventListener('click', (ev) => {
-  const b = ev.target.closest('button');
-  if (!b || !G.P) return;
-  if (b.dataset.k === 'stall') G.openStall();
-  else if (b.dataset.k === 'market') G.openMarket();
-  else if (b.dataset.k === 'arena') G.openArena();
-  else if (b.dataset.k === 'homestead') G.openHomestead();
-  else if (b.dataset.k === 'fish') G.startFishing();
-  else if (b.dataset.k === 'sect') G.openSect();
-  else if (b.dataset.k === 'family') G.openFamily();
-});
 initWorldChatUI(G);
 bindQuickUseBar(G);
+
+// Mobile Top-Right Drawer (#mobileMoreBtn / #mobileMoreDrawer) & Chat Toggle (#mobileChatBtn)
+if (typeof document !== 'undefined') {
+  const moreBtn = document.getElementById('mobileMoreBtn');
+  const moreDrawer = document.getElementById('mobileMoreDrawer');
+  const moreCloseBtn = document.getElementById('mobileMoreCloseBtn');
+  const chatBtn = document.getElementById('mobileChatBtn');
+
+  if (moreBtn && moreDrawer) {
+    moreBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      audio.unlock();
+      audio.playUI();
+      moreDrawer.hidden = !moreDrawer.hidden;
+      if (!moreDrawer.hidden) document.body.classList.remove('mobile-chat-open');
+    });
+  }
+  if (moreCloseBtn && moreDrawer) {
+    moreCloseBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      audio.playUI();
+      moreDrawer.hidden = true;
+    });
+  }
+  if (chatBtn) {
+    chatBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      audio.unlock();
+      audio.playUI();
+      const openNext = !document.body.classList.contains('mobile-chat-open');
+      document.body.classList.toggle('mobile-chat-open', openNext);
+      if (openNext && moreDrawer) moreDrawer.hidden = true;
+    });
+  }
+  document.addEventListener('pointerdown', (e) => {
+    const t = e.target;
+    if (moreDrawer && !moreDrawer.hidden && !t.closest('#mobileMoreDrawer, #mobileMoreBtn')) {
+      moreDrawer.hidden = true;
+    }
+    if (document.body.classList.contains('mobile-chat-open') && !t.closest('#worldChat, #mobileChatBtn')) {
+      document.body.classList.remove('mobile-chat-open');
+    }
+  });
+}
 if (typeof window !== 'undefined') window.G = G;
 assets.loadAll();
 initAutoUpdater(G);

@@ -1,11 +1,11 @@
 /* ==========================================================================
-   ĐẤU TU ĐẠI LỤC — MOBILE LANDSCAPE APP UI (css/mobile-ui.css)
-   Bố cục cố định theo tọa độ thật của Canvas HUD (js/render/hud.js):
-   - Khung nhân vật (canvas): x 10..346, y 8..114
-   - Minimap (canvas):        x VW-196..VW-12, y 52..164
-   - Cam kết ZERO đè nhau giữa #topTools, #worldChat, #zoomTools, #L, #R,
-     #quickUseBar và #companionCmdBar trên mọi màn hình ngang điện thoại.
-   - BẮT BUỘC MÀN HÌNH NGANG (chặn màn dọc bằng #rotateLandscapeOverlay).
+   ĐẤU TU ĐẠI LỤC — MOBILE 16:9 LANDSCAPE HUD (css/mobile-ui.css)
+   4-Quadrant Layout matching reference UI:
+   - Top-Left (Canvas): Circular Avatar + XP Arc, compact identity, translucent Quest Card
+   - Top-Right: Crisp White Icon Ribbon (#topTools) + Circular Minimap + #mobileMoreBtn/#mobileMoreDrawer
+   - Bottom-Center (Canvas): Slim Horizontal HP/MP Bar + Spirit Ring count
+   - Bottom-Right (#R): Fan/Arc Combat Cluster + Circular Red Cancel Zone (#skillCancelZone)
+   Note: Popup/modal/overlay CSS (#ov, .ui-page, #gameUpdateBanner) lives exclusively in css/ui-pages.css.
    ========================================================================== */
 
 :root {
@@ -13,6 +13,20 @@
   --sa-right: env(safe-area-inset-right, 0px);
   --sa-bottom: env(safe-area-inset-bottom, 0px);
   --sa-left: env(safe-area-inset-left, 0px);
+
+  --hud-glass: rgba(13, 22, 36, 0.56);
+  --hud-glass-solid: rgba(13, 22, 36, 0.92);
+  --hud-border: rgba(255, 255, 255, 0.24);
+  --hud-ink: #F4F8FF;
+  --hud-gold: #F5C451;
+  --hud-hp: #4ADE80;
+  --hud-mp: #38BDF8;
+  --hud-danger: #DC2626;
+
+  --mm-size: clamp(76px, 21dvh, 96px);
+  --atk-size: clamp(58px, 14.8dvh, 72px);
+  --sk-size: clamp(38px, 10.2dvh, 46px);
+  --sub-size: clamp(36px, 9.2dvh, 44px);
 }
 
 /* Force-landscape blocker overlay (hidden on landscape & PC) */
@@ -75,344 +89,631 @@ body.mode-mobile #ui {
   overscroll-behavior: none;
 }
 
-/* 1. TOP UTILITY RIBBON (#topTools) — Bắt đầu SAU khung nhân vật (x >= 354px) */
-body.mode-mobile #topTools {
-  top: max(6px, var(--sa-top)) !important;
-  left: 354px !important;
-  right: max(8px, var(--sa-right)) !important;
-  max-width: none !important;
-  width: auto !important;
-  height: 38px !important;
-  flex-wrap: nowrap !important;
-  overflow-x: auto !important;
-  overflow-y: hidden !important;
-  justify-content: flex-start !important;
-  align-items: center !important;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
-  gap: 4px !important;
-  padding: 3px 6px !important;
-  border-radius: 9px !important;
-  background: linear-gradient(180deg, rgba(16, 36, 62, 0.92), rgba(10, 22, 40, 0.95)) !important;
-  border: 1px solid rgba(147, 197, 253, 0.42) !important;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45) !important;
+/* Hide legacy #L bar on Mobile (consolidated into Top-Right + #mobileMoreDrawer + #R) */
+body.mode-mobile #L {
+  display: none !important;
 }
-body.mode-mobile #topTools::-webkit-scrollbar {
+
+/* Strict PC vs Mobile top-right button isolation + [hidden] safeguard */
+body.mode-mobile #topTools button.pc-only,
+body.mode-pc #topTools button.mobile-only,
+body.mode-mobile #topTools button[hidden],
+body.mode-mobile #mobileMoreDrawer button[hidden] {
+  display: none !important;
+}
+
+/* 1. TOP-RIGHT CRISP WHITE ICON RIBBON (#topTools) — Left of circular minimap */
+body.mode-mobile #topTools {
+  top: max(8px, var(--sa-top)) !important;
+  right: calc(max(10px, var(--sa-right)) + var(--mm-size) + 10px) !important;
+  left: auto !important;
+  width: auto !important;
+  max-width: none !important;
+  height: auto !important;
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  gap: 3px !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  overflow: visible !important;
+  z-index: 30;
+}
+
+body.mode-mobile #topTools button.mobile-only:not([hidden]) {
+  position: relative !important;
+  flex: 0 0 auto !important;
+  width: 34px !important;
+  height: 34px !important;
+  border-radius: 50% !important;
+  padding: 0 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  color: var(--hud-ink) !important;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.85)) !important;
+  backdrop-filter: none !important;
+}
+
+body.mode-mobile #topTools #mobileChatBtn {
+  touch-action: manipulation !important;
+}
+
+body.mode-mobile #topTools button.mobile-only:active {
+  transform: scale(0.9);
+  background: rgba(255, 255, 255, 0.14) !important;
+}
+
+@media (max-width: 720px) {
+  body.mode-mobile #topTools button.mobile-only:not([hidden]) {
+    width: 30px !important;
+    height: 30px !important;
+  }
+}
+
+body.mode-mobile #topTools button.mob-break-btn:not([hidden]) {
+  width: auto !important;
+  height: 28px !important;
+  padding: 0 9px !important;
+  gap: 3px !important;
+  border-radius: 999px !important;
+  background: linear-gradient(180deg, #F5C451, #D97706) !important;
+  border: 1.5px solid #FEF08A !important;
+  color: #1C1002 !important;
+  font-size: 10.5px !important;
+  font-weight: 800 !important;
+  white-space: nowrap !important;
+  filter: none !important;
+  box-shadow: 0 0 12px rgba(245, 196, 81, 0.65) !important;
+}
+
+body.mode-mobile #topTools .hud-badge {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: rgba(13, 22, 36, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  color: var(--hud-gold);
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 12px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+body.mode-mobile #topTools .hud-badge:empty {
   display: none;
 }
-body.mode-mobile #topTools button {
-  flex: 0 0 auto !important;
-  width: 30px !important;
-  height: 30px !important;
-  border-radius: 7px !important;
-  font-size: 13.5px !important;
-  border: 1px solid rgba(147, 197, 253, 0.35) !important;
-  background: rgba(24, 52, 86, 0.90) !important;
-  color: #f4f8ff !important;
-}
-body.mode-mobile #topTools button#ctrlModeBtn {
-  width: auto !important;
-  padding: 0 8px !important;
-  font-size: 10.5px !important;
-  font-weight: 800;
-  color: #fde68a !important;
+
+body.mode-mobile.mobile-chat-open #topTools #mobileChatBtn {
+  color: var(--hud-gold) !important;
+  background: rgba(13, 22, 36, 0.65) !important;
 }
 
-/* 2. ZOOM PILL (#zoomTools) — Ngay DƯỚI Minimap (minimap ends at y=164px) */
-body.mode-mobile #zoomTools {
-  top: 168px !important;
-  right: max(12px, var(--sa-right)) !important;
+/* 2. MINIMAP EDGE MENU BUTTON (#mobileMoreBtn) & DRAWER (#mobileMoreDrawer) */
+body.mode-mobile #mobileMoreBtn {
+  position: absolute !important;
+  right: max(6px, var(--sa-right)) !important;
+  top: calc(max(8px, var(--sa-top)) + var(--mm-size) - 22px) !important;
+  width: 28px !important;
+  height: 28px !important;
+  border-radius: 50% !important;
+  padding: 0 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  background: rgba(13, 22, 36, 0.86) !important;
+  border: 1.5px solid rgba(255, 255, 255, 0.68) !important;
+  color: var(--hud-ink) !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55) !important;
+  touch-action: manipulation !important;
+  z-index: 46 !important;
+}
+
+body.mode-mobile #mobileMoreDrawer {
+  position: absolute;
+  top: calc(max(8px, var(--sa-top)) + 44px);
+  right: calc(max(10px, var(--sa-right)) + var(--mm-size) + 10px);
+  width: min(320px, 60vw);
+  max-height: calc(100dvh - 76px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y !important;
+  z-index: 45;
+  pointer-events: auto;
+  background: var(--hud-glass-solid);
+  border: 1px solid var(--hud-border);
+  border-radius: 12px;
+  padding: 10px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(8px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-sizing: border-box;
+}
+
+body.mode-mobile #mobileMoreDrawer button {
+  touch-action: pan-y !important;
+}
+
+body.mode-mobile #mobileMoreDrawer .mmd-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--hud-gold);
+}
+
+body.mode-mobile #mobileMoreDrawer #mobileMoreCloseBtn {
+  width: 26px !important;
+  height: 26px !important;
+  border-radius: 50% !important;
+  border: 1px solid rgba(255, 255, 255, 0.25) !important;
+  background: rgba(255, 255, 255, 0.08) !important;
+  color: var(--hud-ink) !important;
+  font-size: 12px !important;
+  line-height: 1 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  touch-action: manipulation !important;
+}
+
+body.mode-mobile #mobileMoreDrawer .mmd-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+body.mode-mobile #mobileMoreDrawer .mmd-grid button:not([hidden]) {
+  position: relative;
+  width: 100% !important;
+  height: auto !important;
+  min-height: 44px !important;
+  border-radius: 8px !important;
+  padding: 6px 4px !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  background: rgba(255, 255, 255, 0.06) !important;
+  color: var(--hud-ink) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 3px !important;
+  font-size: 10px !important;
+  font-weight: 700 !important;
+  line-height: 1.15 !important;
+  backdrop-filter: none !important;
+  touch-action: pan-y !important;
+}
+
+body.mode-mobile #mobileMoreDrawer .mmd-grid button.is-active {
+  border-color: var(--hud-gold) !important;
+  background: rgba(245, 196, 81, 0.18) !important;
+  color: var(--hud-gold) !important;
+}
+
+body.mode-mobile #mobileMoreDrawer .mmd-grid .hud-badge {
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  background: #dc2626;
+  color: #fff;
+  font-size: 9px;
+  font-weight: 800;
+  padding: 1px 4px;
+  border-radius: 999px;
+  font-variant-numeric: tabular-nums;
+}
+
+body.mode-mobile #mobileMoreDrawer .mmd-grid .hud-badge:empty {
+  display: none;
+}
+
+body.mode-mobile #mobileDrawerModules {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+/* Live reparented modules inside #mobileDrawerModules */
+body.mode-mobile #mobileDrawerModules #companionCmdBar,
+body.mode-mobile #mobileDrawerModules #quickUseBar,
+body.mode-mobile #mobileDrawerModules #zoomTools {
+  position: static !important;
+  transform: none !important;
+  left: auto !important;
+  right: auto !important;
+  top: auto !important;
+  bottom: auto !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  box-sizing: border-box !important;
+  z-index: auto !important;
+  background: rgba(255, 255, 255, 0.05) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  border-radius: 8px !important;
+  box-shadow: none !important;
+  pointer-events: auto !important;
+}
+
+body.mode-mobile #mobileDrawerModules #companionCmdBar {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 4px !important;
+  padding: 6px !important;
+}
+body.mode-mobile #mobileDrawerModules #companionCmdBar .ccb-lbl {
+  width: 100%;
+  font-size: 10px !important;
+  color: var(--hud-gold) !important;
+}
+body.mode-mobile #mobileDrawerModules #companionCmdBar button {
+  flex: 1 1 auto !important;
+  height: 26px !important;
+  padding: 0 6px !important;
+  font-size: 10px !important;
+  border-radius: 6px !important;
+}
+
+body.mode-mobile #mobileDrawerModules #quickUseBar {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 4px !important;
+  padding: 6px !important;
+}
+body.mode-mobile #mobileDrawerModules #quickUseBar .qub-lbl {
+  grid-column: 1 / -1;
+  font-size: 10px !important;
+  color: var(--hud-gold) !important;
+}
+body.mode-mobile #mobileDrawerModules #quickUseBar button[data-qslot] {
+  width: 100% !important;
+  height: 34px !important;
+  border-radius: 6px !important;
+}
+
+body.mode-mobile #mobileDrawerModules #zoomTools {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 6px !important;
+  padding: 5px 6px !important;
+}
+body.mode-mobile #mobileDrawerModules #zoomTools button {
+  flex: 1 1 0 !important;
+  width: auto !important;
+  height: 28px !important;
+  border-radius: 6px !important;
+  font-size: 11px !important;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 3. FLOATING WORLD CHAT DRAWER (#worldChat) — Hidden unless toggled via #mobileChatBtn */
+body.mode-mobile #worldChat {
+  display: none !important;
+}
+
+body.mode-mobile.mobile-chat-open #worldChat {
+  display: flex !important;
+  top: calc(max(8px, var(--sa-top)) + 44px) !important;
+  right: calc(max(10px, var(--sa-right)) + var(--mm-size) + 10px) !important;
   left: auto !important;
   bottom: auto !important;
-  padding: 2px 4px !important;
-  border-radius: 8px !important;
-  background: rgba(12, 27, 48, 0.88) !important;
-  border: 1px solid rgba(147, 197, 253, 0.35) !important;
-  gap: 2px !important;
-}
-body.mode-mobile #zoomTools button {
-  width: 24px !important;
-  height: 22px !important;
-  font-size: 11.5px !important;
-  border-radius: 5px !important;
-}
-body.mode-mobile #zoomTools button#zoomLbl {
-  width: 38px !important;
-  font-size: 10px !important;
+  width: min(300px, 58vw) !important;
+  max-height: calc(100dvh - 80px) !important;
+  z-index: 46 !important;
+  border-radius: 10px !important;
+  background: var(--hud-glass-solid) !important;
+  border: 1px solid var(--hud-border) !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65) !important;
 }
 
-/* 3. WORLD CHAT (#worldChat) — Ngay DƯỚI khung nhân vật (portrait ends at y=114px) */
-body.mode-mobile #worldChat {
-  top: 120px !important;
-  left: max(10px, var(--sa-left)) !important;
-  bottom: auto !important;
-  right: auto !important;
-  width: min(272px, 38vw) !important;
-  max-height: 112px !important;
-  border-radius: 9px !important;
-  background: linear-gradient(180deg, rgba(14, 30, 52, 0.86), rgba(9, 19, 34, 0.92)) !important;
-  border: 1px solid rgba(147, 197, 253, 0.36) !important;
-}
-body.mode-mobile #worldChat.collapsed {
-  width: auto !important;
-  max-height: none !important;
-}
-body.mode-mobile #worldChat .wc-head {
+body.mode-mobile.mobile-chat-open #worldChat .wc-head {
   display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
   flex-wrap: nowrap !important;
   gap: 4px !important;
-  padding: 3px 5px !important;
+  padding: 4px 6px !important;
 }
-body.mode-mobile #worldChat .wc-tabs {
+body.mode-mobile.mobile-chat-open #worldChat .wc-tabs {
   display: flex !important;
   flex-wrap: nowrap !important;
   gap: 3px !important;
   overflow-x: auto !important;
   scrollbar-width: none;
 }
-body.mode-mobile #worldChat .wc-tabs::-webkit-scrollbar {
+body.mode-mobile.mobile-chat-open #worldChat .wc-tabs::-webkit-scrollbar {
   display: none;
 }
-body.mode-mobile #worldChat .wc-tabs button {
+body.mode-mobile.mobile-chat-open #worldChat .wc-tabs button {
   flex: 0 0 auto !important;
   white-space: nowrap !important;
-  height: 20px !important;
+  height: 22px !important;
   padding: 0 6px !important;
   font-size: 10px !important;
 }
-body.mode-mobile #worldChat #chatMessages {
-  max-height: 44px !important;
-  font-size: 10.5px !important;
-  padding: 3px 6px !important;
+body.mode-mobile.mobile-chat-open #worldChat #chatMessages {
+  min-height: 74px !important;
+  max-height: calc(100dvh - 180px) !important;
+  overflow-y: auto !important;
+  font-size: 11px !important;
+  padding: 4px 6px !important;
 }
-body.mode-mobile #worldChat .wc-foot {
-  padding: 3px 5px !important;
+body.mode-mobile.mobile-chat-open #worldChat #chatAttachBox {
+  max-height: 96px !important;
+  overflow-y: auto !important;
+}
+body.mode-mobile.mobile-chat-open #worldChat .wc-foot {
+  padding: 4px 6px !important;
   gap: 4px !important;
 }
-body.mode-mobile #worldChat .wc-foot input {
+body.mode-mobile.mobile-chat-open #worldChat .wc-foot input {
   font-size: 11px !important;
-  min-height: 24px !important;
+  min-height: 26px !important;
   padding: 2px 6px !important;
 }
-body.mode-mobile #worldChat .wc-foot button {
-  height: 24px !important;
-  padding: 0 6px !important;
-  font-size: 10px !important;
-  white-space: nowrap !important;
-}
-
-/* 4. LEFT UTILITY CLUSTER (#L) — Gọn sát góc dưới-trái, 3 cột thấp để thoáng màn hình */
-body.mode-mobile #L {
-  left: max(10px, var(--sa-left)) !important;
-  right: auto !important;
-  top: auto !important;
-  bottom: max(10px, var(--sa-bottom)) !important;
-  width: fit-content !important;
-  height: auto !important;
-  display: grid !important;
-  grid-template-columns: repeat(3, auto) !important;
-  gap: 4px !important;
-  align-items: center !important;
-}
-body.mode-mobile #L button {
-  width: auto !important;
-  min-width: 58px !important;
-  height: 30px !important;
-  padding: 0 8px !important;
-  border-radius: 999px !important;
+body.mode-mobile.mobile-chat-open #worldChat .wc-foot button {
+  height: 26px !important;
+  padding: 0 7px !important;
   font-size: 10.5px !important;
-  font-weight: 700 !important;
   white-space: nowrap !important;
-  border: 1px solid rgba(253, 224, 138, 0.55) !important;
-  background: linear-gradient(180deg, rgba(25, 53, 86, 0.90), rgba(14, 30, 52, 0.95)) !important;
-  color: #f8fafc !important;
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.42) !important;
-}
-body.mode-mobile #L button[data-k="u"] {
-  grid-column: span 3 !important;
-  background: linear-gradient(180deg, #e09f2d, #a5640f) !important;
-  color: #1c1002 !important;
-  border-color: #fde68a !important;
 }
 
-/* 5. RIGHT COMBAT PAD (#R) — Gọn dưới #zoomTools (chừa khoảng hở thoáng) */
+/* 4. HAGGLE POPUP (#hagglePopup) — Center top safe placement */
+body.mode-mobile #hagglePopup {
+  top: calc(max(8px, var(--sa-top)) + 48px) !important;
+  left: calc(50% + 16px) !important;
+  right: auto !important;
+  transform: translateX(-50%) !important;
+  width: min(260px, 44vw) !important;
+  z-index: 48 !important;
+}
+
+/* 5. BOTTOM-RIGHT FAN/ARC COMBAT CLUSTER (#R) */
 body.mode-mobile #R {
+  position: absolute !important;
   right: max(10px, var(--sa-right)) !important;
   bottom: max(8px, var(--sa-bottom)) !important;
   top: auto !important;
   left: auto !important;
-  display: grid !important;
-  grid-template-columns: repeat(4, 42px) !important;
-  gap: 5px !important;
-  align-items: center !important;
-  justify-items: center !important;
+  width: calc(var(--sub-size) + var(--atk-size) + var(--sk-size) * 2 + 56px) !important;
+  height: calc(var(--sk-size) * 3.55 + 66px) !important;
+  display: block !important;
+  pointer-events: none !important;
+  z-index: 20;
 }
-body.mode-mobile #R button.sk-btn {
-  width: 42px !important;
-  height: 42px !important;
+
+body.mode-mobile #R button {
+  position: absolute !important;
+  pointer-events: auto !important;
+  backdrop-filter: blur(4px);
+}
+
+/* Basic Attack circle */
+body.mode-mobile #R button.a[data-k="a"] {
+  width: var(--atk-size) !important;
+  height: var(--atk-size) !important;
   border-radius: 50% !important;
-  border: 1.5px solid rgba(217, 176, 97, 0.85) !important;
-  background: radial-gradient(circle at 38% 28%, rgba(38, 72, 114, 0.94), rgba(14, 28, 48, 0.96)) !important;
-  color: #fff6dc !important;
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.45) !important;
+  right: calc(var(--sub-size) + 16px) !important;
+  bottom: 6px !important;
+  padding: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 2px !important;
+  border: 2px solid rgba(255, 255, 255, 0.78) !important;
+  background: radial-gradient(circle at 38% 30%, rgba(30, 50, 78, 0.78), rgba(13, 22, 36, 0.90)) !important;
+  color: var(--hud-ink) !important;
+  box-shadow: 0 5px 18px rgba(0, 0, 0, 0.5) !important;
+}
+body.mode-mobile #R button.a .btn-lbl {
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1;
+  text-shadow: 0 1px 3px #000;
+}
+
+/* 2 small right-side utility circles (Dash + Mount) */
+body.mode-mobile #R button.dash-btn[data-k="d"] {
+  width: var(--sub-size) !important;
+  height: var(--sub-size) !important;
+  border-radius: 50% !important;
+  right: 2px !important;
+  bottom: calc(var(--sub-size) + 20px) !important;
+  padding: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 0 !important;
+  border: 1.5px solid rgba(255, 255, 255, 0.56) !important;
+  background: radial-gradient(circle at 38% 30%, rgba(24, 46, 70, 0.76), rgba(13, 22, 36, 0.88)) !important;
+  color: var(--hud-ink) !important;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45) !important;
+}
+
+body.mode-mobile #R button.mount-btn[data-k="mount"] {
+  width: var(--sub-size) !important;
+  height: var(--sub-size) !important;
+  border-radius: 50% !important;
+  right: 2px !important;
+  bottom: 6px !important;
+  padding: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 0 !important;
+  border: 1.5px solid rgba(255, 255, 255, 0.56) !important;
+  background: radial-gradient(circle at 38% 30%, rgba(24, 46, 70, 0.76), rgba(13, 22, 36, 0.88)) !important;
+  color: var(--hud-ink) !important;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45) !important;
+}
+
+body.mode-mobile #R button.dash-btn .btn-lbl,
+body.mode-mobile #R button.mount-btn .btn-lbl {
+  font-size: 8.5px;
+  font-weight: 700;
+  line-height: 1;
+  text-shadow: 0 1px 2px #000;
+}
+
+body.mode-mobile #R button.mount-btn.mounted-on {
+  border-color: var(--hud-gold) !important;
+  background: radial-gradient(circle at 38% 30%, rgba(160, 108, 16, 0.85), rgba(66, 42, 6, 0.92)) !important;
+  color: #fff8e1 !important;
+  box-shadow: 0 0 10px rgba(245, 196, 81, 0.5) !important;
+}
+
+/* 7 Circular Skill Buttons in 2-Tier Fan/Arc (zero purple AI-slop) */
+body.mode-mobile #R button.sk-btn {
+  width: var(--sk-size) !important;
+  height: var(--sk-size) !important;
+  border-radius: 50% !important;
+  overflow: visible !important;
+  padding: 0 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  border: 1.8px solid rgba(255, 255, 255, 0.58) !important;
+  background: radial-gradient(circle at 38% 28%, rgba(30, 52, 82, 0.82), rgba(13, 22, 36, 0.92)) !important;
+  color: var(--hud-ink) !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.48) !important;
   touch-action: none !important;
 }
-body.mode-mobile #R button.sk-ult {
-  width: 44px !important;
-  height: 44px !important;
-  border-color: #fbbf24 !important;
-  background: radial-gradient(circle at 38% 28%, rgba(124, 58, 237, 0.92), rgba(46, 16, 101, 0.96)) !important;
-  box-shadow: 0 0 12px rgba(196, 181, 253, 0.45) !important;
-}
-body.mode-mobile #R button.dash-btn {
-  width: 42px !important;
-  height: 42px !important;
-  border-radius: 50% !important;
-  font-size: 10.5px !important;
-  font-weight: 800 !important;
-  border: 1.5px solid #38bdf8 !important;
-  background: radial-gradient(circle at 38% 28%, rgba(14, 116, 144, 0.92), rgba(12, 46, 68, 0.96)) !important;
-  color: #e0f2fe !important;
-}
-body.mode-mobile #R .a {
-  grid-column: span 4 !important;
-  width: 100% !important;
-  height: 42px !important;
-  border-radius: 999px !important;
-  font-size: 13.5px !important;
-  font-weight: 800 !important;
-  letter-spacing: 0.4px;
-  border: 2px solid #fde68a !important;
-  background: linear-gradient(180deg, #dc2626, #8f141e) !important;
-  color: #fff8e7 !important;
-  box-shadow: 0 5px 14px rgba(185, 28, 28, 0.45) !important;
+
+/* Explicit override removing purple border/glow on s3 and .sk-ult */
+body.mode-mobile #R button[data-k="s3"] {
+  border-color: rgba(255, 255, 255, 0.58) !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.48) !important;
 }
 
-/* Cancel skill drag zone centered nicely under #topTools */
-body.mode-mobile #skillCancelZone {
-  top: 52px !important;
-  left: 50% !important;
-  transform: translateX(-50%) !important;
-  padding: 6px 16px !important;
-  border-radius: 999px !important;
-  font-size: 12px !important;
-  font-weight: 800 !important;
+body.mode-mobile #R button.sk-ult,
+body.mode-mobile #R button[data-k="s6"] {
+  border: 2px solid var(--hud-gold) !important;
+  background: radial-gradient(circle at 38% 28%, rgba(134, 92, 18, 0.88), rgba(44, 28, 8, 0.94)) !important;
+  box-shadow: 0 0 12px rgba(245, 196, 81, 0.5) !important;
 }
 
-/* 6. QUICK-USE BAR (#quickUseBar) — Giữa đáy màn hình (giữa #L và #R) */
-body.mode-mobile #quickUseBar {
-  left: 50% !important;
-  right: auto !important;
-  bottom: max(10px, var(--sa-bottom)) !important;
-  transform: translateX(-50%) !important;
-  gap: 4px !important;
-  padding: 3px 5px !important;
-  border-radius: 10px !important;
-  background: linear-gradient(180deg, rgba(16, 36, 62, 0.90), rgba(10, 22, 40, 0.95)) !important;
-  border: 1px solid rgba(147, 197, 253, 0.45) !important;
-}
-body.mode-mobile #quickUseBar .qub-lbl {
-  display: none !important;
-}
-body.mode-mobile #quickUseBar button[data-qslot] {
-  width: 48px !important;
-  height: 34px !important;
-  border-radius: 7px !important;
-}
-
-/* 7. COMPANION COMMAND BAR (#companionCmdBar) — Xếp gọn ngay trên Quick-Use Bar */
-body.mode-mobile #companionCmdBar {
-  left: 50% !important;
-  right: auto !important;
-  top: auto !important;
-  bottom: calc(max(10px, var(--sa-bottom)) + 46px) !important;
-  transform: translateX(-50%) !important;
-  max-width: min(310px, 44vw) !important;
-  overflow-x: auto !important;
-  flex-wrap: nowrap !important;
-  scrollbar-width: none;
-  padding: 2px 6px !important;
-  border-radius: 999px !important;
-  background: rgba(12, 27, 48, 0.88) !important;
-  border: 1px solid rgba(147, 197, 253, 0.35) !important;
-}
-body.mode-mobile #companionCmdBar::-webkit-scrollbar {
-  display: none;
-}
-body.mode-mobile #companionCmdBar .ccb-lbl {
-  display: none !important;
-}
-body.mode-mobile #companionCmdBar button {
-  flex: 0 0 auto !important;
+body.mode-mobile #R button.sk-btn .sk-mini-ico {
+  width: 24px !important;
   height: 24px !important;
-  padding: 0 8px !important;
-  font-size: 10.5px !important;
-  white-space: nowrap !important;
+  border-radius: 50%;
+  object-fit: contain;
+  image-rendering: pixelated;
+  pointer-events: none;
 }
 
-/* 8. FULL-SCREEN NATIVE-FEEL MODALS ON MOBILE (Bag, Profile, Map, Shop, etc.) */
-@media (max-width: 900px), (max-height: 540px) {
-  .ui-page-backdrop {
-    padding: 0 !important;
-  }
-  .ui-page {
-    width: 100vw !important;
-    height: 100dvh !important;
-    max-width: 100vw !important;
-    max-height: 100dvh !important;
-    border-radius: 0 !important;
-    border-left: none !important;
-    border-right: none !important;
-  }
-  .ui-header {
-    padding: max(6px, var(--sa-top)) max(12px, var(--sa-right)) 6px max(12px, var(--sa-left)) !important;
-    min-height: 46px !important;
-    flex-wrap: wrap !important;
-    gap: 6px !important;
-  }
-  .ui-title { font-size: 15px !important; }
-  .ui-subtitle { display: none !important; }
-  .ui-nav-tabs {
-    width: 100% !important;
-    flex-wrap: nowrap !important;
-    overflow-x: auto !important;
-    -webkit-overflow-scrolling: touch;
-  }
-  .ui-body {
-    -webkit-overflow-scrolling: touch;
-    padding: 8px max(10px, var(--sa-right)) 12px max(10px, var(--sa-left)) !important;
-  }
-  .ui-footer {
-    padding: 6px max(12px, var(--sa-right)) max(6px, var(--sa-bottom)) max(12px, var(--sa-left)) !important;
-  }
-  .ui-btn { min-height: 36px !important; }
+body.mode-mobile #R button.sk-btn .sk-cd {
+  position: absolute;
+  bottom: 2px;
+  right: 4px;
+  font-size: 9.5px;
+  font-weight: 800;
+  line-height: 1;
+  color: #fff;
+  text-shadow: 0 1px 3px #000;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
 }
 
-/* 9. AUTH / LOGIN SCREEN & UPDATE BANNER MOBILE FIT */
-@media (max-width: 900px), (max-height: 540px) {
-  #ov {
-    padding: max(12px, var(--sa-top)) 14px max(18px, var(--sa-bottom)) !important;
-    overflow-y: auto !important;
-    justify-content: flex-start !important;
-  }
-  #ov h1 { font-size: 22px !important; margin-bottom: 6px !important; }
-  #ov #menu { width: 100% !important; max-width: 380px !important; box-sizing: border-box !important; }
-  #ov input,
-  #ov select,
-  #ov textarea {
-    box-sizing: border-box !important;
-    width: 100% !important;
-    max-width: 100% !important;
-  }
-  #gameUpdateBanner {
-    top: auto !important;
-    bottom: max(10px, var(--sa-bottom)) !important;
-    left: 10px !important;
-    right: 10px !important;
-    transform: none !important;
-    max-width: none !important;
-    font-size: 12px !important;
-  }
+body.mode-mobile #R button.sk-btn .sk-name {
+  position: absolute;
+  top: calc(100% + 2px);
+  bottom: auto;
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 11px;
+  color: var(--hud-ink);
+  white-space: nowrap;
+  max-width: 58px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 3px #000;
+  pointer-events: none;
+}
+
+/* Exact collision-free fan/arc coordinates */
+body.mode-mobile #R button[data-k="s0"] {
+  right: calc(var(--sub-size) + var(--atk-size) + 32px) !important;
+  bottom: 16px !important;
+}
+body.mode-mobile #R button[data-k="s1"] {
+  right: calc(var(--sub-size) + var(--atk-size) + 22px) !important;
+  bottom: calc(var(--sk-size) + 38px) !important;
+}
+body.mode-mobile #R button[data-k="s2"] {
+  right: calc(var(--sub-size) + 24px) !important;
+  bottom: calc(var(--atk-size) + 34px) !important;
+}
+body.mode-mobile #R button[data-k="s3"] {
+  right: calc(var(--sub-size) + var(--atk-size) + var(--sk-size) + 52px) !important;
+  bottom: calc(var(--sk-size) * 0.65 + 24px) !important;
+}
+body.mode-mobile #R button[data-k="s4"] {
+  right: calc(var(--sub-size) + var(--atk-size) + var(--sk-size) + 34px) !important;
+  bottom: calc(var(--sk-size) * 2 + 46px) !important;
+}
+body.mode-mobile #R button[data-k="s5"] {
+  right: calc(var(--sub-size) + var(--atk-size) + 4px) !important;
+  bottom: calc(var(--sk-size) * 2.55 + 58px) !important;
+}
+body.mode-mobile #R button[data-k="s6"] {
+  right: calc(var(--sub-size) + 8px) !important;
+  bottom: calc(var(--sk-size) * 2.55 + 60px) !important;
+}
+
+/* 6. R1 CIRCULAR CANCEL SKILL ZONE (#skillCancelZone) — Above s5/s6, left of minimap */
+body.mode-mobile #skillCancelZone {
+  box-sizing: border-box !important;
+  top: auto !important;
+  left: auto !important;
+  transform: none !important;
+  right: calc(max(10px, var(--sa-right)) + var(--sub-size) + var(--sk-size) + 22px) !important;
+  bottom: calc(max(8px, var(--sa-bottom)) + var(--sk-size) * 3.55 + 78px) !important;
+  width: var(--sk-size) !important;
+  height: var(--sk-size) !important;
+  padding: 0 !important;
+  border-radius: 50% !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 35% 30%, #ef4444, #b91c1c) !important;
+  border: 2px solid #fecaca !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 16px rgba(220, 38, 38, 0.55) !important;
+  z-index: 35 !important;
+}
+
+body.mode-mobile #skillCancelZone.active {
+  transform: scale(1.14) !important;
+  background: #dc2626 !important;
+  border-color: #ffffff !important;
+  box-shadow: 0 0 20px rgba(248, 113, 113, 0.85) !important;
 }

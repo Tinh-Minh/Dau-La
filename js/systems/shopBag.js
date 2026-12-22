@@ -179,7 +179,7 @@ function renderInspectorHtml(G) {
         <div style="font-size:14.5px;font-weight:800;color:${col}">${it.n}</div>
         <div style="font-size:11.5px;color:#6e4e2e;margin-top:2px">${RARITY_NAMES[it.t] || 'Phàm Phẩm'} · ${SLOTS[it.s] || 'Vật phẩm'}${it.stack > 1 ? ` · SL: ${it.stack}` : ''}</div>
       </div>
-      <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" data-act="close_tt" title="Bỏ chọn" style="width:32px;height:32px;border-radius:50%;padding:0">✕</button>
+      <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" data-act="close_tt" title="Bỏ chọn" style="width:32px;height:32px;min-width:32px;min-height:32px;border-radius:50%;padding:0">✕</button>
     </div>
     <div class="ui-scroll" style="display:flex;flex-direction:column;gap:8px;font-size:12.5px">
       <div class="tt-stats">${statLines.map((l) => `<div>• ${l}</div>`).join('')}</div>

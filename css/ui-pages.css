@@ -16,10 +16,18 @@ body.ui-page-open #topTools,
 body.ui-page-open #zoomTools,
 body.ui-page-open #worldChat,
 body.ui-page-open #hagglePopup,
-body.ui-page-open #skillCancelZone {
+body.ui-page-open #skillCancelZone,
+body.ui-page-open #mobileMoreDrawer,
+body.ui-page-open #mobileMoreBtn,
+body.mode-mobile.ui-page-open #mobileMoreDrawer,
+body.mode-mobile.ui-page-open #mobileMoreBtn {
   opacity: 0 !important;
   visibility: hidden !important;
   pointer-events: none !important;
+}
+
+body.ui-page-open #gameUpdateBanner {
+  display: none !important;
 }
 
 /* Elevate legacy #ov above HUD (z-index 1000) so UI-2 modals never get overlapped */
@@ -62,6 +70,7 @@ body.ui-page-open #skillCancelZone {
   width: min(94vw, 1360px);
   height: min(90vh, 860px);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto 1fr auto;
   border-radius: 14px;
   overflow: hidden;
@@ -115,6 +124,8 @@ body.ui-page-open #skillCancelZone {
   gap: 12px;
   padding: 10px 16px;
   min-height: 58px;
+  min-width: 0;
+  width: 100%;
   flex-wrap: nowrap;
 }
 .ui-header-left {
@@ -277,6 +288,7 @@ body.ui-page-open #skillCancelZone {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 360px;
   gap: 14px;
+  width: 100%;
   height: 100%;
   min-height: 0;
 }
@@ -284,13 +296,24 @@ body.ui-page-open #skillCancelZone {
   display: grid;
   grid-template-columns: 390px minmax(0, 1fr);
   gap: 14px;
+  width: 100%;
   height: 100%;
   min-height: 0;
 }
-.ui-cols-2-even {
+.ui-cols-2-even,
+.ui-grid-2-eq {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 14px;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+.ui-grid-2-wide {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 14px;
+  width: 100%;
   height: 100%;
   min-height: 0;
 }
@@ -298,6 +321,15 @@ body.ui-page-open #skillCancelZone {
   display: grid;
   grid-template-columns: 310px minmax(0, 1fr) 330px;
   gap: 14px;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+.ui-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  width: 100%;
   height: 100%;
   min-height: 0;
 }
@@ -305,6 +337,7 @@ body.ui-page-open #skillCancelZone {
   display: grid;
   grid-template-columns: 350px minmax(0, 1fr) 310px;
   gap: 14px;
+  width: 100%;
   height: 100%;
   min-height: 0;
 }
@@ -317,6 +350,9 @@ body.ui-page-open #skillCancelZone {
   border-radius: 11px;
   padding: 12px;
   gap: 10px;
+}
+.ui-body > .ui-panel {
+  width: 100%;
 }
 .ui-theme-ink .ui-panel {
   background: rgba(18, 26, 46, 0.84);
@@ -853,56 +889,7 @@ body.ui-page-open #skillCancelZone {
 }
 .ui-toast-out { opacity: 0; transform: translateY(-8px); }
 
-/* 16. RESPONSIVE MOBILE (< 900px) — FULL 100vw × 100dvh, SINGLE COLUMN SCROLL */
-@media (max-width: 899px) {
-  .ui-page-backdrop { padding: 0; }
-  .ui-page {
-    width: 100vw;
-    height: 100dvh;
-    border-radius: 0;
-    border-left: none;
-    border-right: none;
-  }
-  .ui-header {
-    flex-wrap: wrap;
-    padding: 8px 10px;
-    gap: 6px;
-  }
-  .ui-title { font-size: 15px; }
-  .ui-subtitle { display: none; }
-  .ui-nav-tabs {
-    order: 3;
-    width: 100%;
-    padding-top: 4px;
-    border-top: 1px solid rgba(255, 217, 125, 0.16);
-  }
-  .ui-res-pills { display: none; }
-  .ui-body {
-    overflow-y: auto;
-    padding: 10px;
-  }
-  .ui-cols-2,
-  .ui-cols-2-left,
-  .ui-cols-2-even,
-  .ui-cols-3,
-  .ui-cols-3-bag {
-    grid-template-columns: 1fr;
-    height: auto;
-  }
-  .ui-panel {
-    overflow: visible;
-  }
-  .ui-scroll {
-    overflow: visible;
-    max-height: none;
-  }
-  .ui-combat-grid {
-    grid-template-columns: 1fr;
-  }
-  .ui-footer {
-    padding: 8px 10px;
-  }
-}
+/* 16. RESPONSIVE MOBILE LANDSCAPE rules moved to bottom of file after theme overrides */
 
 /* 17. UI-2A SHARED INPUTS, DIVINE CARDS & FULL-PAGE CHAT */
 .ui-input, .ui-select {
@@ -1338,3 +1325,326 @@ body.ui-page-open #skillCancelZone {
 .ui-scroll::-webkit-scrollbar { width: 7px; height: 7px; }
 .ui-scroll::-webkit-scrollbar-track { background: rgba(18, 44, 74, 0.55); }
 .ui-scroll::-webkit-scrollbar-thumb { background: rgba(112, 170, 218, 0.65); border-radius: 3px; }
+
+/* Keep 23-faction filter pills compact on one row across desktop & mobile */
+#ov .faction-filter-bar button {
+  width: auto;
+  padding: 5px 12px;
+}
+
+/* ==========================================================================
+   18. UNIFIED MOBILE 16:9 LANDSCAPE & SMALL SCREEN POPUP RULES
+   Covers 640x360, 720x360, 844x390, 854x480, 960x540 cleanly
+   ========================================================================== */
+@media (max-width: 960px), (max-height: 540px) {
+  .ui-page-backdrop {
+    padding: 0 !important;
+  }
+  .ui-page {
+    width: 100vw;
+    height: 100dvh;
+    max-width: 100vw;
+    max-height: 100dvh;
+    border-radius: 0 !important;
+    border-left: none !important;
+    border-right: none !important;
+    animation: none;
+  }
+  .ui-header {
+    padding: max(4px, var(--sa-top)) max(10px, var(--sa-right)) 4px max(10px, var(--sa-left));
+    min-height: 40px;
+    min-width: 0;
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+  .ui-header-left {
+    flex: 1 1 auto;
+    min-width: 0;
+    gap: 6px;
+  }
+  .ui-title {
+    font-size: 14.5px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ui-subtitle {
+    display: none;
+  }
+  .ui-res-pills {
+    display: none;
+  }
+  .ui-back-btn {
+    padding: 4px 9px;
+    font-size: 11.5px;
+  }
+  .ui-close-btn {
+    width: 34px;
+    height: 34px;
+    min-width: 34px;
+    min-height: 34px;
+    flex-shrink: 0;
+    font-size: 15px;
+  }
+  .ui-nav-tabs {
+    order: 3;
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 3px 0 1px;
+    border-top: 1px solid rgba(132, 188, 235, 0.25);
+  }
+  .ui-nav-tab {
+    padding: 4px 8px;
+    font-size: 11.5px;
+    min-height: 28px;
+  }
+  .ui-body {
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    padding: 8px max(10px, var(--sa-right)) 8px max(10px, var(--sa-left));
+    gap: 8px;
+  }
+  .ui-panel {
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    padding: 8px;
+    gap: 6px;
+  }
+  .ui-panel-title {
+    font-size: 12.5px;
+    padding: 5px 8px !important;
+    flex-wrap: wrap;
+  }
+  .ui-scroll {
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+  }
+  .ui-cols-3 .ui-scroll,
+  .ui-cols-3-bag .ui-scroll,
+  .ui-grid-3 .ui-scroll {
+    flex: 0 0 auto;
+    min-height: 0;
+    overflow: visible;
+  }
+  .ui-combat-grid {
+    grid-template-columns: 1fr;
+  }
+  .ui-footer {
+    padding: 5px max(10px, var(--sa-right)) max(5px, var(--sa-bottom)) max(10px, var(--sa-left));
+    gap: 6px;
+  }
+  .ui-hk-hint {
+    display: none;
+  }
+  .ui-btn {
+    min-height: 34px;
+    padding: 6px 12px;
+    font-size: 12px;
+  }
+  .ui-btn-sm {
+    min-height: 30px;
+    padding: 4px 10px;
+    font-size: 11.5px;
+  }
+  .ui-btn-xs {
+    min-height: 26px;
+    padding: 3px 7px;
+    font-size: 11px;
+  }
+  .ui-input, .ui-select {
+    max-width: 100%;
+    min-width: 0;
+  }
+  .ui-city-item {
+    flex-wrap: wrap;
+  }
+  .ui-ma-skill-row {
+    flex-wrap: wrap;
+  }
+  .ui-ma-skill-row > div:last-child {
+    max-width: 100%;
+  }
+  .ui-suboverlay {
+    padding: 8px;
+  }
+  .ui-suboverlay-card {
+    width: min(520px, 94vw);
+    max-height: calc(100dvh - 16px);
+    padding: 12px;
+  }
+
+  /* #ov Auth & 23-Faction Creator Mobile Landscape Rules */
+  #ov {
+    padding: max(10px, var(--sa-top)) max(14px, var(--sa-right)) max(16px, var(--sa-bottom)) max(14px, var(--sa-left));
+    overflow-y: auto;
+    justify-content: flex-start;
+    gap: 6px;
+  }
+  #ov h1 {
+    font-size: 20px;
+    margin-bottom: 4px;
+  }
+  #ov > p {
+    font-size: 12px;
+  }
+  #ov #menu {
+    width: min(860px, 94vw);
+  }
+  #ov .auth-card {
+    width: min(420px, 94vw);
+    padding: 12px;
+    gap: 8px;
+  }
+  #ov .faction-grid-23 {
+    width: 100%;
+    max-height: 36dvh;
+  }
+  #ov .card,
+  #ov .auth-field {
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+  #ov input, #ov select, #ov textarea {
+    box-sizing: border-box;
+    max-width: 100%;
+  }
+}
+
+/* Landscape 2-Column Retention (>= 600px wide) */
+@media ((max-width: 960px) or (max-height: 540px)) and (min-width: 600px) {
+  .ui-cols-2,
+  .ui-cols-2-left,
+  .ui-cols-2-even,
+  .ui-grid-2-eq,
+  .ui-grid-2-wide {
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    gap: 8px;
+    height: 100%;
+    min-height: 0;
+  }
+  .ui-cols-2 .ui-scroll,
+  .ui-cols-2-left .ui-scroll,
+  .ui-cols-2-even .ui-scroll,
+  .ui-grid-2-eq .ui-scroll,
+  .ui-grid-2-wide .ui-scroll {
+    min-height: 96px;
+  }
+  .ui-cols-3,
+  .ui-cols-3-bag,
+  .ui-grid-3 {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px;
+    height: auto;
+  }
+  .ui-cols-3 > .ui-panel,
+  .ui-cols-3-bag > .ui-panel,
+  .ui-grid-3 > .ui-panel,
+  .ui-cols-3 > aside,
+  .ui-cols-3-bag > aside,
+  .ui-grid-3 > aside {
+    min-height: 190px;
+    max-height: none;
+  }
+  .ui-cols-3 > .ui-panel:nth-child(3):last-child,
+  .ui-cols-3-bag > .ui-panel:nth-child(3):last-child,
+  .ui-grid-3 > .ui-panel:nth-child(3):last-child,
+  .ui-cols-3 > aside:nth-child(3):last-child,
+  .ui-cols-3-bag > aside:nth-child(3):last-child,
+  .ui-grid-3 > aside:nth-child(3):last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Narrow viewports (< 600px): collapse all grids to 1 column */
+@media (max-width: 599px) {
+  .ui-cols-2,
+  .ui-cols-2-left,
+  .ui-cols-2-even,
+  .ui-grid-2-eq,
+  .ui-grid-2-wide,
+  .ui-cols-3,
+  .ui-cols-3-bag,
+  .ui-grid-3 {
+    grid-template-columns: 1fr;
+    height: auto;
+    gap: 8px;
+  }
+  .ui-cols-2 .ui-scroll,
+  .ui-cols-2-left .ui-scroll,
+  .ui-cols-2-even .ui-scroll,
+  .ui-grid-2-eq .ui-scroll,
+  .ui-grid-2-wide .ui-scroll {
+    flex: 0 0 auto;
+    min-height: 0;
+    overflow: visible;
+  }
+}
+
+/* Short-Height Stage & Canvas Clamps (<= 540px tall) */
+@media (max-height: 540px) {
+  .ui-wmap-canvas-box {
+    min-height: 130px !important;
+  }
+  .ui-mount-stage {
+    min-height: 135px !important;
+  }
+  #mtPreviewCanvas {
+    width: auto !important;
+    max-width: 100% !important;
+    height: auto !important;
+    max-height: 165px !important;
+  }
+  .fg-stage-box {
+    min-height: 104px !important;
+    height: 108px !important;
+  }
+  .fg-center-icon {
+    width: 52px;
+    height: 52px;
+  }
+  .xx-preview-stage {
+    min-height: 142px !important;
+  }
+  .xx-preview-stage.prof-stage {
+    min-height: 128px !important;
+  }
+  .xx-paperdoll,
+  .xx-paperdoll .xx-hero-img {
+    width: 96px;
+    height: 96px;
+  }
+  .xx-paperdoll .xx-wpn-img {
+    width: 40px;
+    height: 48px;
+    top: 24px;
+  }
+  .xx-aura-ring {
+    width: 110px;
+    height: 110px;
+  }
+  .ui-bag-paperdoll-grid {
+    grid-template-columns: 50px minmax(0, 1fr) 50px;
+    gap: 6px;
+  }
+  .ui-slot-btn {
+    width: 46px;
+    height: 46px;
+  }
+  .ui-slot-btn img {
+    width: 26px;
+    height: 26px;
+  }
+  .ui-slot-lbl {
+    font-size: 8.5px;
+  }
+  #alFlameCanvas {
+    max-height: 66px;
+  }
+}

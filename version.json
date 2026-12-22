@@ -1,6 +1,6 @@
 {
-  "version": "1.3.0",
-  "build": "202612221515",
+  "version": "1.4.0",
+  "build": "202612221750",
   "channel": "stable",
-  "notes": "Auto-Updater Mức 2 (v1.3.0): PC Windows tự tải ngầm & tự khởi động lại cập nhật bằng electron-updater (NSIS + latest.yml); Android tải APK ngay trong app bằng plugin native ApkUpdaterPlugin."
+  "notes": "Đại tu UI Mobile 16:9 (v1.4.0): bố cục HUD 4 góc gọn nhẹ kèm minimap tròn và cụm chiêu cung quạt có nhãn, sửa nút hủy chiêu tròn màu đỏ chỉ hiện khi vuốt, và rà soát chống tràn/đè toàn bộ 23 trang popup."
 }
