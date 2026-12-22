@@ -6,6 +6,8 @@ import { getGiftTag, makeMaterial, addItemToBag } from '../config/items.js';
 import { worldGlobalRegistry } from '../services/worldGlobalRegistry.js';
 import { getPersonalityRewardMultiplier } from './npcPersonality.js';
 import { ensureRelationshipRecord } from './relationship.js';
+import { adjustNpcSentiment } from './npcMemory.js';
+import { getDetailedStats } from '../entities/player.js';
 import { audio } from '../core/audio.js';
 
 export function ensureHiddenQuestState(P) {
@@ -88,13 +90,13 @@ export function runNpcSparDuel(G, npc) {
   if (!G || !G.P || !npc) return { ok: false, error: 'Không thể tỉ thí.' };
   const P = G.P;
   const npcLv = npc.lv || 15;
-  const playerPower = (P.atk || 25) * 2.2 + (P.def || 10) * 1.4 + (P.lv || 1) * 14 + ((P.eq?.weapon?.enh || 0) * 18);
+  const st = getDetailedStats(P);
+  const playerPower = st.atk.total * 2.2 + st.def.total * 1.4 + (P.lv || 1) * 14 + ((P.eq?.weapon?.enh || 0) * 18);
   const npcPower = npcLv * 16 + 45;
   const won = playerPower >= npcPower * 0.82;
 
-  const rec = ensureRelationshipRecord(P, npc.nm);
   if (won) {
-    rec.score = Math.min(1000, (rec.score || 0) + 35);
+    adjustNpcSentiment(P, npc.nm, 35, 'spar_win', `Thắng tỉ thí giao hữu với ${npc.nm}`, G.worldClock, true);
     const st = getHiddenQuestProgress(P, npc.id);
     if (npc.quest && npc.quest.trigger === 'duel' && st.status !== 'completed') {
       st.status = 'active';
@@ -238,9 +240,8 @@ export function completeHiddenQuest(G, npc, rngFn = Math.random) {
     P.titles.push(rew.title);
   }
 
-  // Affinity boost on completion
-  const rel = ensureRelationshipRecord(P, npc.nm);
-  rel.score = Math.min(1000, (rel.score || 0) + 50);
+  // Affinity boost on completion (logged into NPC Memory & Social Graph!)
+  adjustNpcSentiment(P, npc.nm, 50, 'hidden_quest_done', `Hoàn thành nhiệm vụ ẩn [${npc.quest.name}]`, G.worldClock, true);
 
   // Attempt 10% Unique Rare Manual grant (permanently locked in WorldGlobalRegistry if won!)
   const manualResult = npc.uniqueManual ? tryClaimNpcUniqueManual(G, npc, rngFn) : { granted: false, reason: 'no_unique_manual' };

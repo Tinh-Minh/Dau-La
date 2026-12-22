@@ -5,6 +5,8 @@ import { assets } from '../core/assetLoader.js';
 import { audio } from '../core/audio.js';
 import { makeMaterial, addItemToBag } from '../config/items.js';
 import { getMaxSkillsForQuality, gainSkillMastery, openSkillTeachingModal } from './skillTeaching.js';
+import { grantTeleportGrace } from '../services/antiCheat.js';
+import { getSelfPlayerId } from '../services/realtimeMultiplayer.js';
 import { SECT_W, SECT_H, SECT_LOCS, getSectColliders, renderSectWorldRich } from '../render/privateMaps.js';
 export { SECT_W, SECT_H, SECT_LOCS, getSectColliders };
 
@@ -344,14 +346,21 @@ export function enterSectMap(G) {
     openSectModal(G);
     return false;
   }
-  if (G.dungeon || G.inCelestialRealm || G.inHomestead) {
-    G.inHomestead = false;
+  if (G.dungeon || G.inCelestialRealm) {
+    G.say('Hãy rời Phó Bản / Thánh Thiên Giới trước khi hồi Sơn Môn.', 2.5);
+    return false;
   }
   if (G.inSect) return true;
-  G._sectReturnPos = { x: G.P.x, y: G.P.y };
+  if (G.inHomestead) {
+    G.inHomestead = false;
+    G._sectReturnPos = G._homesteadReturnPos || { x: SECT_OVERWORLD_GATE.x, y: SECT_OVERWORLD_GATE.y + 80 };
+  } else {
+    G._sectReturnPos = { x: G.P.x, y: G.P.y };
+  }
   G.inSect = true;
   G.P.x = SECT_LOCS.gate.x;
   G.P.y = SECT_LOCS.gate.y - 115;
+  grantTeleportGrace(getSelfPlayerId(G), 3000);
   if (Array.isArray(G.retinue)) {
     G.retinue.forEach((f, idx) => { f.x = G.P.x + (idx % 2 === 0 ? -48 : 48); f.y = G.P.y + 26 + idx * 14; });
   }
@@ -366,6 +375,7 @@ export function exitSectMap(G) {
   const ret = G._sectReturnPos || { x: SECT_OVERWORLD_GATE.x, y: SECT_OVERWORLD_GATE.y + 80 };
   G.P.x = ret.x;
   G.P.y = ret.y;
+  grantTeleportGrace(getSelfPlayerId(G), 3000);
   if (Array.isArray(G.retinue)) {
     G.retinue.forEach((f, idx) => { f.x = G.P.x + (idx % 2 === 0 ? -48 : 48); f.y = G.P.y + 26 + idx * 14; });
   }

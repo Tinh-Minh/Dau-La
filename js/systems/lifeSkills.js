@@ -3,7 +3,7 @@ import { getShopStockEntry, consumeShopStock, formatRestockCountdown } from './s
 import { rollDivineManualDrop } from '../config/divineManuals50.js';
 import { rollPillRecipeDrop } from '../config/pillRecipes100.js';
 import { rollDivineFurnaceDiscovery } from '../config/furnaces.js';
-import { makeMaterial, addItemToBag, countMaterialInBag, consumeMaterialFromBag } from '../config/items.js';
+import { MAX_BAG, makeMaterial, addItemToBag, canAddItemToBag, countMaterialInBag, consumeMaterialFromBag } from '../config/items.js';
 import { REGIONS, isPointInWater, getRegionAt } from '../config/worldData.js';
 import { assets } from '../core/assetLoader.js';
 import { audio } from '../core/audio.js';
@@ -200,8 +200,8 @@ export function buyFishingRod(P, rodId, discount = 1.0, nowMs = Date.now()) {
   if (stockCheck.outOfStock) {
     return { ok: false, error: `Hết hàng! ${def.name} làm mới sau ${formatRestockCountdown(stockCheck.remSec)}.` };
   }
-  if (Array.isArray(P.bag) && P.bag.length >= 125) {
-    return { ok: false, error: 'Túi đồ đã đầy (125/125)! Hãy bán hoặc vứt bớt đồ cũ trước khi mua cần mới.' };
+  if (Array.isArray(P.bag) && P.bag.length >= MAX_BAG) {
+    return { ok: false, error: `Túi đồ đã đầy (${MAX_BAG}/${MAX_BAG})! Hãy bán hoặc vứt bớt đồ cũ trước khi mua cần mới.` };
   }
   const cost = Math.max(1, Math.round(def.price * discount));
   if ((P.gold || 0) < cost) return { ok: false, error: `Cần ${cost} Linh Thạch mua ${def.name}.` };
@@ -612,6 +612,10 @@ export function cookDish(P, recipeId) {
       return { ok: false, error: `Thiếu ${ing.qty}× ${sample.n}.` };
     }
   }
+  const previewDish = makeMaterial(rec.outKind, 1);
+  if (!canAddItemToBag(P, previewDish)) {
+    return { ok: false, error: `Túi đồ đã đầy (${P.bag.length}/${MAX_BAG})! Hãy dọn bớt chỗ trước khi nấu ăn.` };
+  }
   for (const ing of rec.ingredients) consumeMaterialFromBag(P, ing.kind, ing.qty);
 
   const ls = ensureLifeSkills(P).cooking;
@@ -740,9 +744,6 @@ export function gatherFromNode(P, node, nowMs = Date.now(), rng = Math.random) {
     return { ok: false, error: `${node.name} đang tái sinh (còn ${rem}s).` };
   }
   const ls = ensureLifeSkills(P).gathering;
-  const cdSec = Math.max(8, 22 - (ls.lv - 1) * 1.4);
-  node.cooldownMs = nowMs + cdSec * 1000;
-
   const r = rng() + (ls.lv - 1) * 0.04;
   let matKind = 'copper_ore';
   let qty = 1 + (rng() < 0.35 + ls.lv * 0.05 ? 1 : 0);
@@ -757,6 +758,11 @@ export function gatherFromNode(P, node, nowMs = Date.now(), rng = Math.random) {
   }
 
   const item = makeMaterial(matKind, qty);
+  if (!canAddItemToBag(P, item)) {
+    return { ok: false, error: `Túi đồ đã đầy (${P.bag.length}/${MAX_BAG})! Hãy dọn bớt chỗ trước khi thu thập.` };
+  }
+  const cdSec = Math.max(8, 22 - (ls.lv - 1) * 1.4);
+  node.cooldownMs = nowMs + cdSec * 1000;
   addItemToBag(P, item);
   const prog = gainLifeSkillXp(P, 'gathering', 28);
   audio.playSwing?.();
@@ -820,8 +826,11 @@ export function buyCaravanGood(P, goodKind, qty = 1, currentRegionId = 0) {
   if (!g) return { ok: false, error: 'Đặc sản không tồn tại.' };
   const cost = g.baseBuy * qty;
   if ((P.gold || 0) < cost) return { ok: false, error: `Cần ${cost} Linh Thạch.` };
-  P.gold -= cost;
   const item = makeMaterial(goodKind, qty);
+  if (!canAddItemToBag(P, item)) {
+    return { ok: false, error: `Túi đồ đã đầy (${P.bag.length}/${MAX_BAG})! Hãy dọn bớt chỗ trước khi mua hàng.` };
+  }
+  P.gold -= cost;
   item.boughtRegion = currentRegionId;
   item.usedTeleport = false;
   addItemToBag(P, item);

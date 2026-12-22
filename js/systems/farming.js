@@ -1,6 +1,6 @@
 import { openPage, closeAllPages, showToast } from '../core/uiManager.js';
 import { getShopStockEntry, consumeShopStock, formatRestockCountdown } from './shopStock.js';
-import { makeMaterial, addItemToBag } from '../config/items.js';
+import { MAX_BAG, makeMaterial, addItemToBag, canAddItemToBag } from '../config/items.js';
 import { audio } from '../core/audio.js';
 
 export const CROP_DEFS = {
@@ -325,8 +325,8 @@ export function harvestPlot(P, plotIdx, nowMs = Date.now(), rng = Math.random) {
   const def = CROP_DEFS[plot.cropId];
   const rarity = rollHarvestRarity(plot, rng);
   // Transaction safety: check bag capacity BEFORE clearing the plot!
-  if (Array.isArray(P.bag) && P.bag.length >= 123) {
-    return { ok: false, error: 'Túi đồ gần đầy (≥123/125)! Hãy dọn túi trước khi thu hoạch.' };
+  if (Array.isArray(P.bag) && P.bag.length >= MAX_BAG - 2) {
+    return { ok: false, error: `Túi đồ gần đầy (≥${MAX_BAG - 2}/${MAX_BAG})! Hãy dọn túi trước khi thu hoạch.` };
   }
 
   const harvested = [];
@@ -382,8 +382,8 @@ export function buySeed(P, cropId, qty = 1, discount = 1.0, nowMs = Date.now()) 
   }
   if (!Array.isArray(P.bag)) P.bag = [];
   const existing = P.bag.find((x) => x && x.kind === 'seed' && x.cropId === cropId);
-  if (!existing && P.bag.length >= 125) {
-    return { ok: false, error: 'Túi đồ đã đầy (125/125)! Hãy bán hoặc cất bớt đồ trước khi mua hạt giống.' };
+  if (!existing && P.bag.length >= MAX_BAG) {
+    return { ok: false, error: `Túi đồ đã đầy (${MAX_BAG}/${MAX_BAG})! Hãy bán hoặc cất bớt đồ trước khi mua hạt giống.` };
   }
   if ((P.gold || 0) < cost) return { ok: false, error: `Không đủ ${cost} Linh Thạch.` };
 
@@ -441,8 +441,9 @@ export function harvestLivestock(P, type, nowMs = Date.now()) {
     if (!lv.chickens) return { ok: false, error: 'Chưa có Gà Linh trong chuồng.' };
     const elapsed = (nowMs - (lv.chickenFedAt || 0)) / 1000;
     if (elapsed < 90) return { ok: false, error: `Gà Linh đang ấp trứng (còn ${Math.ceil(90 - elapsed)}s).` };
-    lv.chickenFedAt = nowMs;
     const item = makeMaterial('spirit_egg', lv.chickens);
+    if (!canAddItemToBag(P, item)) return { ok: false, error: `Túi đồ đã đầy (${P.bag.length}/${MAX_BAG})! Hãy dọn bớt ô trước khi thu hoạch.` };
+    lv.chickenFedAt = nowMs;
     addItemToBag(P, item);
     audio.playPickup?.();
     return { ok: true, msg: `Thu hoạch ${lv.chickens}× Trứng Linh Kê!` };
@@ -451,8 +452,9 @@ export function harvestLivestock(P, type, nowMs = Date.now()) {
     if (!lv.koi) return { ok: false, error: 'Chưa thả Cá Koi trong ao nhà.' };
     const elapsed = (nowMs - (lv.koiFedAt || 0)) / 1000;
     if (elapsed < 120) return { ok: false, error: `Cá Koi đang kết ngọc (còn ${Math.ceil(120 - elapsed)}s).` };
-    lv.koiFedAt = nowMs;
     const item = makeMaterial('spirit_pearl', lv.koi);
+    if (!canAddItemToBag(P, item)) return { ok: false, error: `Túi đồ đã đầy (${P.bag.length}/${MAX_BAG})! Hãy dọn bớt ô trước khi thu hoạch.` };
+    lv.koiFedAt = nowMs;
     addItemToBag(P, item);
     audio.playPickup?.();
     return { ok: true, msg: `Thu hoạch ${lv.koi}× Ngọc Trai Linh Thủy!` };

@@ -2,7 +2,7 @@ import { openPage, showToast } from '../core/uiManager.js';
 // Hệ Thống Cho Đệ Tử & Con Cái Học Luyện Đan (3 Khoản Đầu Tư Bắt Buộc) — Giai đoạn 4 (v19)
 import { FURNACES_32, FURNACES_32_BY_ID } from '../config/furnaces.js';
 import { PILL_RECIPES_108_BY_ID } from '../config/pillRecipes100.js';
-import { addItemToBag } from '../config/items.js';
+import { addItemToBag, canAddItemToBag, countMaterialInBag, consumeMaterialFromBag } from '../config/items.js';
 import { audio } from '../core/audio.js';
 
 export const COMPANION_ALCHEMY_TIERS = [
@@ -178,28 +178,17 @@ export function equipCompanionFurnace(G, unit, furnaceId) {
 }
 
 function hasBagMaterials(P, recipe, batches) {
-  if (!Array.isArray(P.bag) || !Array.isArray(recipe.mats)) return false;
+  if (!P || !Array.isArray(P.bag) || !Array.isArray(recipe.mats)) return false;
   for (const req of recipe.mats) {
     const need = (req.qty || 1) * batches;
-    const have = P.bag
-      .filter((it) => it && (it.kind === req.kind || it.id === req.kind))
-      .reduce((s, it) => s + (it.qty || 1), 0);
-    if (have < need) return false;
+    if (countMaterialInBag(P, req.kind) < need) return false;
   }
   return true;
 }
 
 function consumeBagMaterials(P, recipe, batches) {
   for (const req of recipe.mats) {
-    let rem = (req.qty || 1) * batches;
-    for (let i = P.bag.length - 1; i >= 0 && rem > 0; i--) {
-      const it = P.bag[i];
-      if (!it || (it.kind !== req.kind && it.id !== req.kind)) continue;
-      const take = Math.min(rem, it.qty || 1);
-      rem -= take;
-      if ((it.qty || 1) > take) it.qty -= take;
-      else P.bag.splice(i, 1);
-    }
+    consumeMaterialFromBag(P, req.kind, (req.qty || 1) * batches);
   }
 }
 
@@ -401,16 +390,25 @@ export function collectCompanionPillsToBag(G) {
   if (!G || !G.P) return 0;
   const P = G.P;
   ensureCompanionAlchemyState(P);
-  const count = P.companionPillStorage.length;
+  let collected = 0;
   while (P.companionPillStorage.length > 0) {
-    const pill = P.companionPillStorage.shift();
-    addItemToBag(P, pill);
+    const nextPill = P.companionPillStorage[0];
+    if (!canAddItemToBag(P, nextPill)) break;
+    P.companionPillStorage.shift();
+    addItemToBag(P, nextPill);
+    collected += 1;
   }
-  if (count > 0 && typeof G.say === 'function') {
-    G.say(`🎒 Đã rút ${count} viên Đan Dược từ Kho Đan Đệ Tử vào Hành Trang!`, 3.5);
+  if (typeof G.say === 'function') {
+    if (collected > 0 && P.companionPillStorage.length > 0) {
+      G.say(`🎒 Đã rút ${collected} viên Đan vào Hành Trang (túi đã đầy, còn lại ${P.companionPillStorage.length} viên trong Kho Đan Đệ Tử).`, 4);
+    } else if (collected > 0) {
+      G.say(`🎒 Đã rút ${collected} viên Đan Dược từ Kho Đan Đệ Tử vào Hành Trang!`, 3.5);
+    } else if (P.companionPillStorage.length > 0) {
+      G.say('⚠ Túi đồ đã đầy! Hãy dọn bớt ô trước khi rút đan từ Kho Đan Đệ Tử.', 3.5);
+    }
   }
-  if (typeof G.autoSave === 'function') G.autoSave();
-  return count;
+  if (collected > 0 && typeof G.autoSave === 'function') G.autoSave();
+  return collected;
 }
 
 // GIAO DIỆN 3 BƯỚC BẮT BUỘC CHO ĐỆ TỬ / CON CÁI HỌC & LUYỆN ĐAN (PC + MOBILE)

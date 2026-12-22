@@ -146,11 +146,16 @@ export function upgradeCompanionRealm(G, unit, { usePill = false } = {}) {
       P.companionPillStorage.splice(storeIdx, 1);
       paidWithPill = true;
     } else if (Array.isArray(P.bag)) {
-      const bagIdx = P.bag.findIndex((it) => it && (it.kind === 'breakthrough_pill' || it.effect === 'breakthrough'));
+      const bagIdx = P.bag.findIndex((it) => it && (it.kind === 'breakthrough_pill' || it.effect === 'breakthrough' || it.pillEffect === 'breakthrough' || it.pillEffect === 'buff_break'));
       if (bagIdx >= 0) {
         const it = P.bag[bagIdx];
-        if ((it.qty || 1) > 1) it.qty -= 1;
-        else P.bag.splice(bagIdx, 1);
+        const curStack = it.stack ?? it.qty ?? 1;
+        if (curStack > 1) {
+          it.stack = curStack - 1;
+          if (it.qty != null) it.qty = it.stack;
+        } else {
+          P.bag.splice(bagIdx, 1);
+        }
         paidWithPill = true;
       }
     }

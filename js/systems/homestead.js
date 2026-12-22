@@ -10,6 +10,8 @@ import {
   openPlotActionModal, openSeedShopUI, buyLivestock, harvestLivestock, CROP_DEFS
 } from './farming.js';
 import { openCookingUI, startFishingMiniGame } from './lifeSkills.js';
+import { grantTeleportGrace } from '../services/antiCheat.js';
+import { getSelfPlayerId } from '../services/realtimeMultiplayer.js';
 
 // HOMESTEAD_W (2200) & HOMESTEAD_H (1600) re-exported from ../render/privateMaps.js
 
@@ -152,10 +154,16 @@ export function enterHomestead(G) {
     return false;
   }
   if (G.inHomestead) return true;
-  G._homesteadReturnPos = { x: G.P.x, y: G.P.y };
+  if (G.inSect) {
+    G.inSect = false;
+    G._homesteadReturnPos = G._sectReturnPos || { x: HOMESTEAD_OVERWORLD_GATE.x, y: HOMESTEAD_OVERWORLD_GATE.y + 70 };
+  } else {
+    G._homesteadReturnPos = { x: G.P.x, y: G.P.y };
+  }
   G.inHomestead = true;
   G.P.x = HS_LOCS.gate.x;
   G.P.y = HS_LOCS.gate.y - 95;
+  grantTeleportGrace(getSelfPlayerId(G), 3000);
   if (Array.isArray(G.retinue)) {
     G.retinue.forEach((f, idx) => { f.x = G.P.x + (idx % 2 === 0 ? -48 : 48); f.y = G.P.y + 24 + idx * 14; });
   }
@@ -171,6 +179,7 @@ export function exitHomestead(G) {
   const ret = G._homesteadReturnPos || { x: HOMESTEAD_OVERWORLD_GATE.x, y: HOMESTEAD_OVERWORLD_GATE.y + 70 };
   G.P.x = ret.x;
   G.P.y = ret.y;
+  grantTeleportGrace(getSelfPlayerId(G), 3000);
   if (Array.isArray(G.retinue)) {
     G.retinue.forEach((f, idx) => { f.x = G.P.x + (idx % 2 === 0 ? -48 : 48); f.y = G.P.y + 24 + idx * 14; });
   }

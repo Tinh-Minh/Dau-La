@@ -194,7 +194,7 @@ export function toggleDeployChild(P, childId) {
   const fam = ensureFamilyState(P);
   const child = fam.children.find((c) => c.id === childId);
   if (!child) return { ok: false, error: 'Không tìm thấy con.' };
-  if (child.stage !== 'adult') return { ok: false, error: `${child.name} cần đạt giai đoạn Trưởng Thành mới có thể ra trận!` };
+  if (child.stage === 'infant') return { ok: false, error: `${child.name} đang ở giai đoạn Ấu Thơ, hãy nuôi tới Thiếu Niên mới có thể xuất chiến!` };
   child.deployed = !child.deployed;
   return { ok: true, deployed: child.deployed };
 }

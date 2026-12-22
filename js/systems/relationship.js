@@ -18,6 +18,7 @@ import {
 } from './hiddenQuests.js';
 import { worldGlobalRegistry } from '../services/worldGlobalRegistry.js';
 import { canMarryNpc, marryNpc } from './familySystem.js';
+import { findAnyFurnaceHolder, detachFurnaceOwnership } from './companionAlchemy.js';
 import { getGiftTag, makeMaterial, addItemToBag } from '../config/items.js';
 import { assets } from '../core/assetLoader.js';
 import { audio } from '../core/audio.js';
@@ -304,6 +305,15 @@ export function giveGiftToNpc(G, npcName, bagIndex) {
   if (!P || !Array.isArray(P.bag)) return { ok: false, error: 'Túi đồ trống.' };
   const item = P.bag[bagIndex];
   if (!item) return { ok: false, error: 'Không tìm thấy vật phẩm.' };
+  if (item.kind === 'furnace' && item.isDivineUnique) {
+    return { ok: false, error: `🔒 Không thể đem tặng Đan Lô Cấp Thần duy nhất [${item.n}]!` };
+  }
+  if (item.kind === 'furnace' && item.furnaceId) {
+    const holder = findAnyFurnaceHolder(P, item.furnaceId);
+    if (holder) {
+      return { ok: false, error: `🔒 Đan Lô [${item.n}] đang được ${holder.name} trang bị! Hãy tháo/đổi lò khác trước khi tặng.` };
+    }
+  }
 
   const rec = ensureRelationshipRecord(P, npcName);
   if (rec.giftsInCycle >= GIFT_LIMIT_PER_CYCLE) {
@@ -318,7 +328,10 @@ export function giveGiftToNpc(G, npcName, bagIndex) {
 
   if (!reaction.rejected) {
     if ((item.stack || 1) > 1) item.stack -= 1;
-    else P.bag.splice(bagIndex, 1);
+    else {
+      P.bag.splice(bagIndex, 1);
+      if (item.kind === 'furnace' && item.furnaceId) detachFurnaceOwnership(P, item.furnaceId);
+    }
     rec.giftsInCycle += 1;
     notifyHiddenQuestGiftGiven(G, npcName, item);
   }
