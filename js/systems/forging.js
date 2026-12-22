@@ -4,9 +4,9 @@ import { chatService } from '../services/chatService.js';
 // live animated Forge Anvil Canvas + Web Audio API feedback.
 
 import {
-  EQUIP_SLOTS, SLOTS, SLOT_ICONS, ITEM_COLORS, RARITY_NAMES,
+  MAX_BAG, EQUIP_SLOTS, SLOTS, SLOT_ICONS, ITEM_COLORS, RARITY_NAMES,
   getEnhancedItemStats, getEnhanceMultiplier, countMaterialInBag, consumeMaterialFromBag,
-  makeItem, addItemToBag,
+  makeItem, makeMaterial, addItemToBag, canAddItemToBag,
 } from '../config/items.js';
 import { ensureEconomyState } from './economyEngine.js';
 import { spreadRumor } from './rumorEngine.js';
@@ -537,8 +537,10 @@ export function openForgeUI(G, preselectId = null) {
         const act = b.dataset.fgact;
         if (act === 'buy_stone') {
           if (P.gold < 100) { forgeLastBanner = 'Không đủ 100 Linh Thạch!'; forgeLastOutcome = 'fail'; openForgeUI(G, forgeSelectedId); return; }
+          const mat = makeMaterial('enhance_stone', 5);
+          if (!canAddItemToBag(P, mat)) { forgeLastBanner = `Túi đồ đã đầy (${P.bag.length}/${MAX_BAG})!`; forgeLastOutcome = 'fail'; openForgeUI(G, forgeSelectedId); return; }
           P.gold -= 100;
-          G.addMaterial('enhance_stone', 5);
+          addItemToBag(P, mat);
           audio.playPickup();
           G.autoSave();
           openForgeUI(G, forgeSelectedId);
@@ -546,8 +548,10 @@ export function openForgeUI(G, preselectId = null) {
         }
         if (act === 'buy_charm') {
           if (P.gold < 120) { forgeLastBanner = 'Không đủ 120 Linh Thạch!'; forgeLastOutcome = 'fail'; openForgeUI(G, forgeSelectedId); return; }
+          const mat = makeMaterial('protect_charm', 1);
+          if (!canAddItemToBag(P, mat)) { forgeLastBanner = `Túi đồ đã đầy (${P.bag.length}/${MAX_BAG})!`; forgeLastOutcome = 'fail'; openForgeUI(G, forgeSelectedId); return; }
           P.gold -= 120;
-          G.addMaterial('protect_charm', 1);
+          addItemToBag(P, mat);
           audio.playPickup();
           G.autoSave();
           openForgeUI(G, forgeSelectedId);
@@ -683,7 +687,7 @@ export function craftEquipmentFromBlueprint(P, bpId, clock = null, rng = Math.ra
     const have = countMaterialInBag(P, m.kind);
     if (have < m.qty) return { ok: false, msg: `Thiếu nguyên liệu ${m.kind} (${have}/${m.qty}).` };
   }
-  if ((P.bag || []).length >= 125) return { ok: false, msg: 'Túi đồ đã đầy (125/125)! Hãy dọn bớt chỗ trước khi đúc trang bị.' };
+  if ((P.bag || []).length >= MAX_BAG) return { ok: false, msg: `Túi đồ đã đầy (${MAX_BAG}/${MAX_BAG})! Hãy dọn bớt chỗ trước khi đúc trang bị.` };
   P.gold -= bp.gold;
   for (const m of bp.mats) consumeMaterialFromBag(P, m.kind, m.qty);
 

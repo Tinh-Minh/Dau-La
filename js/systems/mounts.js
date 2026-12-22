@@ -205,7 +205,7 @@ export function isFlyingMounted(P) {
 }
 
 export function canLandHere(G, x, y) {
-  if (G.dungeon) return true;
+  if (G.dungeon || G.inCelestialRealm || G.inHomestead || G.inSect) return true;
   if (isPointInWater(x, y, 16)) return false;
   for (const r of (G.overworldLandingBlockers || [])) {
     if (pointInRect(x, y, 14, r)) return false;

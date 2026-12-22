@@ -7,6 +7,9 @@
 
 import { xpNeed, realmLabel, realmIndex } from '../config/constants.js';
 import { recalcStats, guardMax } from '../entities/player.js';
+import { resetOverworldMonstersToHome } from '../entities/enemy.js';
+import { grantTeleportGrace } from '../services/antiCheat.js';
+import { getSelfPlayerId } from '../services/realtimeMultiplayer.js';
 import { audio } from '../core/audio.js';
 
 export const TRIB_RADIUS = 340;
@@ -359,8 +362,17 @@ function failTribulation(G) {
   P.xp = Math.floor(P.xp * 0.72);
   P.hp = Math.round(P.mhp * 0.6);
   P.mp = Math.round(P.mmp * 0.6);
-  P.x = 460;
-  P.y = 460;
+  if (G.dungeon && typeof G.exitDungeon === 'function') {
+    G.exitDungeon(true);
+  } else if (G.inCelestialRealm) {
+    P.x = 2100;
+    P.y = 1400;
+  } else {
+    P.x = 460;
+    P.y = 460;
+    if (Array.isArray(G.E)) resetOverworldMonstersToHome(G.E);
+  }
+  grantTeleportGrace(getSelfPlayerId(G), 3000);
   G.say('💀 Độ Kiếp thất bại! Nguyên thần bị trọng thương, mất 28% Tu Vi hiện tại. Hãy chuẩn bị Hộ Tâm Đan rồi thử lại!', 5.5);
   G.autoSave();
 }

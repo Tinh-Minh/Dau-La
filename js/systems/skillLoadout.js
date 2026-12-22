@@ -203,17 +203,19 @@ export function unequipSkillSlot(P, slotIdx, faction = null) {
  * Sum all passive stat bonuses from Passive skills inside `P.learnedSkills`.
  */
 export function getPassiveStatBonuses(P) {
-  const sum = { atk: 0, skillAtk: 0, def: 0, hp: 0, mp: 0, crit: 0, spd: 0, sources: [] };
+  const sum = { atk: 0, skillAtk: 0, def: 0, hp: 0, mp: 0, guard: 0, crit: 0, spd: 0, sources: [] };
   if (!P || !Array.isArray(P.learnedSkills)) return sum;
   for (const id of P.learnedSkills) {
-    const def = ALL_FACTION_SKILLS[id];
-    if (!def || def.kind !== 'passive' || !def.bonuses) continue;
-    const b = def.bonuses;
+    const def = resolveSkillDef(P, id);
+    if (!def || def.kind !== 'passive') continue;
+    const b = def.bonuses || def.stats;
+    if (!b) continue;
     sum.atk += b.atk || 0;
     sum.skillAtk += b.skillAtk || 0;
     sum.def += b.def || 0;
     sum.hp += b.hp || 0;
     sum.mp += b.mp || 0;
+    sum.guard += b.guard || 0;
     sum.crit += b.crit || 0;
     sum.spd += b.spd || 0;
     sum.sources.push({ name: def.n, desc: def.desc });

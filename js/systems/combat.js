@@ -3,7 +3,9 @@ import { getEquippedSkill } from './skillLoadout.js';
 import { FACTION_BY_ID } from '../config/factions.js';
 import { getBasicAttackProfile } from '../config/basicAttackProfiles.js';
 import { spawnFactionSkillAnimation } from '../render/skillAnimations.js';
-import { TIER_COLORS, ringPowerMult, ringCdFactor } from '../config/constants.js';
+import { TIER_COLORS, WORLD_W, WORLD_H, ringPowerMult, ringCdFactor } from '../config/constants.js';
+import { isPointInWater } from '../config/worldData.js';
+import { pointInRect } from '../core/collision.js';
 import { guardMax, playerAtk, playerSkillAtk, getDetailedStats } from '../entities/player.js';
 import { audio } from '../core/audio.js';
 import { isFlyingMounted, canLandHere } from './mounts.js';
@@ -316,8 +318,6 @@ export function castSkill(G, i, aimOverride = null) {
 
   // Spawn signature multi-layer faction & skill-role animation
   spawnFactionSkillAnimation(G, skillFaction, s, aim, i);
-  // Real-time PK / Duel skill damage check against online players
-  tryDamageRemotePlayers(G, P.x + Math.cos(a) * Math.min(skillRange * 0.5, 110), P.y + Math.sin(a) * Math.min(skillRange * 0.5, 110), Math.max(96, skillRange * 0.7), playerSkillAtk(P, i), true);
 
   // 0. DASH / BLINK STRIKE SKILLS (role === 'dash' or t === 'dash')
   if (s.t === 'dash') {
@@ -325,11 +325,25 @@ export function castSkill(G, i, aimOverride = null) {
     const dashDist = Math.min(skillRange, 220);
     const startX = P.x;
     const startY = P.y;
-    const endX = P.x + Math.cos(a) * dashDist;
-    const endY = P.y + Math.sin(a) * dashDist;
+    const maxW = G.dungeon ? (G.dungeon.w || 1200) : (G.inCelestialRealm ? 4200 : WORLD_W);
+    const maxH = G.dungeon ? (G.dungeon.h || 900) : (G.inCelestialRealm ? 2800 : WORLD_H);
+    const walls = (G.dungeon && G.dungeon.walls) || G.walls || [];
+    const checkWater = !G.dungeon && !G.inCelestialRealm && !G.inHomestead && !G.inSect;
+    let endX = startX;
+    let endY = startY;
+    const steps = 10;
+    for (let stIdx = 1; stIdx <= steps; stIdx++) {
+      const candX = Math.max(36, Math.min(maxW - 36, startX + Math.cos(a) * (dashDist * stIdx / steps)));
+      const candY = Math.max(36, Math.min(maxH - 36, startY + Math.sin(a) * (dashDist * stIdx / steps)));
+      if (checkWater && isPointInWater(candX, candY, 14)) break;
+      if (walls.some((w) => pointInRect(candX, candY, 14, w))) break;
+      endX = candX;
+      endY = candY;
+    }
     P.x = endX;
     P.y = endY;
     P.inv = Math.max(P.inv || 0, 0.35);
+    tryDamageRemotePlayers(G, (startX + endX) * 0.5, (startY + endY) * 0.5, Math.max(80, dashDist * 0.65), A * (s.d || 1.6) * pMult, true);
     for (const e of E) {
       if (e.dead) continue;
       // Point-to-segment distance along dash trajectory
@@ -390,6 +404,16 @@ export function castSkill(G, i, aimOverride = null) {
   }
 
   audio.playSkill();
+
+  // Real-time PK / Duel offensive skill damage check (never fires on heal/buff skills!)
+  tryDamageRemotePlayers(
+    G,
+    P.x + Math.cos(a) * Math.min(skillRange * 0.5, 110),
+    P.y + Math.sin(a) * Math.min(skillRange * 0.5, 110),
+    Math.max(96, skillRange * 0.7),
+    A * (s.d || 1.5) * pMult,
+    true
+  );
 
   // 3. AOE / TARGETED CIRCLE / CONE SKILLS
   if (s.t === 'aoe' || branch.asAoe) {

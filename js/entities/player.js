@@ -1,20 +1,8 @@
 import { getRootBonePenalties } from '../systems/rootBoneSystem.js';
 import { getPassiveStatBonuses } from '../systems/skillLoadout.js';
+import { getMountById } from '../systems/mounts.js';
 import { MAX_LV, ringPowerMult } from '../config/constants.js';
 import { EQUIP_SLOTS, createEmptyEquip, checkItemRequirements, itemPowerScore, getEnhancedItemStats } from '../config/items.js';
-
-const MOUNT_SPEED_MAP = {
-  wind_wolf: 0.35,
-  jade_deer: 0.45,
-  flame_lion: 0.55,
-  thunder_tiger: 0.65,
-  chaos_qilin: 0.80,
-  spirit_crane: 0.50,
-  sky_sword: 0.65,
-  ice_phoenix: 0.75,
-  flame_phoenix: 0.85,
-  celestial_dragon: 1.00,
-};
 
 export function guardMax(ent) {
   const conBonus = ent.attrs ? (ent.attrs.con || 5) * 6 : 0;
@@ -160,7 +148,8 @@ export function playerMoveSpeed(P) {
   if (P.pillBuffs && P.pillBuffs.spd) baseSpd = Math.round(baseSpd * P.pillBuffs.spd.mult);
   if (P.pillBuffs && P.pillBuffs.poison > 0) baseSpd = Math.round(baseSpd * 0.90);
   if (P.mounted && P.activeMountId) {
-    const bonus = MOUNT_SPEED_MAP[P.activeMountId] || 0.35;
+    const mountDef = getMountById(P.activeMountId);
+    const bonus = mountDef ? (mountDef.speedBonus ?? 0.35) : 0.35;
     return Math.round(baseSpd * (1 + bonus));
   }
   return baseSpd;

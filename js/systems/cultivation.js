@@ -20,7 +20,11 @@ export function attemptBreakthrough(G) {
 
   // Major realm breakthrough triggers Thiên Kiếp (Tribulation)
   if (isMajorBreakthrough(P.lv)) {
-    if (!G.dungeon && inCity(P.x, P.y)) {
+    if (G.inHomestead || G.inSect) {
+      G.say('Gia Viên và Sơn Môn là khu bảo hộ — hãy rời ra ngoài hoang dã để Độ Kiếp!', 4.5);
+      return;
+    }
+    if (!G.dungeon && !G.inCelestialRealm && inCity(P.x, P.y)) {
       G.say('Hộ Thành Đại Trận đang che chắn trong Thành/Trấn — hãy ra ngoài thành để Độ Kiếp tại bất kỳ đâu!', 4.5);
       return;
     }

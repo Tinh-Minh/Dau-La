@@ -1,5 +1,6 @@
 // Hệ Thống 32 Loại Đan Lô (12 Thường, 10 Cấp Cao, 5 Sử Thi, CHỈ 5 Cấp Thần Duy Nhất Toàn Game) — Giai đoạn 4 (v19)
 import { canDropDivineItem, lockDivineItem, syncGlobalDivinePoolOwner, transferGlobalDivinePoolOwner } from '../services/worldGlobalRegistry.js';
+import { MAX_BAG } from './items.js';
 
 const FURNACE_OWNERS_KEY = 'dtdl_divine_furnace_owners_v19';
 let memoryOwners = {};
@@ -736,7 +737,7 @@ export function rollDivineFurnaceDiscovery(G, activityLabel = 'Boss Tối Thư�
     if (!G.P.ownedFurnaces.includes(chosen.id)) G.P.ownedFurnaces.push(chosen.id);
     if (!Array.isArray(G.P.bag)) G.P.bag = [];
     if (tradeItem) {
-      if (G.P.bag.length < 125) {
+      if (G.P.bag.length < MAX_BAG) {
         G.P.bag.push(tradeItem);
       } else {
         if (!Array.isArray(G.P.warehouse)) G.P.warehouse = [];

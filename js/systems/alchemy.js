@@ -9,11 +9,11 @@ import { rollDivineFurnaceDiscovery } from '../config/furnaces.js';
 // Warrior Penalty (Phế Đan + Đan Độc), and Account-Bound Rare Alchemy Talent (15% Thiên Phú Đan Đế).
 
 import {
-  countMaterialInBag, consumeMaterialFromBag, addItemToBag, makeMaterial,
+  MAX_BAG, countMaterialInBag, consumeMaterialFromBag, addItemToBag, canAddItemToBag, makeMaterial,
 } from '../config/items.js';
 import { ensureEconomyState } from './economyEngine.js';
 import { spreadRumor } from './rumorEngine.js';
-import { recalcStats } from '../entities/player.js';
+import { recalcStats, guardMax } from '../entities/player.js';
 import { audio } from '../core/audio.js';
 import { openPage, closeAllPages } from '../core/uiManager.js';
 
@@ -354,6 +354,9 @@ export function resolveAlchemyBrew(P, recipe, flameAccuracy = 0.75, rng = Math.r
   if ((P.gold || 0) < goldCost) {
     return { ok: false, msg: `Cần ${goldCost} Linh Thạch phí hỏa lò.` };
   }
+  if ((P.bag || []).length >= MAX_BAG) {
+    return { ok: false, msg: `Túi đồ đã đầy (${P.bag.length}/${MAX_BAG})! Hãy dọn bớt ô trước khi khai lô luyện đan.` };
+  }
 
   // Consume ingredients & gold
   for (const m of (recipe.mats || [])) consumeMaterialFromBag(P, m.kind, m.qty);
@@ -557,7 +560,7 @@ export function useCraftedPill(G, pill, rng = Math.random) {
   } else if (eff === 'buff_trib') {
     P.pillBuffs.tribResist = { pct: Math.min(55, val), t: pill.pillDur || 180 };
     G.say(`Dùng ${pill.n}: +${Math.min(55, val)}% Kháng Sét Độ Kiếp (3 phút)!`, 3.2);
-  } else if (eff === 'buff_break') {
+  } else if (eff === 'buff_break' || eff === 'breakthrough') {
     P.pillBuffs.breakthrough = { pct: Math.min(65, val), t: pill.pillDur || 180 };
     P.hp = Math.min(P.mhp, P.hp + Math.round(P.mhp * 0.30));
     G.say(`Dùng ${pill.n}: Hộ thân Phá Cảnh (-${Math.min(65, val)}% sét Độ Kiếp)!`, 3.2);
@@ -570,7 +573,39 @@ export function useCraftedPill(G, pill, rng = Math.random) {
   } else if (eff === 'buff_crit') {
     P.pillBuffs.crit = { pct: Math.min(35, val), t: pill.pillDur || 60 };
     G.say(`Dùng ${pill.n}: +${Math.min(35, val)}% Tỷ Lệ Chí Mạng (${pill.pillDur || 60}s)!`, 3);
-  } else if (eff === 'root_bone_cure' || eff === 'cure_root_bone') {
+  } else if (eff === 'full_guard') {
+    P.gq = guardMax(P);
+    P.guardFlash = 1.2;
+    const defPct = Math.min(0.45, Math.max(0.12, val / 150));
+    P.pillBuffs.def = { pct: Math.max(P.pillBuffs.def?.pct || 0, defPct), t: Math.max(P.pillBuffs.def?.t || 0, pill.pillDur || 60) };
+    G.say(`Dùng ${pill.n}: Hồi đầy 100% Hộ Thể Cương Khí & giảm ${Math.round(defPct * 100)}% sát thương!`, 3);
+  } else if (eff === 'revive_full') {
+    P.hp = P.mhp;
+    P.mp = P.mmp;
+    P.gq = guardMax(P);
+    if (hasRootBoneInjury(P)) {
+      const cure = tryCureRootBoneWithPill(P, q);
+      if (cure.cured) { recalcStats(P); P.hp = P.mhp; P.mp = P.mmp; G.say(`✨ ${pill.n}: Hồi đầy 100% HP/MP/Cương Khí & ${cure.message}`, 4.5); }
+      else { G.say(`Dùng ${pill.n}: Hồi đầy 100% HP/MP/Cương Khí!`, 3.2); }
+    } else {
+      G.say(`✨ Dùng ${pill.n}: Tái sinh hoàn mỹ — hồi đầy 100% HP, Nội Năng & Cương Khí!`, 3.5);
+    }
+  } else if (eff === 'mount_exp') {
+    const spdPct = Math.min(45, Math.max(12, Math.round(val * 0.4)));
+    P.pillBuffs.spd = { mult: Math.max(P.pillBuffs.spd?.mult || 1, 1 + spdPct / 100), t: Math.max(P.pillBuffs.spd?.t || 0, pill.pillDur || 90) };
+    P.mountExp = (P.mountExp || 0) + val;
+    G.say(`🐎 Dùng ${pill.n}: Linh Thú tăng +${val} kinh nghiệm & +${spdPct}% Tốc Độ (${pill.pillDur || 90}s)!`, 3.2);
+  } else if (eff === 'disciple_xp') {
+    const list = [...(P.companions || []), ...(P.children || [])];
+    if (list.length > 0) {
+      for (const c of list) c.xp = (c.xp || 0) + val;
+      G.say(`🎓 Dùng ${pill.n}: Toàn bộ ${list.length} Đệ Tử/Con Cái nhận +${val} Tu Vi!`, 3.4);
+    } else {
+      const selfXp = Math.max(20, Math.round(val * 0.5));
+      G.gainXP?.(selfXp);
+      G.say(`Dùng ${pill.n}: Chưa có đệ tử nên tự hấp thụ +${selfXp} Tu Vi!`, 3.2);
+    }
+  } else if (eff === 'root_bone_cure' || eff === 'cure_root_bone' || eff === 'rootbone_cure' || eff === 'rootbone_divine') {
     if (hasRootBoneInjury(P)) {
       const cure = tryCureRootBoneWithPill(P, q);
       if (cure.cured) { recalcStats(P); G.say(cure.message, 4.5); }
@@ -580,7 +615,7 @@ export function useCraftedPill(G, pill, rng = Math.random) {
       P.hp = Math.min(P.mhp, P.hp + h);
       G.say(`Dùng ${pill.n}: Căn cốt đang lành mạnh, hồi +${h} HP.`, 2.8);
     }
-  } else if (eff === 'perm_stat_pt') {
+  } else if (eff === 'perm_stat_pt' || eff === 'marrow') {
     if (q === 'waste') {
       const h = Math.round(P.mhp * 0.08);
       P.hp = Math.min(P.mhp, P.hp + h);
@@ -626,6 +661,23 @@ export function useCraftedPill(G, pill, rng = Math.random) {
       P.pillBuffs.spd = { mult: Math.max(P.pillBuffs.spd?.mult || 1, 1 + Math.min(0.50, v)), t: Math.max(P.pillBuffs.spd?.t || 0, dur) };
     } else if (tb.type === 'crit') {
       P.pillBuffs.crit = { pct: Math.max(P.pillBuffs.crit?.pct || 0, Math.round(v * 100)), t: Math.max(P.pillBuffs.crit?.t || 0, dur) };
+    } else if (tb.type === 'trib') {
+      P.pillBuffs.tribResist = { pct: Math.max(P.pillBuffs.tribResist?.pct || 0, Math.min(55, Math.round(v * 100))), t: Math.max(P.pillBuffs.tribResist?.t || 0, dur) };
+    } else if (tb.type === 'immortal_regen') {
+      P.hp = Math.min(P.mhp, P.hp + Math.round(P.mhp * Math.min(0.50, v)));
+      P.pillBuffs.def = { pct: Math.max(P.pillBuffs.def?.pct || 0, Math.min(0.45, v * 0.6)), t: Math.max(P.pillBuffs.def?.t || 0, dur) };
+    } else if (tb.type === 'qi_speed_40') {
+      P.mp = Math.min(P.mmp, P.mp + Math.round(P.mmp * 0.35));
+      P.pillBuffs.spd = { mult: Math.max(P.pillBuffs.spd?.mult || 1, 1 + Math.min(0.45, v)), t: Math.max(P.pillBuffs.spd?.t || 0, dur) };
+    } else if (tb.type === 'crit_atk_35') {
+      P.pillBuffs.atk = { mult: Math.max(P.pillBuffs.atk?.mult || 1, 1 + v), t: Math.max(P.pillBuffs.atk?.t || 0, dur) };
+      P.pillBuffs.crit = { pct: Math.max(P.pillBuffs.crit?.pct || 0, Math.round(v * 100)), t: Math.max(P.pillBuffs.crit?.t || 0, dur) };
+    } else if (tb.type === 'guard_50') {
+      P.gq = guardMax(P);
+      P.pillBuffs.def = { pct: Math.max(P.pillBuffs.def?.pct || 0, Math.min(0.55, v * 0.7)), t: Math.max(P.pillBuffs.def?.t || 0, dur) };
+    } else if (tb.type === 'double_yield') {
+      P.pillBuffs.atk = { mult: Math.max(P.pillBuffs.atk?.mult || 1, 1 + Math.min(0.25, v * 0.5)), t: Math.max(P.pillBuffs.atk?.t || 0, dur) };
+      P.pillBuffs.def = { pct: Math.max(P.pillBuffs.def?.pct || 0, Math.min(0.25, v * 0.5)), t: Math.max(P.pillBuffs.def?.t || 0, dur) };
     }
     G.say(`🔥 Linh Vận Đan Lô (${tb.furnaceName || 'Đan Lô'}): +${Math.round(v * 100)}% ${tb.type.toUpperCase()} trong ${dur}s!`, 3.6);
   }
@@ -784,7 +836,7 @@ export function openAlchemyUI(G) {
         <div class="ui-subtabs">
           <button type="button" class="ui-subtab ${alchemyTierFilter === 'all' ? 'active' : ''}" data-altier="all">Mọi bậc</button>
           <button type="button" class="ui-subtab ${alchemyTierFilter === 'thuong' ? 'active' : ''}" data-altier="thuong">Thường</button>
-          <button type="button" class="ui-subtab ${alchemyTierFilter === 'cao' ? 'active' : ''}" data-altier="cao">Cao</button>
+          <button type="button" class="ui-subtab ${alchemyTierFilter === 'cap_cao' ? 'active' : ''}" data-altier="cap_cao">Cao</button>
           <button type="button" class="ui-subtab ${alchemyTierFilter === 'su_thi' ? 'active' : ''}" data-altier="su_thi">Sử Thi</button>
           <button type="button" class="ui-subtab ${alchemyTierFilter === 'cap_than' ? 'active' : ''}" data-altier="cap_than">Cấp Thần</button>
         </div>
@@ -1095,8 +1147,10 @@ export function openAlchemyUI(G) {
         }
         if (act === 'buy_h100') {
           if (P.gold < 50) { alchemyLastResult = 'Không đủ 50 LT!'; alchemyLastClass = 'fail'; openAlchemyUI(G); return; }
+          const mat = makeMaterial('herb_100', 3);
+          if (!canAddItemToBag(P, mat)) { alchemyLastResult = `Túi đồ đã đầy (${P.bag.length}/${MAX_BAG})!`; alchemyLastClass = 'fail'; openAlchemyUI(G); return; }
           P.gold -= 50;
-          addItemToBag(P, makeMaterial('herb_100', 3));
+          addItemToBag(P, mat);
           audio.playPickup();
           G.autoSave();
           openAlchemyUI(G);
@@ -1104,8 +1158,10 @@ export function openAlchemyUI(G) {
         }
         if (act === 'buy_h1000') {
           if (P.gold < 140) { alchemyLastResult = 'Không đủ 140 LT!'; alchemyLastClass = 'fail'; openAlchemyUI(G); return; }
+          const mat = makeMaterial('herb_1000', 2);
+          if (!canAddItemToBag(P, mat)) { alchemyLastResult = `Túi đồ đã đầy (${P.bag.length}/${MAX_BAG})!`; alchemyLastClass = 'fail'; openAlchemyUI(G); return; }
           P.gold -= 140;
-          addItemToBag(P, makeMaterial('herb_1000', 2));
+          addItemToBag(P, mat);
           audio.playPickup();
           G.autoSave();
           openAlchemyUI(G);
@@ -1113,8 +1169,10 @@ export function openAlchemyUI(G) {
         }
         if (act === 'buy_core') {
           if (P.gold < 90) { alchemyLastResult = 'Không đủ 90 LT!'; alchemyLastClass = 'fail'; openAlchemyUI(G); return; }
+          const mat = makeMaterial('beast_core', 2);
+          if (!canAddItemToBag(P, mat)) { alchemyLastResult = `Túi đồ đã đầy (${P.bag.length}/${MAX_BAG})!`; alchemyLastClass = 'fail'; openAlchemyUI(G); return; }
           P.gold -= 90;
-          addItemToBag(P, makeMaterial('beast_core', 2));
+          addItemToBag(P, mat);
           audio.playPickup();
           G.autoSave();
           openAlchemyUI(G);

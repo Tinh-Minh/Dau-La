@@ -1,5 +1,6 @@
 // Kho 108 Bộ Công Thức Đan Dược (48 Thường 10%, 32 Cấp Cao 5%, 18 Sử Thi 2%, 10 Cấp Thần 1%) — Giai đoạn 4 (v19)
 import { canDropDivineItem, lockDivineItem } from '../services/worldGlobalRegistry.js';
+import { MAX_BAG } from './items.js';
 
 export const RECIPE_DROP_RATES = {
   thuong: 0.10,
@@ -2611,7 +2612,7 @@ export function rollPillRecipeDrop(G, activityLabel = 'Hoạt Động', rng = Ma
   let storedIn = 'bag';
   if (G && G.P) {
     if (!Array.isArray(G.P.bag)) G.P.bag = [];
-    if (G.P.bag.length < 125) {
+    if (G.P.bag.length < MAX_BAG) {
       G.P.bag.push(item);
     } else {
       if (!Array.isArray(G.P.warehouse)) G.P.warehouse = [];

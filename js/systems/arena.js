@@ -49,6 +49,20 @@ export function startPlayerArenaDuel(G, fighterDef, wager = 0) {
   const A = G.arena;
   const P = G.P;
   if (!A || !P) return false;
+  if (A.mode !== 'idle') {
+    G.say('⚠ Lôi Đài đang có trận đấu khác diễn ra!', 3);
+    return false;
+  }
+  if (G.dungeon || G.inCelestialRealm || G.inHomestead || G.inSect) {
+    G.say('⚠ Hãy trở về Đại Lục (Thiên Thành) trước khi lên Lôi Đài Tỉ Thí!', 3.5);
+    return false;
+  }
+  const cap = maxBetForLevel(P.lv);
+  wager = Math.max(0, Math.round(wager || 0));
+  if (wager > cap) {
+    G.say(`⚠ Mức cược tối đa theo cảnh giới hiện tại là ${cap} LT!`, 3.5);
+    return false;
+  }
   if (wager > 0 && P.gold < wager) {
     G.say(`⚠ Không đủ ${wager} Linh Thạch để đặt cược Lôi Đài!`, 3.5);
     return false;
