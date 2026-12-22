@@ -258,3 +258,19 @@
   - Khi bấm nút cập nhật: tự lưu tiến trình (`saveGameState`), sau đó kích hoạt tải thẳng **`dau-tu-dai-luc-mobile.apk`** (Android) hoặc **`dau-tu-dai-luc-windows.exe`** (Windows PC) từ GitHub Releases.
 - **`desktop/main.js`:** Thêm `setWindowOpenHandler` mở link tải `.exe` bằng trình duyệt/download manager của Windows, không rời khỏi cửa sổ game.
 - Đẩy commit và tag **`v1.2.1`** lên GitHub.
+
+
+## Fix Toàn Diện UI Mobile & Khóa Bắt Buộc Màn Hình Ngang (`v1.2.2`)
+- **Căn chỉnh `css/mobile-ui.css` theo tọa độ thật của `js/render/hud.js` (Khung nhân vật `x: 10..346, y: 8..114`, Minimap `x: VW-196..VW-12, y: 52..164`):**
+  - `#topTools`: bắt đầu sau khung nhân vật (`left: 354px`, cao `38px`, trượt ngang 1 hàng).
+  - `#zoomTools`: đặt ngay dưới minimap (`top: 168px; right: 12px`), không còn đè bản đồ nhỏ.
+  - `#worldChat`: đặt ngay dưới khung nhân vật (`top: 120px; left: 10px`), cố định các tab `Thế Giới / Mua Bán / Hệ Thống` trên 1 hàng (`white-space: nowrap`), `max-height: 112px`.
+  - `#L`: cụm 3 cột thấp sát góc dưới-trái (`bottom: 10px; left: 10px`).
+  - `#R`: cụm nút ngón cái gọn sát góc dưới-phải (`sk-btn: 42px`, `.a: 42px`).
+  - `#quickUseBar` & `#companionCmdBar`: nằm gọn ở giữa đáy (`left: 50%; transform: translateX(-50%)`).
+- **Bắt buộc chơi ở màn hình ngang (không cho chơi dọc):**
+  - **`manifest.json`:** `"orientation": "landscape"`.
+  - **`.github/workflows/build-apk.yml`:** tự động vá `AndroidManifest.xml` thêm `android:screenOrientation="sensorLandscape"` cho `MainActivity`.
+  - **`index.html` + `css/mobile-ui.css`:** thêm **`#rotateLandscapeOverlay`** tự hiện khi máy ở chế độ dọc (`@media (orientation: portrait) and (max-width: 900px)`), ẩn hoàn toàn giao diện game cho đến khi xoay ngang.
+  - **`js/core/game.js`:** gọi `screen.orientation?.lock?.('landscape')` khi chuyển sang chế độ Mobile.
+- Đẩy commit và tag **`v1.2.2`** lên GitHub.

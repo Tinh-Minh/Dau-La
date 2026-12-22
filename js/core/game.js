@@ -154,6 +154,9 @@ function applyControlMode(mode) {
   document.body.classList.toggle('mode-pc', G.controlMode === 'pc');
   document.body.classList.toggle('mode-mobile', G.controlMode === 'mobile');
   if (ui.ctrlModeBtn) ui.ctrlModeBtn.textContent = G.controlMode === 'pc' ? '🖥 PC' : '📱 Mobile';
+  if (G.controlMode === 'mobile') {
+    try { screen.orientation?.lock?.('landscape').catch?.(() => {}); } catch { /* ignore */ }
+  }
   try { localStorage.setItem('dtdl_ctrl_mode', G.controlMode); } catch { /* ignore */ }
 }
 

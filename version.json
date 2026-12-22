@@ -1,6 +1,6 @@
 {
-  "version": "1.2.1",
-  "build": "202612221506",
+  "version": "1.2.2",
+  "build": "202612221512",
   "channel": "stable",
-  "notes": "Cập nhật Mức 1 (v1.2.1): App .apk và .exe tự kiểm tra phiên bản mới từ GitHub khi mở game và hiện nút tải 1 chạm (giữ nguyên dữ liệu)."
+  "notes": "Fix toàn diện UI Mobile màn hình ngang (không còn đè khung nhân vật, minimap hay chat) + Khóa bắt buộc màn hình ngang (sensorLandscape trong APK & overlay xoay máy)."
 }
