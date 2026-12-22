@@ -85,6 +85,12 @@ export function getUnlockedPlotCount(houseTier = 0) {
   return 0;
 }
 
+export const CROP_DISEASES = {
+  pest: { id: 'pest', label: '🐛 Sâu Ăn Lá', cureCost: 15, slowMult: 0.65, desc: 'Làm chậm sinh trưởng 35% và giảm tỷ lệ ra cây hiếm. Dùng thuốc trừ sâu (15 LT) để chữa!' },
+  blight: { id: 'blight', label: '🥀 Nấm Mốc Héo Rũ', cureCost: 22, slowMult: 0.50, desc: 'Làm chậm sinh trưởng 50% và có thể làm giảm sản lượng nếu không chữa kịp!' },
+  drought: { id: 'drought', label: '🏜️ Khô Hạn Nứt Đất', cureCost: 0, slowMult: 0.60, desc: 'Đất quá khô! Hãy Tưới Nước ngay để cây hồi phục!' },
+};
+
 export function syncFarmPlots(P) {
   const hs = ensureFarmState(P);
   const count = getUnlockedPlotCount(hs.houseTier || 0);
@@ -95,16 +101,53 @@ export function syncFarmPlots(P) {
       plantedAt: 0,
       growSec: 60,
       watered: false,
+      weedy: false,
+      fertilized: false,
+      disease: null, // null | 'pest' | 'blight' | 'drought'
+      health: 100, // 0..100
+      lastCheckAt: 0,
     });
   }
   return hs.plots;
 }
 
+export function rollPlotRandomEvents(plot, nowMs = Date.now(), rng = Math.random) {
+  if (!plot || plot.state !== 'planted' || !plot.cropId) return plot;
+  if (plot.health == null) plot.health = 100;
+  const elapsedSinceCheck = (nowMs - (plot.lastCheckAt || plot.plantedAt || nowMs)) / 1000;
+  if (elapsedSinceCheck < 18) return plot; // check at most once every 18 real seconds
+  plot.lastCheckAt = nowMs;
+
+  // Higher disease risk if dry / unwatered; fertilizer + water protect health
+  if (!plot.disease) {
+    const baseRisk = plot.watered ? 0.14 : 0.30;
+    if (rng() < baseRisk) {
+      if (!plot.watered && rng() < 0.45) plot.disease = 'drought';
+      else plot.disease = rng() < 0.62 ? 'pest' : 'blight';
+      plot.health = Math.max(25, plot.health - (plot.disease === 'blight' ? 18 : 12));
+    }
+  } else {
+    plot.health = Math.max(20, plot.health - 6);
+  }
+
+  if (!plot.weedy && rng() < 0.22) {
+    plot.weedy = true;
+  }
+  return plot;
+}
+
 export function getPlotProgress(plot, nowMs = Date.now()) {
   if (!plot || plot.state !== 'planted' || !plot.cropId) {
-    return { stage: -1, progress: 0, ready: false, remSec: 0 };
+    return { stage: -1, progress: 0, ready: false, remSec: 0, health: 100, disease: null, weedy: false, fertilized: false };
   }
-  const effectiveSec = Math.max(10, (plot.growSec || 60) * (plot.watered ? 0.70 : 1.0));
+  let speedMult = 1.0;
+  if (plot.watered) speedMult /= 0.70; // -30% grow time
+  if (plot.fertilized) speedMult *= 1.20; // +20% speed
+  if (plot.weedy) speedMult *= 0.85; // -15% speed
+  if (plot.disease && CROP_DISEASES[plot.disease]) {
+    speedMult *= CROP_DISEASES[plot.disease].slowMult;
+  }
+  const effectiveSec = Math.max(10, (plot.growSec || 60) / Math.max(0.25, speedMult));
   const elapsed = Math.max(0, (nowMs - (plot.plantedAt || nowMs)) / 1000);
   const progress = Math.min(1, elapsed / effectiveSec);
   let stage = 0;
@@ -117,6 +160,10 @@ export function getPlotProgress(plot, nowMs = Date.now()) {
     progress,
     ready: progress >= 1,
     remSec: Math.max(0, Math.ceil(effectiveSec - elapsed)),
+    health: plot.health ?? 100,
+    disease: plot.disease || null,
+    weedy: !!plot.weedy,
+    fertilized: !!plot.fertilized,
   };
 }
 
@@ -153,6 +200,11 @@ export function plantSeedOnPlot(P, plotIdx, cropId, nowMs = Date.now()) {
   plot.plantedAt = nowMs;
   plot.growSec = def.growSec;
   plot.watered = false;
+  plot.weedy = false;
+  plot.fertilized = false;
+  plot.disease = null;
+  plot.health = 100;
+  plot.lastCheckAt = nowMs;
   audio.playPickup?.();
   return { ok: true, plot, def };
 }
@@ -161,13 +213,83 @@ export function waterPlot(P, plotIdx) {
   const plots = syncFarmPlots(P);
   const plot = plots[plotIdx];
   if (!plot || plot.state !== 'planted') return { ok: false, error: 'Hãy gieo hạt trước khi tưới nước.' };
-  if (plot.watered) return { ok: false, error: 'Ô đất này đã được tưới ẩm rồi.' };
+  if (plot.watered && plot.disease !== 'drought') return { ok: false, error: 'Ô đất này đã được tưới ẩm rồi.' };
   plot.watered = true;
+  if (plot.disease === 'drought') {
+    plot.disease = null;
+    plot.health = Math.min(100, (plot.health ?? 80) + 18);
+  }
   audio.playSkill?.();
   return { ok: true, plot };
 }
 
-export function harvestPlot(P, plotIdx, nowMs = Date.now()) {
+export function weedPlot(P, plotIdx) {
+  const plots = syncFarmPlots(P);
+  const plot = plots[plotIdx];
+  if (!plot || plot.state !== 'planted') return { ok: false, error: 'Ô đất chưa có cây trồng.' };
+  if (!plot.weedy) return { ok: false, error: 'Ô đất đang sạch cỏ.' };
+  plot.weedy = false;
+  plot.health = Math.min(100, (plot.health ?? 80) + 8);
+  audio.playSwing?.();
+  return { ok: true, plot };
+}
+
+export function fertilizePlot(P, plotIdx, goldCost = 25) {
+  const plots = syncFarmPlots(P);
+  const plot = plots[plotIdx];
+  if (!plot || plot.state !== 'planted') return { ok: false, error: 'Ô đất chưa có cây trồng.' };
+  if (plot.fertilized) return { ok: false, error: 'Ô đất này đã bón phân linh rồi.' };
+  if ((P.gold || 0) < goldCost) return { ok: false, error: `Cần ${goldCost} Linh Thạch mua phân linh.` };
+  P.gold -= goldCost;
+  plot.fertilized = true;
+  plot.health = Math.min(100, (plot.health ?? 80) + 15);
+  audio.playPickup?.();
+  return { ok: true, plot, cost: goldCost };
+}
+
+export function curePlotDisease(P, plotIdx) {
+  const plots = syncFarmPlots(P);
+  const plot = plots[plotIdx];
+  if (!plot || plot.state !== 'planted') return { ok: false, error: 'Ô đất chưa có cây trồng.' };
+  if (!plot.disease) return { ok: false, error: 'Cây đang khỏe mạnh, không mắc bệnh!' };
+  const dInfo = CROP_DISEASES[plot.disease];
+  if (plot.disease === 'drought') return waterPlot(P, plotIdx);
+  const cost = dInfo ? dInfo.cureCost : 15;
+  if ((P.gold || 0) < cost) return { ok: false, error: `Cần ${cost} Linh Thạch mua thuốc chữa ${dInfo?.label || 'bệnh cây'}.` };
+  P.gold -= cost;
+  const curedLabel = dInfo ? dInfo.label : plot.disease;
+  plot.disease = null;
+  plot.health = Math.min(100, (plot.health ?? 70) + 25);
+  audio.playLevelUp?.();
+  return { ok: true, plot, curedLabel, cost };
+}
+
+export function rollHarvestRarity(plot, rng = Math.random) {
+  const health = plot.health ?? 100;
+  let careScore = 0;
+  if (plot.watered) careScore += 0.14;
+  if (plot.fertilized) careScore += 0.18;
+  if (!plot.weedy) careScore += 0.06;
+  if (!plot.disease && health >= 85) careScore += 0.10;
+  if (plot.disease) careScore -= 0.25;
+
+  const r = rng() + careScore;
+  if (plot.disease && health < 55 && r < 0.35) {
+    return { id: 'poor', label: 'Kém Chất Lượng (Bị Bệnh)', bonusQty: -1, bonusRareKind: null, bonusGold: 0, color: '#ef9a9a' };
+  }
+  if (r >= 1.18) {
+    return { id: 'mutated', label: '🌟 Đột Biến Tiên Phẩm', bonusQty: 2, bonusRareKind: 'herb_10000', bonusGold: 55, color: '#ffd54f' };
+  }
+  if (r >= 0.88) {
+    return { id: 'rare', label: '💎 Quý Hiếm', bonusQty: 1, bonusRareKind: 'herb_1000', bonusGold: 20, color: '#80deea' };
+  }
+  if (r >= 0.56) {
+    return { id: 'fine', label: '✨ Tinh Phẩm', bonusQty: 1, bonusRareKind: null, bonusGold: 0, color: '#a5d6a7' };
+  }
+  return { id: 'normal', label: 'Thường', bonusQty: 0, bonusRareKind: null, bonusGold: 0, color: '#e0f0ff' };
+}
+
+export function harvestPlot(P, plotIdx, nowMs = Date.now(), rng = Math.random) {
   const plots = syncFarmPlots(P);
   const plot = plots[plotIdx];
   if (!plot || plot.state !== 'planted') return { ok: false, error: 'Ô đất chưa có cây trồng.' };
@@ -175,23 +297,43 @@ export function harvestPlot(P, plotIdx, nowMs = Date.now()) {
   if (!prog.ready) return { ok: false, error: `Cây chưa chín (còn ${prog.remSec}s).` };
 
   const def = CROP_DEFS[plot.cropId];
+  const rarity = rollHarvestRarity(plot, rng);
+  // Transaction safety: check bag capacity BEFORE clearing the plot!
+  if (Array.isArray(P.bag) && P.bag.length >= 123) {
+    return { ok: false, error: 'Túi đồ gần đầy (≥123/125)! Hãy dọn túi trước khi thu hoạch.' };
+  }
+
   const harvested = [];
   if (def) {
-    const mainItem = makeMaterial(def.yieldKind, def.yieldQty || 1);
+    const qty = Math.max(1, (def.yieldQty || 1) + rarity.bonusQty);
+    const mainItem = makeMaterial(def.yieldKind, qty);
     addItemToBag(P, mainItem);
-    harvested.push(`${def.yieldQty || 1}× ${mainItem.n}`);
+    harvested.push(`${qty}× ${mainItem.n}`);
     if (def.bonusHerb) {
       const herb = makeMaterial(def.bonusHerb, 1);
       addItemToBag(P, herb);
       harvested.push(`1× ${herb.n}`);
+    }
+    if (rarity.bonusRareKind) {
+      const rItem = makeMaterial(rarity.bonusRareKind, 1);
+      addItemToBag(P, rItem);
+      harvested.push(`1× ${rItem.n} (Hiếm!)`);
+    }
+    if (rarity.bonusGold > 0) {
+      P.gold = (P.gold || 0) + rarity.bonusGold;
+      harvested.push(`+${rarity.bonusGold} LT`);
     }
   }
   plot.state = 'empty';
   plot.cropId = null;
   plot.plantedAt = 0;
   plot.watered = false;
+  plot.weedy = false;
+  plot.fertilized = false;
+  plot.disease = null;
+  plot.health = 100;
   audio.playLevelUp?.();
-  return { ok: true, harvested };
+  return { ok: true, harvested, rarity };
 }
 
 export function buySeed(P, cropId, qty = 1, discount = 1.0) {
@@ -325,50 +467,52 @@ export function openPlotActionModal(G, plotIdx) {
     if (!plot) return;
 
     let bodyHtml = '';
-    if (plot.state === 'empty') {
-      bodyHtml = `
-        <section class="ui-panel" style="max-width:560px;margin:0 auto">
-          <div class="ui-panel-title">⛏️ Ô Đất #${plotIdx + 1} — Chưa Khai Khẩn</div>
-          <div style="font-size:13px;color:#524331;margin-bottom:14px">Ô đất #${plotIdx + 1} đang để trống. Hãy cuốc đất tơi xốp để chuẩn bị gieo hạt!</div>
-          <button type="button" id="farmTillBtn" class="ui-btn ui-btn-gold" style="width:100%;max-width:none">⛏️ Cuốc Đất Ô #${plotIdx + 1}</button>
-        </section>
-      `;
-    } else if (plot.state === 'tilled') {
+    if (plot.state === 'empty' || plot.state === 'tilled') {
       const avail = CROP_LIST.filter((c) => (hs.seeds[c.id] || 0) > 0);
       const listHtml = avail.length
         ? avail.map((c) => `<div class="ui-city-item">
             <div class="ui-city-info">
-              <div class="ui-city-name">${c.name}</div>
-              <div class="ui-city-sub">Thời gian lớn: ${c.growSec}s · Đang có: ${hs.seeds[c.id]} hạt</div>
+              <div class="ui-city-name">${c.name} <span style="font-size:11px;color:#9bd6ff">(${c.branch === 'herb' ? 'Dược Liệu' : 'Nông Sản'})</span></div>
+              <div class="ui-city-sub">Thời gian lớn: <b>${c.growSec}s</b> · Đang có: <b>${hs.seeds[c.id]}</b> hạt</div>
             </div>
-            <button type="button" class="ui-btn ui-btn-xs ui-btn-jade plant-seed-btn" data-id="${c.id}">Gieo hạt</button>
+            <button type="button" class="ui-btn ui-btn-xs ui-btn-jade plant-seed-btn" data-id="${c.id}">${plot.state === 'empty' ? '⛏️ Cuốc & Gieo' : '🌱 Gieo hạt'}</button>
           </div>`).join('')
         : '<div class="ui-inspector-empty">Bạn chưa có hạt giống nào! Hãy mua hạt giống ngay bên dưới.</div>';
       bodyHtml = `
         <section class="ui-panel" style="max-width:680px;margin:0 auto;height:100%">
-          <div class="ui-panel-title">🌱 Chọn Hạt Giống Gieo Vào Ô #${plotIdx + 1}</div>
+          <div class="ui-panel-title">🌱 Chọn Hạt Giống Gieo Vào Ô #${plotIdx + 1} ${plot.state === 'empty' ? '(Tự cuốc đất)' : '(Đã cuốc sẵn)'}</div>
           <div class="ui-scroll" style="display:flex;flex-direction:column;gap:8px">${listHtml}</div>
-          <div style="margin-top:10px">
-            <button type="button" id="farmOpenShopBtn" class="ui-btn ui-btn-gold" style="width:100%;max-width:none">🛒 Mua thêm Hạt Giống</button>
+          <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+            ${plot.state === 'empty' ? `<button type="button" id="farmTillBtn" class="ui-btn ui-btn-sec">⛏️ Chỉ Cuốc Đất</button>` : ''}
+            <button type="button" id="farmOpenShopBtn" class="ui-btn ui-btn-gold" style="flex:1">🛒 Mua thêm Hạt Giống</button>
           </div>
         </section>
       `;
     } else {
+      rollPlotRandomEvents(plot);
       const def = CROP_DEFS[plot.cropId];
       const prog = getPlotProgress(plot);
+      const dInfo = plot.disease ? CROP_DISEASES[plot.disease] : null;
       const stageNames = ['Hạt Mầm (1/4)', 'Cây Non (2/4)', 'Ra Hoa (3/4)', 'Chín Rộ Phát Sáng (4/4)!'];
+      const hCol = prog.health >= 80 ? '#7bf0a8' : (prog.health >= 50 ? '#ffe082' : '#ff9e98');
       bodyHtml = `
-        <section class="ui-panel" style="max-width:600px;margin:0 auto">
+        <section class="ui-panel" style="max-width:620px;margin:0 auto">
           <div class="ui-panel-title">🌿 ${def ? def.name : 'Cây Trồng'} — ${stageNames[prog.stage]}</div>
-          <div style="font-size:13px;color:#524331;margin-bottom:10px">
-            Trạng thái đất: ${plot.watered ? '<b style="color:#1B5599">💧 Đã tưới ẩm (-30% thời gian)</b>' : 'Khô ráo (tưới nước để lớn nhanh hơn 30%)'}
+          <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:6px;flex-wrap:wrap;gap:6px">
+            <span>Sức khỏe cây: <b style="color:${hCol}">${prog.health}/100</b></span>
+            <span>Đất: ${plot.watered ? '<b style="color:#9bd6ff">💧 Đã tưới (-30% TG)</b>' : 'Khô ráo'} · ${plot.fertilized ? '<b style="color:#ffe082">✨ Đã bón phân (+Hiếm)</b>' : 'Chưa bón phân'}</span>
           </div>
-          <div style="background:#F3E7C9;border:1px solid rgba(212,175,55,0.35);border-radius:3px;height:16px;overflow:hidden;margin-bottom:14px">
-            <div style="width:${Math.round(prog.progress * 100)}%;height:100%;background:linear-gradient(90deg,#66bb6a,#ffd54f)"></div>
+          ${dInfo ? `<div class="ui-status-banner ui-status-warn" style="margin-bottom:8px"><b>${dInfo.label}:</b> ${dInfo.desc}</div>` : ''}
+          ${plot.weedy ? `<div style="font-size:12px;color:#ffe082;margin-bottom:8px">🌾 Có cỏ dại mọc chen — làm giảm 15% tốc độ lớn!</div>` : ''}
+          <div style="background:rgba(12,30,56,0.72);border:1px solid rgba(132,188,235,0.42);border-radius:4px;height:16px;overflow:hidden;margin-bottom:12px">
+            <div style="width:${Math.round(prog.progress * 100)}%;height:100%;background:linear-gradient(90deg,#4caf50,#ffd54f)"></div>
           </div>
-          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-            ${!plot.watered && !prog.ready ? '<button type="button" id="farmWaterBtn" class="ui-btn ui-btn-gold" style="flex:1">💧 Tưới Nước (-30% thời gian)</button>' : ''}
-            ${prog.ready ? '<button type="button" id="farmHarvestBtn" class="ui-btn ui-btn-jade" style="flex:1">✨ Thu Hoạch Ngay!</button>' : `<div style="flex:1;text-align:center;font-size:13px;color:#9A6300;padding:8px">⏳ Còn <b>${prog.remSec}</b> giây nữa chín</div>`}
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            ${(!plot.watered || plot.disease === 'drought') && !prog.ready ? '<button type="button" id="farmWaterBtn" class="ui-btn ui-btn-gold">💧 Tưới Nước (-30% TG)</button>' : ''}
+            ${plot.disease && plot.disease !== 'drought' ? `<button type="button" id="farmCureBtn" class="ui-btn ui-btn-danger">🧪 Chữa ${dInfo.label} (${dInfo.cureCost} LT)</button>` : ''}
+            ${plot.weedy ? '<button type="button" id="farmWeedBtn" class="ui-btn ui-btn-sec">🌿 Làm Cỏ (Miễn phí)</button>' : ''}
+            ${!plot.fertilized && !prog.ready ? '<button type="button" id="farmFertBtn" class="ui-btn ui-btn-sec">✨ Bón Phân (25 LT · +Hiếm)</button>' : ''}
+            ${prog.ready ? '<button type="button" id="farmHarvestBtn" class="ui-btn ui-btn-jade" style="flex:1">✨ Thu Hoạch Ngay!</button>' : `<div style="width:100%;text-align:center;font-size:13px;color:#ffe082;padding-top:6px">⏳ Còn <b>${prog.remSec}</b> giây nữa chín</div>`}
           </div>
         </section>
       `;
@@ -398,16 +542,44 @@ export function openPlotActionModal(G, plotIdx) {
         });
 
         const waterBtn = pageEl.querySelector('#farmWaterBtn');
-        if (waterBtn) waterBtn.onclick = () => { waterPlot(G.P, plotIdx); showToast('💧 Đã tưới nước! Thời gian chín giảm 30%.', 'success'); G.autoSave(); render(); };
+        if (waterBtn) waterBtn.onclick = () => {
+          const r = waterPlot(G.P, plotIdx);
+          showToast(r.ok ? '💧 Đã tưới nước! Thời gian chín giảm 30%.' : r.error, r.ok ? 'success' : 'error');
+          G.autoSave(); render();
+        };
+
+        const cureBtn = pageEl.querySelector('#farmCureBtn');
+        if (cureBtn) cureBtn.onclick = () => {
+          const r = curePlotDisease(G.P, plotIdx);
+          showToast(r.ok ? `🧪 Đã chữa khỏi ${r.curedLabel}! (+25 sức khỏe)` : r.error, r.ok ? 'success' : 'error');
+          G.autoSave(); render();
+        };
+
+        const weedBtn = pageEl.querySelector('#farmWeedBtn');
+        if (weedBtn) weedBtn.onclick = () => {
+          const r = weedPlot(G.P, plotIdx);
+          showToast(r.ok ? '🌿 Đã nhổ sạch cỏ dại!' : r.error, r.ok ? 'success' : 'error');
+          G.autoSave(); render();
+        };
+
+        const fertBtn = pageEl.querySelector('#farmFertBtn');
+        if (fertBtn) fertBtn.onclick = () => {
+          const r = fertilizePlot(G.P, plotIdx, 25);
+          showToast(r.ok ? '✨ Đã bón phân linh! (+20% tốc độ & tăng tỷ lệ ra cây hiếm!)' : r.error, r.ok ? 'success' : 'error');
+          G.autoSave(); render();
+        };
 
         const harvBtn = pageEl.querySelector('#farmHarvestBtn');
         if (harvBtn) harvBtn.onclick = () => {
           const res = harvestPlot(G.P, plotIdx);
           if (res.ok) {
-            showToast(`✨ Thu hoạch thành công: ${res.harvested.join(' + ')}!`, 'success', 3500);
-            G.say(`✨ Thu hoạch thành công: ${res.harvested.join(' + ')}!`, 3.5);
+            const msg = `✨ [${res.rarity.label}] Thu hoạch: ${res.harvested.join(' + ')}!`;
+            showToast(msg, 'success', 4000);
+            G.say(msg, 4);
             G.autoSave();
             closeAllPages(G);
+          } else {
+            showToast(res.error, 'error');
           }
         };
       },

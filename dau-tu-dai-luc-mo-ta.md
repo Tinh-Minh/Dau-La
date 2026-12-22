@@ -169,3 +169,14 @@
 - **`css/ui-pages.css`:** Chuyển toàn bộ theme modal full-page (`.ui-page`, header, footer, panel, card, tab, ô túi đồ, ô trang bị, bảng, input, scrollbar) sang nền pha trộn **xanh lam sương mù cân bằng** lấy cảm hứng từ ảnh tham chiếu (không quá tối, không quá sáng, chữ trắng mây & nhấn vàng kem rõ nét).
 - Đồng bộ màu chữ/nền inline cũ trong các modal (`Túi Đồ`, `Thuộc Tính`, `Gia Đình`, `.ring-pill`, `.prof-meta-card`, `.ui-stat-row`, `.ui-combat-cell`, `.ui-status-banner`, `.ui-slot-lbl`, `.ui-inspector-empty`) để đảm bảo độ tương phản cao trên toàn game.
 - **Kiểm chứng trực tiếp trên Chrome (`http://localhost:8080`):** Toàn bộ **Bản Đồ, Chợ, Cài Đặt (badge `🟡 Local` gọn đẹp), Câu Cá, Túi Đồ, Gia Đình, Thuộc Tính** đều đạt thẩm mỹ cao, **`overflowPx: 0`**, **0 lỗi Console**.
+
+
+### L. Nâng Cấp Hệ Thống Trồng Cây Thực Tế (`js/systems/farming.js`)
+- **9 loại cây có thời gian lớn riêng biệt:** từ `45s` (*Lúa Ngọc*) đến `300s` (*Phượng Vĩ Thảo Ngàn Năm*), chia 2 nhánh Nông sản & Dược liệu.
+- **Hiện danh sách hạt giống ngay cả khi ô đất trống:** lại gần ô đất trong Gia Viên nhấn `E` → hiện ngay toàn bộ hạt giống đang có với nút **`⛏️ Cuốc & Gieo`** (tự cuốc đất và gieo luôn).
+- **Hệ thống sâu bệnh, cỏ dại & chăm sóc thật như đời thực (`CROP_DISEASES`, `rollPlotRandomEvents`):**
+  - 3 loại tình trạng: **Sâu Ăn Lá (`pest`)**, **Nấm Mốc Héo Rũ (`blight`)**, **Khô Hạn Nứt Đất (`drought`)** + **Cỏ dại (`weedy`)** + **Sức khỏe (`health 0–100`)**.
+  - 4 thao tác chăm sóc: **💧 Tưới Nước** (`-30%` thời gian chín & chữa khô hạn), **🧪 Chữa Bệnh / Bắt Sâu** (`15–22 LT`, `+25` sức khỏe), **🌿 Làm Cỏ** (miễn phí, xóa phạt `-15%` tốc độ), **✨ Bón Phân Linh** (`25 LT`, `+20%` tốc độ & tăng tỷ lệ ra cây hiếm).
+- **Tỷ lệ phẩm chất / đột biến khi thu hoạch (`rollHarvestRarity`):** 5 bậc dựa trên mức độ chăm sóc — *Kém Chất Lượng (Bị Bệnh)*, *Thường*, *Tinh Phẩm*, *Quý Hiếm* (`+1 herb_1000` + `+20 LT`), *Đột Biến Tiên Phẩm* (`+2 sản lượng` + `+1 herb_10000` + `+55 LT`).
+- **An toàn giao dịch:** Kiểm tra túi đồ `< 123/125` trước khi thu hoạch để không mất cây/vật phẩm.
+- **Kiểm chứng:** `node --check farming.js` OK, unit-test ESM PASS toàn bộ luồng bệnh/cỏ/chăm sóc/đột biến hiếm/túi đầy.
