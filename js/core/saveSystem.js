@@ -36,6 +36,7 @@ export function buildSavePayload(G) {
       ownedMounts: Array.isArray(P.ownedMounts) && P.ownedMounts.length ? P.ownedMounts : ['wind_wolf'],
       activeMountId: P.activeMountId || 'wind_wolf',
       mounted: !!P.mounted,
+      mountExp: P.mountExp || 0,
       ownedFurnaces: Array.isArray(P.ownedFurnaces) && P.ownedFurnaces.length ? P.ownedFurnaces : ['furnace_bronze'],
       furnaceId: P.furnaceId || 'furnace_bronze',
       alchemyTalent: P.alchemyTalent || null,
@@ -117,6 +118,7 @@ export function migrateLoadedData(data) {
   }
   if (!data.P.activeMountId) data.P.activeMountId = data.P.ownedMounts[0];
   if (data.P.mounted == null) data.P.mounted = false;
+  if (data.P.mountExp == null) data.P.mountExp = 0;
   if (!Array.isArray(data.P.ownedFurnaces) || data.P.ownedFurnaces.length === 0) data.P.ownedFurnaces = ['furnace_bronze'];
   if (!data.P.furnaceId) data.P.furnaceId = 'furnace_bronze';
   if (data.P.alchemyTalent === undefined) data.P.alchemyTalent = null;
@@ -173,7 +175,7 @@ export function migrateLoadedData(data) {
   if (!Array.isArray(data.P.rings) || data.P.rings.length < 7) {
     data.P.rings = [...(data.P.rings || []), null, null, null, null, null, null, null].slice(0, 7);
   }
-  data.v = 19;
+  data.v = 20;
   return data;
 }
 

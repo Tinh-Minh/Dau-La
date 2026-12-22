@@ -19,7 +19,8 @@ import { resolveEntityCollisions, pointInRect } from './collision.js';
 import { hasSave, saveGameState, loadGameState, clearSave } from './saveSystem.js';
 import { authService } from '../services/authService.js';
 import { initSupabaseCloud, getCloudStatus } from '../services/supabaseCloud.js';
-import { initRealtimeMultiplayer, updateRealtimeMultiplayer, stopRealtimeMultiplayer } from '../services/realtimeMultiplayer.js';
+import { initRealtimeMultiplayer, updateRealtimeMultiplayer, stopRealtimeMultiplayer, getSelfPlayerId } from '../services/realtimeMultiplayer.js';
+import { grantTeleportGrace } from '../services/antiCheat.js';
 initSupabaseCloud();
 import { openProfile } from '../systems/profileUI.js';
 import { toggleMount, openMountsUI, updateMountTrail, isFlyingMounted, getActiveMount } from '../systems/mounts.js';
@@ -53,7 +54,7 @@ import { openCommissionBoardUI } from '../systems/commissionBoard.js';
 import { openAuctionHouseUI } from '../systems/auctionHouse.js';
 import { buildDungeon, updateDungeon } from '../systems/dungeon.js';
 import { ensurePortalStates, closeAndSchedulePortalRespawn, updatePortalRespawns } from '../systems/portalManager.js';
-import { updateMonsterCampStreamer } from '../systems/monsterCamps.js';
+import { updateMonsterCampStreamer, resetMonsterCamps } from '../systems/monsterCamps.js';
 import { initWildVeins, updateWildVeins, getActiveCityVein, getPlayerWildVein } from '../systems/spiritVein.js';
 import { unlockCityAt } from '../systems/teleport.js';
 import { checkQuestProgress, interact, triggerDuelChoice, openQuestLogModal, findClickableNpcAt, interactWithClickableTarget } from '../systems/story.js';
@@ -379,11 +380,19 @@ G.hurtPlayer = (rawDmg, atkLv, ignoreTrib = false) => {
   G.FX.push({ k: 't', x: P.x, y: P.y - 22, txt: `-${d}`, c: '#ff5252', life: 0.75, m: 0.75 });
   if (P.hp <= 0 && G.arena && G.arena.mode === 'duel') { finishPlayerArenaDuel(G, false); return; }
   if (P.hp <= 0 && !G.tribulation.active) {
+    if (G.inCelestialRealm) {
+      exitCelestialRealm(G, true);
+    } else if (G.dungeon) {
+      G.exitDungeon(true);
+    } else {
+      resetOverworldMonstersToHome(G.E);
+    }
+    G.inHomestead = false;
+    G.inSect = false;
     P.x = 300; P.y = 390;
     P.hp = P.mhp; P.mp = P.mmp;
     P.inv = 2.0; G.B = [];
-    if (G.dungeon) G.exitDungeon(true);
-    else resetOverworldMonstersToHome(G.E);
+    grantTeleportGrace(getSelfPlayerId(G), 3000);
     G.say('Bạn bị đánh bại và hồi sinh tại Thiên Thành.', 4);
   }
 };
@@ -398,6 +407,7 @@ G.enterDungeon = (id) => {
   G.pendingNpcInteract = null;
   if (G.P.mounted) G.P.mounted = false;
   G.P.x = G.dungeon.entry.x; G.P.y = G.dungeon.entry.y;
+  grantTeleportGrace(getSelfPlayerId(G), 3000);
   G.syncCompanions();
   G.say(`Đã tiến vào Bí Cảnh: ${G.dungeon.name}!`, 4);
   audio.playSkill();
@@ -418,6 +428,7 @@ G.exitDungeon = (toCity = false) => {
   if (toCity) { G.P.x = 300; G.P.y = 390; }
   else if (cache) { G.P.x = cache.x; G.P.y = cache.y; }
   resetOverworldMonstersToHome(G.E);
+  grantTeleportGrace(getSelfPlayerId(G), 3000);
   G.syncCompanions();
   if (cleared && dgId) {
     const st = closeAndSchedulePortalRespawn(G, dgId);
@@ -434,6 +445,7 @@ G.exitDungeon = (toCity = false) => {
 };
 
 function spawnInitialWorld() {
+  resetMonsterCamps();
   G.E = []; G.B = []; G.FX = []; G.H = []; G.groundRings = [];
   G.wildVeins = initWildVeins();
   for (let k = 0; k < 36; k++) G.E.push(spawnWanderingNPC(k < 10));
@@ -477,6 +489,9 @@ function startNewGame(soulIdx, gender, charName) {
   G.sideActive = []; G.sideDone = []; G.dungeonsCleared = {}; G.hiddenDungeonsCleared = {}; G.thunderPillarsLit = []; G.portalStates = {}; G.inCelestialRealm = false; G.inHomestead = false; G.inSect = false; G.retinue = [];
   G.dungeon = null; G.D = null; G.pause = 0;
   G.tribulation = createTribulationState();
+  G.stall = createStallState();
+  G.arena = createArenaState();
+  G.fishing = null; G.activeDuel = null; G.pendingNpcInteract = null; G.pkMode = 'peace'; G.partyMembers = [];
   spawnInitialWorld();
   ov.hidden = true;
   ov.classList.remove('bag-mode', 'xianxia-modal');
@@ -494,7 +509,7 @@ async function continueSavedGame() {
   const uid = G.user ? G.user.id : 'guest_offline';
   const data = await loadGameState(uid);
   if (!data) return;
-  G.soulIdx = data.soulIdx || 0; G.sp = SOULS[G.soulIdx] || SOULS[0];
+  G.soulIdx = data.soulIdx ?? 0; G.sp = SOULS[G.soulIdx] || SOULS[0];
   G.gender = data.gender || 'male';
   G.appearanceIdx = data.appearanceIdx == null ? -1 : data.appearanceIdx;
   G.appearance = G.appearanceIdx >= 0 ? (APPEARANCES[G.appearanceIdx] || null) : null;
@@ -504,8 +519,8 @@ async function continueSavedGame() {
   recalcStats(G.P);
   G.cam.cx = G.P.x; G.cam.cy = G.P.y;
   setTargetZoom(1.0);
-  G.qi = data.qi || 0; G.qs = data.qs || 0; G.pr = data.pr || 0; G.done = data.done || 0;
-  G.spared = data.spared || 0; G.hdDead = data.hdDead || 0; G.hdn = data.hdn || 0;
+  G.qi = data.qi ?? 0; G.qs = data.qs ?? 0; G.pr = data.pr ?? 0; G.done = data.done ?? 0;
+  G.spared = data.spared ?? 0; G.hdDead = data.hdDead ?? 0; G.hdn = data.hdn ?? 0;
   G.compTNUnlocked = !!data.compTNUnlocked;
   G.compHDUnlocked = !!data.compHDUnlocked;
   G.compMode = data.compMode || 'follow';
@@ -522,6 +537,9 @@ async function continueSavedGame() {
   G.unlockedCities = Array.isArray(data.unlockedCities) ? data.unlockedCities : [0];
   G.dungeon = null; G.D = null; G.pause = 0;
   G.tribulation = createTribulationState();
+  G.stall = createStallState();
+  G.arena = createArenaState();
+  G.fishing = null; G.activeDuel = null; G.pendingNpcInteract = null; G.pkMode = 'peace'; G.partyMembers = [];
   spawnInitialWorld();
   G.syncCompanions();
   ov.hidden = true;
@@ -778,6 +796,11 @@ function handleAction(k, extraAim = null) {
   if (['profile', 'mountsUI', 'wmap', 'qlog', 'stall', 'market', 'arena', 'homestead', 'fish', 'sect', 'family', 'martialArts', 'b', 'settings', 'ctrlMode', 'save'].includes(k)) {
     const mmd = document.getElementById('mobileMoreDrawer');
     if (mmd) mmd.hidden = true;
+    const mtg = document.getElementById('mobileToolsGrid');
+    if (mtg) mtg.hidden = true;
+    const mtb = document.getElementById('mobileToolsToggleBtn');
+    if (mtb) mtb.setAttribute('aria-expanded', 'false');
+    document.body.classList.remove('mobile-tools-open');
   }
   if (k === 'ctrlMode') { G.toggleControlMode(); return; }
   if (G.D && k !== 'e') { G.advanceDialog(); return; }
@@ -1110,13 +1133,13 @@ function update(dt) {
   updateWildVeins(G, dt);
   const activeWild = getPlayerWildVein(G);
   const inCapturedWild = activeWild && activeWild.owner === 'player';
-  const inCityVein = !dg && !!getActiveCityVein(P);
+  const inCityVein = !dg && !inCel && !inHs && !inSc && !!getActiveCityVein(P);
 
   const spiRegen = getDetailedStats(P).mpRegen;
   const mpRate = P.med ? (inCapturedWild ? 22 + spiRegen : 14 + spiRegen) : (1.5 + spiRegen);
   P.mp = Math.min(P.mmp, P.mp + mpRate * dt);
 
-  if (!dg && !inCel) {
+  if (!dg && !inCel && !inHs && !inSc) {
     const z = zoneName(P.x, P.y);
     if (z !== G.zn) {
       G.zn = z;
@@ -1132,16 +1155,15 @@ function update(dt) {
 
   if (P.med) {
     const hsVeinMult = getHomesteadVeinMultiplier(G);
-    if (hsVeinMult > 1) G.gainXP(6 * hsVeinMult * dt);
     if (!inCapturedWild && G.E.some((e) => !e.dead && e.t !== 'guard' && !(e.t === 'npc' && !e.hostile) && Math.hypot(e.x - P.x, e.y - P.y) < 220)) {
       P.med = false;
       G.say('Có địch ở gần, không thể thiền!', 2);
     } else {
       const inCelVein = inCel && Math.hypot(P.x - CELESTIAL_VEIN.x, P.y - CELESTIAL_VEIN.y) < CELESTIAL_VEIN.r;
-      const mult = inCelVein ? 5.0 : inCapturedWild ? 3.0 : inCityVein ? 1.5 : 1.0;
+      const mult = inCelVein ? 5.0 : inCapturedWild ? 3.0 : (hsVeinMult > 1 ? hsVeinMult : (inCityVein ? 1.5 : 1.0));
       G.gainXP(dt * 9 * mult * getRootBonePenalties(P).meditationMult);
       P.hp = Math.min(P.mhp, P.hp + (inCapturedWild ? 7 : 4) * dt);
-      if ((inCityVein || Math.hypot(P.x - LINH_MACH.x, P.y - LINH_MACH.y) < LINH_MACH.r) && (G.vt += dt) >= 1) {
+      if ((inCityVein || (!dg && !inCel && !inHs && !inSc && Math.hypot(P.x - LINH_MACH.x, P.y - LINH_MACH.y) < LINH_MACH.r)) && (G.vt += dt) >= 1) {
         G.vt = 0; checkQuestProgress(G, 'vein');
       }
     }

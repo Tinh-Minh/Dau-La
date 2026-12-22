@@ -6,7 +6,7 @@ import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './supabaseCloud.js';
 import { realmLabel } from '../config/constants.js';
 import { getRegionAt, inCity } from '../config/worldData.js';
 import { openRemotePlayerMenu, openIncomingDuelPrompt, openIncomingPartyPrompt } from '../systems/playerInteractionUI.js';
-import { computeDaoHanh } from '../entities/player.js';
+import { computeDaoHanh, playerAtk } from '../entities/player.js';
 import {
   computeEnvelopeDigest,
   validateEnvelope,
@@ -125,7 +125,7 @@ function buildSelfSnapshot(G) {
     face: +(P.face || 0).toFixed(2),
     hp: Math.max(0, Math.round(P.hp || 0)),
     mhp: Math.max(1, Math.round(P.mhp || 100)),
-    atk: Math.round(P.atk || 20),
+    atk: Math.round(playerAtk(P)),
     daoHanh: computeDaoHanh(P),
     mounted: !!P.mounted,
     pkMode: G.pkMode || 'peace', // 'peace' | 'pk'

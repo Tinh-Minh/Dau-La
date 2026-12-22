@@ -34,6 +34,8 @@ export function teleportToRegion(G, regionId) {
   if (!r || !G.P) return;
   if (G.inCelestialRealm) exitCelestialRealm(G, false);
   if (G.dungeon) G.exitDungeon(true);
+  if (G.inHomestead) G.inHomestead = false;
+  if (G.inSect) G.inSect = false;
   markCaravanTeleported(G.P);
   grantTeleportGrace(getSelfPlayerId(G), 3000);
   G.P.x = r.tp.x;

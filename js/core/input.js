@@ -149,7 +149,7 @@ export function bindInput(cv, getSize, handlers) {
       });
     }
 
-    if (b.closest('#mobileMoreDrawer, #zoomTools')) {
+    if (b.closest('#mobileMoreDrawer, #mobileToolsGrid, #zoomTools')) {
       b.addEventListener('click', (e) => {
         e.stopPropagation();
         audio.unlock();
