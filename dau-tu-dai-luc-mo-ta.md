@@ -387,3 +387,13 @@
   - Thêm nút **`Tác` (`data-k="e"`)** màu ngọc bích ngay phía trên nút `Lướt` trong cụm `#R`.
   - Mở rộng `findClickableNpcAt` & `interactWithClickableTarget` (tăng vùng chạm mobile `+14px`) để chạm trực tiếp vào **NPC, Cổng Bí Cảnh, Sơn Môn, Gia Viên, Phi Thăng Đài, Trụ Lôi Cổ, Hồn Hoàn, Người chơi online** trên màn hình là tương tác ngay.
 - Đẩy **`v1.5.4`** lên GitHub.
+
+
+## Kiểm Toán & Xây Chắc Logic Toàn Hệ Thống (Branch `audit/overnight-logic`)
+- Thực hiện rà soát chéo toàn bộ 85 file JS theo 5 cụm nghiệp vụ (không thêm tính năng ngoài thiết kế, gộp về 1 nguồn chuẩn duy nhất):
+  - **Cụm 1 (Bản đồ & Streaming — `0830a97`):** Tách cố định Thánh Thiên Giới `4200×2800` khỏi map ×50, sửa `NaN` minimap Tiên Giới (PC & Mobile), cô lập Địa Mạch hoang dã khỏi map riêng, gộp `regionId` cổng bí cảnh, kiểm tra sức chứa túi trước khi mở rương bí cảnh, thêm `resetMonsterCamps()`.
+  - **Cụm 2 (Kinh tế, Túi đồ & Khóa tài sản — `6a61c07`):** Hợp nhất `MAX_BAG = 125`, `canAddItemToBag`, `addItemToBag`, `syncFurnaceOwnershipOnReceive` tại `js/config/items.js`; sửa giá `supreme` (`2.60×`); sửa quái `wolf` rơi `beast_core`; chặn trừ vàng/mất đồ khi đầy túi tại Shop, Chợ, Chat, Đấu Giá, Sạp hàng; siết khóa Đan Lô đang mặc/`isDivineUnique` ở Túi, Ô nhanh & Tiệm cầm đồ; siết lọc phẩm đan ở Bảng Đơn Đặt Hàng.
+  - **Cụm 3 (Chiến đấu, Tu luyện & Chế tạo — `16a2b2c`):** Sửa `getPassiveStatBonuses` đọc `def.stats` của 300+50 Công Pháp bị động; nối đủ 17 hiệu ứng đan `PILL_RECIPES_108` & 10 buff lò `FURNACES_32`; sửa lọc `"Cao"` (`cap_cao`) Đan Đường; chặn `dash` xuyên tường/nước & chặn PK trên chiêu hồi máu/buff; gộp tốc độ thú cưỡi về `MOUNTS`; thêm guard `MAX_BAG`, Độ Kiếp & Lôi Đài.
+  - **Cụm 4 (NPC, Gia Viên, Sơn Môn & Đệ Tử — `e114995`):** Sửa lỗi `.qty` vs `.stack` ở Luyện Đan/Up Cảnh Giới Đệ Tử; thêm guard `MAX_BAG` khi rút kho đan, nấu ăn, chạy hàng, khai thác, thu hoạch vật nuôi; khóa tặng Đan Lô Cấp Thần/đang mặc; đồng bộ chuyển map Gia Viên ↔ Sơn Môn + `grantTeleportGrace`; sửa lực chiến tỉ thí NPC dùng `getDetailedStats(P)`.
+  - **Cụm 5 (Save/Load, Realtime & PC/Mobile — `c2cb281`):** Giữ `save v20` + lưu `mountExp`; sửa `realtimeMultiplayer` gửi `playerAtk(P)` thật; `teleportToRegion` thoát sạch Gia Viên/Sơn Môn; gộp công thức thiền Gia Viên + Căn Cốt; reset sạch phiên khi đổi tài khoản; đồng bộ nút `#mobileToolsGrid`.
+- **Kiểm chứng:** `node --check` 85/85 file JS (`0` lỗi), 5 bộ test mới `tests/cluster1..5_*.overnight.test.mjs` + `tests/realtime_stress.test.mjs` PASS 100%, Chrome smoke test `1280×720` & `844×390` đạt `0` console error / `0` 404. Xem chi tiết đầy đủ tại `OVERNIGHT_AUDIT_REPORT.md`.
