@@ -221,3 +221,9 @@
   - `node --check` PASS `8/8` file.
   - Unit test Node ESM PASS: tỉ lệ diện tích `50.005×`, `480` bãi quái, `10/10` phó bản build hợp lệ, vòng đời đóng/tái xuất cổng tại tọa độ mới hợp lệ, streaming spawn (`9` quái) & hibernate (`0` quái ở xa).
   - Live Chrome PASS (`http://localhost:8080/?v=portals50x_fix2`): `enterDungeon('wolf_cave')` OK (`7` quái, có boss), hạ boss + `exitDungeon()` OK, `portalStates.wolf_cave = { closed: true, waitSec: 219, x: 2975, y: 1384 }`, World Map `overflowPx: 0`, **`0` lỗi console**, **`87/87` HTTP 200**.
+
+
+## Phát Hành Bản Android APK `v1.1.0` Lên GitHub Releases
+- Sửa lỗi tên GitHub Action trong `.github/workflows/build-apk.yml`: `softprops/action-release@v2` → `softprops/action-gh-release@v2`, bổ sung cấu hình `android/local.properties` tự động từ `$ANDROID_HOME`/`$ANDROID_SDK_ROOT` và tên bản phát hành tiếng Việt kèm `generate_release_notes: true`.
+- Nâng `version.json` lên **`1.1.0`** (`build: 202612221145`).
+- Đẩy commit và tag **`v1.1.0`** lên GitHub để Actions tự động build **`dau-tu-dai-luc-mobile.apk`** và đính kèm vào trang Releases.
