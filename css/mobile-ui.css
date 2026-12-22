@@ -663,6 +663,25 @@ body.mode-mobile #R button.mount-btn[data-k="mount"] {
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45) !important;
 }
 
+body.mode-mobile #R button.interact-btn[data-k="e"] {
+  width: var(--sub-size) !important;
+  height: var(--sub-size) !important;
+  border-radius: 50% !important;
+  right: 2px !important;
+  bottom: calc(var(--sub-size) * 2 + 34px) !important;
+  padding: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 0 !important;
+  border: 1.5px solid rgba(110, 231, 183, 0.78) !important;
+  background: radial-gradient(circle at 38% 30%, rgba(16, 86, 70, 0.84), rgba(10, 36, 34, 0.92)) !important;
+  color: #ecfdf5 !important;
+  box-shadow: 0 3px 12px rgba(16, 185, 129, 0.35) !important;
+}
+
+body.mode-mobile #R button.interact-btn .btn-lbl,
 body.mode-mobile #R button.dash-btn .btn-lbl,
 body.mode-mobile #R button.mount-btn .btn-lbl {
   font-size: 8.5px;

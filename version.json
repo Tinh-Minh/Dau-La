@@ -1,6 +1,6 @@
 {
-  "version": "1.5.3",
-  "build": "202612221850",
+  "version": "1.5.4",
+  "build": "202612221902",
   "channel": "stable",
-  "notes": "Cải tiến UI Mobile (v1.5.3): Đưa khung Avatar & thanh HP/MP/Tu Vi kiểu PC về lại góc trên-trái, đặt khung Chat Thế Giới gọn vào vị trí giữa màn hình bên dưới."
+  "notes": "Cải thiện điều khiển Mobile (v1.5.4): Cố định núm di chuyển (Joystick đứng yên góc dưới-trái), thêm nút Tương Tác (Tác) ngay trên cụm chiến đấu phải, hỗ trợ chạm trực tiếp vào NPC/Bí Cảnh/Sơn Môn/Gia Viên/Hồn Hoàn."
 }

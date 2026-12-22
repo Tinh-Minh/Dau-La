@@ -204,12 +204,11 @@ export function bindInput(cv, getSize, handlers) {
     const vy = q.y - ps.oy;
     const h = Math.hypot(vx, vy) || 1;
     const maxR = 44;
-    if (h > maxR) {
-      ps.ox = q.x - (vx / h) * maxR;
-      ps.oy = q.y - (vy / h) * maxR;
-    }
-    ps.x = q.x; ps.y = q.y;
-    const mag = Math.min(h, maxR) / maxR;
+    // Fixed stationary joystick: ox/oy NEVER move; clamp thumbstick knob inside maxR
+    const clampedR = Math.min(h, maxR);
+    ps.x = ps.ox + (vx / h) * clampedR;
+    ps.y = ps.oy + (vy / h) * clampedR;
+    const mag = clampedR / maxR;
     joy = { x: (vx / h) * mag, y: (vy / h) * mag };
   });
 
@@ -298,12 +297,22 @@ export function bindInput(cv, getSize, handlers) {
       return;
     }
 
-    // Mobile Mode: left 62% of screen spawns virtual joystick
-    const { VW } = getSize();
-    if (q.x > VW * 0.62 || ps) return;
+    // Mobile Mode: fixed stationary virtual joystick at bottom-left corner
+    const { VW, VH } = getSize();
+    const ox = Math.max(74, Math.min(110, Math.round(VW * 0.11)));
+    const oy = Math.round(VH - Math.max(66, Math.min(92, VH * 0.18)));
+    if (ps || Math.hypot(q.x - ox, q.y - oy) > 88) return;
     cv.setPointerCapture(e.pointerId);
-    ps = { x: q.x, y: q.y, ox: q.x, oy: q.y, id: e.pointerId };
-    joy = { x: 0, y: 0 };
+    const vx = q.x - ox;
+    const vy = q.y - oy;
+    const h = Math.hypot(vx, vy) || 1;
+    const maxR = 44;
+    const clampedR = Math.min(h, maxR);
+    const kx = ox + (vx / h) * clampedR;
+    const ky = oy + (vy / h) * clampedR;
+    ps = { x: kx, y: ky, ox, oy, id: e.pointerId };
+    const mag = clampedR / maxR;
+    joy = h > 3 ? { x: (vx / h) * mag, y: (vy / h) * mag } : { x: 0, y: 0 };
   });
 
   const rel = (e) => {
@@ -320,6 +329,13 @@ export function bindInput(cv, getSize, handlers) {
     btn,
     getJoy: () => joy,
     getJoyAnchor: () => ps,
+    getFixedJoyCenter: () => {
+      const { VW, VH } = getSize();
+      return {
+        ox: Math.max(74, Math.min(110, Math.round(VW * 0.11))),
+        oy: Math.round(VH - Math.max(66, Math.min(92, VH * 0.18))),
+      };
+    },
     getMouseScreen: () => mouse,
     getMoveVec: () => {
       let dx = (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0);

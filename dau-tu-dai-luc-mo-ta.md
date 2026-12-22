@@ -377,3 +377,13 @@
 - **`css/mobile-ui.css` & `js/core/game.js`:**
   - Đặt **`#worldChat`** gọn gàng vào chính **giữa-dưới màn hình** (`bottom: 6px; left: 50%; transform: translateX(-50%)`), hiển thị gọn không đè cụm chiến đấu `#R` hay vùng joystick bên trái; nút Chat trong `#mobileToolsGrid` thu/mở nhanh khung chat ở dưới.
 - Kiểm chứng `node --check`, test Chrome `844×390`, đồng bộ `www/` và đẩy **`v1.5.3`** lên GitHub.
+
+
+## Cố Định Joystick, Thêm Nút Tương Tác Mobile & Chạm Trực Tiếp Mục Tiêu (`v1.5.4`)
+- **Núm di chuyển (Joystick) đứng yên cố định (`js/core/input.js`, `js/render/hud.js`):**
+  - Cố định tâm vòng tròn joystick ở góc dưới-trái (`ox = clamp(VW*0.11, 74..110)`, `oy = VH - clamp(VH*0.18, 66..92)`).
+  - Bỏ cơ chế kéo trôi tâm `ox/oy` theo ngón tay; chỉ kẹp núm tròn trong bán kính `44px`, và hiển thị sẵn vị trí joystick cả khi đứng yên.
+- **Nút Tương Tác & Chạm Trực Tiếp (`game.html`, `css/mobile-ui.css`, `js/systems/story.js`):**
+  - Thêm nút **`Tác` (`data-k="e"`)** màu ngọc bích ngay phía trên nút `Lướt` trong cụm `#R`.
+  - Mở rộng `findClickableNpcAt` & `interactWithClickableTarget` (tăng vùng chạm mobile `+14px`) để chạm trực tiếp vào **NPC, Cổng Bí Cảnh, Sơn Môn, Gia Viên, Phi Thăng Đài, Trụ Lôi Cổ, Hồn Hoàn, Người chơi online** trên màn hình là tương tác ngay.
+- Đẩy **`v1.5.4`** lên GitHub.

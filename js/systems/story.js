@@ -596,9 +596,10 @@ export function openNamedNpcInteraction(G, iv) {
 export function findClickableNpcAt(G, wx, wy, zoom = 1) {
   if (!G || !G.P || !Number.isFinite(wx) || !Number.isFinite(wy)) return null;
   const z = Math.max(0.10, zoom || 1);
-  // Generous hitbox that stays accurate at 0.10x zoom-out and 3.0x zoom-in
-  const npcHitR = Math.min(115, Math.max(38, 28 / Math.min(1, z)));
-  const objHitR = Math.min(135, Math.max(54, 38 / Math.min(1, z)));
+  const mobilePad = G.controlMode === 'mobile' ? 14 : 0;
+  // Generous hitbox that stays accurate at 0.10x zoom-out, 3.0x zoom-in, and touchscreens
+  const npcHitR = Math.min(130, Math.max(38, 28 / Math.min(1, z)) + mobilePad);
+  const objHitR = Math.min(150, Math.max(54, 38 / Math.min(1, z)) + mobilePad);
 
   let best = null;
   let bestDist = Infinity;
@@ -709,11 +710,20 @@ export function findClickableNpcAt(G, wx, wy, zoom = 1) {
   }
   if (best) return best;
 
-  // 7. Overworld Portals (Dungeons) & Teleport Arrays
+  // 7. Overworld Portals (Dungeons), Gates, Thunder Pillars, Altar, Rings & Teleport Arrays
   for (const p of PORTALS) {
     if (isPortalClosed(G, p.id)) continue;
     const pos = getPortalCoords(G, p);
-    consider('portal', p, pos.x, pos.y, objHitR + 14, p.name || 'Cổng Bí Cảnh', 42);
+    consider('portal', p, pos.x, pos.y, objHitR + 18, p.name || 'Cổng Bí Cảnh', 46);
+  }
+  consider('sect_gate', SECT_OVERWORLD_GATE, SECT_OVERWORLD_GATE.x, SECT_OVERWORLD_GATE.y, objHitR, 'Sơn Môn', 42);
+  consider('hs_gate', HOMESTEAD_OVERWORLD_GATE, HOMESTEAD_OVERWORLD_GATE.x, HOMESTEAD_OVERWORLD_GATE.y, objHitR, 'Gia Viên', 42);
+  consider('ascension_altar', ASCENSION_ALTAR, ASCENSION_ALTAR.x, ASCENSION_ALTAR.y, objHitR, 'Phi Thăng Đài', 46);
+  for (const pil of THUNDER_PILLARS) {
+    consider('thunder_pillar', pil, pil.x, pil.y, objHitR, pil.name || 'Trụ Lôi Cổ', 36);
+  }
+  for (const r of (G.groundRings || [])) {
+    consider('spirit_ring', r, r.x, r.y, npcHitR + 8, 'Hồn Hoàn', 30);
   }
   if (!best) {
     for (const r of REGIONS) {
@@ -790,6 +800,23 @@ export function interactWithClickableTarget(G, target) {
         return true;
       }
       G.enterDungeon(p.id);
+      return true;
+    }
+    case 'sect_gate':
+      enterSectMap(G);
+      return true;
+    case 'hs_gate':
+      enterHomestead(G);
+      return true;
+    case 'ascension_altar':
+      openAscensionModal(G);
+      return true;
+    case 'thunder_pillar':
+    case 'spirit_ring': {
+      const prevX = G.P.x, prevY = G.P.y;
+      G.P.x = target.x; G.P.y = target.y;
+      interact(G);
+      G.P.x = prevX; G.P.y = prevY;
       return true;
     }
     case 'teleport':
