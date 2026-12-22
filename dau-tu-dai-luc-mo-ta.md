@@ -284,3 +284,11 @@
   - Bổ sung plugin native Capacitor **`ApkUpdaterPlugin`** (zero dependency bên thứ 3), tải trực tiếp `.apk` mới vào bộ nhớ app kèm tiến trình **`0–100%`**, sau đó mở hộp thoại cài đặt gốc của Android qua `FileProvider` (`REQUEST_INSTALL_PACKAGES`).
 - **Cầu nối client (`js/core/autoUpdater.js`):** Tự nhận diện `window.desktopUpdater` (Windows) hoặc `window.Capacitor.Plugins.ApkUpdater` (Android), hiển thị tiến trình tải ngay trong `#gameUpdateBanner`, giữ fallback web/local.
 - Đẩy commit và tag **`v1.3.0`** lên GitHub.
+
+
+## Fix Triệt Để GitHub Pages Vẫn Hiện Game Thay Vì Trang Tải APK/EXE
+- **Nguyên nhân đã xác minh:** Truy cập trực tiếp `https://tinh-minh.github.io/Dau-La/` trả về `index.html` gốc của repo (`<title>Đấu Tu Đại Lục — Đại Lục 10 Khu Vực</title>`), chứng tỏ GitHub Pages đang cấu hình **Deploy from a branch (`main` / root)** và bỏ qua `.github/workflows/deploy.yml`.
+- **Cách sửa triệt để (hoạt động dù GitHub Pages dùng Branch hay Actions):**
+  - Chuyển file game chính sang **`game.html`**.
+  - Đặt trang chỉ tải APK + EXE (`download/index.html`) trực tiếp thành **`index.html`** ở thư mục gốc.
+  - Cập nhật **`.github/workflows/build-apk.yml`** và **`.github/workflows/build-exe.yml`** copy `game.html` → `www/index.html` khi đóng gói `.apk` và `.exe` (giữ nguyên toàn bộ `sw.js`, `manifest.json`, `desktop/main.js`).

@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Đấu Tu Đại Lục — Đại Lục 10 Khu Vực</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#151226">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Đấu Tu">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="assets/icons/icon-192.png">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%231b1530' stroke='%23ffd54f' stroke-width='2'/%3E%3Ctext x='16' y='21' font-size='16' text-anchor='middle' fill='%23ffd54f'%3E%E2%9A%94%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/ui-pages.css">
+<link rel="stylesheet" href="css/hud-jx2.css">
+<link rel="stylesheet" href="css/mobile-ui.css?v=122">
+</head>
+<body>
+<div id="rotateLandscapeOverlay" role="alert" aria-live="polite">
+  <div class="rl-icon">📱</div>
+  <h2>Vui lòng xoay ngang điện thoại</h2>
+  <p>Đấu Tu Đại Lục bắt buộc chơi ở chế độ <b>màn hình ngang</b> để hiển thị đầy đủ nút chiêu thức và không bị đè giao diện.</p>
+</div>
+<div id="wrap">
+  <canvas id="c"></canvas>
+
+  <div id="ui">
+    <div id="topTools">
+      <button data-k="ctrlMode" id="ctrlModeBtn" title="Đổi chế độ điều khiển PC / Mobile">🖥 PC</button>
+      <button data-k="profile" id="profBtn" title="Hồ sơ & Thuộc tính (C)">👤</button>
+      <button data-k="martialArts" id="maBtn" title="Võ Học 23 Phái & 7 Ô Kỹ Năng (K)">🥋</button>
+      <button data-k="wmap" title="Bản đồ đại lục (Tab)">🗺️</button>
+      <button data-k="save" title="Lưu game thủ công">💾</button>
+      <button data-k="mute" title="Âm thanh">🔊</button>
+      <button data-k="comp" title="Chế độ đồng đội" hidden>🤝</button>
+      <button data-k="stall" title="Bày Sạp Chợ Trời">🏪</button>
+      <button data-k="market" title="Chợ Liên Tài Khoản & Giao Dịch">⚖️</button>
+      <button data-k="arena" title="Lôi Đài Tỉ Thí & Đặt Cược">⚔️</button>
+      <button data-k="homestead" title="Gia Viên & Nông Trại">🏡</button>
+      <button data-k="fish" title="Câu Cá Ven Bờ / Ao Nhà">🎣</button>
+      <button data-k="sect" title="Sơn Môn & Đệ Tử">⛩️</button>
+      <button data-k="family" title="Đạo Lữ & Gia Đình">💖</button>
+      <button data-k="qlog" title="Nhiệm vụ & Bí Cảnh (L)">📜</button>
+      <button data-k="mountsUI" title="Kho Thú Cưỡi">🐎</button>
+      <button data-k="settings" title="Cài đặt & Bảng Phím Tắt">⚙️</button>
+    </div>
+
+    <div id="zoomTools" aria-label="Thu phóng camera">
+      <button data-k="zoomOut" title="Thu nhỏ (-)">−</button>
+      <button data-k="zoomReset" id="zoomLbl" title="Mặc định 1.0x (0)">1.0×</button>
+      <button data-k="zoomIn" title="Phóng to (+)">+</button>
+    </div>
+
+    <!-- Mobile Touch Clusters (hidden automatically in PC Mode) -->
+    <div id="L" class="mobile-only">
+      <button data-k="m">Thiền</button>
+      <button data-k="e">Tương tác</button>
+      <button data-k="u" hidden>Đột phá</button>
+      <button data-k="mount">Cưỡi</button>
+      <button data-k="p">Đan</button>
+      <button data-k="b">Túi</button>
+      <button data-k="profile">Nhân Vật</button>
+    </div>
+
+    <div id="skillCancelZone" hidden>✕ Hủy chiêu</div>
+
+    <div id="R" class="mobile-only">
+      <button data-k="s0" class="sk-btn">1</button>
+      <button data-k="s1" class="sk-btn">2</button>
+      <button data-k="s2" class="sk-btn">3</button>
+      <button data-k="s3" class="sk-btn">4</button>
+      <button data-k="s4" class="sk-btn">5</button>
+      <button data-k="s5" class="sk-btn">6</button>
+      <button data-k="s6" class="sk-btn sk-ult">Q</button>
+      <button data-k="d" class="dash-btn">Lướt</button>
+      <button data-k="a" class="a">Đánh</button>
+    </div>
+
+    <!-- Sleek Centered PC Hotbar (shown in PC Mode) -->
+    <div id="pcHotbar" class="pc-only">
+      <button data-k="a" title="Đánh thường theo hướng chuột (Click trái / J)"><span class="hk">LMB</span><b>Đánh</b></button>
+      <button data-k="s0" title="Kỹ năng 1 (Giữ phím 1 để nhắm)"><span class="hk">1</span><b>Kỹ 1</b></button>
+      <button data-k="s1" title="Kỹ năng 2 (Giữ phím 2 để nhắm)"><span class="hk">2</span><b>Kỹ 2</b></button>
+      <button data-k="s2" title="Kỹ năng 3 (Giữ phím 3 để nhắm)"><span class="hk">3</span><b>Kỹ 3</b></button>
+      <button data-k="s3" title="Kỹ năng 4 (Giữ phím 4 để nhắm)"><span class="hk">4</span><b>Kỹ 4</b></button>
+      <button data-k="s4" title="Kỹ năng 5 (Giữ phím 5 để nhắm)"><span class="hk">5</span><b>Kỹ 5</b></button>
+      <button data-k="s5" title="Kỹ năng 6 (Giữ phím 6 để nhắm)"><span class="hk">6</span><b>Kỹ 6</b></button>
+      <button data-k="s6" class="pc-ult" title="Tuyệt Kỹ / Bí Kíp (Giữ 7 hoặc Q)"><span class="hk">7/Q</span><b>Tuyệt</b></button>
+      <button data-k="martialArts" title="Bảng Võ Học 15/15 & 7 Ô (K)"><span class="hk">K</span><b>Võ Học</b></button>
+      <button data-k="d" title="Lướt né (Space / Shift)"><span class="hk">Spc</span><b>Lướt</b></button>
+      <button data-k="mount" title="Lên / Xuống Thú Cưỡi (R)"><span class="hk">R</span><b>Cưỡi</b></button>
+      <button data-k="p" title="Dùng đan hồi huyết (H)"><span class="hk">H</span><b>Đan</b></button>
+      <button data-k="m" title="Ngồi thiền tu luyện (M)"><span class="hk">M</span><b>Thiền</b></button>
+      <button data-k="e" title="Tương tác / Hấp thụ (E)"><span class="hk">E</span><b>Tác</b></button>
+      <button data-k="u" hidden title="Đột phá cảnh giới (B)" class="pc-break"><span class="hk">B</span><b>Đột phá</b></button>
+      <button data-k="b" title="Mở Túi đồ Tiên Hiệp (I)"><span class="hk">I</span><b>Túi</b></button>
+      <button data-k="profile" title="Hồ sơ & Cộng điểm thuộc tính (C)"><span class="hk">C</span><b>Thuộc Tính</b></button>
+    </div>
+
+    <div id="companionCmdBar" title="Lệnh Đệ Tử / Con Cái (1 chạm PC & Mobile)">
+      <span class="ccb-lbl">Đệ Tử/Con:</span>
+      <button data-cmode="follow" class="active">👣 Theo sát</button>
+      <button data-cmode="defend">🛡️ Bảo vệ</button>
+      <button data-cmode="autogrind">⚔️ Tự Train</button>
+      <button data-cmode="rest">💤 Tạm nghỉ</button>
+    </div>
+
+    <div id="quickUseBar" title="Ô Sử Dụng Nhanh — Gắn Cần câu / Hạt giống / Đan từ Túi Đồ (I)">
+      <span class="qub-lbl">Nhanh:</span>
+      <button type="button" data-qslot="0" class="is-empty"><span class="qs-cnt"></span><span class="qs-lbl">Trống</span></button>
+      <button type="button" data-qslot="1" class="is-empty"><span class="qs-cnt"></span><span class="qs-lbl">Trống</span></button>
+      <button type="button" data-qslot="2" class="is-empty"><span class="qs-cnt"></span><span class="qs-lbl">Trống</span></button>
+      <button type="button" data-qslot="3" class="is-empty"><span class="qs-cnt"></span><span class="qs-lbl">Trống</span></button>
+    </div>
+
+    <div id="hagglePopup" hidden></div>
+
+    <div id="worldChat">
+      <div class="wc-head">
+        <div class="wc-tabs">
+          <button data-ch="world" class="active">Thế Giới</button>
+          <button data-ch="trade">Mua Bán</button>
+          <button data-ch="system">Hệ Thống</button>
+        </div>
+        <div style="display:flex;gap:4px"><button id="chatExpandBtn" title="Mở Kênh Chat Toàn Trang">⤢</button><button id="chatToggleBtn" title="Thu gọn / Hiện khung mini">—</button></div>
+      </div>
+      <div id="chatMessages"></div>
+      <div id="chatAttachBox" hidden></div>
+      <div class="wc-foot">
+        <button id="chatAttachBtn" title="Đính kèm vật phẩm từ Túi để rao bán">+ Đồ</button>
+        <input id="chatInput" placeholder="Chat hoặc rao bán..." maxlength="180">
+        <button id="chatSendBtn">Gửi</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="ov">
+    <h1>Đấu Tu Đại Lục</h1>
+    <p>Đăng nhập hoặc tạo tài khoản để bắt đầu hành trình tu tiên trên Đại Lục 10 khu vực.</p>
+    <div id="menu"></div>
+    <p class="hint">PC: WASD di chuyển · Chuột nhắm &amp; Click đánh · Giữ 1–6 &amp; 7/Q định vị chiêu · Lăn chuột zoom (0.1×–3×) · I Túi · C Thuộc tính · K Võ Học · R Cưỡi thú · L Nhiệm vụ · Tab Bản đồ · ESC Đóng trang.</p>
+  </div>
+</div>
+
+<script type="module" src="js/core/game.js"></script>
+</body>
+</html>

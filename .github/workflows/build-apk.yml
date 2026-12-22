@@ -29,7 +29,8 @@ jobs:
       - name: Prepare web bundle in www/
         run: |
           mkdir -p www
-          cp -r index.html manifest.json sw.js version.json css js assets www/
+          cp game.html www/index.html
+          cp -r manifest.json sw.js version.json css js assets www/
 
       - name: Initialize Capacitor Android project
         run: |

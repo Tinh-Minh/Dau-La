@@ -28,7 +28,8 @@ jobs:
           $pkg.version = $v.version
           $pkg | ConvertTo-Json -Depth 10 | Set-Content -Path "desktop/package.json" -Encoding UTF8
           New-Item -ItemType Directory -Force -Path "desktop/www" | Out-Null
-          Copy-Item -Path "index.html","manifest.json","sw.js","version.json" -Destination "desktop/www/" -Force
+          Copy-Item -Path "game.html" -Destination "desktop/www/index.html" -Force
+          Copy-Item -Path "manifest.json","sw.js","version.json" -Destination "desktop/www/" -Force
           Copy-Item -Path "css","js","assets" -Destination "desktop/www/" -Recurse -Force
 
       - name: Install Electron & Build Windows NSIS Installer (supports electron-updater)
