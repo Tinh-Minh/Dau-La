@@ -339,3 +339,13 @@
   - Vẽ người chơi online trong cùng hàng đợi Y-sort với vòng sáng PK/Tỉ Thí, thanh máu HP, nhãn tên xanh lá (hoặc đỏ khi PK).
   - `tryDamageRemotePlayers` trong `combat.js` gây sát thương real-time khi đang Tỉ Thí hoặc PK Đỏ ngoài thành.
 - Đẩy commit và tag **`v1.5.0`** lên GitHub.
+
+
+## Fix Lỗi Xung Đột Gói Khi Cập Nhật Trong Game Android (`v1.5.1`)
+- **Nguyên nhân đã xác minh:**
+  1. Mỗi lần GitHub Actions tạo VM mới để chạy `./gradlew assembleDebug`, Gradle tự sinh `~/.android/debug.keystore` với chữ ký hoàn toàn khác nhau → Android báo *"Chưa được cài đặt do có xung đột với một ứng dụng hiện có"*.
+  2. `android/app/build.gradle` luôn giữ cứng `versionCode 1` và `versionName "1.0"`.
+- **Cách khắc phục triệt để:**
+  - Tạo keystore cố định `mobile/android-signing/debug.keystore` (hạn 10.000 ngày) và chép vào `$HOME/.android/debug.keystore` trước khi build trong `.github/workflows/build-apk.yml`.
+  - Tự động đồng bộ `versionCode` (tăng dần theo công thức `major*10000 + minor*100 + patch`, ví dụ `1.5.1` → `10501`) và `versionName` từ `version.json` vào `android/app/build.gradle`.
+- Đẩy commit và tag **`v1.5.1`** lên GitHub.

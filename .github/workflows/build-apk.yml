@@ -98,9 +98,25 @@ jobs:
               fs.writeFileSync(mainAct, java, 'utf8');
             }
           }
+          const gradlePath = 'android/app/build.gradle';
+          if (fs.existsSync(gradlePath)) {
+            const v = JSON.parse(fs.readFileSync('version.json', 'utf8'));
+            const parts = String(v.version || '1.0.0').split('.').map((n) => parseInt(n, 10) || 0);
+            const vCode = (parts[0] || 1) * 10000 + (parts[1] || 0) * 100 + (parts[2] || 0);
+            let gr = fs.readFileSync(gradlePath, 'utf8');
+            gr = gr.replace(/versionCode\s+\d+/, `versionCode ${vCode}`);
+            gr = gr.replace(/versionName\s+"[^"]+"/, `versionName "${v.version}"`);
+            fs.writeFileSync(gradlePath, gr, 'utf8');
+            console.log(`Synced Android build.gradle -> versionCode=${vCode}, versionName=${v.version}`);
+          }
           console.log('Configured immersive fullscreen + sensorLandscape + native ApkUpdaterPlugin');
           EOF
           npx cap sync android
+
+      - name: Install fixed debug keystore (prevents Android package conflict on in-app updates)
+        run: |
+          mkdir -p "$HOME/.android"
+          cp mobile/android-signing/debug.keystore "$HOME/.android/debug.keystore"
 
       - name: Configure Android SDK path
         run: |

@@ -1,6 +1,6 @@
 {
-  "version": "1.5.0",
-  "build": "202612221812",
+  "version": "1.5.1",
+  "build": "202612221818",
   "channel": "stable",
-  "notes": "Multiplayer Real-Time (v1.5.0): Kết nối WebSocket trực tiếp qua Supabase Realtime, thấy & di chuyển cùng người chơi khác, bấm vào người chơi để Tỉ Thí 1v1, PK Đỏ, Tổ Đội, Giao Dịch, Kết Bạn, Nhắn Mật & Vẫy Chào."
+  "notes": "Fix lỗi xung đột gói khi cập nhật trong game (v1.5.1): Cố định chữ ký APK (debug.keystore) + tự động tăng versionCode theo version.json để từ bản này trở đi cài đè cập nhật không bao giờ xung đột."
 }
