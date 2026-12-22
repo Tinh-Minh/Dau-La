@@ -222,89 +222,109 @@ function drawMobileHUD(ctx, G, VW, VH, now) {
     }
   }
 
-  // 2. REGION 1: TOP-LEFT CIRCULAR AVATAR + XP ARC + COMPACT IDENTITY + QUEST CARD
-  const avR = 20;
-  const avX = left + 24;
-  const avY = top + 24;
+  // 2. REGION 1: TOP-LEFT PC-STYLE VLTK 2.0 PORTRAIT & HP/MP/XP STATUS PLATE (Scaled cleanly for 16:9 mobile)
+  const plateScale = VW <= 720 ? 0.76 : 0.84;
+  const pwRaw = 328;
+  const phRaw = 104;
   const need = xpNeed(P.lv);
-  const xpRatio = Math.max(0, Math.min(1, P.xp / Math.max(1, need)));
 
   ctx.save();
-  const avGrad = ctx.createRadialGradient(avX, avY - 4, 3, avX, avY, avR);
-  avGrad.addColorStop(0, '#24364d');
-  avGrad.addColorStop(1, '#0d1624');
+  ctx.translate(left, top);
+  ctx.scale(plateScale, plateScale);
+
+  drawJxPanel(ctx, 0, 0, pwRaw, phRaw, 9);
+
+  // Portrait Medallion
+  const avX = 36, avY = 44, avR = 26;
+  const avGrad = ctx.createRadialGradient(avX, avY - 4, 4, avX, avY, avR);
+  avGrad.addColorStop(0, '#3a2a1e');
+  avGrad.addColorStop(1, '#120c08');
   ctx.fillStyle = avGrad;
   ctx.beginPath(); ctx.arc(avX, avY, avR, 0, Math.PI * 2); ctx.fill();
 
   ctx.save();
-  ctx.beginPath(); ctx.arc(avX, avY, avR - 1.5, 0, Math.PI * 2); ctx.clip();
+  ctx.beginPath(); ctx.arc(avX, avY, avR - 2, 0, Math.PI * 2); ctx.clip();
   const pSprite = getPlayerOutfitSprite(P, G.gender, G.appearance);
   const pImg = assets.getImage(pSprite);
   if (pImg) {
-    ctx.drawImage(pImg, avX - 18, avY - 18, 36, 40);
+    ctx.drawImage(pImg, avX - 24, avY - 24, 48, 52);
   } else {
-    ctx.fillStyle = sp?.c || '#F5C451';
-    ctx.beginPath(); ctx.arc(avX, avY, 11, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = sp?.c || '#ffd54f';
+    ctx.beginPath(); ctx.arc(avX, avY, 14, 0, Math.PI * 2); ctx.fill();
   }
   ctx.restore();
 
-  // Silver-white rim + outer XP arc
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
-  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = '#e8c26e';
+  ctx.lineWidth = 2.2;
   ctx.beginPath(); ctx.arc(avX, avY, avR, 0, Math.PI * 2); ctx.stroke();
 
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
-  ctx.lineWidth = 2.5;
-  ctx.beginPath(); ctx.arc(avX, avY, avR + 3, 0, Math.PI * 2); ctx.stroke();
-  if (xpRatio > 0.005) {
-    ctx.strokeStyle = '#F5C451';
-    ctx.lineWidth = 2.5;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.arc(avX, avY, avR + 3, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * xpRatio);
-    ctx.stroke();
-    ctx.lineCap = 'butt';
-  }
+  // Level Pill pinned at bottom of portrait
+  ctx.fillStyle = '#5c1414';
+  ctx.strokeStyle = '#ffd97d';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.roundRect(avX - 22, avY + 17, 44, 15, 6); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#fff5cc';
+  ctx.font = '800 10px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(`Lv.${P.lv}`, avX, avY + 28);
 
-  // Compact identity block (no opaque rectangle, clean shadow)
-  const idX = left + 50;
-  const maxW = VW <= 720 ? 132 : 178;
+  // Status Bars (right of portrait — exact PC style)
+  const bx = 70;
+  const bw = pwRaw - 80;
   ctx.textAlign = 'left';
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.9)';
-  ctx.shadowBlur = 4;
-  ctx.shadowOffsetY = 1;
-
-  ctx.font = '700 11px system-ui, sans-serif';
-  ctx.fillStyle = '#F4F8FF';
-  ctx.fillText(ellipsizeText(ctx, `Lv.${P.lv} · ${realmLabel(P.lv)}`, maxW), idX, top + 16);
-
-  ctx.font = '700 10.5px system-ui, sans-serif';
-  ctx.fillStyle = '#F5C451';
-  ctx.fillText(ellipsizeText(ctx, `ĐH ${computeDaoHanh(P).toLocaleString('vi-VN')} · 💎${P.gold}`, maxW), idX, top + 31);
-
-  const buffPills = getActiveBuffPills(P);
-  const hasBuff = buffPills.length > 0;
-  if (hasBuff) {
-    const buffStr = buffPills.length > 1 ? `${buffPills[0].text} +${buffPills.length - 1}` : buffPills[0].text;
-    ctx.font = '700 9.5px system-ui, sans-serif';
-    const clippedBuff = ellipsizeText(ctx, buffStr, maxW - 12);
-    const pillW = Math.min(maxW, Math.ceil(ctx.measureText(clippedBuff).width) + 12);
-    ctx.shadowBlur = 0;
-    ctx.shadowOffsetY = 0;
-    ctx.fillStyle = 'rgba(13, 22, 36, 0.58)';
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
-    ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.roundRect(idX, top + 37, pillW, 16, 8); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#E2EEFB';
-    ctx.fillText(clippedBuff, idX + 6, top + 48.5);
+  ctx.fillStyle = '#ffe39c';
+  const titleStr = `${realmLabel(P.lv)} · ${sp.n}`;
+  let titleFont = 12;
+  ctx.font = `800 ${titleFont}px system-ui, sans-serif`;
+  while (titleFont > 9.5 && ctx.measureText(titleStr).width > bw) {
+    titleFont -= 0.5;
+    ctx.font = `800 ${titleFont}px system-ui, sans-serif`;
   }
+  ctx.fillText(titleStr, bx, 18, bw);
+
+  drawJxBar(ctx, bx, 24, bw, 13, P.hp, P.mhp, '#ef5350', '#991b1b', `${Math.ceil(P.hp)} / ${P.mhp}`);
+  drawJxBar(ctx, bx, 40, bw, 13, P.mp, P.mmp, '#42a5f5', '#0d47a1', `${Math.floor(P.mp)} / ${P.mmp}`);
+  drawJxBar(ctx, bx, 56, bw, 11, P.xp, need, '#ffd54f', '#b45309', `TV ${Math.floor(P.xp)} / ${need}`);
+
+  const halfB = Math.floor((bw - 4) / 2);
+  drawJxBar(ctx, bx, 71, halfB, 6, P.st, 100, '#66bb6a', '#1b5e20');
+  drawJxBar(ctx, bx + halfB + 4, 71, halfB, 6, P.gq == null ? guardMax(P) : P.gq, guardMax(P), '#4dd0e1', '#006064');
+
+  const ringsArr = Array.isArray(P.rings) ? P.rings : [];
+  const ringsCount = ringsArr.filter(Boolean).length;
+  const maxRings = ringsArr.length || 7;
+  const ci = getWorldClockInfo(G.worldClock);
+  ctx.fillStyle = '#e9dcc4';
+  ctx.font = '700 10px system-ui, sans-serif';
+  ctx.fillText(ellipsizeText(ctx, `ĐH ${computeDaoHanh(P).toLocaleString('vi-VN')} · 💎${P.gold} · HH ${ringsCount}/${maxRings} · ${ci.icon}${ci.timeText}`, bw), bx, 93);
   ctx.restore();
+
+  // Active buff pill row + Translucent Quest Card below PC-style Status Plate
+  let nextTopY = top + Math.round(phRaw * plateScale) + 4;
+  const buffPills = getActiveBuffPills(P);
+  if (buffPills.length) {
+    const buffStr = buffPills.length > 1 ? `${buffPills[0].text} +${buffPills.length - 1}` : buffPills[0].text;
+    ctx.save();
+    ctx.font = '700 9.5px system-ui, sans-serif';
+    const maxBw = Math.round(pwRaw * plateScale);
+    const clippedBuff = ellipsizeText(ctx, buffStr, maxBw - 14);
+    const pillW = Math.min(maxBw, Math.ceil(ctx.measureText(clippedBuff).width) + 12);
+    ctx.fillStyle = 'rgba(13, 22, 36, 0.65)';
+    ctx.strokeStyle = 'rgba(255, 217, 125, 0.36)';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.roundRect(left, nextTopY, pillW, 15, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fde68a';
+    ctx.textAlign = 'left';
+    ctx.fillText(clippedBuff, left + 6, nextTopY + 10.5);
+    ctx.restore();
+    nextTopY += 18;
+  }
 
   // Translucent Quest Card below
   const qx = left;
-  const qy = top + (hasBuff ? 70 : 52);
-  const qw = VW <= 720 ? 182 : 224;
-  const qh = 38;
+  const qy = nextTopY;
+  const qw = Math.round(pwRaw * plateScale * 0.84);
+  const qh = 34;
   const q = MAIN_QUESTS[G.qi];
   const qTitle = G.done ? 'Thần Vực Hỗn Nguyên' : q.n;
   const qSub = G.done
@@ -424,66 +444,8 @@ function drawMobileHUD(ctx, G, VW, VH, now) {
   ctx.beginPath(); ctx.arc(cx, cy, r - 0.5, 0, Math.PI * 2); ctx.stroke();
   ctx.restore();
 
-  // 4. REGION 3: BOTTOM-CENTER SLIM HP / MP BAR + SPIRIT RING PILL
-  const barW = Math.round(Math.max(148, Math.min(236, VW * 0.23)));
-  const barX = Math.round(VW / 2 - barW / 2);
-  const barY = Math.round(VH - Math.max(20, sa.bottom + 16));
-  const hpRatio = Math.max(0, Math.min(1, P.hp / Math.max(1, P.mhp)));
-  const mpRatio = Math.max(0, Math.min(1, P.mp / Math.max(1, P.mmp)));
-
-  ctx.save();
-  // Spirit Ring count pill on left tip
-  const ringsArr = Array.isArray(P.rings) ? P.rings : [];
-  const ringsCount = ringsArr.filter(Boolean).length;
-  const maxRings = ringsArr.length || 7;
-  const ringTxt = `${ringsCount}/${maxRings}`;
-  ctx.font = '700 9.5px system-ui, sans-serif';
-  const ringPillW = Math.max(26, Math.ceil(ctx.measureText(ringTxt).width) + 10);
-  const ringPillX = barX - ringPillW - 6;
-  ctx.fillStyle = 'rgba(13, 22, 36, 0.68)';
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.26)';
-  ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.roundRect(ringPillX, barY - 2, ringPillW, 15, 7); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#F5C451';
-  ctx.textAlign = 'center';
-  ctx.fillText(ringTxt, ringPillX + ringPillW / 2, barY + 8.5);
-
-  // Slim 8px HP bar
-  ctx.fillStyle = 'rgba(13, 22, 36, 0.68)';
-  ctx.beginPath(); ctx.roundRect(barX, barY, barW, 8, 4); ctx.fill();
-  if (hpRatio > 0.002) {
-    const hpGrad = ctx.createLinearGradient(barX, barY, barX, barY + 8);
-    if (hpRatio < 0.28) {
-      hpGrad.addColorStop(0, '#F87171');
-      hpGrad.addColorStop(1, '#DC2626');
-    } else {
-      hpGrad.addColorStop(0, '#4ADE80');
-      hpGrad.addColorStop(1, '#16A34A');
-    }
-    ctx.fillStyle = hpGrad;
-    ctx.beginPath(); ctx.roundRect(barX + 1, barY + 1, Math.max(2, (barW - 2) * hpRatio), 6, 3); ctx.fill();
-  }
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
-  ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.roundRect(barX, barY, barW, 8, 4); ctx.stroke();
-
-  // Ultra-slim 3px MP bar underneath
-  ctx.fillStyle = 'rgba(13, 22, 36, 0.65)';
-  ctx.beginPath(); ctx.roundRect(barX, barY + 10, barW, 3, 1.5); ctx.fill();
-  if (mpRatio > 0.002) {
-    ctx.fillStyle = '#38BDF8';
-    ctx.beginPath(); ctx.roundRect(barX, barY + 10, Math.max(2, barW * mpRatio), 3, 1.5); ctx.fill();
-  }
-
-  // Numeric HP label centered just above slim bar
-  ctx.font = '700 10px system-ui, sans-serif';
-  ctx.fillStyle = '#F4F8FF';
-  ctx.textAlign = 'center';
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.92)';
-  ctx.shadowBlur = 3;
-  ctx.shadowOffsetY = 1;
-  ctx.fillText(`${Math.ceil(P.hp)}/${P.mhp}`, VW / 2, barY - 4);
-  ctx.restore();
+  // Region 4 bottom-center HP bar intentionally removed on Mobile:
+  // Status bars are now in Top-Left PC-style plate; #worldChat occupies Bottom-Center cleanly!
 
   // 5. Safe Banners (Wild Spirit Vein & Auto-Train)
   const wv = getPlayerWildVein(G);
@@ -617,7 +579,7 @@ function drawMobileHUD(ctx, G, VW, VH, now) {
     const bw = maxToastW + 24;
     const bh = ls.length * 17 + 12;
     const bx = VW / 2 - bw / 2;
-    const by = VH - 62 - bh + 18;
+    const by = VH - 118 - bh;
     ctx.fillStyle = 'rgba(13, 22, 36, 0.84)';
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
     ctx.lineWidth = 1;

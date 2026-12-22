@@ -1438,14 +1438,12 @@ if (typeof document !== 'undefined') {
       e.stopPropagation();
       audio.unlock();
       audio.playUI();
-      const openNext = !document.body.classList.contains('mobile-chat-open');
-      document.body.classList.toggle('mobile-chat-open', openNext);
-      if (openNext) {
-        if (moreDrawer) moreDrawer.hidden = true;
-        document.body.classList.remove('mobile-tools-open');
-        if (toolsGrid) toolsGrid.hidden = true;
-        if (toolsToggleBtn) toolsToggleBtn.setAttribute('aria-expanded', 'false');
-      }
+      const wc = document.getElementById('worldChat');
+      if (wc) wc.classList.toggle('collapsed');
+      if (moreDrawer) moreDrawer.hidden = true;
+      document.body.classList.remove('mobile-tools-open');
+      if (toolsGrid) toolsGrid.hidden = true;
+      if (toolsToggleBtn) toolsToggleBtn.setAttribute('aria-expanded', 'false');
     });
   }
   document.addEventListener('pointerdown', (e) => {

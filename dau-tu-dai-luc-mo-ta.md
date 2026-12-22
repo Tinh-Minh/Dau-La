@@ -368,3 +368,12 @@
 4. **Kiểm duyệt Chat & Stress Test tải cao (`js/services/chatModeration.js`, `js/services/chatService.js`, `js/systems/chatUI.js`, `rpc_chat_post_message`, `tests/realtime_stress.test.mjs`):**
    - Lọc từ thô tục, chặn link lạ/lừa đảo, chặn giả danh `Admin`/`GM`/`Thiên Đạo` & chặn người chơi gửi vào kênh `system`, giới hạn `1 tin / ~2s` ở cả client lẫn Postgres SQL, thông báo rõ lỗi bị chặn trong `chatUI.js`.
    - Stress Test **80 người chơi đồng thời × 100 tick (`8,000` gói vị trí + `400` gói hack/spam)**.
+
+
+## Đưa Thanh Máu Kiểu PC Lên Trên-Trái & Khung Chat Xuống Giữa-Dưới Mobile (`v1.5.3`)
+- **`js/render/hud.js`:**
+  - Khôi phục khung trạng thái kiểu PC (`drawJxPanel` + Avatar tròn + Lv + HP đỏ/MP xanh/Tu Vi vàng/Thể lực/Hộ thể + Đạo Hạnh/Linh Thạch/Hồn Hoàn) lên **góc trên-trái** trong `drawMobileHUD` (tỉ lệ scale gọn `0.76–0.84`), giữ thẻ nhiệm vụ ngay bên dưới.
+  - Gỡ thanh máu mảnh ở giữa-dưới màn hình; dời toast `G.mt` lên phía trên khung chat.
+- **`css/mobile-ui.css` & `js/core/game.js`:**
+  - Đặt **`#worldChat`** gọn gàng vào chính **giữa-dưới màn hình** (`bottom: 6px; left: 50%; transform: translateX(-50%)`), hiển thị gọn không đè cụm chiến đấu `#R` hay vùng joystick bên trái; nút Chat trong `#mobileToolsGrid` thu/mở nhanh khung chat ở dưới.
+- Kiểm chứng `node --check`, test Chrome `844×390`, đồng bộ `www/` và đẩy **`v1.5.3`** lên GitHub.

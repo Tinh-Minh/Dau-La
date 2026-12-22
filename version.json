@@ -1,6 +1,6 @@
 {
-  "version": "1.5.2",
-  "build": "202612221840",
+  "version": "1.5.3",
+  "build": "202612221850",
   "channel": "stable",
-  "notes": "Vá bảo mật & kiểm chứng toàn diện (v1.5.2): Anti-Cheat & xác thực gói tin Realtime, nâng cấp PBKDF2 120.000 vòng, khóa gian lận vàng/đồ ảo trong RPC Supabase, lọc & chống spam chat, kèm Stress Test 80 người chơi đồng thời."
+  "notes": "Cải tiến UI Mobile (v1.5.3): Đưa khung Avatar & thanh HP/MP/Tu Vi kiểu PC về lại góc trên-trái, đặt khung Chat Thế Giới gọn vào vị trí giữa màn hình bên dưới."
 }
