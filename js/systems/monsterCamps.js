@@ -76,6 +76,13 @@ export function getAllMonsterCamps() {
   return out;
 }
 
+export function resetMonsterCamps() {
+  if (!_campsByRegion) return;
+  for (const list of _campsByRegion.values()) {
+    for (const c of list) c.nextRespawnAt = 0;
+  }
+}
+
 let _campTimer = 0;
 export function updateMonsterCampStreamer(G, dt, force = false) {
   if (!G || !G.P || !Array.isArray(G.E)) return;

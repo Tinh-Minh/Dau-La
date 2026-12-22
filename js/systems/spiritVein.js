@@ -1,4 +1,5 @@
 import { REGIONS, WATERS, PORTALS, TRIBULATION_GROUND } from '../config/worldData.js';
+import { getPortalCoords } from './portalManager.js';
 import { audio } from '../core/audio.js';
 
 export const WILD_CAPTURE_TIME = 30; // seconds
@@ -8,7 +9,7 @@ export const WILD_RADIUS = 92;
 
 let _nextVeinId = 1;
 
-export function spawnWildVein(existing = []) {
+export function spawnWildVein(existing = [], G = null) {
   // Prefer a region that does not currently have a wild vein
   const used = new Set(existing.map((v) => v.regionId));
   const pool = REGIONS.filter((r) => !used.has(r.id));
@@ -22,7 +23,10 @@ export function spawnWildVein(existing = []) {
     const c = r.cityRect;
     if (cx > c.x - 160 && cx < c.x + c.w + 160 && cy > c.y - 160 && cy < c.y + c.h + 160) continue;
     if (WATERS.some((w) => cx > w.x - 110 && cx < w.x + w.w + 110 && cy > w.y - 110 && cy < w.y + w.h + 110)) continue;
-    if (PORTALS.some((p) => Math.hypot(cx - p.x, cy - p.y) < 200)) continue;
+    if (PORTALS.some((p) => {
+      const pos = G ? getPortalCoords(G, p) : p;
+      return Math.hypot(cx - pos.x, cy - pos.y) < 200;
+    })) continue;
     if (Math.hypot(cx - TRIBULATION_GROUND.x, cy - TRIBULATION_GROUND.y) < 180) continue;
     x = cx; y = cy;
     break;
@@ -62,7 +66,7 @@ export function getActiveCityVein(P) {
 }
 
 export function updateWildVeins(G, dt) {
-  if (G.dungeon || !G.P) return;
+  if (G.dungeon || G.inCelestialRealm || G.inHomestead || G.inSect || !G.P) return;
   const { P, E, wildVeins } = G;
 
   // Maintain 3–5 wild veins across the continent
@@ -71,13 +75,13 @@ export function updateWildVeins(G, dt) {
     v.life -= dt;
     if (v.life <= 0) {
       wildVeins.splice(i, 1);
-      const nv = spawnWildVein(wildVeins);
+      const nv = spawnWildVein(wildVeins, G);
       wildVeins.push(nv);
       G.say(`✨ Địa Mạch Hoang Dã mới đã xuất hiện tại ${nv.regionName}! (Mở Bản Đồ để xem)`, 5);
     }
   }
   while (wildVeins.length < 4) {
-    wildVeins.push(spawnWildVein(wildVeins));
+    wildVeins.push(spawnWildVein(wildVeins, G));
   }
 
   // Update each wild vein near player
@@ -155,7 +159,7 @@ export function updateWildVeins(G, dt) {
 }
 
 export function getPlayerWildVein(G) {
-  if (G.dungeon || !G.P || !G.wildVeins) return null;
+  if (G.dungeon || G.inCelestialRealm || G.inHomestead || G.inSect || !G.P || !G.wildVeins) return null;
   for (const v of G.wildVeins) {
     if (Math.hypot(G.P.x - v.x, G.P.y - v.y) < v.r) return v;
   }

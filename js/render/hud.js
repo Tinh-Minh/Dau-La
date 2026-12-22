@@ -401,11 +401,9 @@ function drawMobileHUD(ctx, G, VW, VH, now) {
   } else if (G.inCelestialRealm) {
     ctx.fillStyle = '#181432';
     ctx.fillRect(innerX, innerY, innerW, innerH);
-    ctx.fillStyle = '#475569';
+    ctx.fillStyle = '#6b5ca5';
     for (const isl of (CELESTIAL_ISLANDS || [])) {
-      ctx.beginPath();
-      ctx.ellipse(innerX + isl.x * sxMap, innerY + isl.y * syMap, isl.rx * sxMap, isl.ry * syMap, 0, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.fillRect(innerX + isl.x * sxMap, innerY + isl.y * syMap, Math.max(3, isl.w * sxMap), Math.max(3, isl.h * syMap));
     }
   } else if (!dungeon) {
     for (const reg of REGIONS) {
@@ -856,9 +854,7 @@ export function drawHUD(ctx, G, VW, VH, now) {
     ctx.fillRect(innerX, innerY, innerW, innerH);
     ctx.fillStyle = '#6b5ca5';
     for (const isl of (CELESTIAL_ISLANDS || [])) {
-      ctx.beginPath();
-      ctx.ellipse(innerX + isl.x * sx, innerY + isl.y * sy, isl.rx * sx, isl.ry * sy, 0, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.fillRect(innerX + isl.x * sx, innerY + isl.y * sy, Math.max(3, isl.w * sx), Math.max(3, isl.h * sy));
     }
   } else if (!dungeon) {
     for (const r of REGIONS) {

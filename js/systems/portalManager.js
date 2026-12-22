@@ -58,7 +58,7 @@ export function closeAndSchedulePortalRespawn(G, portalId, nowMs = Date.now(), r
   if (!pDef) return null;
   const states = ensurePortalStates(G);
   const waitSec = PORTAL_RESPAWN_MIN_SEC + Math.floor(rng() * (PORTAL_RESPAWN_MAX_SEC - PORTAL_RESPAWN_MIN_SEC + 1));
-  const nextSpot = pickRandomPortalSpot(pDef.regionId ?? (pDef.id === 'tomb' ? 5 : 6), rng);
+  const nextSpot = pickRandomPortalSpot(pDef.regionId ?? 0, rng);
   states[portalId] = {
     closed: true,
     respawnAtMs: nowMs + waitSec * 1000,
@@ -83,14 +83,14 @@ export function updatePortalRespawns(G, dt, nowMs = Date.now(), rng = Math.rando
     if (!st || !st.closed) continue;
     if (st.respawnAtMs && nowMs >= st.respawnAtMs) {
       if (!Number.isFinite(st.x) || !Number.isFinite(st.y)) {
-        const spot = pickRandomPortalSpot(pDef.regionId ?? (pDef.id === 'tomb' ? 5 : 6), rng);
+        const spot = pickRandomPortalSpot(pDef.regionId ?? 0, rng);
         st.x = spot.x;
         st.y = spot.y;
       }
       st.closed = false;
       st.respawnAtMs = 0;
       reopened++;
-      const r = REGIONS[pDef.regionId ?? (pDef.id === 'tomb' ? 5 : 6)] || REGIONS[0];
+      const r = REGIONS[pDef.regionId ?? 0] || REGIONS[0];
       G.say?.(`🌀 Bí Cảnh [${pDef.name}] đã tái xuất hiện tại một vị trí bí ẩn ở ${r.name}!`, 5);
       G.broadcastSystem?.(`🌀 Bí Cảnh [${pDef.name}] vừa mở lại tại ${r.name} (${Math.round(st.x / 10)}, ${Math.round(st.y / 10)})!`);
     }

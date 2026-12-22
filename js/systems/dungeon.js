@@ -228,7 +228,16 @@ export function updateDungeon(G, dt) {
 
   // Chests — Hidden Dungeon chests drop Đá Cường Hóa, Bùa Bảo Hộ, Tiên Thảo Vạn Năm & rare gear!
   for (const ch of dg.chests) {
+    if (ch._fullWarnCd > 0) ch._fullWarnCd = Math.max(0, ch._fullWarnCd - dt);
     if (!ch.opened && Math.hypot(P.x - ch.x, P.y - ch.y) < 44) {
+      const neededSlots = ch.hidden ? 4 : 1;
+      if ((P.bag || []).length + neededSlots > 125) {
+        if ((ch._fullWarnCd || 0) <= 0) {
+          ch._fullWarnCd = 3.0;
+          G.say(`🎒 Túi đồ gần đầy! Cần trống ít nhất ${neededSlots} ô để mở Rương Báu không mất đồ.`, 3.5);
+        }
+        continue;
+      }
       ch.opened = true;
       const gold = 160 + ch.tier * 90;
       P.gold += gold;

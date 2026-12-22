@@ -434,8 +434,8 @@ export const ASCENSION_ALTAR = {
 };
 
 export const PORTALS = [
-  { id: 'tomb', name: 'Cổ Mộ Hồn Thú', x: REGIONS[5].x + 3400, y: REGIONS[5].y + 1100, rec: 'Đề nghị: Trúc Cơ (cấp 10+)', color: '#a855f7', sprite: 'prop_portal' },
-  { id: 'hall', name: 'Hồn Điện Tổng Đàn', x: REGIONS[6].x + 3400, y: REGIONS[6].y + 980, rec: 'Đề nghị: Kim Đan (cấp 19+)', color: '#ef4444', sprite: 'prop_portal' },
+  { id: 'tomb', name: 'Cổ Mộ Hồn Thú', regionId: 5, x: REGIONS[5].x + 3400, y: REGIONS[5].y + 1100, rec: 'Đề nghị: Trúc Cơ (cấp 10+)', color: '#a855f7', sprite: 'prop_portal' },
+  { id: 'hall', name: 'Hồn Điện Tổng Đàn', regionId: 6, x: REGIONS[6].x + 3400, y: REGIONS[6].y + 980, rec: 'Đề nghị: Kim Đan (cấp 19+)', color: '#ef4444', sprite: 'prop_portal' },
   ...HIDDEN_DUNGEONS,
 ];
 

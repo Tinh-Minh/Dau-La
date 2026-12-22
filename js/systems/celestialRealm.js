@@ -1,14 +1,18 @@
 import { openPage, closeAllPages } from '../core/uiManager.js';
 import { CELESTIAL_HIDDEN_NPCS } from '../config/hiddenQuests.js';
 import { openNpcInteractionModal } from './relationship.js';
-import { ZONE_W, ZONE_H, realmLabel } from '../config/constants.js';
+import { realmLabel } from '../config/constants.js';
 import { assets, shouldFlipSprite } from '../core/assetLoader.js';
 import { audio } from '../core/audio.js';
 import { startTribulation } from './tribulation.js';
 import { recalcStats } from '../entities/player.js';
+import { resetOverworldMonstersToHome } from '../entities/enemy.js';
+import { grantTeleportGrace } from '../services/antiCheat.js';
+import { getSelfPlayerId } from '../services/realtimeMultiplayer.js';
 
-export const CELESTIAL_W = ZONE_W; // 4200 px
-export const CELESTIAL_H = ZONE_H; // 2800 px
+// Thánh Thiên Giới uses its own fixed 4200x2800 floating-island coordinate space (independent of overworld 50x ZONE_W/ZONE_H)
+export const CELESTIAL_W = 4200;
+export const CELESTIAL_H = 2800;
 
 // Floating Jade Islands in Thánh Thiên Giới (4200 x 2800)
 export const CELESTIAL_ISLANDS = [
@@ -218,6 +222,7 @@ export function enterCelestialRealm(G) {
   G.groundRings = [];
   G.P.x = CELESTIAL_RETURN_PORTAL.x + 110;
   G.P.y = CELESTIAL_RETURN_PORTAL.y;
+  grantTeleportGrace(getSelfPlayerId(G), 3000);
   G.P.med = false;
   G.P.absorbing = null;
   G.zn = 'Thánh Thiên Giới';
@@ -242,6 +247,8 @@ export function exitCelestialRealm(G, toCity = false) {
     G.P.x = cache.x;
     G.P.y = cache.y;
   }
+  grantTeleportGrace(getSelfPlayerId(G), 3000);
+  resetOverworldMonstersToHome(G.E);
   G.zn = toCity ? 'Thiên Thành' : 'Thần Vực Hỗn Nguyên';
   G.syncCompanions();
   G.FX.push({ k: 'r', x: G.P.x, y: G.P.y, r: 140, c: '#4dd0e1', life: 0.9, m: 0.9 });
