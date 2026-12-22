@@ -8,6 +8,9 @@ import {
 } from '../config/items.js';
 import { getWeaponAuraProfile } from './forging.js';
 import { useCraftedPill, canAlchemyAnywhere } from './alchemy.js';
+import { equipFishingRodById } from './lifeSkills.js';
+import { getTotalSeedCount } from './farming.js';
+import { isItemQuickAssignable, pinBagItemToQuickSlot, syncQuickUseBar } from './quickUse.js';
 import { MAX_LV, realmLabel, xpNeed } from '../config/constants.js';
 import { APPEARANCES } from '../config/souls.js';
 import { recalcStats, computeDaoHanh } from '../entities/player.js';
@@ -159,9 +162,11 @@ function renderInspectorHtml(G) {
   } else if (selectedRef.source === 'warehouse') {
     actions = `<button type="button" class="ui-btn ui-btn-gold" data-act="take_wh:${selectedRef.key}">⬅ Lấy ra túi</button>`;
   } else {
-    const primaryLabel = isGear ? 'Trang bị' : it.kind === 'pill_recipe' ? 'Học Công Thức' : it.kind === 'furnace' ? 'Trang Bị Đan Lô' : 'Sử dụng';
+    const primaryLabel = isGear ? 'Trang bị' : it.kind === 'pill_recipe' ? 'Học Công Thức' : it.kind === 'furnace' ? 'Trang Bị Đan Lô' : it.kind === 'fishing_rod' ? 'Trang Bị Cần' : it.kind === 'seed' ? 'Xem Hạt Giống' : 'Sử dụng';
+    const canPin = isItemQuickAssignable(it);
     actions = `
       <button type="button" class="ui-btn ui-btn-gold" data-act="use_bag:${selectedRef.key}"${!req.ok ? ' disabled' : ''}>${primaryLabel}</button>
+      ${canPin ? `<button type="button" class="ui-btn ui-btn-jade" data-act="pin_quick:${selectedRef.key}">📌 Ô Nhanh</button>` : ''}
       <button type="button" class="ui-btn ui-btn-sec" data-act="store_wh:${selectedRef.key}">Cất Kho</button>
       <button type="button" class="ui-btn ui-btn-danger" data-act="sell_bag:${selectedRef.key}">Bán (${it.price || 18} LT)</button>
     `;
@@ -571,6 +576,21 @@ function renderBag(G) {
           return;
         }
 
+        if (act.startsWith('pin_quick:')) {
+          const idx = +act.slice(10);
+          const res = pinBagItemToQuickSlot(P, idx);
+          if (res.ok) {
+            G.say(`📌 Đã gắn [${res.slot.fullName}] vào Ô Sử Dụng Nhanh #${res.slotIdx + 1}!`, 3);
+            audio.playPickup();
+            syncQuickUseBar(G, true);
+            G.autoSave();
+          } else {
+            G.say(res.error, 2.8);
+          }
+          renderBag(G);
+          return;
+        }
+
         if (act.startsWith('use_bag:')) {
           const idx = +act.slice(8);
           const it = P.bag[idx];
@@ -599,6 +619,18 @@ function renderBag(G) {
             it.stack = (it.stack || 1) - 1;
             if (it.stack <= 0) { P.bag.splice(idx, 1); selectedRef = null; }
             G.autoSave();
+            renderBag(G);
+          } else if (it.kind === 'fishing_rod') {
+            const res = equipFishingRodById(P, it.rodId);
+            if (!res.ok) { G.say(res.error, 2.8); return; }
+            G.say(`🎣 Đã trang bị [${res.rod.name}]! Ra bờ sông / ao Gia Viên để câu cá ngay.`, 3.2);
+            audio.playPickup();
+            syncQuickUseBar(G, true);
+            G.autoSave();
+            renderBag(G);
+          } else if (it.kind === 'seed') {
+            const cnt = getTotalSeedCount(P, it.cropId);
+            G.say(`🌱 Đang có ${cnt}× ${it.n}. Hãy gắn vào Ô Nhanh hoặc về Gia Viên lại gần ô đất để gieo!`, 3.5);
             renderBag(G);
           } else if (it.kind === 'furnace') {
             const f = FURNACES_32_BY_ID[it.furnaceId];

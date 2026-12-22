@@ -68,6 +68,8 @@ export function buildSavePayload(G) {
       companionMode: P.companionMode || 'follow',
       companionPillStorage: Array.isArray(P.companionPillStorage) ? P.companionPillStorage : [],
       companionAlchemyJobs: Array.isArray(P.companionAlchemyJobs) ? P.companionAlchemyJobs : [],
+      quickSlots: Array.isArray(P.quickSlots) ? P.quickSlots : [null, null, null, null],
+      shopStockState: P.shopStockState || {},
     },
     qi: G.qi, qs: G.qs, pr: G.pr, done: G.done,
     spared: G.spared, hdDead: G.hdDead, hdn: G.hdn,
@@ -159,6 +161,8 @@ export function migrateLoadedData(data) {
   data.P.bag = (data.P.bag || []).map(normalizeLegacyCraftedPill);
   data.P.companionPillStorage = data.P.companionPillStorage.map(normalizeLegacyCraftedPill);
   if (!Array.isArray(data.P.companionAlchemyJobs)) data.P.companionAlchemyJobs = [];
+  if (!Array.isArray(data.P.quickSlots) || data.P.quickSlots.length !== 4) data.P.quickSlots = [null, null, null, null];
+  if (!data.P.shopStockState || typeof data.P.shopStockState !== 'object') data.P.shopStockState = {};
   if (!Array.isArray(data.P.equippedSkills) || data.P.equippedSkills.length < 7) {
     data.P.equippedSkills = [...(data.P.equippedSkills || []), null, null, null, null, null, null, null].slice(0, 7);
   }

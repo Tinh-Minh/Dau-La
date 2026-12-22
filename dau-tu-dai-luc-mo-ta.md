@@ -191,3 +191,14 @@
 - **4 bậc Cần Câu Linh Bảo (`FISHING_RODS`, `openRodShopUI`):** *Cần Trúc Sơ Cấp (0 LT)*, *Cần Linh Mộc (150 LT)*, *Cần Băng Ngọc (480 LT)*, *Cần Thần Ngư Long Vương (1200 LT)*.
 - **NPC Thương Nhân Cần Câu độc quyền:** Tạo sprite riêng hoàn toàn mới **`assets/sprites/npc_rod_merchant.png`** (`192×192`, nền trong suốt), đăng ký trong `assetLoader.js`, đặt tại Thiên Thành (`1015, 1120`) trong `worldData.js` và nối menu `story.js` → `openRodShopUI`.
 - **Kiểm chứng:** `6/6` file qua `node --check`, unit-test Node ESM PASS, test trực tiếp Chrome (`G.openRodShop()` **PASS `overflowPx: 0`**, `npc_rod_merchant.png` HTTP `200`, **0 lỗi Console**, **0 lỗi mạng**).
+
+
+### N. Tồn Kho Giới Hạn + Thời Gian Làm Mới, Mua Vào Túi Trước Khi Dùng & Thanh Sử Dụng Nhanh (4 Ô)
+- **Hệ thống tồn kho & làm mới (`js/systems/shopStock.js`):** Quản lý số lượng tối đa & đếm ngược thời gian restock thực (`P.shopStockState`) — hết hàng khóa mua kèm đếm ngược (`7p59s`, `45s`...), hết giờ tự động nhập mới.
+- **Mua vào Túi đồ trước khi sử dụng (`js/systems/lifeSkills.js`, `js/systems/farming.js`, `js/systems/shopBag.js`):**
+  - **Cần Câu:** *Cần Linh Mộc (`3/3`, `180s`)*, *Cần Băng Ngọc (`2/2`, `300s`)*, *Cần Thần Ngư Long Vương (`1/1`, `480s`)*. Mua xong nằm trong **`P.bag`** (`kind: 'fishing_rod'`), **không tự động trang bị** — kiểm tra đầy túi (`125/125`) & tồn kho trước khi trừ tiền.
+  - **Hạt Giống:** Nông sản (`10/10`, `90s`), Dược liệu (`4–6`, `150–240s`). Mua xong nằm trong **`P.bag`** (`kind: 'seed'`), hỗ trợ đọc gộp cả hạt cũ trong `hs.seeds`.
+- **Thanh Sử Dụng Nhanh 4 ô trên màn hình chính (`js/systems/quickUse.js`, `index.html`, `css/hud-jx2.css`, `js/core/saveSystem.js`, `js/core/game.js`):**
+  - Lưu bền vững `P.quickSlots`, gắn trực tiếp từ Túi Đồ qua nút **`📌 Ô Nhanh`** cho **Cần câu, Hạt giống, Đan dược, Đan Lô**.
+  - 1 chạm ngay màn hình chính để đổi cần câu, gieo nhanh hạt giống khi đứng cạnh ô đất Gia Viên, hoặc uống đan dược không cần mở túi.
+- **Kiểm chứng:** `7/7` file qua `node --check`, unit-test Node ESM PASS, test Chrome (`#quickUseBar` **PASS không đè HUD/Chat**, Rod Shop hiện `Kho: 3/3`, `2/2`, `1/1`, **0 lỗi Console**, **0 lỗi mạng**).

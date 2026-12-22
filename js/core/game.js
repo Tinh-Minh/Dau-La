@@ -35,6 +35,7 @@ import { initWorldChatUI } from '../systems/chatUI.js';
 import { createArenaState, updateArena, openArenaModal, finishPlayerArenaDuel } from '../systems/arena.js';
 import { HOMESTEAD_W, HOMESTEAD_H, getHomesteadColliders, enterHomestead, exitHomestead, openHomesteadManageModal, getHomesteadVeinMultiplier } from '../systems/homestead.js';
 import { startFishingMiniGame, updateInWorldFishing, pullInWorldFishing, openRodShopUI } from '../systems/lifeSkills.js';
+import { bindQuickUseBar, syncQuickUseBar, triggerQuickSlot } from '../systems/quickUse.js';
 import { arenaService } from '../services/arenaService.js';
 import { createCompanion, updateCompanions } from '../entities/companion.js';
 import { updateCompanionAutoTrain, setCompanionMode, syncActiveTrainRetinue } from '../systems/companionTrain.js';
@@ -178,6 +179,7 @@ G.openArena = () => openArenaModal(G);
 G.openHomestead = () => (G.inHomestead ? openHomesteadManageModal(G) : (G.P?.homestead?.landTier ? enterHomestead(G) : openHomesteadManageModal(G)));
 G.startFishing = () => startFishingMiniGame(G);
 G.openRodShop = () => openRodShopUI(G);
+G.triggerQuickSlot = (i) => triggerQuickSlot(G, i);
 G.openSect = () => openSectModal(G);
 G.openFamily = () => openFamilyModal(G);
 G.addMaterial = (kind, qty = 1) => addItemToBag(G.P, makeMaterial(kind, qty));
@@ -1277,6 +1279,7 @@ function update(dt) {
 
   G.E = G.E.filter((e) => !e.dead);
   updateFX(G.FX, dt);
+  syncQuickUseBar(G);
   G.mt -= dt;
 
   // Smooth Camera Center & Zoom Lerp (0.10x to 3.0x)
@@ -1318,6 +1321,7 @@ document.getElementById('topTools')?.addEventListener('click', (ev) => {
   else if (b.dataset.k === 'family') G.openFamily();
 });
 initWorldChatUI(G);
+bindQuickUseBar(G);
 if (typeof window !== 'undefined') window.G = G;
 assets.loadAll();
 initAutoUpdater(G);

@@ -1,4 +1,5 @@
 import { openPage, showToast } from '../core/uiManager.js';
+import { getShopStockEntry, consumeShopStock, formatRestockCountdown } from './shopStock.js';
 import { rollDivineManualDrop } from '../config/divineManuals50.js';
 import { rollPillRecipeDrop } from '../config/pillRecipes100.js';
 import { rollDivineFurnaceDiscovery } from '../config/furnaces.js';
@@ -67,6 +68,8 @@ export const FISHING_RODS = [
     name: 'Cần Linh Mộc',
     tier: 1,
     price: 150,
+    maxStock: 3,
+    restockSec: 180,
     speedMult: 0.86,
     zoneMult: 1.22,
     rareBonus: 0.06,
@@ -79,6 +82,8 @@ export const FISHING_RODS = [
     name: 'Cần Băng Ngọc',
     tier: 2,
     price: 480,
+    maxStock: 2,
+    restockSec: 300,
     speedMult: 0.76,
     zoneMult: 1.38,
     rareBonus: 0.14,
@@ -91,6 +96,8 @@ export const FISHING_RODS = [
     name: 'Cần Thần Ngư Long Vương',
     tier: 3,
     price: 1200,
+    maxStock: 1,
+    restockSec: 480,
     speedMult: 0.66,
     zoneMult: 1.55,
     rareBonus: 0.24,
@@ -162,22 +169,63 @@ export function getActiveFishingRod(P) {
   return FISHING_RODS.find((r) => r.id === ls.activeRodId) || FISHING_RODS[0];
 }
 
-export function buyFishingRod(P, rodId, discount = 1.0) {
+export function equipFishingRodById(P, rodId) {
   const ls = ensureLifeSkills(P);
   if (!Array.isArray(ls.ownedRods)) ls.ownedRods = ['rod_bamboo'];
   const def = FISHING_RODS.find((r) => r.id === rodId);
   if (!def) return { ok: false, error: 'Cần câu không tồn tại.' };
-  if (ls.ownedRods.includes(rodId)) {
-    ls.activeRodId = rodId;
+  const inBag = Array.isArray(P.bag) && P.bag.some((x) => x && x.kind === 'fishing_rod' && x.rodId === rodId);
+  if (!ls.ownedRods.includes(rodId) && !inBag && rodId !== 'rod_bamboo') {
+    return { ok: false, error: `Bạn chưa sở hữu ${def.name} trong Túi Đồ!` };
+  }
+  if (!ls.ownedRods.includes(rodId)) ls.ownedRods.push(rodId);
+  ls.activeRodId = rodId;
+  return { ok: true, equipped: true, rod: def };
+}
+
+export function buyFishingRod(P, rodId, discount = 1.0, nowMs = Date.now()) {
+  const ls = ensureLifeSkills(P);
+  if (!Array.isArray(ls.ownedRods)) ls.ownedRods = ['rod_bamboo'];
+  const def = FISHING_RODS.find((r) => r.id === rodId);
+  if (!def) return { ok: false, error: 'Cần câu không tồn tại.' };
+
+  // Default bamboo rod can be re-equipped free anytime
+  if (def.price <= 0) {
+    ls.activeRodId = def.id;
     return { ok: true, equipped: true, rod: def };
+  }
+
+  // Transaction safety: check stock & bag capacity BEFORE deducting gold!
+  const stockCheck = getShopStockEntry(P, 'rod_shop', rodId, def.maxStock || 2, def.restockSec || 240, nowMs);
+  if (stockCheck.outOfStock) {
+    return { ok: false, error: `Hết hàng! ${def.name} làm mới sau ${formatRestockCountdown(stockCheck.remSec)}.` };
+  }
+  if (Array.isArray(P.bag) && P.bag.length >= 125) {
+    return { ok: false, error: 'Túi đồ đã đầy (125/125)! Hãy bán hoặc vứt bớt đồ cũ trước khi mua cần mới.' };
   }
   const cost = Math.max(1, Math.round(def.price * discount));
   if ((P.gold || 0) < cost) return { ok: false, error: `Cần ${cost} Linh Thạch mua ${def.name}.` };
+
+  const cRes = consumeShopStock(P, 'rod_shop', rodId, 1, def.maxStock || 2, def.restockSec || 240, nowMs);
+  if (!cRes.ok) return { ok: false, error: cRes.error };
+
   P.gold -= cost;
-  ls.ownedRods.push(rodId);
-  ls.activeRodId = rodId;
-  audio.playLevelUp?.();
-  return { ok: true, bought: true, cost, rod: def };
+  if (!Array.isArray(P.bag)) P.bag = [];
+  const rodItem = {
+    uid: `rod_${rodId}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+    n: def.name,
+    s: 'consumable',
+    kind: 'fishing_rod',
+    rodId: def.id,
+    t: def.tier,
+    price: Math.max(10, Math.round(def.price * 0.45)),
+    icon: 'ico_fishing_rod',
+    stack: 1,
+    desc: `${def.desc} · Mở Túi Đồ bấm "Trang bị" hoặc gắn vào Ô Sử Dụng Nhanh!`,
+  };
+  P.bag.push(rodItem);
+  audio.playPickup?.();
+  return { ok: true, bought: true, cost, rod: def, item: rodItem, stockInfo: cRes.info };
 }
 
 export function openRodShopUI(G, discount = 1.0) {
@@ -186,20 +234,25 @@ export function openRodShopUI(G, discount = 1.0) {
     if (!Array.isArray(ls.ownedRods)) ls.ownedRods = ['rod_bamboo'];
     const active = getActiveFishingRod(G.P);
     const rows = FISHING_RODS.map((rod) => {
-      const owned = ls.ownedRods.includes(rod.id);
       const isEq = active.id === rod.id;
+      const inBag = (G.P.bag || []).some((x) => x && x.kind === 'fishing_rod' && x.rodId === rod.id);
       const price = Math.max(1, Math.round(rod.price * discount));
+      const st = rod.price > 0 ? getShopStockEntry(G.P, 'rod_shop', rod.id, rod.maxStock || 2, rod.restockSec || 240) : null;
+      const stockTxt = st
+        ? (st.outOfStock
+            ? `<span style="color:#ff9e98">Hết hàng · Làm mới sau ${formatRestockCountdown(st.remSec)}</span>`
+            : `Kho: <b>${st.stock}/${st.maxStock}</b>${st.remSec > 0 ? ` · Làm mới: ${formatRestockCountdown(st.remSec)}` : ''}`)
+        : 'Cần mặc định (vô hạn)';
       return `<div class="ui-city-item" style="border-left:3px solid ${rod.color}">
         <div class="ui-city-info">
-          <div class="ui-city-name" style="color:${rod.color}">${rod.name} ${isEq ? '· <span style="color:#7bf0a8;font-size:11.5px">(Đang dùng)</span>' : ''}</div>
+          <div class="ui-city-name" style="color:${rod.color}">${rod.name} ${isEq ? '· <span style="color:#7bf0a8;font-size:11.5px">(Đang dùng)</span>' : inBag ? '· <span style="color:#ffe082;font-size:11.5px">(Có trong túi)</span>' : ''}</div>
           <div class="ui-city-sub">${rod.desc}</div>
+          <div class="ui-city-sub" style="margin-top:2px">${stockTxt}</div>
         </div>
         <div style="flex-shrink:0">
-          ${isEq
-            ? '<span class="ui-page-pill active" style="padding:4px 10px;font-size:11.5px">✓ Đang trang bị</span>'
-            : owned
-              ? `<button type="button" class="ui-btn ui-btn-xs ui-btn-jade rod-act-btn" data-id="${rod.id}">Trang bị</button>`
-              : `<button type="button" class="ui-btn ui-btn-xs ui-btn-gold rod-act-btn" data-id="${rod.id}">Mua (${price} LT)</button>`}
+          ${rod.price <= 0
+            ? (isEq ? '<span class="ui-page-pill active" style="padding:4px 10px;font-size:11.5px">✓ Đang dùng</span>' : `<button type="button" class="ui-btn ui-btn-xs ui-btn-jade rod-eq-btn" data-id="${rod.id}">Dùng lại</button>`)
+            : `<button type="button" class="ui-btn ui-btn-xs ui-btn-gold rod-act-btn" data-id="${rod.id}"${st?.outOfStock ? ' disabled' : ''}>${st?.outOfStock ? 'Hết hàng' : `Mua (${price} LT)`}</button>`}
         </div>
       </div>`;
     }).join('');
@@ -207,17 +260,25 @@ export function openRodShopUI(G, discount = 1.0) {
       id: 'fishing_rod_shop',
       icon: '🎣',
       title: 'Cửa Hàng Cần Câu — Thương Nhân Cần Câu',
-      subtitle: `Cần đang dùng: ${active.name} · Nghề Câu Cá Cấp ${ls.fishing.lv}/10${discount < 1 ? ' · Giảm 10% Hảo Cảm!' : ''}`,
+      subtitle: `Đồ mua vào nằm trong Túi Đồ (I) · Tự trang bị hoặc gắn vào Ô Nhanh!`,
       theme: 'ink',
-      bodyHtml: `<section class="ui-panel" style="max-width:680px;margin:0 auto"><div class="ui-panel-title">🎣 4 Bậc Cần Câu Linh Bảo</div><div style="display:flex;flex-direction:column;gap:8px">${rows}</div></section>`,
+      bodyHtml: `<section class="ui-panel" style="max-width:720px;margin:0 auto"><div class="ui-panel-title">🎣 4 Bậc Cần Câu Linh Bảo (Số lượng có hạn · Có thời gian làm mới)</div><div style="display:flex;flex-direction:column;gap:8px">${rows}</div></section>`,
       footerRightHtml: `<button type="button" class="ui-btn ui-btn-sec" data-page-close="1">Đóng (ESC)</button>`,
       onMount: (pageEl) => {
+        pageEl.querySelectorAll('.rod-eq-btn').forEach((b) => {
+          b.onclick = () => {
+            equipFishingRodById(G.P, b.dataset.id);
+            showToast('✓ Đã chuyển về Cần Trúc Sơ Cấp!', 'success');
+            G.autoSave?.();
+            render();
+          };
+        });
         pageEl.querySelectorAll('.rod-act-btn').forEach((b) => {
           b.onclick = () => {
             const res = buyFishingRod(G.P, b.dataset.id, discount);
             if (!res.ok) showToast(res.error, 'error');
             else {
-              showToast(res.bought ? `🎣 Đã mua & trang bị ${res.rod.name} (-${res.cost} LT)!` : `✓ Đã trang bị ${res.rod.name}!`, 'success');
+              showToast(`🎒 Đã mua [${res.rod.name}] (-${res.cost} LT) → đã cất vào Túi Đồ! Bấm "Sử dụng" trong túi hoặc gắn Ô Nhanh.`, 'success', 4200);
               G.autoSave?.();
             }
             render();

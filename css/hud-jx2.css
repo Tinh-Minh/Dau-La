@@ -214,6 +214,70 @@
   color: #fff8e1 !important;
 }
 
+/* Main-Screen Quick-Use Bar (4 slots: Rods, Seeds, Pills, Furnaces) */
+#quickUseBar {
+  position: fixed;
+  right: 14px;
+  bottom: 72px;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  background: linear-gradient(180deg, rgba(24, 52, 86, 0.90), rgba(14, 34, 58, 0.94));
+  border: 1.5px solid rgba(132, 188, 235, 0.65);
+  border-radius: 10px;
+  box-shadow: 0 4px 16px rgba(6, 18, 36, 0.55);
+}
+#quickUseBar .qub-lbl {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #ffe082;
+  margin-right: 2px;
+}
+#quickUseBar button[data-qslot] {
+  position: relative;
+  width: 58px !important;
+  height: 34px !important;
+  border-radius: 6px !important;
+  border: 1px solid rgba(132, 188, 235, 0.55) !important;
+  background: rgba(31, 68, 108, 0.88) !important;
+  color: #edf5ff !important;
+  padding: 2px 4px !important;
+  display: flex !important;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+#quickUseBar button[data-qslot].is-empty {
+  opacity: 0.65;
+  border-style: dashed !important;
+}
+#quickUseBar button[data-qslot].is-active {
+  border-color: #69f0ae !important;
+  box-shadow: 0 0 8px rgba(105, 240, 174, 0.55) !important;
+}
+#quickUseBar .qs-lbl {
+  font-size: 9.5px;
+  font-weight: 700;
+  max-width: 52px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#quickUseBar .qs-cnt {
+  position: absolute;
+  top: 1px;
+  right: 3px;
+  font-size: 8.5px;
+  font-weight: 800;
+  color: #ffe082;
+}
+body.ui-page-open #quickUseBar {
+  display: none !important;
+}
+
 /* 5. WORLD CHAT BOX (#worldChat) — Góc dưới-trái chuẩn VLTK 2.0 */
 #worldChat {
   left: 12px !important;

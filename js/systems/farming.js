@@ -1,4 +1,5 @@
 import { openPage, closeAllPages, showToast } from '../core/uiManager.js';
+import { getShopStockEntry, consumeShopStock, formatRestockCountdown } from './shopStock.js';
 import { makeMaterial, addItemToBag } from '../config/items.js';
 import { audio } from '../core/audio.js';
 
@@ -184,17 +185,42 @@ export function tillPlot(P, plotIdx) {
   return { ok: true, plot };
 }
 
-export function plantSeedOnPlot(P, plotIdx, cropId, nowMs = Date.now()) {
+export function getTotalSeedCount(P, cropId) {
+  if (!P || !cropId) return 0;
   const hs = ensureFarmState(P);
+  const bagCnt = Array.isArray(P.bag)
+    ? P.bag.filter((x) => x && x.kind === 'seed' && x.cropId === cropId).reduce((s, x) => s + (x.stack || 1), 0)
+    : 0;
+  return bagCnt + (hs.seeds[cropId] || 0);
+}
+
+export function consumeOneSeed(P, cropId) {
+  if (Array.isArray(P.bag)) {
+    const idx = P.bag.findIndex((x) => x && x.kind === 'seed' && x.cropId === cropId && (x.stack || 1) > 0);
+    if (idx >= 0) {
+      P.bag[idx].stack = (P.bag[idx].stack || 1) - 1;
+      if (P.bag[idx].stack <= 0) P.bag.splice(idx, 1);
+      return true;
+    }
+  }
+  const hs = ensureFarmState(P);
+  if ((hs.seeds[cropId] || 0) > 0) {
+    hs.seeds[cropId] -= 1;
+    return true;
+  }
+  return false;
+}
+
+export function plantSeedOnPlot(P, plotIdx, cropId, nowMs = Date.now()) {
   const plots = syncFarmPlots(P);
   const plot = plots[plotIdx];
   const def = CROP_DEFS[cropId];
   if (!plot || !def) return { ok: false, error: 'Ô đất hoặc hạt giống không hợp lệ.' };
   if (plot.state === 'empty') plot.state = 'tilled';
   if (plot.state !== 'tilled') return { ok: false, error: 'Ô đất này đang trồng cây khác.' };
-  if ((hs.seeds[cropId] || 0) <= 0) return { ok: false, error: `Bạn đã hết hạt giống ${def.name}.` };
+  if (getTotalSeedCount(P, cropId) <= 0) return { ok: false, error: `Bạn đã hết hạt giống ${def.name}.` };
 
-  hs.seeds[cropId] -= 1;
+  consumeOneSeed(P, cropId);
   plot.state = 'planted';
   plot.cropId = cropId;
   plot.plantedAt = nowMs;
@@ -336,16 +362,53 @@ export function harvestPlot(P, plotIdx, nowMs = Date.now(), rng = Math.random) {
   return { ok: true, harvested, rarity };
 }
 
-export function buySeed(P, cropId, qty = 1, discount = 1.0) {
-  const hs = ensureFarmState(P);
+export function buySeed(P, cropId, qty = 1, discount = 1.0, nowMs = Date.now()) {
   const def = CROP_DEFS[cropId];
   if (!def || qty < 1) return { ok: false, error: 'Hạt giống không hợp lệ.' };
+
+  const maxStock = def.branch === 'herb' ? (def.seedPrice >= 110 ? 4 : 6) : 10;
+  const restockSec = def.branch === 'herb' ? (def.seedPrice >= 110 ? 240 : 150) : 90;
   const cost = Math.max(1, Math.round(def.seedPrice * qty * discount));
+
+  // Check stock & bag space BEFORE charging gold!
+  const stockCheck = getShopStockEntry(P, 'seed_shop', cropId, maxStock, restockSec, nowMs);
+  if (stockCheck.stock < qty) {
+    return {
+      ok: false,
+      error: stockCheck.outOfStock
+        ? `Hết hàng! Làm mới sau ${formatRestockCountdown(stockCheck.remSec)}.`
+        : `Chỉ còn ${stockCheck.stock}/${stockCheck.maxStock} hạt (làm mới sau ${formatRestockCountdown(stockCheck.remSec)}).`,
+    };
+  }
+  if (!Array.isArray(P.bag)) P.bag = [];
+  const existing = P.bag.find((x) => x && x.kind === 'seed' && x.cropId === cropId);
+  if (!existing && P.bag.length >= 125) {
+    return { ok: false, error: 'Túi đồ đã đầy (125/125)! Hãy bán hoặc cất bớt đồ trước khi mua hạt giống.' };
+  }
   if ((P.gold || 0) < cost) return { ok: false, error: `Không đủ ${cost} Linh Thạch.` };
+
+  const cRes = consumeShopStock(P, 'seed_shop', cropId, qty, maxStock, restockSec, nowMs);
+  if (!cRes.ok) return { ok: false, error: cRes.error };
+
   P.gold -= cost;
-  hs.seeds[cropId] = (hs.seeds[cropId] || 0) + qty;
+  if (existing) {
+    existing.stack = (existing.stack || 1) + qty;
+  } else {
+    P.bag.push({
+      uid: `seed_${cropId}_${Date.now().toString(36)}`,
+      n: `Hạt Giống ${def.name}`,
+      s: 'consumable',
+      kind: 'seed',
+      cropId,
+      t: def.branch === 'herb' ? 2 : 1,
+      price: Math.max(4, Math.round(def.seedPrice * 0.5)),
+      icon: 'crop_stage_0',
+      stack: qty,
+      desc: `${def.desc} · Gắn vào Ô Nhanh hoặc lại gần ô đất Gia Viên để gieo!`,
+    });
+  }
   audio.playPickup?.();
-  return { ok: true, cost, count: hs.seeds[cropId] };
+  return { ok: true, cost, count: getTotalSeedCount(P, cropId), stockInfo: cRes.info };
 }
 
 // Livestock: Spirit Chicken (eggs every 90s) & Spirit Koi (pearls every 120s)
@@ -405,15 +468,22 @@ export function openSeedShopUI(G, discount = 1.0, onBack = null) {
 
     const renderRow = (c) => {
       const price = Math.max(1, Math.round(c.seedPrice * discount));
-      const owned = hs.seeds[c.id] || 0;
+      const owned = getTotalSeedCount(G.P, c.id);
+      const maxStock = c.branch === 'herb' ? (c.seedPrice >= 110 ? 4 : 6) : 10;
+      const restockSec = c.branch === 'herb' ? (c.seedPrice >= 110 ? 240 : 150) : 90;
+      const st = getShopStockEntry(G.P, 'seed_shop', c.id, maxStock, restockSec);
+      const stockTxt = st.outOfStock
+        ? `<span style="color:#ff9e98">Hết hàng · Làm mới: ${formatRestockCountdown(st.remSec)}</span>`
+        : `Kho: <b>${st.stock}/${st.maxStock}</b>${st.remSec > 0 ? ` · Làm mới: ${formatRestockCountdown(st.remSec)}` : ''}`;
       return `<div class="ui-city-item" style="border-left:3px solid ${c.branch === 'herb' ? '#26a69a' : '#ffb300'}">
         <div class="ui-city-info">
-          <div class="ui-city-name">${c.name} <span style="font-size:11.5px;color:#524331">(Đang có: ${owned})</span></div>
+          <div class="ui-city-name">${c.name} <span style="font-size:11.5px;color:#9bd6ff">(Có: ${owned})</span></div>
           <div class="ui-city-sub">${c.desc}</div>
+          <div class="ui-city-sub">${stockTxt}</div>
         </div>
         <div style="display:flex;gap:6px;flex-shrink:0">
-          <button type="button" class="ui-btn ui-btn-xs ui-btn-jade buy-seed-btn" data-id="${c.id}" data-qty="1">Mua 1 (${price} LT)</button>
-          <button type="button" class="ui-btn ui-btn-xs ui-btn-gold buy-seed-btn" data-id="${c.id}" data-qty="5">×5 (${price * 5} LT)</button>
+          <button type="button" class="ui-btn ui-btn-xs ui-btn-jade buy-seed-btn" data-id="${c.id}" data-qty="1"${st.stock < 1 ? ' disabled' : ''}>Mua 1 (${price} LT)</button>
+          <button type="button" class="ui-btn ui-btn-xs ui-btn-gold buy-seed-btn" data-id="${c.id}" data-qty="5"${st.stock < 5 ? ' disabled' : ''}>×5 (${price * 5} LT)</button>
         </div>
       </div>`;
     };
@@ -468,12 +538,12 @@ export function openPlotActionModal(G, plotIdx) {
 
     let bodyHtml = '';
     if (plot.state === 'empty' || plot.state === 'tilled') {
-      const avail = CROP_LIST.filter((c) => (hs.seeds[c.id] || 0) > 0);
+      const avail = CROP_LIST.filter((c) => getTotalSeedCount(G.P, c.id) > 0);
       const listHtml = avail.length
         ? avail.map((c) => `<div class="ui-city-item">
             <div class="ui-city-info">
               <div class="ui-city-name">${c.name} <span style="font-size:11px;color:#9bd6ff">(${c.branch === 'herb' ? 'Dược Liệu' : 'Nông Sản'})</span></div>
-              <div class="ui-city-sub">Thời gian lớn: <b>${c.growSec}s</b> · Đang có: <b>${hs.seeds[c.id]}</b> hạt</div>
+              <div class="ui-city-sub">Thời gian lớn: <b>${c.growSec}s</b> · Đang có: <b>${getTotalSeedCount(G.P, c.id)}</b> hạt</div>
             </div>
             <button type="button" class="ui-btn ui-btn-xs ui-btn-jade plant-seed-btn" data-id="${c.id}">${plot.state === 'empty' ? '⛏️ Cuốc & Gieo' : '🌱 Gieo hạt'}</button>
           </div>`).join('')
