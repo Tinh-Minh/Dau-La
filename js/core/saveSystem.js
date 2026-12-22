@@ -81,6 +81,7 @@ export function buildSavePayload(G) {
     dungeonsCleared: G.dungeonsCleared || {},
     hiddenDungeonsCleared: G.hiddenDungeonsCleared || {},
     thunderPillarsLit: Array.isArray(G.thunderPillarsLit) ? G.thunderPillarsLit : [],
+    portalStates: (G.portalStates && typeof G.portalStates === 'object') ? G.portalStates : {},
     unlockedCities: Array.isArray(G.unlockedCities) ? G.unlockedCities : [0],
     worldClock: G.worldClock ? { totalMinutes: G.worldClock.totalMinutes } : null,
   };
@@ -125,6 +126,7 @@ export function migrateLoadedData(data) {
   if (data.P.ascended == null) data.P.ascended = (data.P.lv || 1) >= 82;
   if (!data.hiddenDungeonsCleared) data.hiddenDungeonsCleared = {};
   if (!Array.isArray(data.thunderPillarsLit)) data.thunderPillarsLit = [];
+  if (!data.portalStates || typeof data.portalStates !== 'object') data.portalStates = {};
   if (!data.P.relationships) data.P.relationships = {};
   if (!data.P.npcMemories) data.P.npcMemories = {};
   if (!data.P.reputation) data.P.reputation = { merchant: 0, alchemy: 0, forging: 0, righteous: 0, infamy: 0, wanted: 0 };

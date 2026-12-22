@@ -5,6 +5,7 @@ import { drawDayNightTint } from '../systems/worldClock.js';
 import { SECT_OVERWORLD_GATE, renderSectWorld } from '../systems/sectSystem.js';
 import { HOMESTEAD_OVERWORLD_GATE, renderHomesteadWorld } from '../systems/homestead.js';
 import { renderGatherNodes, renderInWorldFishing } from '../systems/lifeSkills.js';
+import { isPortalClosed, getPortalCoords } from '../systems/portalManager.js';
 import {
   REGIONS,
   BRIDGES,
@@ -1219,21 +1220,37 @@ export function renderWorld(ctx, G, VW, VH, now) {
       }
 
       for (const p of PORTALS) {
-        if (p.x < vLeft - 100 || p.x > vRight + 100 || p.y < vTop - 100 || p.y > vBottom + 100) continue;
+        if (isPortalClosed(G, p.id)) continue;
+        const pos = getPortalCoords(G, p);
+        if (pos.x < vLeft - 120 || pos.x > vRight + 120 || pos.y < vTop - 120 || pos.y > vBottom + 120) continue;
         const locked = p.requiresPillars && (G.thunderPillarsLit || []).length < 3;
         ctx.save();
         if (locked) ctx.globalAlpha = 0.55;
-        assets.drawSprite(ctx, p.sprite || 'prop_portal', p.x, p.y, 96, 96, false, () => {
-          ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, 28, 0, Math.PI * 2); ctx.fill();
+        assets.drawSprite(ctx, p.sprite || 'prop_portal', pos.x, pos.y, 96, 96, false, () => {
+          ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(pos.x, pos.y, 28, 0, Math.PI * 2); ctx.fill();
         });
         ctx.restore();
-        ctx.fillStyle = locked ? '#b0bec5' : '#fff';
+        const title = locked ? `🔒 ${p.name}` : p.name;
+        const sub = locked ? `Kích hoạt 3 Trụ Lôi (${(G.thunderPillarsLit || []).length}/3)` : `[E] Vào · ${p.rec}`;
+        ctx.save();
         ctx.font = '700 12px system-ui, sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(locked ? `🔒 ${p.name}` : p.name, p.x, p.y - 52);
-        ctx.fillStyle = locked ? '#ffab91' : '#fde68a';
+        const tw = Math.ceil(ctx.measureText(title).width) + 12;
+        ctx.fillStyle = 'rgba(10, 14, 24, 0.78)';
+        ctx.beginPath();
+        ctx.roundRect(pos.x - tw / 2, pos.y - 64, tw, 18, 4);
+        ctx.fill();
+        ctx.fillStyle = locked ? '#b0bec5' : '#fff';
+        ctx.fillText(title, pos.x, pos.y - 51);
         ctx.font = '10px system-ui, sans-serif';
-        ctx.fillText(locked ? `Kích hoạt 3 Trụ Lôi (${(G.thunderPillarsLit || []).length}/3)` : `[E] Vào · ${p.rec}`, p.x, p.y + 54);
+        const sw = Math.ceil(ctx.measureText(sub).width) + 10;
+        ctx.fillStyle = 'rgba(10, 14, 24, 0.72)';
+        ctx.beginPath();
+        ctx.roundRect(pos.x - sw / 2, pos.y + 44, sw, 15, 4);
+        ctx.fill();
+        ctx.fillStyle = locked ? '#ffab91' : '#fde68a';
+        ctx.fillText(sub, pos.x, pos.y + 55);
+        ctx.restore();
       }
 
       for (const d of (G.groundDetails || [])) {

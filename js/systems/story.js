@@ -10,6 +10,7 @@ import { openSeedShopUI } from './farming.js';
 import { findNearestGatherNode, gatherFromNode, openCookingUI, openCaravanUI, openRodShopUI, rollLifeSkillRareDrops } from './lifeSkills.js';
 import { MAIN_QUESTS, SIDE_QUESTS } from '../config/quests.js';
 import { NPCS, PORTALS, LINH_MACH, TRIBULATION_GROUND, REGIONS, HD, TN, RUMORS, THUNDER_PILLARS, ASCENSION_ALTAR } from '../config/worldData.js';
+import { isPortalClosed, getPortalCoords, getPortalRemainingSec } from './portalManager.js';
 import { makeItem, makeMaterial, makeConsumable, addItemToBag } from '../config/items.js';
 import { spawnHacDaoPhu } from '../entities/enemy.js';
 import { findNearestNPC } from '../entities/npc.js';
@@ -121,11 +122,26 @@ export function interact(G) {
       enterSectMap(G);
       return;
     }
-    // 1b. Homestead Overworld Gate & Safe Gathering Nodes
+    // 1b. Homestead Overworld Gate
     if (Math.hypot(G.P.x - HOMESTEAD_OVERWORLD_GATE.x, G.P.y - HOMESTEAD_OVERWORLD_GATE.y) < HOMESTEAD_OVERWORLD_GATE.r) {
       enterHomestead(G);
       return;
     }
+
+    // 1c. Overworld dungeon portals (prioritized BEFORE gather nodes, generous 120px radius!)
+    for (const p of PORTALS) {
+      if (isPortalClosed(G, p.id)) continue;
+      const pos = getPortalCoords(G, p);
+      if (Math.hypot(G.P.x - pos.x, G.P.y - pos.y) < 120) {
+        if (p.requiresPillars && (G.thunderPillarsLit || []).length < 3) {
+          G.say(`⚡ Lôi Đế Cổ Điện đang bị phong ấn! Hãy kích hoạt đủ 3 Trụ Lôi Cổ xung quanh (${(G.thunderPillarsLit || []).length}/3).`, 4.5);
+          return;
+        }
+        G.enterDungeon(p.id);
+        return;
+      }
+    }
+
     const gNode = findNearestGatherNode(G.P, 84);
     if (gNode) {
       const gRes = gatherFromNode(G.P, gNode);
@@ -173,17 +189,7 @@ export function interact(G) {
       }
     }
 
-    // 3. Overworld dungeon portals (2 legacy + 8 Hidden Dungeons)
-    for (const p of PORTALS) {
-      if (Math.hypot(G.P.x - p.x, G.P.y - p.y) < 76) {
-        if (p.requiresPillars && (G.thunderPillarsLit || []).length < 3) {
-          G.say(`⚡ Lôi Đế Cổ Điện đang bị phong ấn! Hãy kích hoạt đủ 3 Trụ Lôi Cổ xung quanh (${(G.thunderPillarsLit || []).length}/3).`, 4.5);
-          return;
-        }
-        G.enterDungeon(p.id);
-        return;
-      }
-    }
+    // 3. Portals already checked with higher priority above
   }
 
   // 4. Nearest Spirit Ring drop -> Absorb!
@@ -697,7 +703,9 @@ export function findClickableNpcAt(G, wx, wy, zoom = 1) {
 
   // 7. Overworld Portals (Dungeons) & Teleport Arrays
   for (const p of PORTALS) {
-    consider('portal', p, p.x, p.y, objHitR, p.name || 'Cổng Bí Cảnh', 38);
+    if (isPortalClosed(G, p.id)) continue;
+    const pos = getPortalCoords(G, p);
+    consider('portal', p, pos.x, pos.y, objHitR + 14, p.name || 'Cổng Bí Cảnh', 42);
   }
   if (!best) {
     for (const r of REGIONS) {
@@ -762,8 +770,13 @@ export function interactWithClickableTarget(G, target) {
       return true;
     case 'portal': {
       const p = target.obj;
-      if (G.P.lv < (p.minLv || 1)) {
-        G.say(`Cần đạt cấp ${p.minLv} mới có thể tiến vào ${p.name}!`, 3.5);
+      if (isPortalClosed(G, p.id)) {
+        const sec = getPortalRemainingSec(G, p.id);
+        G.say(`🌀 Bí Cảnh [${p.name}] đang tạm đóng, tái xuất sau ${sec}s.`, 3.5);
+        return true;
+      }
+      if (p.requiresPillars && (G.thunderPillarsLit || []).length < 3) {
+        G.say(`⚡ Lôi Đế Cổ Điện đang bị phong ấn! Hãy kích hoạt đủ 3 Trụ Lôi Cổ xung quanh (${(G.thunderPillarsLit || []).length}/3).`, 4.5);
         return true;
       }
       G.enterDungeon(p.id);

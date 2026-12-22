@@ -202,3 +202,22 @@
   - Lưu bền vững `P.quickSlots`, gắn trực tiếp từ Túi Đồ qua nút **`📌 Ô Nhanh`** cho **Cần câu, Hạt giống, Đan dược, Đan Lô**.
   - 1 chạm ngay màn hình chính để đổi cần câu, gieo nhanh hạt giống khi đứng cạnh ô đất Gia Viên, hoặc uống đan dược không cần mở túi.
 - **Kiểm chứng:** `7/7` file qua `node --check`, unit-test Node ESM PASS, test Chrome (`#quickUseBar` **PASS không đè HUD/Chat**, Rod Shop hiện `Kho: 3/3`, `2/2`, `1/1`, **0 lỗi Console**, **0 lỗi mạng**).
+
+
+## Đợt Mở Rộng Thế Giới ×50, 480 Bãi Quái & Sửa Lỗi Bí Cảnh / Phó Bản
+- **Nguyên nhân gốc rễ không vào được Bí Cảnh/Phó Bản:**
+  - `js/core/game.js` thiếu import `resetOverworldMonstersToHome` từ `../entities/enemy.js`, gây lỗi `ReferenceError: resetOverworldMonstersToHome is not defined` (dòng 355, 362, 389) mỗi khi vào/ra phó bản.
+  - `js/systems/story.js` kiểm tra cổng sau các điểm thu thập và bán kính tương tác chỉ `76px` (nhỏ hơn sprite cổng `96×96`).
+- **Sửa & nâng cấp vòng đời Bí Cảnh / Phó Bản (`js/systems/portalManager.js`, `js/core/game.js`, `js/core/saveSystem.js`, `js/systems/story.js`, `js/render/renderer.js`, `js/render/worldMap.js`):**
+  - Bổ sung import `resetOverworldMonstersToHome` trong `game.js`.
+  - Ưu tiên kiểm tra cổng trước điểm thu thập và tăng bán kính tương tác lên **`120px`**.
+  - Khi hạ boss và rời bí cảnh (`exitDungeon`), cổng **tự đóng & biến mất** khỏi bản đồ và thế giới, đồng thời lưu bền vững `portalStates` vào `saveSystem.js`.
+  - Sau **`180–360` giây** ngẫu nhiên, cổng tái xuất ở một **vị trí ngẫu nhiên hợp lệ** mới trong khu vực (tránh thành và nước sâu).
+  - Bổ sung nền tối (dark pill) cho nhãn cổng trong `renderer.js` và hiển thị trạng thái đếm ngược trên sidebar `worldMap.js`.
+- **Mở rộng bản đồ gấp 50 lần & 480 bãi quái (`js/config/constants.js`, `js/systems/monsterCamps.js`, `js/render/worldMap.js`):**
+  - Kích thước mỗi khu vực tăng từ `4200 × 2800` lên **`29700 × 19800`** (**`50.005×`** diện tích); tổng đại lục **`149780 × 39920`**. Các thành giữ nguyên kích thước gốc; khe núi & cầu tự tính lại theo `ZONE_W/ZONE_H`.
+  - Thêm **`48` bãi quái / khu vực × `10` khu vực = `480` bãi quái** có đánh dấu trên bản đồ đại lục, dùng cơ chế streaming theo khoảng cách (`CAMP_STREAM_IN_DIST = 3400`, `CAMP_STREAM_OUT_DIST = 4800`, giới hạn `120` quái bãi active) để giữ FPS ổn định.
+- **Kiểm chứng:**
+  - `node --check` PASS `8/8` file.
+  - Unit test Node ESM PASS: tỉ lệ diện tích `50.005×`, `480` bãi quái, `10/10` phó bản build hợp lệ, vòng đời đóng/tái xuất cổng tại tọa độ mới hợp lệ, streaming spawn (`9` quái) & hibernate (`0` quái ở xa).
+  - Live Chrome PASS (`http://localhost:8080/?v=portals50x_fix2`): `enterDungeon('wolf_cave')` OK (`7` quái, có boss), hạ boss + `exitDungeon()` OK, `portalStates.wolf_cave = { closed: true, waitSec: 219, x: 2975, y: 1384 }`, World Map `overflowPx: 0`, **`0` lỗi console**, **`87/87` HTTP 200**.

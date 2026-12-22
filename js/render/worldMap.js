@@ -1,5 +1,7 @@
 import { WW, WH } from '../config/constants.js';
 import { REGIONS, BRIDGES, WATERS, PORTALS } from '../config/worldData.js';
+import { isPortalClosed, getPortalCoords, getPortalRemainingSec } from '../systems/portalManager.js';
+import { getRegionMonsterCamps } from '../systems/monsterCamps.js';
 import {
   CELESTIAL_W, CELESTIAL_H, CELESTIAL_ISLANDS, CELESTIAL_BRIDGES,
   CELESTIAL_VEIN, CELESTIAL_RETURN_PORTAL, CELESTIAL_PALACE, CELESTIAL_DEITIES,
@@ -117,10 +119,24 @@ function drawContinentMap(wcv, G) {
     ctx.fillRect(tx(b.x), ty(b.y), Math.max(6, b.w * sx), Math.max(6, b.h * sy));
   }
 
-  // 8 Dungeon Portals
+  // Monster Camps (48 per region = 480 total across 50x continent!)
+  for (const r of REGIONS) {
+    const camps = getRegionMonsterCamps(r.id);
+    for (let i = 0; i < camps.length; i++) {
+      const c = camps[i];
+      ctx.fillStyle = c.isEliteCamp ? 'rgba(255, 82, 82, 0.72)' : 'rgba(255, 167, 38, 0.45)';
+      ctx.beginPath();
+      ctx.arc(tx(c.x), ty(c.y), c.isEliteCamp ? 2.2 : 1.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // Open Dungeon Portals (hidden when cleared until respawn!)
   for (const p of PORTALS) {
-    const px = tx(p.x);
-    const py = ty(p.y);
+    if (isPortalClosed(G, p.id)) continue;
+    const pos = getPortalCoords(G, p);
+    const px = tx(pos.x);
+    const py = ty(pos.y);
     ctx.fillStyle = p.color || '#ce93d8';
     ctx.strokeStyle = '#fff';
     ctx.lineWidth = 1.5;
@@ -466,11 +482,14 @@ export function openWorldMapModal(G, initialRealmTab = null) {
     }).join('');
 
     const dungeonsHtml = PORTALS.map((p, idx) => {
-      const reg = REGIONS.find((r) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h);
-      return `<div class="ui-city-item">
+      const closed = isPortalClosed(G, p.id);
+      const rem = closed ? getPortalRemainingSec(G, p.id) : 0;
+      const pos = getPortalCoords(G, p);
+      const reg = REGIONS.find((r) => pos.x >= r.x && pos.x <= r.x + r.w && pos.y >= r.y && pos.y <= r.y + r.h);
+      return `<div class="ui-city-item" style="${closed ? 'opacity:0.65' : ''}">
         <div class="ui-city-info">
-          <div class="ui-city-name" style="color:${p.color || '#ce93d8'}">● ${p.name || `Bí Cảnh #${idx + 1}`}</div>
-          <div class="ui-city-sub">${reg ? reg.name : 'Đại Lục'} · Yêu cầu cấp ${p.reqLv || 1}+</div>
+          <div class="ui-city-name" style="color:${closed ? '#94a3b8' : (p.color || '#ce93d8')}">${closed ? '⏳' : '●'} ${p.name || `Bí Cảnh #${idx + 1}`}</div>
+          <div class="ui-city-sub">${closed ? `Đã vượt · Tái xuất sau ${rem}s tại vị trí ngẫu nhiên` : `${reg ? reg.name : 'Đại Lục'} · (${Math.round(pos.x / 10)}, ${Math.round(pos.y / 10)}) · ${p.rec || 'Tự do'}`}</div>
         </div>
       </div>`;
     }).join('');

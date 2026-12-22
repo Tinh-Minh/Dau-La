@@ -27,7 +27,7 @@ import { makeItem, makeConsumable, makeMaterial, addItemToBag } from '../config/
 import { openForgeUI, getWeaponAuraProfile } from '../systems/forging.js';
 import { openAlchemyUI, tickPillBuffs } from '../systems/alchemy.js';
 import { createPlayer, recalcStats, playerMoveSpeed, getDetailedStats, computeDaoHanh } from '../entities/player.js';
-import { spawnBeast, spawnBossHacY, spawnGuards, spawnWanderingNPC, spawnRival, enforceCityMonsterBarrier } from '../entities/enemy.js';
+import { spawnBeast, spawnBossHacY, spawnGuards, spawnWanderingNPC, spawnRival, enforceCityMonsterBarrier, resetOverworldMonstersToHome } from '../entities/enemy.js';
 import { CELESTIAL_W, CELESTIAL_H, CELESTIAL_VEIN, clampToCelestialGround, enterCelestialRealm, exitCelestialRealm } from '../systems/celestialRealm.js';
 import { createStallState, updateStallSystem, openStallUI } from '../systems/stallSystem.js';
 import { openMarketAndTradeUI, claimPendingMarketPayouts } from '../systems/tradeUI.js';
@@ -51,6 +51,8 @@ import { updateEconomy } from '../systems/economyEngine.js';
 import { openCommissionBoardUI } from '../systems/commissionBoard.js';
 import { openAuctionHouseUI } from '../systems/auctionHouse.js';
 import { buildDungeon, updateDungeon } from '../systems/dungeon.js';
+import { ensurePortalStates, closeAndSchedulePortalRespawn, updatePortalRespawns } from '../systems/portalManager.js';
+import { updateMonsterCampStreamer } from '../systems/monsterCamps.js';
 import { initWildVeins, updateWildVeins, getActiveCityVein, getPlayerWildVein } from '../systems/spiritVein.js';
 import { unlockCityAt } from '../systems/teleport.js';
 import { checkQuestProgress, interact, triggerDuelChoice, openQuestLogModal, findClickableNpcAt, interactWithClickableTarget } from '../systems/story.js';
@@ -124,7 +126,7 @@ const G = {
   qi: 0, qs: 0, pr: 0, done: 0,
   spared: 0, hdDead: 0, hdn: 0, hdt: 0,
   wanted: 0, wasSafe: true, zn: 'Thiên Thành',
-  sideActive: [], sideDone: [], dungeonsCleared: {}, hiddenDungeonsCleared: {}, thunderPillarsLit: [], inCelestialRealm: false, inHomestead: false, inSect: false, retinue: [], lowerWorldCache: null,
+  sideActive: [], sideDone: [], dungeonsCleared: {}, hiddenDungeonsCleared: {}, thunderPillarsLit: [], portalStates: {}, inCelestialRealm: false, inHomestead: false, inSect: false, retinue: [], lowerWorldCache: null,
   dungeon: null, overworldCache: null,
   tribulation: createTribulationState(),
   worldClock: createWorldClockState(),
@@ -372,6 +374,9 @@ G.enterDungeon = (id) => {
 
 G.exitDungeon = (toCity = false) => {
   if (!G.dungeon) return;
+  const dgId = G.dungeon.id;
+  const dgName = G.dungeon.name;
+  const cleared = Array.isArray(G.dungeon.enemies) && G.dungeon.enemies.some((e) => e.boss && e.dead);
   const cache = G.overworldCache;
   G.dungeon = null;
   G.overworldCache = null;
@@ -383,8 +388,18 @@ G.exitDungeon = (toCity = false) => {
   else if (cache) { G.P.x = cache.x; G.P.y = cache.y; }
   resetOverworldMonstersToHome(G.E);
   G.syncCompanions();
+  if (cleared && dgId) {
+    const st = closeAndSchedulePortalRespawn(G, dgId);
+    if (st) {
+      const mins = Math.max(1, Math.round(st.waitSec / 60));
+      G.say(`🏆 Đã vượt [${dgName}]! Cổng Bí Cảnh đóng lại và sẽ tái xuất ở vị trí ngẫu nhiên sau ~${mins} phút.`, 5);
+    } else {
+      G.say('Đã rời Bí Cảnh về đại lục.', 3);
+    }
+  } else {
+    G.say('Đã rời Bí Cảnh về đại lục.', 3);
+  }
   G.autoSave();
-  G.say('Đã rời Bí Cảnh về đại lục.', 3);
 };
 
 function spawnInitialWorld() {
@@ -428,7 +443,7 @@ function startNewGame(soulIdx, gender, charName) {
   G.spared = 0; G.hdDead = 0; G.hdn = 0; G.hdt = 0;
   G.wanted = 0; G.wasSafe = true; G.unlockedCities = [0];
   G.compTNUnlocked = false; G.compHDUnlocked = false; G.companions = [];
-  G.sideActive = []; G.sideDone = []; G.dungeonsCleared = {}; G.hiddenDungeonsCleared = {}; G.thunderPillarsLit = []; G.inCelestialRealm = false; G.inHomestead = false; G.inSect = false; G.retinue = [];
+  G.sideActive = []; G.sideDone = []; G.dungeonsCleared = {}; G.hiddenDungeonsCleared = {}; G.thunderPillarsLit = []; G.portalStates = {}; G.inCelestialRealm = false; G.inHomestead = false; G.inSect = false; G.retinue = [];
   G.dungeon = null; G.D = null; G.pause = 0;
   G.tribulation = createTribulationState();
   spawnInitialWorld();
@@ -464,7 +479,7 @@ async function continueSavedGame() {
   G.compMode = data.compMode || 'follow';
   G.sideActive = data.sideActive || [];
   G.sideDone = data.sideDone || [];
-  G.dungeonsCleared = data.dungeonsCleared || {}; G.hiddenDungeonsCleared = data.hiddenDungeonsCleared || {}; G.thunderPillarsLit = Array.isArray(data.thunderPillarsLit) ? data.thunderPillarsLit : []; G.inCelestialRealm = false; G.inHomestead = false;
+  G.dungeonsCleared = data.dungeonsCleared || {}; G.hiddenDungeonsCleared = data.hiddenDungeonsCleared || {}; G.thunderPillarsLit = Array.isArray(data.thunderPillarsLit) ? data.thunderPillarsLit : []; G.portalStates = (data.portalStates && typeof data.portalStates === 'object') ? data.portalStates : {}; ensurePortalStates(G); G.inCelestialRealm = false; G.inHomestead = false;
   G.worldClock = createWorldClockState(data.worldClock);
   if (data.P.relationships) G.P.relationships = data.P.relationships;
   if (data.P.homestead) G.P.homestead = data.P.homestead;
@@ -893,6 +908,8 @@ function update(dt) {
   syncAimAndMouse(dt);
   const { P, input, dungeon: dg } = G;
   updateMapStreamer(G, dt);
+  updatePortalRespawns(G, dt);
+  updateMonsterCampStreamer(G, dt);
   updateWorldClock(G.worldClock, dt);
   updateInWorldFishing(G, dt);
   updateEconomy(G, dt);
