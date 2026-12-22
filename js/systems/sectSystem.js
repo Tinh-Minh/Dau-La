@@ -171,6 +171,57 @@ export function rejectApplicant(P, applicantId) {
   return false;
 }
 
+export function ensureSectShopState(sect) {
+  if (!sect || typeof sect !== 'object') return null;
+  if (!Array.isArray(sect.shopStock)) sect.shopStock = [];
+  if (typeof sect.shopRevenue !== 'number') sect.shopRevenue = 0;
+  if (!Array.isArray(sect.shopLog)) sect.shopLog = [];
+  if (!sect.lastShopSaleAt) sect.lastShopSaleAt = Date.now();
+  return sect;
+}
+
+export function depositItemToSectShop(sect, kind, name, qty = 1, unitPrice = 24) {
+  ensureSectShopState(sect);
+  if (!sect || qty <= 0) return false;
+  const existing = sect.shopStock.find((x) => x.kind === kind);
+  if (existing) {
+    existing.qty = Math.min(99, existing.qty + qty);
+    existing.unitPrice = Math.max(existing.unitPrice || 1, unitPrice);
+  } else {
+    sect.shopStock.push({ kind, name, qty: Math.min(99, qty), unitPrice: Math.max(10, unitPrice) });
+  }
+  return true;
+}
+
+export function processSectShopSales(sect, rng = Math.random) {
+  ensureSectShopState(sect);
+  if (!sect || sect.shopStock.length === 0) return { sold: false, earned: 0 };
+  const idx = Math.floor(rng() * sect.shopStock.length);
+  const slot = sect.shopStock[idx];
+  const soldQty = Math.min(slot.qty, Math.max(1, rng() < 0.35 ? 2 : 1));
+  const earned = Math.round(slot.unitPrice * soldQty * (1 + (sect.level - 1) * 0.1));
+  slot.qty -= soldQty;
+  if (slot.qty <= 0) sect.shopStock.splice(idx, 1);
+  sect.treasury = (sect.treasury || 0) + earned;
+  sect.shopRevenue = (sect.shopRevenue || 0) + earned;
+  sect.shopLog.unshift({ itemName: slot.name, qty: soldQty, earned, ts: Date.now() });
+  if (sect.shopLog.length > 20) sect.shopLog.length = 20;
+  sect.lastShopSaleAt = Date.now();
+  return { sold: true, itemName: slot.name, qty: soldQty, earned };
+}
+
+export function rewardDisciple(P, discipleId, goldCost = 30) {
+  const sect = P && P.sect;
+  if (!sect || !sect.founded) return { ok: false, error: 'Chưa lập Sơn Môn.' };
+  const d = sect.disciples.find((x) => x.id === discipleId);
+  if (!d) return { ok: false, error: 'Không tìm thấy đệ tử.' };
+  if ((P.gold || 0) < goldCost) return { ok: false, error: `Cần ${goldCost} Linh Thạch để khao thưởng đệ tử.` };
+  P.gold -= goldCost;
+  d.loyalty = Math.min(100, (d.loyalty ?? 75) + 18);
+  d.xp = (d.xp || 0) + 45;
+  return { ok: true, disciple: d, loyalty: d.loyalty };
+}
+
 export function upgradeSectLevel(P) {
   const sect = P && P.sect;
   if (!sect || !sect.founded) return { ok: false, error: 'Chưa lập Sơn Môn.' };
@@ -207,9 +258,17 @@ export function updateSectSystem(G, dt) {
   if (!sect || !sect.founded) return;
 
   const now = Date.now();
+  ensureSectShopState(sect);
   // Auto-spawn applicants every 2.5 minutes if queue is empty
   if ((!sect.applicants || sect.applicants.length === 0) && now - (sect.lastRecruitTs || 0) >= 150000) {
     spawnApplicants(sect, 3);
+  }
+  // Passing NPCs buy goods from Sect Shop every ~45s
+  if (sect.shopStock.length > 0 && now - (sect.lastShopSaleAt || 0) >= 45000) {
+    const res = processSectShopSales(sect);
+    if (res.sold && G.say) {
+      G.say(`🏪 Cửa Hàng ${sect.name}: khách qua đường mua ${res.qty}× ${res.itemName} (+${res.earned} LT vào quỹ phái)!`, 3);
+    }
   }
 
   // Living disciples simulation & passive growth
@@ -251,6 +310,11 @@ export function updateSectSystem(G, dt) {
       d.x = (d.x || gx) + (gx - (d.x || gx)) * Math.min(1, dt * 1.8);
       d.y = (d.y || gy) + (gy - (d.y || gy)) * Math.min(1, dt * 1.8);
       sect.treasury = (sect.treasury || 0) + 1.4 * q.trainMult * dt;
+      d._gardenStockT = (d._gardenStockT || 0) + dt;
+      if (d._gardenStockT >= 50) {
+        d._gardenStockT = 0;
+        depositItemToSectShop(sect, 'herb_100', 'Linh Thảo Trăm Năm', 1, Math.round(22 * q.trainMult));
+      }
     } else if (d.task === 'guard') {
       const gx = SECT_LOCS.gate.x + (i % 2 === 0 ? -95 : 95);
       const gy = SECT_LOCS.gate.y - 20;
@@ -261,11 +325,16 @@ export function updateSectSystem(G, dt) {
       if (now >= d.expeditionEndAt) {
         d.expeditionEndAt = now + 90000;
         const rewardKind = Math.random() < 0.5 ? 'enhance_stone' : 'herb_1000';
-        addItemToBag(P, makeMaterial(rewardKind, 1));
+        const mat = makeMaterial(rewardKind, 1);
+        const added = addItemToBag(P, mat);
+        if (!added) {
+          depositItemToSectShop(sect, rewardKind, mat.n, 1, rewardKind === 'enhance_stone' ? 35 : 55);
+        }
         sect.treasury = (sect.treasury || 0) + Math.round(45 * q.trainMult);
-        G.say(`🗺️ Đệ tử ${d.name} lịch luyện trở về mang theo nguyên liệu & Linh Thạch cho Sơn Môn!`, 3);
+        G.say(`🗺️ Đệ tử ${d.name} lịch luyện trở về${added ? ' mang nguyên liệu vào túi' : ' nhập kho Cửa Hàng Sơn Môn'} & góp Linh Thạch!`, 3);
       }
     }
+    if (d.loyalty == null) d.loyalty = 75;
   }
 }
 
@@ -395,11 +464,13 @@ export function openSectModal(G, initialTab = 'overview') {
   let tab = initialTab;
   const render = () => {
     const sect = P.sect;
+    ensureSectShopState(sect);
     const maxD = getMaxDisciples(sect.level);
     const tabs = [
       { id: 'overview', icon: '🏯', label: 'Tổng Quan' },
       { id: 'recruit', icon: '🙋', label: 'Chiêu Sinh', badge: (sect.applicants || []).length > 0 ? `${sect.applicants.length}` : '' },
       { id: 'disciples', icon: '⚔️', label: 'Đệ Tử', badge: `${sect.disciples.length}/${maxD}` },
+      { id: 'shop', icon: '🏪', label: 'Cửa Hàng', badge: sect.shopStock.length > 0 ? `${sect.shopStock.length}` : '' },
     ];
 
     let bodyHtml = '';
@@ -463,19 +534,56 @@ export function openSectModal(G, initialTab = 'overview') {
           <div class="ui-scroll" style="display:flex;flex-direction:column;gap:8px">${rows}</div>
         </section>
       `;
+    } else if (tab === 'shop') {
+      const stockRows = sect.shopStock.length
+        ? sect.shopStock.map((it) => `
+          <div class="ui-city-item">
+            <div class="ui-city-info">
+              <div class="ui-city-name">${it.name} ×${it.qty}</div>
+              <div class="ui-city-sub">Giá niêm yết: ${it.unitPrice} LT/món (bonus cấp phái +${(sect.level - 1) * 10}%)</div>
+            </div>
+            <b style="color:#9A6300;white-space:nowrap">${Math.round(it.unitPrice * it.qty * (1 + (sect.level - 1) * 0.1))} LT</b>
+          </div>
+        `).join('')
+        : '<div class="ui-inspector-empty">Kho cửa hàng đang trống. Phân công đệ tử vào <b>Dược Viên</b> hoặc <b>Đi Lịch Luyện</b> để tự động nhập hàng!</div>';
+      const logRows = sect.shopLog.length
+        ? sect.shopLog.slice(0, 6).map((lg) => `<div style="font-size:12px;color:#524331;padding:3px 0;border-bottom:1px dashed rgba(176,141,79,0.28)">Khách NPC mua <b>${lg.qty}× ${lg.itemName}</b> · <b style="color:#1e6b3a">+${lg.earned} LT</b></div>`).join('')
+        : '<div style="font-size:12px;color:#7a6a54"><i>Chưa có giao dịch gần đây.</i></div>';
+      bodyHtml = `
+        <div class="ui-grid-2-eq">
+          <section class="ui-panel">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+              <div class="ui-panel-title" style="margin:0;border:none;padding:0">🏪 Kho Hàng Sơn Môn (${sect.shopStock.length})</div>
+              <button type="button" id="sectSellNowBtn" class="ui-btn ui-btn-xs ui-btn-gold">⚡ Bán nhanh 1 lô</button>
+            </div>
+            <div class="ui-scroll" style="display:flex;flex-direction:column;gap:8px">${stockRows}</div>
+          </section>
+          <section class="ui-panel">
+            <div class="ui-panel-title">📈 Doanh Thu & Nhật Ký</div>
+            <div class="ui-city-item" style="margin-bottom:8px;justify-content:space-between">
+              <span style="font-size:12.5px;color:#524331">Tổng doanh thu cửa hàng</span>
+              <b style="color:#9A6300;font-size:15px">${Math.floor(sect.shopRevenue || 0).toLocaleString('vi-VN')} LT</b>
+            </div>
+            <div class="ui-scroll">${logRows}</div>
+          </section>
+        </div>
+      `;
     } else {
       const rows = sect.disciples.length
         ? sect.disciples.map((d) => {
             const q = getQualityDef(d.quality);
             const upCost = getCompanionRealmUpgradeCost(d);
+            const loy = d.loyalty ?? 75;
+            const loyCol = loy >= 70 ? '#1e6b3a' : (loy >= 40 ? '#9a6300' : '#a8201a');
             const taskOpts = SECT_TASKS.map((t) => `<option value="${t.id}" ${d.task===t.id?'selected':''}>${t.label}</option>`).join('');
             return `<div class="ui-city-item" style="border-left:3px solid ${q.color};flex-direction:column;align-items:stretch;gap:8px">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
                 <div>
                   <div style="font-size:14px;font-weight:800;color:${q.color}">${d.name} [${q.label}] · Lv.${d.lv}</div>
-                  <div style="font-size:12px;color:#524331">EXP: ${Math.floor(d.xp||0)}/${upCost.xpNeed} · Võ công: ${(d.learnedSkills||[]).length}/${getMaxSkillsForQuality(d.quality)}</div>
+                  <div style="font-size:12px;color:#524331">EXP: ${Math.floor(d.xp||0)}/${upCost.xpNeed} · Võ công: ${(d.learnedSkills||[]).length}/${getMaxSkillsForQuality(d.quality)} · Trung thành: <b style="color:${loyCol}">${loy}/100</b></div>
                 </div>
                 <div style="display:flex;gap:6px;flex-wrap:wrap">
+                  <button type="button" class="ui-btn ui-btn-xs ui-btn-sec disc-reward" data-id="${d.id}">🎁 Khao Thưởng (30 LT)</button>
                   <button type="button" class="ui-btn ui-btn-xs ui-btn-gold disc-uprealm" data-id="${d.id}">🌟 Up Cảnh Giới (${upCost.goldCost} LT)</button>
                   <button type="button" class="ui-btn ui-btn-xs ui-btn-jade disc-alchemy" data-id="${d.id}">🔥 Luyện Đan</button>
                   <button type="button" class="ui-btn ui-btn-xs ui-btn-sec disc-teach" data-id="${d.id}">📜 Truyền Công</button>
@@ -546,6 +654,23 @@ export function openSectModal(G, initialTab = 'overview') {
         });
         pageEl.querySelectorAll('.app-rej').forEach((b) => {
           b.onclick = () => { rejectApplicant(P, b.dataset.id); G.autoSave(); render(); };
+        });
+        const sellNowBtn = pageEl.querySelector('#sectSellNowBtn');
+        if (sellNowBtn) sellNowBtn.onclick = () => {
+          const res = processSectShopSales(sect);
+          if (res.sold) {
+            showToast(`💰 Đã bán ${res.qty}× ${res.itemName} (+${res.earned} LT vào Quỹ Sơn Môn)!`, 'success');
+            G.autoSave(); render();
+          } else {
+            showToast('Kho hàng cửa hàng hiện đang trống!', 'info');
+          }
+        };
+        pageEl.querySelectorAll('.disc-reward').forEach((b) => {
+          b.onclick = () => {
+            const r = rewardDisciple(P, b.dataset.id, 30);
+            showToast(r.ok ? `🎁 Đã khao thưởng ${r.disciple.name} (Trung thành: ${r.loyalty}/100, +45 EXP)!` : r.error, r.ok ? 'success' : 'error');
+            G.autoSave(); render();
+          };
         });
         pageEl.querySelectorAll('.disc-uprealm').forEach((b) => {
           b.onclick = () => {

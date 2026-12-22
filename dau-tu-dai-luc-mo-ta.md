@@ -150,3 +150,16 @@
 
 ### I. Lưu Quy Tắc Kiểm Chứng & Phòng Lỗi (`AGENTS.md`)
 - Tạo `AGENTS.md` (theo đề xuất `/learn` đã được người dùng duyệt) gồm 4 quy tắc bắt buộc: đọc file thật trước khi kết luận lỗi, đối chiếu trực tiếp bảng ID gốc (`worldData.js` / `items.js`), kiểm tra an toàn giao dịch trước khi trừ tài nguyên, và kiểm chứng kép (`node --check` + unit test + test trực tiếp trên Chrome).
+
+
+### J. Hoàn Thành Đợt 6 — Cửa Hàng Sơn Môn, Trung Thành Đệ Tử & Tâm Trạng Gia Đình (6/6 Đợt `plan.md`)
+- **`js/systems/sectSystem.js`:**
+  - Bổ sung **Cửa Hàng Sơn Môn** (`ensureSectShopState`, `depositItemToSectShop`, `processSectShopSales`): đệ tử trồng thuốc (`garden`) & đi lịch luyện (`expedition`) tự động nhập hàng vào kho cửa hàng phái (kể cả khi túi người chơi đầy `125/125`, chống mất đồ!).
+  - Khách NPC qua đường tự mua hàng định kỳ (`~45s`) chảy Linh Thạch thẳng vào Quỹ Sơn Môn + tab **`🏪 Cửa Hàng`** (xem tồn kho, tổng doanh thu, nhật ký bán hàng, nút **"⚡ Bán nhanh 1 lô"**).
+  - Bổ sung chỉ số **Trung thành (`loyalty 0–100`)** & nút **`🎁 Khao Thưởng (30 LT)`** (`rewardDisciple`: `+18` trung thành, `+45 EXP`).
+- **`js/systems/familySystem.js`:**
+  - Bổ sung **Tâm trạng (`mood 0–100`)** & **Tâm nguyện ngẫu nhiên (`FAMILY_WISHES`)** cho Đạo Lữ và từng người con.
+  - Thêm `careForSpouse(G, 35)` (tăng tâm trạng, cộng `+25` hảo cảm & ghi ký ức vào `npcMemory.js`) và `fulfillChildWish(G, childId)` (tăng tâm trạng & EXP nuôi dưỡng).
+  - Sửa tương phản chữ nút `#haveChildBtn` (`#fff8e1` trên nền hồng đậm).
+- **`js/systems/relationship.js`:** Sửa tương phản chữ nút `#relMarryBtn` (`#fff8e1`).
+- **Kiểm chứng:** `3/3` file qua `node --check`, unit-test Node ESM PASS (doanh thu cửa hàng phái, trung thành đệ tử, tâm trạng/hảo cảm đạo lữ & mong ước con cái), test trực tiếp Chrome (`Sơn Môn` & `Gia Đình`, **`overflowPx: 0`**, **0 lỗi Console**, **0 lỗi 404**).

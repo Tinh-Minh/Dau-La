@@ -417,7 +417,7 @@ export function openNpcInteractionModal(G, npc, primaryAction = null, primaryLab
             <button type="button" id="relGiftTabBtn" class="ui-btn ui-btn-sec">🎁 Tặng quà (${remGifts}/${GIFT_LIMIT_PER_CYCLE})</button>
             <button type="button" id="relSparBtn" class="ui-btn ui-btn-danger">⚔️ Tỉ thí võ nghệ</button>
             ${npc.quest ? `<button type="button" id="relHiddenQuestBtn" class="ui-btn ui-btn-jade">${npc.uniqueManual ? '🌟' : '📜'} Nhiệm Vụ Ẩn</button>` : ''}
-            ${canMarryNpc(G.P, npcName).ok ? `<button type="button" id="relMarryBtn" class="ui-btn ui-btn-gold" style="background:linear-gradient(180deg,#d81b60,#880e4f);color:#1F1912;border-color:#ff80ab">💖 Cầu Duyên / Kết Đạo Lữ</button>` : ''}
+            ${canMarryNpc(G.P, npcName).ok ? `<button type="button" id="relMarryBtn" class="ui-btn ui-btn-gold" style="background:linear-gradient(180deg,#d81b60,#880e4f);color:#fff8e1;border-color:#ff80ab">💖 Cầu Duyên / Kết Đạo Lữ</button>` : ''}
             ${primaryAction ? `<button type="button" id="relPrimaryBtn" class="ui-btn ui-btn-jade">🏛️ ${primaryLabel || 'Giao dịch / Chức năng'}</button>` : ''}
           </div>
         </section>
