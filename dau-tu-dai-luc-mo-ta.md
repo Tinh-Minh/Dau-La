@@ -163,3 +163,9 @@
   - Sửa tương phản chữ nút `#haveChildBtn` (`#fff8e1` trên nền hồng đậm).
 - **`js/systems/relationship.js`:** Sửa tương phản chữ nút `#relMarryBtn` (`#fff8e1`).
 - **Kiểm chứng:** `3/3` file qua `node --check`, unit-test Node ESM PASS (doanh thu cửa hàng phái, trung thành đệ tử, tâm trạng/hảo cảm đạo lữ & mong ước con cái), test trực tiếp Chrome (`Sơn Môn` & `Gia Đình`, **`overflowPx: 0`**, **0 lỗi Console**, **0 lỗi 404**).
+
+
+### K. Đổi Giao Diện Các Trang Riêng (`.ui-page`) Sang Tông Xanh Lam Sương Mù Cân Bằng
+- **`css/ui-pages.css`:** Chuyển toàn bộ theme modal full-page (`.ui-page`, header, footer, panel, card, tab, ô túi đồ, ô trang bị, bảng, input, scrollbar) sang nền pha trộn **xanh lam sương mù cân bằng** lấy cảm hứng từ ảnh tham chiếu (không quá tối, không quá sáng, chữ trắng mây & nhấn vàng kem rõ nét).
+- Đồng bộ màu chữ/nền inline cũ trong các modal (`Túi Đồ`, `Thuộc Tính`, `Gia Đình`, `.ring-pill`, `.prof-meta-card`, `.ui-stat-row`, `.ui-combat-cell`, `.ui-status-banner`, `.ui-slot-lbl`, `.ui-inspector-empty`) để đảm bảo độ tương phản cao trên toàn game.
+- **Kiểm chứng trực tiếp trên Chrome (`http://localhost:8080`):** Toàn bộ **Bản Đồ, Chợ, Cài Đặt (badge `🟡 Local` gọn đẹp), Câu Cá, Túi Đồ, Gia Đình, Thuộc Tính** đều đạt thẩm mỹ cao, **`overflowPx: 0`**, **0 lỗi Console**.
