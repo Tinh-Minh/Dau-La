@@ -349,3 +349,22 @@
   - Tạo keystore cố định `mobile/android-signing/debug.keystore` (hạn 10.000 ngày) và chép vào `$HOME/.android/debug.keystore` trước khi build trong `.github/workflows/build-apk.yml`.
   - Tự động đồng bộ `versionCode` (tăng dần theo công thức `major*10000 + minor*100 + patch`, ví dụ `1.5.1` → `10501`) và `versionName` từ `version.json` vào `android/app/build.gradle`.
 - Đẩy commit và tag **`v1.5.1`** lên GitHub.
+
+
+## Kiểm Toán & Vá Bảo Mật Toàn Diện 4 Hạng Mục (`v1.5.2`)
+1. **Xác thực kênh Realtime & Anti-Cheat (`js/services/antiCheat.js`, `js/services/realtimeMultiplayer.js`, `js/systems/teleport.js`):**
+   - Kiểm tra chữ ký envelope (`computeEnvelopeDigest`), `seq` đơn điệu chống replay, khóa khớp `fromId === id`, giới hạn tốc độ gói tin (`checkRateLimit`), kiểm tra tốc độ di chuyển/chống speedhack & teleport (`validateMovementSample`, hỗ trợ `grantTeleportGrace` khi dịch chuyển hợp lệ), chặn PK ngoài tầm/cooldown/sát thương ảo (`validateIncomingPkHit`), và từ chối giả thắng đấu `pk_defeat`.
+   - Lưu ý trung thực: do kết nối thẳng Supabase Realtime Broadcast (không qua Node.js relay server riêng), tầng Broadcast vẫn là peer pub/sub và không thay thế 100% một game server authoritative độc lập, nhưng mọi gói tin sai lệch đều bị client nhận lọc bỏ + log vi phạm lên bảng `public.anti_cheat_logs`.
+2. **Nâng cấp Hash mật khẩu (`js/services/authService.js`):**
+   - Supabase Cloud (`rpc_auth_register` / `rpc_auth_login`) đã xác minh dùng **bcrypt (`gen_salt('bf', 10)`)**.
+   - Local fallback `authService.js` đã thay SHA-256 salt tĩnh + FNV-1a yếu bằng **PBKDF2-HMAC-SHA256 (`120,000` vòng, salt ngẫu nhiên 16 byte mỗi tài khoản)**, so sánh constant-time, và tự động nâng cấp hash cũ khi đăng nhập (`needsRehash`).
+3. **Vá toàn bộ RPC kinh tế trên Supabase (`apply_migration: harden_economy_auth_chat_anticheat` + `supabaseCloud.js` + `tradeUI.js`):**
+   - Bổ sung bảng `public.anti_cheat_logs` (bật RLS) & `rpc_report_anti_cheat`.
+   - `rpc_market_create_listing`: đối chiếu vật phẩm thật trong `game_saves.save_payload->'P'->'bag'` (chặn rao bán đồ ảo F12) và trừ nguyên tử trong DB bag; `supabaseCloud.js` gọi `flushPendingCloudSave()` trước khi giao dịch.
+   - `rpc_market_buy_listing`: bỏ tin tưởng `p_buyer_gold`, kiểm tra & trừ `gold` thật từ `game_saves` (`FOR UPDATE`), trả `serverGold` về client.
+   - `rpc_market_cancel_listing` & `rpc_market_claim_payouts`: hoàn đồ/cộng tiền trực tiếp trên `game_saves` DB.
+   - `rpc_save_game`: kẹp trần cấp `1..108`, phát hiện & chặn bước nhảy vàng/cấp/linh tinh bất thường + ghi `anti_cheat_logs`.
+   - `rpc_arena_record_match` & `rpc_registry_sync_entry`: bắt buộc xác thực `p_token`.
+4. **Kiểm duyệt Chat & Stress Test tải cao (`js/services/chatModeration.js`, `js/services/chatService.js`, `js/systems/chatUI.js`, `rpc_chat_post_message`, `tests/realtime_stress.test.mjs`):**
+   - Lọc từ thô tục, chặn link lạ/lừa đảo, chặn giả danh `Admin`/`GM`/`Thiên Đạo` & chặn người chơi gửi vào kênh `system`, giới hạn `1 tin / ~2s` ở cả client lẫn Postgres SQL, thông báo rõ lỗi bị chặn trong `chatUI.js`.
+   - Stress Test **80 người chơi đồng thời × 100 tick (`8,000` gói vị trí + `400` gói hack/spam)**.

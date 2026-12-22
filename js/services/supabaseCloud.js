@@ -7,6 +7,7 @@ import { LocalStorageSaveAdapter, setSaveAdapter } from './saveRepository.js';
 import { LocalStorageMarketAdapter, setMarketAdapter } from './marketService.js';
 import { LocalStorageChatAdapter, setChatAdapter } from './chatService.js';
 import { LocalStorageArenaAdapter, NPC_ARENA_MASTERS, setArenaAdapter } from './arenaService.js';
+import { setAntiCheatReporter } from './antiCheat.js';
 
 export const SUPABASE_URL = 'https://iogyrqqdibtstzsltgny.supabase.co';
 export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_hu6lZzwXiOQ8IFvlGyB84g_DrvtFnDy';
@@ -234,6 +235,18 @@ async function pushCloudSaveNow(payload) {
   return false;
 }
 
+async function flushPendingCloudSave() {
+  if (_pendingCloudSaveTimer) {
+    clearTimeout(_pendingCloudSaveTimer);
+    _pendingCloudSaveTimer = null;
+  }
+  if (_latestSavePayload) {
+    const p = _latestSavePayload;
+    _latestSavePayload = null;
+    await pushCloudSaveNow(p);
+  }
+}
+
 export const HybridSupabaseSaveAdapter = {
   async saveGameState(userId, payload) {
     const localOk = await LocalStorageSaveAdapter.saveGameState(userId, payload);
@@ -359,6 +372,7 @@ export const HybridSupabaseMarketAdapter = {
     const token = getCloudToken();
     if (token) {
       try {
+        await flushPendingCloudSave();
         const id = `lst_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
         const marketRef = Math.max(1, Math.round(payload.price));
         const res = await sbFetch('/rest/v1/rpc/rpc_market_create_listing', {
@@ -397,6 +411,7 @@ export const HybridSupabaseMarketAdapter = {
     const token = getCloudToken();
     if (token && payload.listingId && !String(payload.listingId).startsWith('lst_ai_')) {
       try {
+        await flushPendingCloudSave();
         const res = await sbFetch('/rest/v1/rpc/rpc_market_buy_listing', {
           method: 'POST',
           body: {
@@ -406,9 +421,8 @@ export const HybridSupabaseMarketAdapter = {
             p_buyer_gold: Math.round(payload.buyerGold || 0),
           },
         });
-        if (res && res.ok) return res;
-        // Might be a local listing if not found on cloud
-      } catch { /* fallback */ }
+        if (res) return res;
+      } catch { /* fallback only on network error */ }
     }
     return LocalStorageMarketAdapter.buyListing(payload);
   },
@@ -417,11 +431,12 @@ export const HybridSupabaseMarketAdapter = {
     const token = getCloudToken();
     if (token) {
       try {
+        await flushPendingCloudSave();
         const res = await sbFetch('/rest/v1/rpc/rpc_market_cancel_listing', {
           method: 'POST',
           body: { p_token: token, p_listing_id: payload.listingId },
         });
-        if (res && res.ok) return res;
+        if (res) return res;
       } catch { /* fallback */ }
     }
     return LocalStorageMarketAdapter.cancelListing(payload);
@@ -495,17 +510,23 @@ export const HybridSupabaseChatAdapter = {
     const localRes = await LocalStorageChatAdapter.postMessage({ channel, senderId, sender, text, itemCard });
     if (!localRes.ok) return localRes;
     const msg = localRes.message;
-    sbFetch('/rest/v1/rpc/rpc_chat_post_message', {
-      method: 'POST',
-      body: {
-        p_token: getCloudToken(),
-        p_id: msg.id,
-        p_channel: msg.channel,
-        p_sender_name: msg.sender,
-        p_body: msg.text,
-        p_item_card: msg.itemCard,
-      },
-    }).catch(() => {});
+    const token = getCloudToken();
+    if (token && senderId !== 'system') {
+      try {
+        const res = await sbFetch('/rest/v1/rpc/rpc_chat_post_message', {
+          method: 'POST',
+          body: {
+            p_token: token,
+            p_id: msg.id,
+            p_channel: msg.channel,
+            p_sender_name: msg.sender,
+            p_body: msg.text,
+            p_item_card: msg.itemCard,
+          },
+        });
+        if (res && res.ok === false && res.error) return res;
+      } catch { /* offline fallback keeps local post */ }
+    }
     return localRes;
   },
 
@@ -571,17 +592,21 @@ export const HybridSupabaseArenaAdapter = {
 
   async recordMatchResult(entry) {
     const res = await LocalStorageArenaAdapter.recordMatchResult(entry);
-    sbFetch('/rest/v1/rpc/rpc_arena_record_match', {
-      method: 'POST',
-      body: {
-        p_mode: entry.mode || 'duel',
-        p_fighter_a: entry.fighterA || 'A',
-        p_fighter_b: entry.fighterB || 'B',
-        p_winner: entry.winner || 'A',
-        p_wager: entry.wager || 0,
-        p_payout: entry.payout || 0,
-      },
-    }).catch(() => {});
+    const token = getCloudToken();
+    if (token) {
+      sbFetch('/rest/v1/rpc/rpc_arena_record_match', {
+        method: 'POST',
+        body: {
+          p_token: token,
+          p_mode: entry.mode || 'duel',
+          p_fighter_a: entry.fighterA || 'A',
+          p_fighter_b: entry.fighterB || 'B',
+          p_winner: entry.winner || 'A',
+          p_wager: entry.wager || 0,
+          p_payout: entry.payout || 0,
+        },
+      }).catch(() => {});
+    }
     return res;
   },
 
@@ -610,10 +635,13 @@ export const HybridSupabaseArenaAdapter = {
 export async function syncRegistryEntryToCloud({
   key, category, itemId, ownerId = '', ownerName = 'Tu Sĩ', unlockAtMs = null, permanent = false, metadata = {},
 }) {
+  const token = getCloudToken();
+  if (!token) return null;
   try {
     return await sbFetch('/rest/v1/rpc/rpc_registry_sync_entry', {
       method: 'POST',
       body: {
+        p_token: token,
         p_key: key,
         p_category: category,
         p_item_id: itemId,
@@ -689,6 +717,14 @@ export function initSupabaseCloud() {
   setMarketAdapter(HybridSupabaseMarketAdapter);
   setChatAdapter(HybridSupabaseChatAdapter);
   setArenaAdapter(HybridSupabaseArenaAdapter);
+  setAntiCheatReporter((entry) => {
+    const token = getCloudToken();
+    if (!token || !entry) return;
+    sbFetch('/rest/v1/rpc/rpc_report_anti_cheat', {
+      method: 'POST',
+      body: { p_token: token, p_violation_type: entry.type, p_detail: entry.detail },
+    }).catch(() => {});
+  });
 
   // Warm connection & pull global divine registry asynchronously
   pullCloudWorldRegistryIntoLocal().then((ok) => {

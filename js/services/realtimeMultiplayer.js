@@ -7,6 +7,16 @@ import { realmLabel } from '../config/constants.js';
 import { getRegionAt, inCity } from '../config/worldData.js';
 import { openRemotePlayerMenu, openIncomingDuelPrompt, openIncomingPartyPrompt } from '../systems/playerInteractionUI.js';
 import { computeDaoHanh } from '../entities/player.js';
+import {
+  computeEnvelopeDigest,
+  validateEnvelope,
+  validateMovementSample,
+  validateIncomingPkHit,
+  checkRateLimit,
+  recordViolation,
+  grantTeleportGrace,
+} from './antiCheat.js';
+import { moderateChatMessage } from './chatModeration.js';
 
 const REALTIME_WS_URL = `${SUPABASE_URL.replace(/^https:/, 'wss:').replace(/^http:/, 'ws:')}/realtime/v1/websocket?apikey=${encodeURIComponent(SUPABASE_PUBLISHABLE_KEY)}&vsn=1.0.0`;
 const CHANNEL_TOPIC = 'realtime:dtdl_world';
@@ -24,6 +34,7 @@ let reconnectTimer = null;
 let reconnectDelay = 2000;
 let lastBroadcastAt = 0;
 let lastSentSig = '';
+let localSeq = 0;
 let activeG = null;
 let manuallyClosed = false;
 
@@ -79,12 +90,20 @@ function sendFrame(topic, event, payload, ref = nextRef(), jRef = null) {
 
 export function broadcastGameEvent(eventName, payload) {
   if (!joined || !ws || ws.readyState !== 1) return false;
+  const senderId = String(payload?.fromId || payload?.id || getSelfPlayerId(activeG) || '');
+  if (!senderId) return false;
+  localSeq += 1;
+  const ts = Date.now();
+  const sig = computeEnvelopeDigest(senderId, eventName, localSeq, ts);
   return sendFrame(CHANNEL_TOPIC, 'broadcast', {
     type: 'broadcast',
     event: eventName,
     payload: {
       ...payload,
-      ts: Date.now(),
+      fromId: payload?.fromId || senderId,
+      seq: localSeq,
+      ts,
+      sig,
     },
   });
 }
@@ -131,46 +150,87 @@ function isSameLayer(G, rp) {
   return true;
 }
 
+function sanitizePlayerDisplay(text, maxLen = 28) {
+  return String(text || 'Tu Sĩ')
+    .replace(/[\u0000-\u001F\u007F<>]/g, '')
+    .trim()
+    .slice(0, maxLen) || 'Tu Sĩ';
+}
+
+export function processRealtimeBroadcast(G, evt, payload) {
+  return handleIncomingBroadcast(G, evt, payload);
+}
+
 function handleIncomingBroadcast(G, evt, payload) {
   if (!G || !G.P || !payload) return;
   const selfId = getSelfId(G);
   if (payload.fromId === selfId || (evt === 'pos' && payload.id === selfId)) return;
 
+  // 1. Verify envelope integrity, monotonic seq & anti-replay
+  const envCheck = validateEnvelope(payload, evt);
+  if (!envCheck.ok) return;
+  const senderId = envCheck.senderId;
+
+  // 2. Per-sender rate limit
+  if (evt === 'pos') {
+    if (!checkRateLimit(`rt_pos:${senderId}`, 18, 1000)) return;
+  } else if (evt === 'pk_hit') {
+    if (!checkRateLimit(`rt_pk:${senderId}`, 8, 1000)) return;
+  } else {
+    if (!checkRateLimit(`rt_evt:${senderId}`, 5, 2000)) {
+      recordViolation(senderId, 'broadcast_spam', evt);
+      return;
+    }
+  }
+
   if (!G.remotePlayers) G.remotePlayers = new Map();
 
   switch (evt) {
     case 'pos': {
-      const existing = G.remotePlayers.get(payload.id);
+      const moveCheck = validateMovementSample(payload);
+      if (!moveCheck.ok) return;
+      const safeLv = Math.max(1, Math.min(120, Number(payload.lv) || 1));
+      const safeMhp = Math.max(50, Math.min(5000000, Number(payload.mhp) || 100));
+      const safeHp = Math.max(0, Math.min(safeMhp, Number(payload.hp) || 0));
+      const safeName = sanitizePlayerDisplay(payload.name, 28);
+      const existing = G.remotePlayers.get(senderId);
       if (existing) {
-        existing.tx = payload.x;
-        existing.ty = payload.y;
-        existing.face = payload.face;
-        existing.hp = payload.hp;
-        existing.mhp = payload.mhp;
-        existing.lv = payload.lv;
-        existing.realm = payload.realm;
-        existing.name = payload.name;
-        existing.soulIdx = payload.soulIdx;
-        existing.soulName = payload.soulName;
-        existing.gender = payload.gender;
-        existing.mounted = payload.mounted;
-        existing.pkMode = payload.pkMode;
-        existing.duelTargetId = payload.duelTargetId;
-        existing.regionId = payload.regionId;
-        existing.inDungeon = payload.inDungeon;
-        existing.inCelestial = payload.inCelestial;
-        existing.inHomestead = payload.inHomestead;
-        existing.inSect = payload.inSect;
-        existing.sectName = payload.sectName;
-        existing.daoHanh = payload.daoHanh;
-        existing.atk = payload.atk;
-        existing.safe = payload.safe;
+        existing.tx = moveCheck.x;
+        existing.ty = moveCheck.y;
+        existing.face = Number(payload.face) || 0;
+        existing.hp = safeHp;
+        existing.mhp = safeMhp;
+        existing.lv = safeLv;
+        existing.realm = sanitizePlayerDisplay(payload.realm || 'Phàm Nhân', 32);
+        existing.name = safeName;
+        existing.soulIdx = Number(payload.soulIdx) || 0;
+        existing.soulName = sanitizePlayerDisplay(payload.soulName || 'Tán Tu', 28);
+        existing.gender = payload.gender === 'female' ? 'female' : 'male';
+        existing.mounted = !!payload.mounted;
+        existing.pkMode = payload.pkMode === 'pk' ? 'pk' : 'peace';
+        existing.duelTargetId = payload.duelTargetId ? String(payload.duelTargetId) : null;
+        existing.regionId = Number(payload.regionId) || 0;
+        existing.inDungeon = payload.inDungeon ? String(payload.inDungeon) : null;
+        existing.inCelestial = !!payload.inCelestial;
+        existing.inHomestead = !!payload.inHomestead;
+        existing.inSect = !!payload.inSect;
+        existing.sectName = sanitizePlayerDisplay(payload.sectName || '', 32);
+        existing.daoHanh = Math.max(0, Number(payload.daoHanh) || 0);
+        existing.atk = Math.max(5, Math.min(50000, Number(payload.atk) || 20));
+        existing.safe = !!payload.safe;
         existing.lastSeen = Date.now();
       } else {
-        G.remotePlayers.set(payload.id, {
+        G.remotePlayers.set(senderId, {
           ...payload,
-          tx: payload.x,
-          ty: payload.y,
+          id: senderId,
+          name: safeName,
+          lv: safeLv,
+          hp: safeHp,
+          mhp: safeMhp,
+          x: moveCheck.x,
+          y: moveCheck.y,
+          tx: moveCheck.x,
+          ty: moveCheck.y,
           lastSeen: Date.now(),
         });
       }
@@ -179,17 +239,20 @@ function handleIncomingBroadcast(G, evt, payload) {
     }
 
     case 'emote': {
-      const rp = G.remotePlayers.get(payload.fromId);
-      if (rp && G.FX) {
-        G.FX.push({ k: 't', x: rp.x, y: rp.y - 46, txt: payload.text || '👋', c: '#fde68a', life: 2.0, m: 2.0 });
+      const rp = G.remotePlayers.get(senderId);
+      const mod = moderateChatMessage({ senderId, senderName: payload.fromName, channel: 'world', text: payload.text || '👋', skipRateLimit: true });
+      if (mod.ok && rp && G.FX) {
+        G.FX.push({ k: 't', x: rp.x, y: rp.y - 46, txt: mod.text || '👋', c: '#fde68a', life: 2.0, m: 2.0 });
       }
       break;
     }
 
     case 'whisper': {
       if (payload.toId !== selfId) return;
-      G.say(`💬 [Mật] ${payload.fromName}: ${payload.text}`, 5);
-      if (G.broadcastSystem) G.broadcastSystem(`💬 [Mật từ ${payload.fromName}]: ${payload.text}`);
+      const mod = moderateChatMessage({ senderId, senderName: payload.fromName, channel: 'world', text: payload.text, skipRateLimit: true });
+      if (!mod.ok) return;
+      G.say(`💬 [Mật] ${mod.sender}: ${mod.text}`, 5);
+      if (G.broadcastSystem) G.broadcastSystem(`💬 [Mật từ ${mod.sender}]: ${mod.text}`);
       break;
     }
 
@@ -216,21 +279,30 @@ function handleIncomingBroadcast(G, evt, payload) {
 
     case 'pk_hit': {
       if (payload.toId !== selfId) return;
-      const inDuelWithAttacker = G.activeDuel && G.activeDuel.targetId === payload.fromId;
+      const inDuelWithAttacker = G.activeDuel && G.activeDuel.targetId === senderId;
       if (!inDuelWithAttacker && (G.isSafe?.() || inCity(G.P.x, G.P.y))) return;
 
-      const dmg = Math.max(1, Math.round(Number(payload.dmg) || 10));
+      const attackerRp = G.remotePlayers.get(senderId);
+      const hitCheck = validateIncomingPkHit({
+        payload,
+        attackerRp,
+        defenderP: G.P,
+        inDuelWithAttacker,
+      });
+      if (!hitCheck.ok) return;
+
+      const dmg = hitCheck.dmg;
       G.P.hp = Math.max(0, G.P.hp - dmg);
       if (G.FX) {
         G.FX.push({ k: 't', x: G.P.x, y: G.P.y - 28, txt: `-${dmg}`, c: '#ff5252', life: 0.9, m: 0.9 });
       }
       if (G.P.hp <= 0) {
-        const winnerName = payload.fromName || 'Đối thủ';
+        const winnerName = sanitizePlayerDisplay(attackerRp?.name || payload.fromName || 'Đối thủ');
         const isDuel = !!inDuelWithAttacker;
         broadcastGameEvent('pk_defeat', {
           fromId: selfId,
           fromName: G.P.name,
-          toId: payload.fromId,
+          toId: senderId,
           isDuel,
         });
         if (isDuel) {
@@ -238,6 +310,7 @@ function handleIncomingBroadcast(G, evt, payload) {
           G.P.hp = Math.max(1, Math.round(G.P.mhp * 0.35));
           G.say(`⚔️ Bạn đã bại trong trận Tỉ Thí với ${winnerName}! (Giữ nguyên đồ & tu vi)`, 5);
         } else {
+          grantTeleportGrace(selfId, 3000);
           G.say(`💀 Bạn bị ${winnerName} đánh bại! Hồi sinh tại Thiên Thành.`, 5);
           G.P.hp = G.P.mhp;
           G.P.x = 460;
@@ -249,11 +322,22 @@ function handleIncomingBroadcast(G, evt, payload) {
 
     case 'pk_defeat': {
       if (payload.toId !== selfId) return;
-      if (payload.isDuel && G.activeDuel?.targetId === payload.fromId) {
+      const loserRp = G.remotePlayers.get(senderId);
+      const isActiveDuel = G.activeDuel?.targetId === senderId;
+      // Reject spoofed duel victory if no duel active or opponent still had high HP
+      if (payload.isDuel && !isActiveDuel) {
+        recordViolation(senderId, 'spoofed_duel_defeat', 'No active duel');
+        return;
+      }
+      if (loserRp && (loserRp.hp || 0) > Math.max(50, (loserRp.mhp || 100) * 0.6)) {
+        recordViolation(senderId, 'suspicious_pk_defeat', `hp=${loserRp.hp}/${loserRp.mhp}`);
+        return;
+      }
+      if (payload.isDuel && isActiveDuel) {
         G.activeDuel = null;
-        G.say(`🏆 Bạn đã CHIẾN THẮNG trận Tỉ Thí với ${payload.fromName}!`, 5);
+        G.say(`🏆 Bạn đã CHIẾN THẮNG trận Tỉ Thí với ${sanitizePlayerDisplay(payload.fromName)}!`, 5);
       } else {
-        G.say(`⚔️ Bạn đã đánh bại ${payload.fromName}!`, 4.5);
+        G.say(`⚔️ Bạn đã đánh bại ${sanitizePlayerDisplay(payload.fromName)}!`, 4.5);
       }
       break;
     }
@@ -477,3 +561,4 @@ export function updateRealtimeMultiplayer(G, dt) {
   lastBroadcastAt = now;
   broadcastGameEvent('pos', snap);
 }
+

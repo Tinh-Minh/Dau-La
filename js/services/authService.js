@@ -3,22 +3,90 @@
 const USERS_KEY = 'dtdl_users_v1';
 const SESSION_KEY = 'dtdl_session_v1';
 
-async function hashPassword(password) {
+const PBKDF2_ITERATIONS = 120000;
+
+function bytesToHex(bytes) {
+  return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function hexToBytes(hex) {
+  const out = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < out.length; i++) {
+    out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16) || 0;
+  }
+  return out;
+}
+
+function timingSafeEqualStr(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= (a.charCodeAt(i) ^ b.charCodeAt(i));
+  return diff === 0;
+}
+
+async function legacyHashPassword(password) {
   const text = `dtdl_salt_2026::${password}`;
-  try {
-    if (typeof crypto !== 'undefined' && crypto.subtle && typeof TextEncoder !== 'undefined') {
-      const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-      return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  if (typeof crypto !== 'undefined' && crypto.subtle && typeof TextEncoder !== 'undefined') {
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+    return bytesToHex(new Uint8Array(buf));
+  }
+  return null;
+}
+
+export async function hashPassword(password) {
+  if (typeof crypto === 'undefined' || !crypto.subtle || typeof crypto.getRandomValues !== 'function' || typeof TextEncoder === 'undefined') {
+    throw new Error('Môi trường không hỗ trợ WebCrypto PBKDF2 an toàn.');
+  }
+  const salt = new Uint8Array(16);
+  crypto.getRandomValues(salt);
+  const keyMaterial = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(String(password)),
+    { name: 'PBKDF2' },
+    false,
+    ['deriveBits'],
+  );
+  const derived = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt, iterations: PBKDF2_ITERATIONS, hash: 'SHA-256' },
+    keyMaterial,
+    256,
+  );
+  return `pbkdf2$${PBKDF2_ITERATIONS}$${bytesToHex(salt)}$${bytesToHex(new Uint8Array(derived))}`;
+}
+
+export async function verifyPasswordHash(password, storedHash) {
+  if (!storedHash || typeof storedHash !== 'string') return { ok: false, needsRehash: false };
+  if (storedHash.startsWith('pbkdf2$')) {
+    const parts = storedHash.split('$');
+    if (parts.length !== 4) return { ok: false, needsRehash: false };
+    const iters = Math.max(10000, parseInt(parts[1], 10) || PBKDF2_ITERATIONS);
+    const saltHex = parts[2];
+    const expectedHex = parts[3];
+    if (!saltHex || !expectedHex || typeof crypto === 'undefined' || !crypto.subtle) {
+      return { ok: false, needsRehash: false };
     }
-  } catch {
-    // Fallback for non-secure local origins
+    const keyMaterial = await crypto.subtle.importKey(
+      'raw',
+      new TextEncoder().encode(String(password)),
+      { name: 'PBKDF2' },
+      false,
+      ['deriveBits'],
+    );
+    const derived = await crypto.subtle.deriveBits(
+      { name: 'PBKDF2', salt: hexToBytes(saltHex), iterations: iters, hash: 'SHA-256' },
+      keyMaterial,
+      256,
+    );
+    const ok = timingSafeEqualStr(bytesToHex(new Uint8Array(derived)), expectedHex);
+    return { ok, needsRehash: ok && iters < PBKDF2_ITERATIONS };
   }
-  let h = 2166136261;
-  for (let i = 0; i < text.length; i++) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 16777619);
+
+  // Legacy SHA-256 single-pass migration check
+  const legSha = await legacyHashPassword(password);
+  if (legSha && timingSafeEqualStr(legSha, storedHash)) {
+    return { ok: true, needsRehash: true };
   }
-  return `fnv_${(h >>> 0).toString(16).padStart(8, '0')}`;
+  return { ok: false, needsRehash: false };
 }
 
 function readUsers() {
@@ -91,7 +159,12 @@ export const LocalStorageAuthAdapter = {
       return { ok: false, field: 'username', error: 'Tên đăng nhập này đã có người sử dụng.' };
     }
 
-    const passwordHash = await hashPassword(password);
+    let passwordHash;
+    try {
+      passwordHash = await hashPassword(password);
+    } catch {
+      return { ok: false, field: 'password', error: 'Trình duyệt/thiết bị không hỗ trợ mã hóa mật khẩu PBKDF2 an toàn.' };
+    }
     const user = {
       id: `usr_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
       username: u,
@@ -117,9 +190,12 @@ export const LocalStorageAuthAdapter = {
     if (!found) {
       return { ok: false, field: 'username', error: 'Tài khoản không tồn tại.' };
     }
-    const hash = await hashPassword(password);
-    if (found.passwordHash !== hash) {
+    const vRes = await verifyPasswordHash(password, found.passwordHash);
+    if (!vRes.ok) {
       return { ok: false, field: 'password', error: 'Mật khẩu không chính xác.' };
+    }
+    if (vRes.needsRehash) {
+      try { found.passwordHash = await hashPassword(password); } catch { /* ignore */ }
     }
     found.lastLoginAt = Date.now();
     writeUsers(users);

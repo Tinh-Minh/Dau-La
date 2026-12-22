@@ -285,7 +285,8 @@ export function openMarketAndTradeUI(G, initialTab = 'market') {
           if (b.dataset.buy) {
             const res = await marketService.buyListing({ listingId: b.dataset.buy, buyerId: uid, buyerName: myName, buyerGold: G.P.gold });
             if (!res.ok) { showToast(`⚠ ${res.error}`, 'error', 3500); return; }
-            G.P.gold -= res.price;
+            if (res.serverGold != null) G.P.gold = Number(res.serverGold);
+            else G.P.gold -= res.price;
             addItemToBag(G.P, res.item);
             if (res.item && res.item.kind === 'furnace' && res.item.furnaceId) {
               if (!Array.isArray(G.P.ownedFurnaces)) G.P.ownedFurnaces = ['furnace_bronze'];

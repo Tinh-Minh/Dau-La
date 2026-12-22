@@ -144,7 +144,11 @@ export function openFullChatPage(G, initialChannel = 'world') {
           const myUid = G.user ? G.user.id : 'guest_offline';
           const myName = G.P.name || (G.user ? G.user.displayName : 'Tu Sĩ');
           const ch = activeChannel === 'system' ? 'world' : activeChannel;
-          await chatService.postMessage({ channel: ch, senderId: myUid, sender: myName, text });
+          const postRes = await chatService.postMessage({ channel: ch, senderId: myUid, sender: myName, text });
+          if (postRes && postRes.ok === false) {
+            showToast(`⚠ ${postRes.error || 'Tin nhắn không hợp lệ.'}`, 'error', 3000);
+            return;
+          }
           inp.value = '';
           if (activeChannel === 'system') activeChannel = 'world';
           if (G.refreshChat) G.refreshChat();
@@ -391,7 +395,11 @@ export function initWorldChatUI(G) {
     const uid = G.user ? G.user.id : 'guest_offline';
     const myName = G.P.name || (G.user ? G.user.displayName : 'Tu Sĩ');
     const ch = activeChannel === 'system' ? 'world' : activeChannel;
-    await chatService.postMessage({ channel: ch, senderId: uid, sender: myName, text });
+    const postRes = await chatService.postMessage({ channel: ch, senderId: uid, sender: myName, text });
+    if (postRes && postRes.ok === false) {
+      G.say?.(`⚠ ${postRes.error || 'Tin nhắn không hợp lệ.'}`, 3);
+      return;
+    }
     inpEl.value = '';
     G.refreshChat();
   }

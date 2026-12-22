@@ -1,4 +1,5 @@
 // Async World Chat Service (Thế Giới / Mua Bán / Hệ Thống) shared across all local accounts; ready for WebSocket swap
+import { moderateChatMessage } from './chatModeration.js';
 const CHAT_KEY = 'dtdl_chat_v1';
 const MAX_MSGS = 80;
 
@@ -43,15 +44,22 @@ export const LocalStorageChatAdapter = {
   },
 
   async postMessage({ channel = 'world', senderId, sender, text, itemCard = null }) {
-    const clean = (text || '').trim().slice(0, 220);
-    if (!clean && !itemCard) return { ok: false };
+    const mod = moderateChatMessage({
+      senderId: senderId || 'guest',
+      senderName: sender || 'Tu Sĩ',
+      channel,
+      text,
+      hasItemCard: !!itemCard,
+    });
+    if (!mod.ok) return mod;
+
     const list = readMsgs();
     const msg = {
       id: `msg_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
-      channel,
+      channel: mod.channel,
       senderId: senderId || 'guest',
-      sender: sender || 'Tu Sĩ',
-      text: clean,
+      sender: mod.sender,
+      text: mod.text,
       itemCard, // { listingId, itemName, tier, enh, price, slot }
       ts: Date.now(),
     };

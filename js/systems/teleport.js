@@ -4,6 +4,8 @@ import { REGIONS } from '../config/worldData.js';
 import { audio } from '../core/audio.js';
 import { openAscensionModal, enterCelestialRealm, exitCelestialRealm } from './celestialRealm.js';
 import { resetOverworldMonstersToHome } from '../entities/enemy.js';
+import { grantTeleportGrace } from '../services/antiCheat.js';
+import { getSelfPlayerId } from '../services/realtimeMultiplayer.js';
 
 export function unlockCityAt(G, regionId) {
   if (!G.unlockedCities) G.unlockedCities = [0];
@@ -33,6 +35,7 @@ export function teleportToRegion(G, regionId) {
   if (G.inCelestialRealm) exitCelestialRealm(G, false);
   if (G.dungeon) G.exitDungeon(true);
   markCaravanTeleported(G.P);
+  grantTeleportGrace(getSelfPlayerId(G), 3000);
   G.P.x = r.tp.x;
   G.P.y = r.tp.y + 42;
   G.P.med = false;
