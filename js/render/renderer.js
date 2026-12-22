@@ -4,7 +4,7 @@ import { getNpcPersonality, getPersonalityRevealState } from '../systems/npcPers
 import { drawDayNightTint } from '../systems/worldClock.js';
 import { SECT_OVERWORLD_GATE, renderSectWorld } from '../systems/sectSystem.js';
 import { HOMESTEAD_OVERWORLD_GATE, renderHomesteadWorld } from '../systems/homestead.js';
-import { renderGatherNodes } from '../systems/lifeSkills.js';
+import { renderGatherNodes, renderInWorldFishing } from '../systems/lifeSkills.js';
 import {
   REGIONS,
   BRIDGES,
@@ -1729,6 +1729,7 @@ export function renderWorld(ctx, G, VW, VH, now) {
 
     drawSkillTelegraph(ctx, G, now);
     drawFX(ctx, G.FX, { cx: camCX, cy: camCY }, VW, VH, zoom);
+    renderInWorldFishing(ctx, G, now);
     // Hover / Click-to-interact NPC Selection Ring
     const selNpc = G.hoveredNpc || G.pendingNpcInteract;
     if (selNpc && Number.isFinite(selNpc.x) && Number.isFinite(selNpc.y)) {

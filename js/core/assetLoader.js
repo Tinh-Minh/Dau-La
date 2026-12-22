@@ -89,7 +89,7 @@ const SPRITE_KEYS = [
   // v13: Giai doan 3 Market Stall, Arena Stage & NPCs
   'prop_market_stall', 'prop_arena_stage', 'npc_arena_master', 'npc_trade_broker',
   // Stage 4: Homestead, Farming, Life Skills & NPCs
-  'house_tier_1', 'house_tier_2', 'house_tier_3', 'house_tier_4', 'prop_homestead_gate', 'prop_cooking_stove', 'prop_spirit_coop', 'prop_garden_decor', 'crop_stage_0', 'crop_stage_1', 'crop_stage_2', 'crop_stage_3', 'pet_spirit_chicken', 'pet_spirit_koi', 'node_ore_vein', 'node_spirit_timber', 'npc_land_official', 'npc_seed_farmer', 'npc_inn_chef', 'npc_caravan_master', 'ico_fishing_rod', 'ico_dish_feast', 'ico_gift_box', 'ico_caravan_crate',
+  'house_tier_1', 'house_tier_2', 'house_tier_3', 'house_tier_4', 'prop_homestead_gate', 'prop_cooking_stove', 'prop_spirit_coop', 'prop_garden_decor', 'crop_stage_0', 'crop_stage_1', 'crop_stage_2', 'crop_stage_3', 'pet_spirit_chicken', 'pet_spirit_koi', 'node_ore_vein', 'node_spirit_timber', 'npc_land_official', 'npc_seed_farmer', 'npc_inn_chef', 'npc_caravan_master', 'npc_rod_merchant', 'ico_fishing_rod', 'ico_dish_feast', 'ico_gift_box', 'ico_caravan_crate',
   // Stage 5: Sect Buildings, Disciples (5 tiers) & Children (3 stages x 2 genders)
   'sect_gate', 'sect_main_hall', 'sect_library', 'sect_training_ground', 'sect_herb_garden', 'disciple_mortal', 'disciple_spirit', 'disciple_earth', 'disciple_heaven', 'disciple_saint', 'child_boy_infant', 'child_girl_infant', 'child_boy_youth', 'child_girl_youth', 'child_boy_adult', 'child_girl_adult',
   'npc_hermit_fisher', 'npc_broken_blade', 'npc_tipsy_daoist', 'npc_exiled_elder', 'npc_lost_noblewoman', 'npc_mad_smith', 'npc_runaway_alchemist', 'npc_mystery_beggar', 'npc_blind_seer', 'npc_retired_general', 'npc_flute_scholar', 'npc_night_assassin', 'npc_jade_merchant', 'npc_spirit_woodcutter', 'npc_teahouse_maiden', 'npc_iron_constable', 'npc_ice_swordswoman', 'npc_desert_trader', 'npc_shaolin_monk', 'npc_fox_tamer', 'npc_bone_hermit', 'npc_royal_physician', 'npc_zither_courtesan', 'npc_tavern_brawler', 'npc_prodigy_swordsman', 'npc_antique_appraiser', 'npc_poison_master', 'npc_furnace_keeper', 'npc_snow_hunter', 'npc_storyteller', 'npc_stone_artisan', 'npc_blind_swordsaint', 'npc_crane_immortal', 'npc_thunder_warden', 'npc_star_astronomer', 'npc_lotus_fairy', 'npc_heaven_gatekeeper', 'npc_jade_chronicler', 'npc_phoenix_matriarch', 'npc_silver_bounty', 'npc_dragon_boatman', 'npc_bamboo_painter', 'npc_chess_master', 'npc_spear_veteran', 'npc_mine_foreman', 'npc_autumn_monk', 'npc_celestial_envoy', 'npc_sword_emperor',
@@ -220,7 +220,7 @@ const CORE_EXACT = new Set([
   'npc_tu_bao_cac', 'npc_quan_tro', 'npc_luc_uyen', 'npc_blacksmith',
   'npc_alchemist', 'npc_immortal_envoy', 'npc_arena_master', 'npc_trade_broker',
   'npc_scholar', 'npc_fortuneteller', 'npc_land_official', 'npc_seed_farmer',
-  'npc_inn_chef', 'npc_caravan_master',
+  'npc_inn_chef', 'npc_caravan_master', 'npc_rod_merchant',
   'tile_grass_1', 'tile_grass_2', 'tile_city_stone', 'tile_road_cobble',
   'prop_homestead_gate', 'sect_gate', 'prop_portal', 'prop_market_stall', 'prop_arena_stage',
   'node_ore_vein', 'node_spirit_timber',
@@ -440,6 +440,7 @@ export const SPRITE_DEFAULT_FACING = {
   npc_seed_farmer: 1,
   npc_inn_chef: 1,
   npc_caravan_master: 1,
+  npc_rod_merchant: 1,
   disciple_mortal: 1, disciple_spirit: 1, disciple_earth: 1, disciple_heaven: 1, disciple_saint: 1, child_boy_infant: 1, child_girl_infant: 1, child_boy_youth: 1, child_girl_youth: 1, child_boy_adult: 1, child_girl_adult: 1,
 };
 

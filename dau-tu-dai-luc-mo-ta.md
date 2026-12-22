@@ -180,3 +180,14 @@
 - **Tỷ lệ phẩm chất / đột biến khi thu hoạch (`rollHarvestRarity`):** 5 bậc dựa trên mức độ chăm sóc — *Kém Chất Lượng (Bị Bệnh)*, *Thường*, *Tinh Phẩm*, *Quý Hiếm* (`+1 herb_1000` + `+20 LT`), *Đột Biến Tiên Phẩm* (`+2 sản lượng` + `+1 herb_10000` + `+55 LT`).
 - **An toàn giao dịch:** Kiểm tra túi đồ `< 123/125` trước khi thu hoạch để không mất cây/vật phẩm.
 - **Kiểm chứng:** `node --check farming.js` OK, unit-test ESM PASS toàn bộ luồng bệnh/cỏ/chăm sóc/đột biến hiếm/túi đầy.
+
+
+### M. Đại Tu Hệ Thống Câu Cá Trực Tiếp Trên Màn Hình Game & NPC Thương Nhân Cần Câu Độc Quyền
+- **Nguyên nhân lỗi cũ:** Thanh câu cá trong modal cũ đặt trùng màu `#F3E7C9` cho cả nền lẫn vùng trúng nên không thấy khoảng trúng cá.
+- **Câu cá trực tiếp trên thế giới (`js/systems/lifeSkills.js`, `js/render/renderer.js`, `js/core/game.js`):**
+  - Bỏ popup modal riêng: lại gần bờ sông/hồ/ao Gia Viên quăng cần sẽ hiện **thân cần cong + dây câu + phao nổi gợn sóng** trên mặt nước, và **thanh canh lực ngay trên đầu nhân vật** với 3 vùng màu rõ rệt (**đỏ đậm = hụt**, **xanh lá = trúng cá**, **vàng = hoàn hảo `+12 LT` & `+35% XP`**). Nhấn **`E` / `Space` / `Click`** để giật cần!
+  - **4 loài/phẩm chất cá có tốc độ & độ khó khác nhau (`FISH_SPECIES`):** *Cá Chép Vàng (`0.72×`, vùng `34%`)*, *Cá Hồi Băng (`1.12×`, vùng `25%`)*, *Cá Koi Linh Thủy (`1.54×`, vùng `18%`, giật lắc)*, *Rương Báu Đáy Hồ (`1.92×`, vùng `13%`, `+180 LT` + `Ngọc Trai Linh Thủy`)*.
+  - Có **tỷ lệ giật hụt & tuột cá** thật theo từng loài và độ xịn của cần câu.
+- **4 bậc Cần Câu Linh Bảo (`FISHING_RODS`, `openRodShopUI`):** *Cần Trúc Sơ Cấp (0 LT)*, *Cần Linh Mộc (150 LT)*, *Cần Băng Ngọc (480 LT)*, *Cần Thần Ngư Long Vương (1200 LT)*.
+- **NPC Thương Nhân Cần Câu độc quyền:** Tạo sprite riêng hoàn toàn mới **`assets/sprites/npc_rod_merchant.png`** (`192×192`, nền trong suốt), đăng ký trong `assetLoader.js`, đặt tại Thiên Thành (`1015, 1120`) trong `worldData.js` và nối menu `story.js` → `openRodShopUI`.
+- **Kiểm chứng:** `6/6` file qua `node --check`, unit-test Node ESM PASS, test trực tiếp Chrome (`G.openRodShop()` **PASS `overflowPx: 0`**, `npc_rod_merchant.png` HTTP `200`, **0 lỗi Console**, **0 lỗi mạng**).

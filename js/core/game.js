@@ -34,7 +34,7 @@ import { openMarketAndTradeUI, claimPendingMarketPayouts } from '../systems/trad
 import { initWorldChatUI } from '../systems/chatUI.js';
 import { createArenaState, updateArena, openArenaModal, finishPlayerArenaDuel } from '../systems/arena.js';
 import { HOMESTEAD_W, HOMESTEAD_H, getHomesteadColliders, enterHomestead, exitHomestead, openHomesteadManageModal, getHomesteadVeinMultiplier } from '../systems/homestead.js';
-import { startFishingMiniGame } from '../systems/lifeSkills.js';
+import { startFishingMiniGame, updateInWorldFishing, pullInWorldFishing, openRodShopUI } from '../systems/lifeSkills.js';
 import { arenaService } from '../services/arenaService.js';
 import { createCompanion, updateCompanions } from '../entities/companion.js';
 import { updateCompanionAutoTrain, setCompanionMode, syncActiveTrainRetinue } from '../systems/companionTrain.js';
@@ -177,6 +177,7 @@ G.openMarket = (tab = 'market') => openMarketAndTradeUI(G, tab);
 G.openArena = () => openArenaModal(G);
 G.openHomestead = () => (G.inHomestead ? openHomesteadManageModal(G) : (G.P?.homestead?.landTier ? enterHomestead(G) : openHomesteadManageModal(G)));
 G.startFishing = () => startFishingMiniGame(G);
+G.openRodShop = () => openRodShopUI(G);
 G.openSect = () => openSectModal(G);
 G.openFamily = () => openFamilyModal(G);
 G.addMaterial = (kind, qty = 1) => addItemToBag(G.P, makeMaterial(kind, qty));
@@ -748,9 +749,16 @@ function handleAction(k, extraAim = null) {
   if (k === 'mountsUI') { openMountsUI(G); return; }
   if (k === 'settings') { openSettingsUI(G); return; }
   if (G.pause) return;
-  if (k === 'a') playerAttack(G);
-  else if (k === 'd') playerDash(G);
-  else if (k === 'e') interact(G);
+  if (k === 'a') {
+    if (G.fishing && G.fishing.active) { pullInWorldFishing(G); return; }
+    playerAttack(G);
+  } else if (k === 'd') {
+    if (G.fishing && G.fishing.active) { pullInWorldFishing(G); return; }
+    playerDash(G);
+  } else if (k === 'e') {
+    if (G.fishing && G.fishing.active) { pullInWorldFishing(G); return; }
+    interact(G);
+  }
   else if (k === 'mount') toggleMount(G);
   else if (k === 'm') { if (G.P.mounted) { toggleMount(G); if (G.P.mounted) return; } G.P.med = !G.P.med; G.P.absorbing = null; }
   else if (k === 'u') attemptBreakthrough(G);
@@ -884,6 +892,7 @@ function update(dt) {
   const { P, input, dungeon: dg } = G;
   updateMapStreamer(G, dt);
   updateWorldClock(G.worldClock, dt);
+  updateInWorldFishing(G, dt);
   updateEconomy(G, dt);
   const inCel = !!G.inCelestialRealm;
   const inHs = !!G.inHomestead;

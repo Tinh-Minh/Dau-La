@@ -7,7 +7,7 @@ import { SECT_OVERWORLD_GATE, SECT_LOCS, enterSectMap, interactSectMap, openSect
 import { openNpcInteractionModal, getNpcShopDiscount } from './relationship.js';
 import { HOMESTEAD_OVERWORLD_GATE, HS_LOCS, enterHomestead, interactHomestead, openHomesteadManageModal, openLivestockModal } from './homestead.js';
 import { openSeedShopUI } from './farming.js';
-import { findNearestGatherNode, gatherFromNode, openCookingUI, openCaravanUI, rollLifeSkillRareDrops } from './lifeSkills.js';
+import { findNearestGatherNode, gatherFromNode, openCookingUI, openCaravanUI, openRodShopUI, rollLifeSkillRareDrops } from './lifeSkills.js';
 import { MAIN_QUESTS, SIDE_QUESTS } from '../config/quests.js';
 import { NPCS, PORTALS, LINH_MACH, TRIBULATION_GROUND, REGIONS, HD, TN, RUMORS, THUNDER_PILLARS, ASCENSION_ALTAR } from '../config/worldData.js';
 import { makeItem, makeMaterial, makeConsumable, addItemToBag } from '../config/items.js';
@@ -263,6 +263,7 @@ export function interact(G) {
     else if (iv.seedShop) { act = () => openSeedShopUI(G, disc); lbl = 'Cửa Hàng Hạt Giống'; }
     else if (iv.innChef) { act = () => openCookingUI(G, true); lbl = 'Nấu Ăn & Bán Món'; }
     else if (iv.caravan) { act = () => openCaravanUI(G); lbl = 'Thương Hội Chạy Hàng'; }
+  else if (iv.rodMerchant) { act = () => openRodShopUI(G, disc); lbl = 'Cửa Hàng Cần Câu'; }
     else if (iv.sh === 'forge') { act = () => G.openForge(); lbl = 'Lò Rèn Cường Hóa'; }
     else if (iv.sh === 'alchemy') { act = () => G.openAlchemy(); lbl = 'Lò Luyện Đan'; }
     else if (iv.sh) { act = () => G.openShop(iv.sh); lbl = 'Cửa Hàng'; }
@@ -572,6 +573,7 @@ export function openNamedNpcInteraction(G, iv) {
   else if (iv.seedShop) { act = () => openSeedShopUI(G, disc); lbl = 'Cửa Hàng Hạt Giống'; }
   else if (iv.innChef) { act = () => openCookingUI(G, true); lbl = 'Nấu Ăn & Bán Món'; }
   else if (iv.caravan) { act = () => openCaravanUI(G); lbl = 'Thương Hội Chạy Hàng'; }
+  else if (iv.rodMerchant) { act = () => openRodShopUI(G, disc); lbl = 'Cửa Hàng Cần Câu'; }
   else if (iv.sh === 'forge') { act = () => G.openForge(); lbl = 'Lò Rèn Cường Hóa'; }
   else if (iv.sh === 'alchemy') { act = () => G.openAlchemy(); lbl = 'Lò Luyện Đan'; }
   else if (iv.sh) { act = () => G.openShop(iv.sh); lbl = 'Cửa Hàng'; }

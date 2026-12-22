@@ -47,8 +47,188 @@ export function gainLifeSkillXp(P, skillKey, amount = 25) {
 }
 
 // =========================================================
-// 1. FISHING (Câu Cá bên bất kỳ bờ sông/hồ hoặc ao Gia Viên)
+// 1. FISHING (Câu Cá Trực Tiếp Trên Màn Hình Game + 4 Loại Cá + 4 Cần Câu)
 // =========================================================
+export const FISHING_RODS = [
+  {
+    id: 'rod_bamboo',
+    name: 'Cần Trúc Sơ Cấp',
+    tier: 0,
+    price: 0,
+    speedMult: 1.0,
+    zoneMult: 1.0,
+    rareBonus: 0,
+    escapeReduce: 0,
+    color: '#d7ccc8',
+    desc: 'Cần trúc mộc mạc mặc định. Tốc độ & vùng xanh chuẩn.',
+  },
+  {
+    id: 'rod_spirit',
+    name: 'Cần Linh Mộc',
+    tier: 1,
+    price: 150,
+    speedMult: 0.86,
+    zoneMult: 1.22,
+    rareBonus: 0.06,
+    escapeReduce: 0.30,
+    color: '#81c784',
+    desc: 'Giảm -14% tốc độ thanh câu, +22% độ rộng vùng xanh, -30% tuột cá.',
+  },
+  {
+    id: 'rod_ice_jade',
+    name: 'Cần Băng Ngọc',
+    tier: 2,
+    price: 480,
+    speedMult: 0.76,
+    zoneMult: 1.38,
+    rareBonus: 0.14,
+    escapeReduce: 0.55,
+    color: '#4dd0e1',
+    desc: 'Giảm -24% tốc độ thanh câu, +38% vùng xanh, +14% gặp cá hiếm & -55% tuột cá.',
+  },
+  {
+    id: 'rod_dragon_king',
+    name: 'Cần Thần Ngư Long Vương',
+    tier: 3,
+    price: 1200,
+    speedMult: 0.66,
+    zoneMult: 1.55,
+    rareBonus: 0.24,
+    escapeReduce: 0.75,
+    color: '#ffd54f',
+    desc: 'Thần cần: -34% tốc độ, +55% vùng xanh, +24% cá quý/rương báu & -75% tuột cá!',
+  },
+];
+
+export const FISH_SPECIES = [
+  {
+    id: 'fish_gold_carp',
+    name: 'Cá Chép Vàng',
+    rarityLabel: 'Thường',
+    color: '#ffe082',
+    weight: 46,
+    speed: 0.72,
+    zoneWidth: 0.34,
+    perfectWidth: 0.10,
+    escapeChance: 0.05,
+    bonusGold: 0,
+    xp: 22,
+  },
+  {
+    id: 'fish_ice_trout',
+    name: 'Cá Hồi Băng',
+    rarityLabel: 'Khá',
+    color: '#80deea',
+    weight: 30,
+    speed: 1.12,
+    zoneWidth: 0.25,
+    perfectWidth: 0.075,
+    escapeChance: 0.12,
+    bonusGold: 8,
+    xp: 32,
+  },
+  {
+    id: 'fish_spirit_koi',
+    name: 'Cá Koi Linh Thủy',
+    rarityLabel: 'Quý Hiếm',
+    color: '#ff8a80',
+    weight: 17,
+    speed: 1.54,
+    zoneWidth: 0.18,
+    perfectWidth: 0.055,
+    escapeChance: 0.22,
+    bonusGold: 22,
+    xp: 48,
+  },
+  {
+    id: 'treasure_chest',
+    name: 'Rương Báu Đáy Hồ',
+    rarityLabel: 'Kỳ Ngộ',
+    color: '#ffd54f',
+    weight: 7,
+    speed: 1.92,
+    zoneWidth: 0.13,
+    perfectWidth: 0.04,
+    escapeChance: 0.30,
+    bonusGold: 180,
+    xp: 75,
+  },
+];
+
+export function getActiveFishingRod(P) {
+  const ls = ensureLifeSkills(P);
+  if (!Array.isArray(ls.ownedRods) || !ls.ownedRods.length) ls.ownedRods = ['rod_bamboo'];
+  if (!ls.activeRodId) ls.activeRodId = 'rod_bamboo';
+  return FISHING_RODS.find((r) => r.id === ls.activeRodId) || FISHING_RODS[0];
+}
+
+export function buyFishingRod(P, rodId, discount = 1.0) {
+  const ls = ensureLifeSkills(P);
+  if (!Array.isArray(ls.ownedRods)) ls.ownedRods = ['rod_bamboo'];
+  const def = FISHING_RODS.find((r) => r.id === rodId);
+  if (!def) return { ok: false, error: 'Cần câu không tồn tại.' };
+  if (ls.ownedRods.includes(rodId)) {
+    ls.activeRodId = rodId;
+    return { ok: true, equipped: true, rod: def };
+  }
+  const cost = Math.max(1, Math.round(def.price * discount));
+  if ((P.gold || 0) < cost) return { ok: false, error: `Cần ${cost} Linh Thạch mua ${def.name}.` };
+  P.gold -= cost;
+  ls.ownedRods.push(rodId);
+  ls.activeRodId = rodId;
+  audio.playLevelUp?.();
+  return { ok: true, bought: true, cost, rod: def };
+}
+
+export function openRodShopUI(G, discount = 1.0) {
+  const render = () => {
+    const ls = ensureLifeSkills(G.P);
+    if (!Array.isArray(ls.ownedRods)) ls.ownedRods = ['rod_bamboo'];
+    const active = getActiveFishingRod(G.P);
+    const rows = FISHING_RODS.map((rod) => {
+      const owned = ls.ownedRods.includes(rod.id);
+      const isEq = active.id === rod.id;
+      const price = Math.max(1, Math.round(rod.price * discount));
+      return `<div class="ui-city-item" style="border-left:3px solid ${rod.color}">
+        <div class="ui-city-info">
+          <div class="ui-city-name" style="color:${rod.color}">${rod.name} ${isEq ? '· <span style="color:#7bf0a8;font-size:11.5px">(Đang dùng)</span>' : ''}</div>
+          <div class="ui-city-sub">${rod.desc}</div>
+        </div>
+        <div style="flex-shrink:0">
+          ${isEq
+            ? '<span class="ui-page-pill active" style="padding:4px 10px;font-size:11.5px">✓ Đang trang bị</span>'
+            : owned
+              ? `<button type="button" class="ui-btn ui-btn-xs ui-btn-jade rod-act-btn" data-id="${rod.id}">Trang bị</button>`
+              : `<button type="button" class="ui-btn ui-btn-xs ui-btn-gold rod-act-btn" data-id="${rod.id}">Mua (${price} LT)</button>`}
+        </div>
+      </div>`;
+    }).join('');
+    openPage(G, {
+      id: 'fishing_rod_shop',
+      icon: '🎣',
+      title: 'Cửa Hàng Cần Câu — Thương Nhân Cần Câu',
+      subtitle: `Cần đang dùng: ${active.name} · Nghề Câu Cá Cấp ${ls.fishing.lv}/10${discount < 1 ? ' · Giảm 10% Hảo Cảm!' : ''}`,
+      theme: 'ink',
+      bodyHtml: `<section class="ui-panel" style="max-width:680px;margin:0 auto"><div class="ui-panel-title">🎣 4 Bậc Cần Câu Linh Bảo</div><div style="display:flex;flex-direction:column;gap:8px">${rows}</div></section>`,
+      footerRightHtml: `<button type="button" class="ui-btn ui-btn-sec" data-page-close="1">Đóng (ESC)</button>`,
+      onMount: (pageEl) => {
+        pageEl.querySelectorAll('.rod-act-btn').forEach((b) => {
+          b.onclick = () => {
+            const res = buyFishingRod(G.P, b.dataset.id, discount);
+            if (!res.ok) showToast(res.error, 'error');
+            else {
+              showToast(res.bought ? `🎣 Đã mua & trang bị ${res.rod.name} (-${res.cost} LT)!` : `✓ Đã trang bị ${res.rod.name}!`, 'success');
+              G.autoSave?.();
+            }
+            render();
+          };
+        });
+      },
+    });
+  };
+  render();
+}
+
 export function isNearWaterForFishing(G) {
   if (!G || !G.P) return false;
   if (G.inHomestead) return true; // Pond is right inside homestead
@@ -62,129 +242,278 @@ export function isNearWaterForFishing(G) {
   return false;
 }
 
-export function resolveFishingCatch(P, accuracy = 0.8, rng = Math.random) {
+function findWaterCastTarget(G) {
+  const P = G.P;
+  if (G.inHomestead) {
+    return { x: P.x + (P.facingX < 0 ? -74 : 74), y: P.y + 18 };
+  }
+  for (const r of [56, 78, 102, 128]) {
+    for (let a = 0; a < 12; a++) {
+      const ang = (a / 12) * Math.PI * 2;
+      const wx = P.x + Math.cos(ang) * r;
+      const wy = P.y + Math.sin(ang) * r;
+      if (isPointInWater(wx, wy, 4)) return { x: wx, y: wy };
+    }
+  }
+  return { x: P.x + (P.facingX < 0 ? -68 : 68), y: P.y + 14 };
+}
+
+export function rollFishingSpecies(P, rng = Math.random) {
   const ls = ensureLifeSkills(P).fishing;
-  const roll = rng() + (ls.lv - 1) * 0.035 + (accuracy >= 0.85 ? 0.14 : 0);
+  const rod = getActiveFishingRod(P);
+  const luckShift = (ls.lv - 1) * 0.015 + (rod.rareBonus || 0);
+  const r = Math.min(0.999, rng() + luckShift);
+  if (r >= 0.93) return FISH_SPECIES[3]; // treasure_chest
+  if (r >= 0.76) return FISH_SPECIES[2]; // fish_spirit_koi
+  if (r >= 0.46) return FISH_SPECIES[1]; // fish_ice_trout
+  return FISH_SPECIES[0]; // fish_gold_carp
+}
+
+export function resolveFishingCatch(P, accuracy = 0.8, rng = Math.random, forcedSpecies = null) {
+  const ls = ensureLifeSkills(P).fishing;
+  const rod = getActiveFishingRod(P);
+  const sp = forcedSpecies || rollFishingSpecies(P, rng);
 
   if (accuracy < 0.35) {
-    return { ok: false, msg: 'Cá đã giật đứt mồi chạy mất! Hãy canh thanh vào vùng xanh/vàng.' };
+    return { ok: false, missed: true, species: sp, msg: `💨 Hụt rồi! ${sp.name} giật đứt mồi chạy mất!` };
   }
 
-  let rewardMsg = '';
-  let item = null;
-  let bonusGold = 0;
+  // Real fish escape chance even inside green zone (much lower on perfect zone or better rod!)
+  const perfFactor = accuracy >= 0.90 ? 0.35 : 1.0;
+  const finalEscape = Math.max(0.01, sp.escapeChance * (1 - (rod.escapeReduce || 0)) * perfFactor);
+  if (rng() < finalEscape) {
+    return { ok: false, escaped: true, species: sp, msg: `💦 ${sp.name} vùng vẫy quá mạnh, tuột khỏi lưỡi câu!` };
+  }
 
-  if (roll >= 1.02) {
-    // Sunken Treasure Chest!
-    bonusGold = 180 + ls.lv * 35;
+  let bonusGold = sp.bonusGold || 0;
+  let item = null;
+  let rewardMsg = '';
+
+  if (sp.id === 'treasure_chest') {
+    bonusGold += ls.lv * 35;
     P.gold = (P.gold || 0) + bonusGold;
     item = makeMaterial('spirit_pearl', 1);
     addItemToBag(P, item);
-    rewardMsg = `🎁 Rương Báu Đáy Hồ! +${bonusGold} Linh Thạch & 1× Ngọc Trai Linh Thủy!`;
-  } else if (roll >= 0.78) {
-    item = makeMaterial('fish_spirit_koi', 1);
-    addItemToBag(P, item);
-    rewardMsg = `✨ Câu được ${item.n} (bán giá rất cao)!`;
-  } else if (roll >= 0.48) {
-    item = makeMaterial('fish_ice_trout', 1);
-    addItemToBag(P, item);
-    rewardMsg = `🐟 Câu được ${item.n}!`;
+    rewardMsg = `🎁 Rương Báu Đáy Hồ! +${bonusGold} LT & 1× Ngọc Trai Linh Thủy!`;
   } else {
-    item = makeMaterial('fish_gold_carp', 1);
+    if (bonusGold > 0) P.gold = (P.gold || 0) + bonusGold;
+    item = makeMaterial(sp.id, 1);
     addItemToBag(P, item);
-    rewardMsg = `🐟 Câu được ${item.n}!`;
+    rewardMsg = `🐟 Câu trúng [${sp.rarityLabel}] ${item.n}${bonusGold ? ` (+${bonusGold} LT)` : ''}!`;
   }
 
-  const prog = gainLifeSkillXp(P, 'fishing', accuracy >= 0.85 ? 36 : 24);
+  if (accuracy >= 0.90) {
+    P.gold = (P.gold || 0) + 12;
+    rewardMsg += ' · ⭐ Hoàn Hảo (+12 LT)!';
+  }
+  const prog = gainLifeSkillXp(P, 'fishing', Math.round((sp.xp || 24) * (accuracy >= 0.90 ? 1.35 : 1.0)));
   audio.playPickup?.();
-  return { ok: true, item, bonusGold, msg: rewardMsg, leveledUp: prog.leveledUp, lv: prog.lv };
+  return { ok: true, species: sp, item, bonusGold, msg: rewardMsg, leveledUp: prog.leveledUp, lv: prog.lv };
 }
 
-let fishRaf = null;
-export function startFishingMiniGame(G) {
-  if (!G || !G.P) return;
+export function cancelInWorldFishing(G, msg = '') {
+  if (G && G.fishing && G.fishing.active) {
+    G.fishing.active = false;
+    if (msg && G.say) G.say(msg, 2.2);
+  }
+}
+
+// Start fishing directly in-world (NO modal popup — rod line + bobber on water + bar above player's head!)
+export function startFishingMiniGame(G, rng = Math.random) {
+  if (!G || !G.P) return false;
+  if (G.fishing && G.fishing.active) {
+    return pullInWorldFishing(G);
+  }
   if (!isNearWaterForFishing(G)) {
-    G.say('🎣 Hãy đứng gần bờ sông, hồ nước hoặc Ao Gia Viên để thả cần câu!', 3);
+    G.say('🎣 Hãy đứng gần bờ sông, hồ nước hoặc Ao Gia Viên để quăng cần câu!', 3);
+    return false;
+  }
+  const ls = ensureLifeSkills(G.P).fishing;
+  const rod = getActiveFishingRod(G.P);
+  const sp = rollFishingSpecies(G.P, rng);
+  const cast = findWaterCastTarget(G);
+  const zoneW = Math.min(0.48, sp.zoneWidth * (rod.zoneMult || 1.0));
+  const perfW = Math.min(zoneW * 0.45, sp.perfectWidth * (rod.zoneMult || 1.0));
+  const center = 0.25 + rng() * 0.50; // varied target spot each cast!
+  const speed = Math.max(0.45, sp.speed * (rod.speedMult || 1.0) * (1 - (ls.lv - 1) * 0.02));
+
+  G.fishing = {
+    active: true,
+    species: sp,
+    rod,
+    bobberX: cast.x,
+    bobberY: cast.y,
+    pos: 0.05,
+    dir: 1,
+    speed,
+    zoneCenter: center,
+    zoneMin: Math.max(0.05, center - zoneW / 2),
+    zoneMax: Math.min(0.95, center + zoneW / 2),
+    perfMin: Math.max(0.06, center - perfW / 2),
+    perfMax: Math.min(0.94, center + perfW / 2),
+    elapsed: 0,
+    maxTime: 18,
+    startX: G.P.x,
+    startY: G.P.y,
+  };
+  G.P.med = false;
+  audio.playSwing?.();
+  G.say(`🎣 Đã quăng [${rod.name}]! Cá đang cắn câu — nhấn [E / Space / Click] khi kim vào vùng XANH/VÀNG!`, 3.5);
+  return true;
+}
+
+export function updateInWorldFishing(G, dt) {
+  const f = G && G.fishing;
+  if (!f || !f.active || !G.P) return;
+  if (Math.hypot(G.P.x - f.startX, G.P.y - f.startY) > 26) {
+    cancelInWorldFishing(G, 'Đã thu cần câu.');
     return;
   }
-  if (fishRaf) { cancelAnimationFrame(fishRaf); fishRaf = null; }
-  const ls = ensureLifeSkills(G.P).fishing;
-  let pos = 0.1, dir = 1;
-  const speed = Math.max(0.55, 1.05 - (ls.lv - 1) * 0.045);
-  const sweetMin = Math.max(0.30, 0.38 - (ls.lv - 1) * 0.012);
-  const sweetMax = Math.min(0.70, 0.62 + (ls.lv - 1) * 0.012);
-  let lastT = performance.now();
-  let stopped = false;
+  f.elapsed += dt;
+  if (f.elapsed >= f.maxTime) {
+    f.active = false;
+    G.say(`💨 Chậm tay quá! ${f.species.name} đã nhả mồi bơi đi.`, 3);
+    return;
+  }
+  // Subtle tug speed wobble on rarer fish
+  const wobble = f.species.id === 'fish_spirit_koi' || f.species.id === 'treasure_chest'
+    ? 1 + Math.sin(f.elapsed * 9) * 0.22
+    : 1.0;
+  f.pos += f.dir * f.speed * wobble * dt;
+  if (f.pos >= 0.98) { f.pos = 0.98; f.dir = -1; }
+  if (f.pos <= 0.02) { f.pos = 0.02; f.dir = 1; }
+}
 
-  const bodyHtml = `
-    <section class="ui-panel" style="max-width:620px;margin:0 auto;text-align:center">
-      <div class="ui-panel-title">🎣 Câu Cá An Nhàn — Nghề Cấp ${ls.lv}/10</div>
-      <div style="font-size:13px;color:#1B5599;margin-bottom:14px">Bấm <b>Giật Cần</b> đúng lúc phao trượt vào vùng sáng lục-vàng để câu cá quý & cơ hội rớt kỳ ngộ!</div>
-      <div style="position:relative;height:34px;background:#F3E7C9;border:2px solid #29b6f6;border-radius:3px;overflow:hidden;margin:14px 0">
-        <div style="position:absolute;top:0;bottom:0;left:${Math.round(sweetMin * 100)}%;width:${Math.round((sweetMax - sweetMin) * 100)}%;background:#F3E7C9;opacity:.88"></div>
-        <div id="fishCursor" style="position:absolute;top:2px;bottom:2px;width:14px;border-radius:3px;background:#fff;box-shadow:0 0 10px #fff;left:10%"></div>
-      </div>
-      <div id="fishResult" style="min-height:26px;font-size:13.5px;color:#9A6300;margin:12px 0">Cá đang rỉa mồi...</div>
-      <div style="display:flex;gap:10px;justify-content:center">
-        <button type="button" id="fishPullBtn" class="ui-btn ui-btn-gold" style="min-width:180px">🎣 Giật Cần!</button>
-        <button type="button" id="fishAgainBtn" class="ui-btn ui-btn-jade" style="display:none;min-width:180px">🔄 Thả Cần Tiếp</button>
-      </div>
-    </section>
-  `;
+export function pullInWorldFishing(G, rng = Math.random) {
+  const f = G && G.fishing;
+  if (!f || !f.active || !G.P) return false;
+  f.active = false;
 
-  const stopLoop = () => {
-    stopped = true;
-    if (fishRaf) { cancelAnimationFrame(fishRaf); fishRaf = null; }
-  };
+  let accuracy = 0.15;
+  if (f.pos >= f.perfMin && f.pos <= f.perfMax) accuracy = 0.98;
+  else if (f.pos >= f.zoneMin && f.pos <= f.zoneMax) accuracy = 0.72;
 
-  openPage(G, {
-    id: 'lifeskill_fishing',
-    icon: '🎣',
-    title: 'Câu Cá An Nhàn',
-    subtitle: `Nghề Câu Cá Cấp ${ls.lv}/10`,
-    theme: 'ink',
-    bodyHtml,
-    onClose: stopLoop,
-    footerRightHtml: `<button type="button" class="ui-btn ui-btn-sec" data-page-close="1">Đóng (ESC)</button>`,
-    onMount: (pageEl) => {
-      const step = (now) => {
-        if (stopped) return;
-        const cur = pageEl.querySelector('#fishCursor');
-        if (!cur || !cur.isConnected) { stopLoop(); return; }
-        const dt = Math.min(0.05, (now - lastT) / 1000);
-        lastT = now;
-        pos += dir * speed * dt;
-        if (pos >= 0.96) { pos = 0.96; dir = -1; }
-        if (pos <= 0.02) { pos = 0.02; dir = 1; }
-        cur.style.left = `${Math.round(pos * 100)}%`;
-        fishRaf = requestAnimationFrame(step);
-      };
-      fishRaf = requestAnimationFrame(step);
+  const res = resolveFishingCatch(G.P, accuracy, rng, f.species);
+  if (res.ok) rollLifeSkillRareDrops(G, 'Câu Cá');
+  if (Array.isArray(G.FX)) {
+    G.FX.push({
+      k: 't',
+      x: G.P.x,
+      y: G.P.y - 48,
+      txt: res.ok ? (accuracy >= 0.90 ? `⭐ ${res.species.name}!` : `🐟 ${res.species.name}!`) : '💨 Tuột cá!',
+      c: res.ok ? (accuracy >= 0.90 ? '#ffd54f' : '#69f0ae') : '#ff8a80',
+      life: 1.5,
+      m: 1.5,
+    });
+  }
+  G.say(res.msg + (res.leveledUp ? ` (⬆ Câu Cá Cấp ${res.lv}!)` : ''), 4);
+  G.autoSave?.();
+  return res;
+}
 
-      const pullBtn = pageEl.querySelector('#fishPullBtn');
-      const againBtn = pageEl.querySelector('#fishAgainBtn');
-      if (pullBtn) {
-        pullBtn.onclick = () => {
-          stopLoop();
-          const distFromCenter = Math.abs(pos - 0.5);
-          const halfSweet = (sweetMax - sweetMin) / 2;
-          const accuracy = distFromCenter <= halfSweet ? (1 - (distFromCenter / halfSweet) * 0.35) : 0.2;
-          const res = resolveFishingCatch(G.P, accuracy);
-          if (res.ok) rollLifeSkillRareDrops(G, 'Câu Cá');
-          const out = pageEl.querySelector('#fishResult');
-          if (out) out.innerHTML = res.ok
-            ? `<b style="color:#1E6B3A">${res.msg}</b>${res.leveledUp ? ` <span style="color:#9A6300">(⬆ Câu Cá Cấp ${res.lv}!)</span>` : ''}`
-            : `<span style="color:#A8201A">${res.msg}</span>`;
-          G.autoSave();
-          pullBtn.style.display = 'none';
-          if (againBtn) {
-            againBtn.style.display = 'inline-flex';
-            againBtn.onclick = () => startFishingMiniGame(G);
-          }
-        };
-      }
-    },
-  });
+export function renderInWorldFishing(ctx, G, now) {
+  const f = G && G.fishing;
+  if (!f || !f.active || !G.P) return;
+  const P = G.P;
+
+  // 1. Animated water ripple + bobber + curving fishing rod & line
+  ctx.save();
+  const handX = P.x + (P.facingX < 0 ? -12 : 12);
+  const handY = P.y - 18;
+  const rodTipX = handX + (f.bobberX > P.x ? 26 : -26);
+  const rodTipY = handY - 28 + Math.sin(now * 6) * 2;
+  const bobberY = f.bobberY + Math.sin(now * 8) * 3;
+
+  // Water ripples
+  const r1 = 8 + ((now * 22) % 24);
+  ctx.strokeStyle = 'rgba(180, 240, 255, 0.55)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.ellipse(f.bobberX, f.bobberY + 2, r1, r1 * 0.45, 0, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Rod shaft
+  ctx.strokeStyle = f.rod?.color || '#d7ccc8';
+  ctx.lineWidth = 3.2;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(handX, handY);
+  ctx.lineTo(rodTipX, rodTipY);
+  ctx.stroke();
+
+  // Fishing line
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(rodTipX, rodTipY);
+  ctx.quadraticCurveTo((rodTipX + f.bobberX) / 2, (rodTipY + bobberY) / 2 + 12, f.bobberX, bobberY);
+  ctx.stroke();
+
+  // Bobber (red-white float)
+  ctx.fillStyle = '#ff5252';
+  ctx.beginPath();
+  ctx.arc(f.bobberX, bobberY, 5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(f.bobberX, bobberY + 2.5, 4, 0, Math.PI);
+  ctx.fill();
+
+  // 2. Crisp Fishing Timing Bar RIGHT ABOVE PLAYER'S HEAD (clearly colored HIT / PERFECT / MISS zones!)
+  const bw = 156;
+  const bh = 16;
+  const bx = P.x - bw / 2;
+  const by = P.y - 78;
+
+  // Label pill above bar
+  const title = `${f.species.name} (${f.species.rarityLabel})`;
+  ctx.font = '700 10.5px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  const tw = Math.ceil(ctx.measureText(title).width);
+  ctx.fillStyle = 'rgba(12, 22, 40, 0.88)';
+  ctx.beginPath();
+  ctx.roundRect(P.x - tw / 2 - 7, by - 20, tw + 14, 16, 4);
+  ctx.fill();
+  ctx.fillStyle = f.species.color || '#ffe082';
+  ctx.fillText(title, P.x, by - 8);
+
+  // Outer bar (dark crimson miss background!)
+  ctx.fillStyle = '#3b151a';
+  ctx.strokeStyle = '#ffd54f';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(bx, by, bw, bh, 5);
+  ctx.fill();
+  ctx.stroke();
+
+  // Green HIT zone (clearly visible!)
+  const gx = bx + 2 + f.zoneMin * (bw - 4);
+  const gw = Math.max(8, (f.zoneMax - f.zoneMin) * (bw - 4));
+  ctx.fillStyle = '#22c55e';
+  ctx.fillRect(gx, by + 2, gw, bh - 4);
+
+  // Gold PERFECT zone inside green zone!
+  const px = bx + 2 + f.perfMin * (bw - 4);
+  const pw = Math.max(4, (f.perfMax - f.perfMin) * (bw - 4));
+  ctx.fillStyle = '#ffd54f';
+  ctx.fillRect(px, by + 2, pw, bh - 4);
+
+  // Crisp sliding white needle
+  const nx = bx + 2 + f.pos * (bw - 4);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(nx - 2.5, by - 2, 5, bh + 4);
+  ctx.strokeStyle = '#091526';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(nx - 2.5, by - 2, 5, bh + 4);
+
+  // Hint below bar
+  ctx.font = '700 9.5px system-ui, sans-serif';
+  ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = 'rgba(0,0,0,0.8)';
+  ctx.lineWidth = 2.5;
+  ctx.strokeText('[E / Space / Click] Giật cần!', P.x, by + bh + 12);
+  ctx.fillText('[E / Space / Click] Giật cần!', P.x, by + bh + 12);
+  ctx.restore();
 }
 
 // =========================================================
