@@ -92,8 +92,9 @@
   bottom: 10px !important;
   left: 50% !important;
   transform: translateX(-50%) !important;
-  padding: 6px 9px !important;
-  gap: 5px !important;
+  padding: 5px 8px !important;
+  gap: 4px !important;
+  max-width: calc(100vw - 24px) !important;
   background: linear-gradient(180deg, rgba(30, 21, 15, 0.94) 0%, rgba(12, 9, 7, 0.97) 100%) !important;
   border: 2px solid var(--jx-gold) !important;
   border-radius: 10px !important;
@@ -102,8 +103,8 @@
 
 #pcHotbar button {
   position: relative;
-  width: 66px !important;
-  height: 50px !important;
+  width: 60px !important;
+  height: 48px !important;
   border-radius: 7px !important;
   border: 1.5px solid rgba(217, 176, 97, 0.55) !important;
   background: radial-gradient(circle at 50% 25%, rgba(62, 44, 30, 0.92), rgba(18, 13, 10, 0.98)) !important;
@@ -140,7 +141,7 @@
   font-weight: 700;
   color: #f6eedc;
   text-shadow: 0 1px 2px #000;
-  max-width: 62px;
+  max-width: 56px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -216,9 +217,10 @@
 /* 5. WORLD CHAT BOX (#worldChat) — Góc dưới-trái chuẩn VLTK 2.0 */
 #worldChat {
   left: 12px !important;
-  bottom: 10px !important;
+  bottom: 72px !important;
   right: auto !important;
-  width: 288px !important;
+  width: 276px !important;
+  max-width: calc(100vw - 24px) !important;
   background: linear-gradient(180deg, rgba(20, 15, 12, 0.86), rgba(10, 8, 7, 0.92)) !important;
   border: 1.5px solid var(--jx-gold-dim) !important;
   border-radius: 9px !important;

@@ -322,12 +322,12 @@ export function openCookingUI(G, atInn = false) {
 // =========================================================
 export const GATHER_NODES = [
   // Peaceful outskirts around Thiên Thành (Region 0) — clear of walls, gates, NPCs & buildings
-  { id: 'ore_1', kind: 'ore', name: 'Mỏ Quặng Đồng Ven Thành', x: 1960, y: 420, sprite: 'node_ore_vein', cooldownMs: 0 },
-  { id: 'ore_2', kind: 'ore', name: 'Mỏ Huyền Thiết Cổ', x: 2040, y: 1120, sprite: 'node_ore_vein', cooldownMs: 0 },
-  { id: 'ore_3', kind: 'ore', name: 'Mỏ Tinh Thạch Ven Sông', x: 2220, y: 760, sprite: 'node_ore_vein', cooldownMs: 0 },
-  { id: 'wood_1', kind: 'wood', name: 'Bụi Trúc Thanh', x: 1890, y: 690, sprite: 'node_spirit_timber', cooldownMs: 0 },
-  { id: 'wood_2', kind: 'wood', name: 'Cây Gỗ Linh Sam', x: 1910, y: 950, sprite: 'node_spirit_timber', cooldownMs: 0 },
-  { id: 'wood_3', kind: 'wood', name: 'Cổ Mộc Ngoại Ô', x: 2180, y: 470, sprite: 'node_spirit_timber', cooldownMs: 0 },
+  { id: 'ore_1', kind: 'ore', name: 'Mỏ Quặng Đồng Ven Thành', x: 1620, y: 380, sprite: 'node_ore_vein', cooldownMs: 0 },
+  { id: 'ore_2', kind: 'ore', name: 'Mỏ Huyền Thiết Cổ', x: 1640, y: 1150, sprite: 'node_ore_vein', cooldownMs: 0 },
+  { id: 'ore_3', kind: 'ore', name: 'Mỏ Tinh Thạch Ven Sông', x: 1790, y: 780, sprite: 'node_ore_vein', cooldownMs: 0 },
+  { id: 'wood_1', kind: 'wood', name: 'Bụi Trúc Thanh', x: 1585, y: 695, sprite: 'node_spirit_timber', cooldownMs: 0 },
+  { id: 'wood_2', kind: 'wood', name: 'Cây Gỗ Linh Sam', x: 1605, y: 945, sprite: 'node_spirit_timber', cooldownMs: 0 },
+  { id: 'wood_3', kind: 'wood', name: 'Cổ Mộc Ngoại Ô', x: 1785, y: 320, sprite: 'node_spirit_timber', cooldownMs: 0 },
   // Regional city outskirts (Region 1, 2, 4)
   { id: 'wood_r1', kind: 'wood', name: 'Gỗ Linh Sam Rừng Cổ', x: REGIONS[1].cityRect.x + 860, y: REGIONS[1].cityRect.y + 380, sprite: 'node_spirit_timber', cooldownMs: 0 },
   { id: 'ore_r2', kind: 'ore', name: 'Mỏ Tinh Thạch Thủy Động', x: REGIONS[2].cityRect.x + 860, y: REGIONS[2].cityRect.y + 380, sprite: 'node_ore_vein', cooldownMs: 0 },

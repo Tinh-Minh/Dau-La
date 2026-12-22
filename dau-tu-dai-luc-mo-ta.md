@@ -87,3 +87,62 @@
   - `.github/workflows/deploy.yml`: tự đóng dấu `build` vào `version.json` và deploy lên GitHub Pages mỗi lần `git push`.
   - `.github/workflows/build-apk.yml`: workflow đóng gói file `dau-tu-dai-luc-mobile.apk` (Capacitor Android) khi chạy thủ công hoặc push tag `v*`.
 - **Tài liệu & Git:** Tạo `README.md`, `.gitignore` và khởi tạo repository Git nhánh `main` sẵn sàng đẩy lên GitHub.
+
+
+### G. Kết Nối Supabase Cloud (`iogyrqqdibtstzsltgny`) & Hoàn Thành Đợt 2 (Ký Ức NPC, Yêu/Ghét & Ngày/Đêm)
+- **Supabase Cloud (`js/services/supabaseCloud.js`):**
+  - Tạo schema 9 bảng bật RLS (`player_profiles`, `game_saves`, `market_listings`, `market_payouts`, `world_chat_messages`, `arena_fighters`, `arena_matches`, `world_global_registry`, `auction_lots`) + schema riêng tư `app_private` (`account_credentials`, `account_sessions`) + 15 hàm RPC bảo mật.
+  - Tự động nối adapter hybrid (Cloud-first + Local fallback) cho `authService`, `saveRepository`, `marketService`, `chatService`, `arenaService`, và `worldGlobalRegistry`.
+  - Đã kiểm chứng thực tế: đăng ký / lưu / tải game qua Supabase RPC OK; tin nhắn `Thiên Đạo` hiển thị trực tiếp trong tab `Thế Giới` trên Chrome.
+- **Dọn lỗi Đợt 1:**
+  - `assetLoader.js`: hạ lượng sprite khởi động từ `~297` xuống **`151 / 906`** (~50% nhẹ hơn).
+  - `enemy.js`: đẩy vùng cấm spawn quái tinh anh quanh cổng thành lên `520px` (quái thường `380px`).
+  - `worldMap.js`: thêm nền chuyển sắc, dáng núi, viền sáng xanh lá đánh dấu vùng đang stream (`[0, 5]`), nhãn cảnh giới đề xuất.
+  - `hud-jx2.css`: đẩy `#worldChat` lên `bottom: 72px` để không đè lên `LMB Đánh` / `1 Huyết Đao` của `#pcHotbar`.
+  - `settingsUI.js`: sửa độ rộng badge `🟡 Local` / `🟢 Cloud Online` (`width:auto;min-width:max-content;white-space:nowrap;flex-shrink:0`).
+- **Đợt 2 — Linh Hồn Thế Giới:**
+  - Tạo `js/systems/worldClock.js`: chu kỳ Ngày/Đêm (Bình minh → Ban ngày → Hoàng hôn → Đêm khuya), tint ánh sáng dịu trên canvas, đồng hồ `N1 HH:MM` trên HUD, lịch trình sinh hoạt theo giờ cho NPC.
+  - Tạo `js/systems/npcMemory.js`: thanh cảm xúc 8 bậc **`-1000..+1000`** (*Cừu Địch → Oán Ghét → Khó Chịu → Xa Lạ → Quen Biết → Thân Thiết → Tri Kỷ → Tâm Đầu Ý Hợp*), lưu tối đa **15 ký ức** mỗi NPC, mạng lưới **`NPC_SOCIAL_GRAPH`** lan truyền cảm xúc `±15–28%` giữa các NPC liên đới (kèm `Đầu Bếp Quán Trọ` ↔ `Chủ Quán Thanh Vân` ↔ `Bác Nông Dân`).
+  - Nối vào `relationship.js`, `saveSystem.js`, `game.js`, `renderer.js`, `hud.js`.
+- **Kiểm chứng:** `9/9` file qua `node --check`, unit-test `worldClock` + `npcMemory` PASS, test live trên Chrome PASS (**0 console error, 0 failed request**).
+
+
+## Đợt 3, 4 & 5 — Kinh Tế Cung–Cầu Động, Bảng Đơn Hàng, Rèn Phôi/Độ Bền, Tin Đồn, Đấu Giá Hội & Cầm Đồ/Vay Nợ
+
+- **Đợt 3 (`js/systems/economyEngine.js`, `js/systems/commissionBoard.js`, `js/systems/stallSystem.js`, `js/systems/tradeUI.js`, `js/core/uiManager.js`):**
+  - Thêm `economyEngine.js`: hệ số khan hiếm riêng cho 10 vùng (`REGION_PRICE_PROFILES`), áp lực cung vượt cầu giảm tối đa `-40%` (tự hồi theo thời gian qua `updateEconomy`), sự kiện thị trường xoay theo ngày game (`worldClock`), và hệ thống nhu cầu NPC động (`rollNpcNeed` / `doesItemMatchNpcNeed`, khách sẵn sàng trả `+15%..+45%` đúng món cần, từ chối cộng giá cho Phế Đan).
+  - Thêm `commissionBoard.js`: Bảng Đơn Đặt Hàng hằng ngày (Luyện Đan / Rèn Binh / Nông Sản / Yêu Đan), nhận đơn được cọc trước 30%, giao đúng hạn tăng uy tín nghề + hảo cảm NPC (`adjustNpcSentiment`), quá hạn tự động fail & trừ uy tín.
+  - Tích hợp tab `📋 Bảng Đơn Hàng` vào thanh điều hướng Thương Hội (`uiManager.js`) và hiển thị giá vùng + sự kiện nóng trong `stallSystem.js` & `tradeUI.js`.
+
+- **Đợt 4 (`js/systems/forging.js`, `js/systems/alchemy.js`, `js/systems/rumorEngine.js`, `js/systems/stallSystem.js`):**
+  - **Sửa lỗi gốc:** Bổ sung tham số `homesteadBonusPct = 0` bị thiếu trong `getEnhanceInfo(item)` ở `forging.js` (trước đó sẽ gây `ReferenceError` khi mở/đập đồ ở Lò Rèn).
+  - Thêm đúc trang bị từ phôi (`FORGE_BLUEPRINTS`, `craftEquipmentFromBlueprint`) gắn chữ ký người rèn `craftedBy`, độ bền `durability`/`maxDurability` (`damageEquippedDurability`, `repairItem`, `repairAllEquipped`), và nút Đúc/Sửa ngay trong UI Lò Rèn.
+  - Cập nhật `alchemy.js`: gắn `craftedBy`, `purity`, `hasDefect`, `isWaste` cho đan tự luyện; cộng uy tín Đan Sư và tung tin đồn khi luyện ra Cực Phẩm/Thần Đan.
+  - Thêm `rumorEngine.js`: lưu tin đồn toàn đại lục (`spreadRumor`, `getRecentRumors`) và phân loại danh tiếng/truy nã (`getReputationStatus`).
+  - Hậu quả tại `stallSystem.js`: bán Phế Đan cho NPC sẽ gây ngộ độc, tụt hảo cảm `-120`, cộng Tai Tiếng `+35`, Truy Nã `+18`, tụt uy tín Đan/Thương và tung tin đồn cảnh báo; bán Cực/Thần Đan tăng hảo cảm & tung tin đồn tốt.
+
+- **Đợt 5 (`js/systems/auctionHouse.js`, `js/systems/profileUI.js`, `js/core/saveSystem.js`, `js/core/game.js`, `js/core/uiManager.js`):**
+  - Thêm `auctionHouse.js`: Đấu Giá Hội định kỳ theo ngày game với 3 lô vật phẩm hiếm và các phú gia NPC tranh giá theo tính cách; hệ thống Vay Nợ (15% lãi suất, hạn 3 ngày, quá hạn bị ghi danh Truy Nã & tung tin đồn, sửa lỗi trùng ID khi tạo 2 khoản vay/cầm cùng mili-giây); Tiệm Cầm Đồ (cầm 60% giá thị trường, chuộc 75% trong 3 ngày, cấm cầm Đan Lô Cấp Thần).
+  - Tích hợp tab `🏛️ Đấu Giá & Cầm Đồ` vào Thương Hội (`uiManager.js`), hiển thị Danh Tiếng/Truy Nã & Tin Đồn gần đây trong `profileUI.js`.
+  - Lưu & migrate (`v: 20`) `economyState`, `commissions`, `reputation`, `rumors`, `auctionState`, `loans`, `pawnedItems` trong `saveSystem.js`; gắn `openCommissions`, `openAuction`, `updateEconomy` vào `game.js`.
+
+- **Kiểm chứng:** `12/12` file qua `node --check`; toàn bộ 5 nhóm unit test Node.js (Economy Engine, Forging bugfix/crafting/durability, Rumor Engine & Reputation, Commission Board, Auction House/Loans/Pawnshop) đều PASS.
+
+
+### Đợt kiểm định & sửa lỗi sâu Đợt 3–5
+- **Đồng bộ `economyEngine.js` với `worldData.js` & `items.js`:**
+  - Sửa toàn bộ tên và hệ số giá của 10 vùng `REGION_PRICE_PROFILES` khớp 1:1 với `REGIONS` trong `js/config/worldData.js` (trước đó 9/10 vùng bị lệch tên/ID và có 2 vùng không tồn tại), sửa `rollNpcNeed` ưu tiên vùng `[3, 5, 6, 7]`.
+  - Mở rộng `classifyItemCategory` nhận đủ nhóm vật liệu thực tế (`crop_*`, `copper_ore`, `black_iron`, `spirit_crystal_ore`, `spirit_wood`, `bamboo_wood`, `fish_*`, `beast_hide`, `beast_bone`, `dish_*`, `tuvi_pill`, `xp_scroll`) và bắt `item.pillQuality === 'waste'`.
+  - Vá `ensureEconomyState` điền đủ 6 khóa uy tín khi load save cũ bị thiếu khóa; sửa `getActiveMarketEvent` không reset `eventDay` về ngày 1 khi gọi với `clock = null`.
+- **Sửa lỗi logic `commissionBoard.js`:** Chặn Phế Đan khi chỉ có `pillQuality: 'waste'` (trước đó `QUALITY_RANK['waste'] || 2` bị nâng thành Trung Phẩm `2`).
+- **Sửa lỗi mất đồ/mất vàng khi đầy túi trong `auctionHouse.js` & `forging.js`:** Kiểm tra `addItemToBag` (125/125) trước khi trừ Linh Thạch / nguyên liệu / chốt lô đấu giá / chuộc đồ cầm cố. Mở hiển thị toàn bộ túi đồ trong Tiệm Cầm Đồ (thay vì `slice(0, 8)`) và khóa nút cầm cố với Đan Lô Cấp Thần.
+- **Hoàn thiện `forging.js` & `combat.js`:** Đưa các nút **Sửa Đồ Đang Mặc / Đúc Vũ Khí / Đúc Giáp** ra ngoài điều kiện `!selItem`/`info.isMax` để luôn dùng được; gắn hao mòn độ bền thực tế (`damageEquippedDurability`) vào `absorbGuard` trong `js/systems/combat.js` (xác suất 15% mỗi lần nhận đòn).
+- **Chặn exploit `tradeUI.js`:** Gỡ `recordMarketSale` khỏi lúc *đăng bán* lên Chợ Liên Tài Khoản (tránh đăng/hủy lặp để cày Uy Tín Thương Nhân và ép giá vùng).
+- **Kiểm chứng:** `node --check` 77/77 file JS (`0` lỗi); 7/7 nhóm deep unit test Node.js (ESM) PASS (`REGION_PRICE_PROFILES`, `classifyItemCategory`, partial reputation/`clock=null`, `commissionBoard` waste guard, `auctionHouse` full-bag guard, `forging` full-bag/craft/durability/repair, `rumorEngine`).
+
+
+### H. Hoàn Thành Kiểm Chứng Chrome Đợt 3–5 & Sửa Lỗi Tràn Ngang Thương Hội
+- **`js/core/uiManager.js`:** Rút gọn nhãn 6 tab Thương Hội (`Tụ Bảo`, `Sạp Hàng`, `Đơn Hàng`, `Đấu Giá`, `Chợ`, `Giao Dịch`) — chiều rộng thanh tab giảm từ `940px → 552px`.
+- **`css/ui-pages.css`:** Cho phép `.ui-nav-tabs` xuống dòng (`flex-wrap: wrap; max-width: 100%; min-width: 0;`), sửa triệt để lỗi tràn ngang `+147px` (`dlgW: 1360`, `dlgScrollW: 1357`, `overflowPx: 0`).
+- **`js/systems/alchemy.js`:** Đổi màu chữ `"Vùng Hỏa Hầu Hoàn Hảo"` sang `#3e2723` rõ nét trên nền kem.
+- **Kiểm chứng thực tế trên Chrome (`http://localhost:8080`):** Toàn bộ **Chợ, Đơn Hàng, Đấu Giá, Sạp Hàng, Giao Dịch, Lò Rèn, Đan Đường, Hồ Sơ PASS**, **0 lỗi Console**, **0 lỗi 404 / mạng**.

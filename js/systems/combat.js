@@ -7,6 +7,7 @@ import { TIER_COLORS, ringPowerMult, ringCdFactor } from '../config/constants.js
 import { guardMax, playerAtk, playerSkillAtk, getDetailedStats } from '../entities/player.js';
 import { audio } from '../core/audio.js';
 import { isFlyingMounted, canLandHere } from './mounts.js';
+import { damageEquippedDurability } from './forging.js';
 
 export function mitigate(dmg, atkLv, target) {
   const mult = Math.max(0.12, Math.min(3.0, Math.pow(1.13, atkLv - (target.lv || 1))));
@@ -21,6 +22,7 @@ export function absorbGuard(target, dmg) {
   const absorbed = Math.min(target.gq, dmg);
   target.gq -= absorbed;
   if (absorbed > 0) target.guardFlash = 1.2;
+  if (dmg > 0 && target.eq && Math.random() < 0.15) damageEquippedDurability(target, 1);
   return dmg - absorbed;
 }
 

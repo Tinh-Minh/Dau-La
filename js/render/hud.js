@@ -10,6 +10,7 @@ import { guardMax, computeDaoHanh } from '../entities/player.js';
 import { getQuestObjective } from '../systems/story.js';
 import { getPlayerWildVein, WILD_CAPTURE_TIME, WILD_MAX_SLOTS } from '../systems/spiritVein.js';
 import { assets, getPlayerOutfitSprite } from '../core/assetLoader.js';
+import { getWorldClockInfo } from '../systems/worldClock.js';
 
 // Shared Top-Right VLTK 2.0 Minimap geometry (also used by game.js tap detection!)
 export function getMinimapRect(VW) {
@@ -212,11 +213,12 @@ export function drawHUD(ctx, G, VW, VH, now) {
   drawJxBar(ctx, bx, py + 72, halfB, 6, P.st, 100, '#66bb6a', '#1b5e20');
   drawJxBar(ctx, bx + halfB + 4, py + 72, halfB, 6, P.gq == null ? guardMax(P) : P.gq, guardMax(P), '#4dd0e1', '#006064');
 
-  // Currency & Dao Hanh Strip
+  // Currency & Dao Hanh Strip + compact Day/Night Clock pill
   ctx.fillStyle = '#e9dcc4';
   ctx.font = '700 10.5px system-ui, sans-serif';
   ctx.textAlign = 'left';
-  ctx.fillText(`ĐH ${computeDaoHanh(P).toLocaleString('vi-VN')}  ·  💎${P.gold}  ·  🔮${P.spiritCrystal || 0}`, bx, py + 95);
+  const ci = getWorldClockInfo(G.worldClock);
+  ctx.fillText(`ĐH ${computeDaoHanh(P).toLocaleString('vi-VN')} · 💎${P.gold} · 🔮${P.spiritCrystal || 0} · ${ci.icon}N${ci.day} ${ci.timeText}`, bx, py + 95);
 
   // 3. ACTIVE BUFF & STATUS PILL ROW (Directly below Portrait Plate)
   let nextTopY = py + ph + 5;

@@ -3,6 +3,8 @@
 // - Unique 1-time NPC rare manual grants: permanently locked once bestowed to any player
 // - Global Divine Pools (ready for Stage 3: 50 Divine Manuals & Stage 4: 5 Divine Alchemy Furnaces)
 
+import { syncRegistryEntryToCloud } from './supabaseCloud.js';
+
 const STORAGE_KEY = 'dautu_world_global_registry_v1';
 
 export const MIN_DIVINE_LOCK_HOURS = 22;
@@ -83,6 +85,15 @@ export function lockDivineItem(itemId, winnerAccountId = 'unknown', nowMs = Date
   };
   reg.divineLocks[itemId] = entry;
   writeRegistry(reg);
+  syncRegistryEntryToCloud({
+    key: `divine_lock:${itemId}`,
+    category: 'divine_lock',
+    itemId,
+    ownerId: winnerAccountId,
+    ownerName: winnerAccountId,
+    unlockAtMs: unlockAt,
+    permanent: false,
+  });
   return { ...entry, lockSeconds };
 }
 
@@ -151,6 +162,15 @@ export function claimNpcUniqueManual(npcId, manualId, recipientAccountId = 'gues
   };
   reg.npcUniqueManualGiven[npcId] = record;
   writeRegistry(reg);
+  syncRegistryEntryToCloud({
+    key: `npc_manual:${npcId}`,
+    category: 'npc_unique_manual',
+    itemId: npcId,
+    ownerId: recipientAccountId,
+    ownerName: recipientName,
+    permanent: true,
+    metadata: { manualId, manualName: record.manualName },
+  });
   return { ok: true, record };
 }
 
@@ -209,6 +229,14 @@ export function syncGlobalDivinePoolOwner(poolId, itemId, ownerAccountId = 'gues
     lastTransferredAt: nowMs,
   };
   writeRegistry(reg);
+  syncRegistryEntryToCloud({
+    key: `pool:${poolId}:${itemId}`,
+    category: `divine_pool_${poolId === 'divine_furnaces' ? 'furnaces' : 'manuals'}`,
+    itemId,
+    ownerId: ownerAccountId,
+    ownerName: ownerName || ownerAccountId,
+    permanent: false,
+  });
   return { ok: true, entry: reg.divinePools[poolId][itemId] };
 }
 

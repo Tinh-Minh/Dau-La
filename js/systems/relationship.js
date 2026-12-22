@@ -1,4 +1,6 @@
 import { openPage, closeAllPages, showToast } from '../core/uiManager.js';
+import { getSentimentTier, adjustNpcSentiment, getNpcMemoryCallbackLine, formatNpcMemoryHtml } from './npcMemory.js';
+import { getNpcScheduleActivity } from './worldClock.js';
 import {
   formatPersonalityBadgesHtml,
   evaluatePersonalityTalk,
@@ -192,11 +194,7 @@ export function getNpcProfile(npcName) {
 }
 
 export function getAffinityTier(score = 0) {
-  const s = Math.max(0, Math.min(1000, score | 0));
-  for (const t of AFFINITY_TIERS) {
-    if (s >= t.min && s <= t.max) return t;
-  }
-  return AFFINITY_TIERS[0];
+  return getSentimentTier(score);
 }
 
 export function ensureRelationshipRecord(P, npcName) {
@@ -223,7 +221,10 @@ export function ensureRelationshipRecord(P, npcName) {
 export function getNpcShopDiscount(P, npcName) {
   if (!P || !npcName) return 1.0;
   const rec = P.relationships && P.relationships[npcName];
-  return rec && (rec.score || 0) >= 300 ? 0.90 : 1.0;
+  const sc = rec ? (rec.score || 0) : 0;
+  if (sc >= 300) return 0.90;
+  if (sc <= -300) return 1.25; // Oán ghét / Cừu địch tăng giá bán +25%
+  return 1.0;
 }
 
 export function evaluateGiftReaction(npcName, item) {
@@ -265,7 +266,7 @@ export function talkToNpcDeep(G, npcOrName) {
   let gained = 0;
   if (!pReact.refused && now - (rec.lastTalkTs || 0) >= 45000) {
     gained = Math.max(1, Math.round(8 * (pReact.deltaMod || 1.0)));
-    rec.score = Math.min(1000, (rec.score || 0) + gained);
+    adjustNpcSentiment(P, npcName, gained, 'talk', 'Trò chuyện đàm đạo hợp ý', G.worldClock, false);
     rec.lastTalkTs = now;
   }
   rec.talks = (rec.talks || 0) + 1;
@@ -282,7 +283,8 @@ export function talkToNpcDeep(G, npcOrName) {
       bonusGift = mat.n;
     }
   }
-  const baseLine = pReact.refused ? pReact.extraText : (prof.talks[tier.id] || prof.talks.stranger);
+  const memLine = getNpcMemoryCallbackLine(P, npcName);
+  const baseLine = pReact.refused ? pReact.extraText : `${prof.talks[tier.id] || prof.talks.stranger}${memLine ? `<br>${memLine}` : ''}`;
   if (G.autoSave) G.autoSave();
   return {
     line: baseLine,
@@ -321,8 +323,11 @@ export function giveGiftToNpc(G, npcName, bagIndex) {
     notifyHiddenQuestGiftGiven(G, npcName, item);
   }
 
-  rec.score = Math.max(0, Math.min(1000, (rec.score || 0) + reaction.delta));
-  const newTier = getAffinityTier(rec.score);
+  const memDetail = reaction.delta >= 30
+    ? `Tặng món yêu thích [${item.n}]`
+    : (reaction.delta < 0 ? `Tặng món bị ghét [${item.n}]` : `Tặng [${item.n}]`);
+  const sentRes = adjustNpcSentiment(P, npcName, reaction.delta, reaction.delta < 0 ? 'gift_hated' : 'gift_loved', memDetail, G.worldClock, true);
+  const newTier = sentRes.tier;
   if (rec.score >= 900) rec.daoLuReady = true;
 
   if (reaction.delta > 0) audio.playLevelUp?.();
@@ -356,7 +361,9 @@ export function openNpcInteractionModal(G, npc, primaryAction = null, primaryLab
   const render = () => {
     const rec = ensureRelationshipRecord(G.P, npcName);
     const tier = getAffinityTier(rec.score);
-    const pct = Math.min(100, Math.round((rec.score / 1000) * 100));
+    const sched = getNpcScheduleActivity(npcName, G.worldClock);
+    const isNeg = (rec.score || 0) < 0;
+    const pct = Math.min(100, Math.round((Math.abs(rec.score || 0) / 1000) * 100));
     const remGifts = Math.max(0, GIFT_LIMIT_PER_CYCLE - rec.giftsInCycle);
     const img = assets.get(npc.sprite || 'npc_scholar');
     const portraitSrc = img ? img.src : '';
@@ -381,18 +388,20 @@ export function openNpcInteractionModal(G, npc, primaryAction = null, primaryLab
               ${formatPersonalityBadgesHtml(G.P, npc, rec)}
             </div>
             <div style="font-size:12px;color:#524331;margin-top:6px">${npc.title || prof.role}</div>
+            <div style="font-size:11.5px;color:#1b5599;margin-top:2px">${sched.icon} ${sched.text}</div>
             <div style="font-size:12px;color:#9A6300;margin-top:2px">Sở thích: ${prof.likeDesc}</div>
           </div>
         </div>
         <div style="margin-top:10px">
           <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px">
-            <span style="color:#524331">Mức Độ Hảo Cảm</span>
-            <b style="color:#9A6300">${rec.score} / 1000</b>
+            <span style="color:#524331">${isNeg ? 'Mức Độ Oán Ghét / Thù Hận' : 'Mức Độ Hảo Cảm / Yêu Thích'}</span>
+            <b style="color:${isNeg ? '#a8201a' : '#9A6300'}">${rec.score} / ${isNeg ? '-1000' : '+1000'}</b>
           </div>
           <div style="background:#F3E7C9;border:1px solid rgba(212,175,55,0.35);border-radius:3px;height:14px;overflow:hidden">
-            <div style="width:${pct}%;height:100%;background:linear-gradient(90deg,#ff80ab,#ffd54f);transition:width .25s"></div>
+            <div style="width:${pct}%;height:100%;background:${isNeg ? 'linear-gradient(90deg,#b71c1c,#ff7043)' : 'linear-gradient(90deg,#ff80ab,#ffd54f)'};transition:width .25s"></div>
           </div>
           <div style="font-size:12px;color:#1B5599;margin-top:6px">Đặc quyền: ${tier.perk}${rec.daoLuReady ? ' · 💖 Đã mở khóa Kết Đạo Lữ!' : ''}</div>
+          ${formatNpcMemoryHtml(G.P, npcName)}
         </div>
         ${feedbackHtml ? `<div style="margin-top:10px;background:#F3E7C9;border-left:3px solid #ffd54f;padding:10px 12px;border-radius:3px;font-size:12.5px;line-height:1.5;color:#1F1912">${feedbackHtml}</div>` : ''}
       </section>

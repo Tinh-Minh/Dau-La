@@ -5,7 +5,7 @@ export function buildSavePayload(G) {
   if (!G.P) return null;
   const P = G.P;
   return {
-    v: 19,
+    v: 20,
     ts: Date.now(),
     userId: G.user ? G.user.id : 'guest_offline',
     soulIdx: G.soulIdx,
@@ -44,6 +44,14 @@ export function buildSavePayload(G) {
       divineStatBonusCount: P.divineStatBonusCount || 0,
       pillBuffs: P.pillBuffs || {},
       relationships: P.relationships || {},
+      npcMemories: P.npcMemories || {},
+      economyState: P.economyState || null,
+      commissions: P.commissions || null,
+      reputation: P.reputation || { merchant: 0, alchemy: 0, forging: 0, righteous: 0, infamy: 0, wanted: 0 },
+      rumors: Array.isArray(P.rumors) ? P.rumors : [],
+      auctionState: P.auctionState || null,
+      loans: Array.isArray(P.loans) ? P.loans : [],
+      pawnedItems: Array.isArray(P.pawnedItems) ? P.pawnedItems : [],
       homestead: P.homestead || null,
       lifeSkills: P.lifeSkills || null,
       sect: P.sect || null,
@@ -72,6 +80,7 @@ export function buildSavePayload(G) {
     hiddenDungeonsCleared: G.hiddenDungeonsCleared || {},
     thunderPillarsLit: Array.isArray(G.thunderPillarsLit) ? G.thunderPillarsLit : [],
     unlockedCities: Array.isArray(G.unlockedCities) ? G.unlockedCities : [0],
+    worldClock: G.worldClock ? { totalMinutes: G.worldClock.totalMinutes } : null,
   };
 }
 
@@ -115,6 +124,12 @@ export function migrateLoadedData(data) {
   if (!data.hiddenDungeonsCleared) data.hiddenDungeonsCleared = {};
   if (!Array.isArray(data.thunderPillarsLit)) data.thunderPillarsLit = [];
   if (!data.P.relationships) data.P.relationships = {};
+  if (!data.P.npcMemories) data.P.npcMemories = {};
+  if (!data.P.reputation) data.P.reputation = { merchant: 0, alchemy: 0, forging: 0, righteous: 0, infamy: 0, wanted: 0 };
+  if (!Array.isArray(data.P.rumors)) data.P.rumors = [];
+  if (!Array.isArray(data.P.loans)) data.P.loans = [];
+  if (!Array.isArray(data.P.pawnedItems)) data.P.pawnedItems = [];
+  if (!data.worldClock) data.worldClock = { totalMinutes: 8 * 60 + 30 };
   if (!data.P.homestead) data.P.homestead = null;
   if (!data.P.lifeSkills) data.P.lifeSkills = null;
   if (!data.P.sect) data.P.sect = null;

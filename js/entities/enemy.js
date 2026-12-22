@@ -138,10 +138,11 @@ export function spawnBeast(forcedRegionId = null, forcedElite = false) {
 
   let x = r.x + 2100;
   let y = r.y + 1400;
-  for (let i = 0; i < 32; i++) {
-    const cx = r.x + 200 + rI(r.w - 400);
-    const cy = r.y + 200 + rI(r.h - 400);
-    if (getBlockingCityRect(cx, cy, 130)) continue;
+  const cityPad = forcedElite ? 520 : 380;
+  for (let i = 0; i < 36; i++) {
+    const cx = r.x + 220 + rI(r.w - 440);
+    const cy = r.y + 220 + rI(r.h - 440);
+    if (getBlockingCityRect(cx, cy, cityPad)) continue;
     if (isPointInWater(cx, cy, 65)) continue;
     x = cx; y = cy;
     break;

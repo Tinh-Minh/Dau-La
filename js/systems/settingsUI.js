@@ -1,6 +1,7 @@
 import { audio } from '../core/audio.js';
 import { saveGameState } from '../core/saveSystem.js';
 import { getAppVersionInfo, checkForGameUpdate, promptInstallMobileApp } from '../core/autoUpdater.js';
+import { getCloudStatus } from '../services/supabaseCloud.js';
 import { openPage, closeAllPages, getCharacterNavTabs, handleCharacterNavTab } from '../core/uiManager.js';
 
 const KEYBINDING_ROWS = [
@@ -74,6 +75,19 @@ export function openSettingsUI(G) {
                 <button type="button" class="ui-btn ui-btn-sec ui-btn-sm" id="setCheckUpdBtn">🔄 Cập nhật</button>
                 <button type="button" class="ui-btn ui-btn-gold ui-btn-sm" id="setInstallPwaBtn">📲 Cài App</button>
               </div>
+            </div>
+
+            <div class="ui-city-item">
+              <div class="ui-city-info">
+                <div class="ui-city-name">☁️ Máy Chủ Đám Mây Supabase</div>
+                <div class="ui-city-sub">${(() => {
+                  const cs = getCloudStatus();
+                  if (G.user?.isGuest) return 'Đang ở chế độ Khách (lưu trên trình duyệt · đăng nhập tài khoản để đồng bộ Cloud)';
+                  if (cs.hasToken) return `Đã kết nối Cloud (${cs.projectRef}) · Tự đồng bộ Nhân Vật, Chợ, Chat & Lôi Đài`;
+                  return 'Chế độ Offline dự phòng · Sẽ tự đồng bộ lên Cloud khi đăng nhập lại';
+                })()}</div>
+              </div>
+              <span class="ui-page-pill active" style="width:auto;min-width:max-content;padding:5px 12px;font-size:11.5px;white-space:nowrap;flex-shrink:0;display:inline-flex;align-items:center;gap:4px">${getCloudStatus().hasToken ? '🟢 Cloud Online' : '🟡 Local'}</span>
             </div>
 
             <div class="ui-city-item" style="margin-top:8px;border-color:rgba(255,120,120,0.35)">

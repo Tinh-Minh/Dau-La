@@ -4,6 +4,8 @@ import { transferDivineFurnaceOwnership } from '../config/furnaces.js';
 import { marketService, MARKET_FEE_RATE } from '../services/marketService.js';
 import { chatService } from '../services/chatService.js';
 import { getMarketPrice, ITEM_COLORS, SLOTS, addItemToBag, makeItem, makeMaterial } from '../config/items.js';
+import { getRegionalPriceBreakdown, getHotRegionSummary } from './economyEngine.js';
+import { getRegionAt } from '../config/worldData.js';
 import { audio } from '../core/audio.js';
 import { openPage, closeAllPages, getCommerceNavTabs, handleCommerceNavTab, showToast } from '../core/uiManager.js';
 
@@ -74,15 +76,20 @@ export function openMarketAndTradeUI(G, initialTab = 'market') {
             </div>`;
           }).join('');
 
+      const curReg = getRegionAt(G.P.x, G.P.y);
+      const curRegionId = curReg ? (curReg.id || 0) : 0;
+      const hotInfo = getHotRegionSummary(curRegionId, G.P, G.worldClock);
       const sellListHtml = !G.P.bag.length
         ? `<div class="ui-inspector-empty">Túi đồ đang trống.</div>`
         : G.P.bag.map((it, i) => {
-            const ref = getMarketPrice(it) * (it.stack || 1);
+            const brk = getRegionalPriceBreakdown(it, curRegionId, G.P, G.worldClock);
+            const ref = brk.unit * (it.stack || 1);
             const col = ITEM_COLORS[it.t || 0] || '#f4ece0';
+            const pctStr = brk.pctDiff !== 0 ? ` (${brk.pctDiff > 0 ? '+' : ''}${brk.pctDiff}%)` : '';
             return `<div class="ui-city-item" style="border-left:3px solid ${col}">
               <div class="ui-city-info">
-                <div class="ui-city-name" style="color:${col}">${it.n}${it.enh ? ` +${it.enh}` : ''}${(it.stack || 1) > 1 ? ` ×${it.stack}` : ''}</div>
-                <div class="ui-city-sub">${SLOTS[it.s] || it.s} · Giá TT gợi ý: ${ref} LT</div>
+                <div class="ui-city-name" style="color:${col}">${it.n}${it.enh ? ` +${it.enh}` : ''}${(it.stack || 1) > 1 ? ` ×${it.stack}` : ''}${it.craftedBy ? ` <small style="color:#8d6e63">[${it.craftedBy}]</small>` : ''}</div>
+                <div class="ui-city-sub">${SLOTS[it.s] || it.s} · Giá vùng: <b>${ref} LT</b><span style="color:${brk.pctDiff >= 0 ? '#1b873f' : '#b71c1c'}">${pctStr}</span></div>
               </div>
               <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">
                 <input type="number" min="1" value="${ref}" id="sellp_${i}" class="ui-input" style="width:76px;padding:4px 6px;font-size:12px;text-align:right">
@@ -117,7 +124,7 @@ export function openMarketAndTradeUI(G, initialTab = 'market') {
           <section class="ui-panel">
             <div class="ui-panel-title">📤 Đăng Bán Từ Túi (${G.P.bag.length})</div>
             <div style="font-size:11.5px;color:#524331;margin-bottom:4px">
-              Vật phẩm đăng bán sẽ tự động tạo thẻ mua nhanh trên kênh Chat <b>Mua Bán</b>. Đan Lô đang trang bị cần tháo trước.
+              <b>${hotInfo.regionName}</b> · <b style="color:#9A6300">${hotInfo.event.title}</b> · Hot: ${hotInfo.topHigh.slice(0, 2).map((x) => `${x.label} ${x.pct >= 0 ? '+' : ''}${x.pct}%`).join(', ')}
             </div>
             <div class="ui-scroll" style="display:flex;flex-direction:column;gap:8px">
               ${sellListHtml}

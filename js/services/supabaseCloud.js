@@ -1,0 +1,706 @@
+// Hybrid Cloud + Offline-First Supabase Adapter for Đấu Tu Đại Lục
+// Uses ONLY the public Supabase URL & modern publishable key (sb_publishable_...).
+// Never stores or exposes database passwords or secret keys.
+
+import { LocalStorageAuthAdapter, setAuthAdapter } from './authService.js';
+import { LocalStorageSaveAdapter, setSaveAdapter } from './saveRepository.js';
+import { LocalStorageMarketAdapter, setMarketAdapter } from './marketService.js';
+import { LocalStorageChatAdapter, setChatAdapter } from './chatService.js';
+import { LocalStorageArenaAdapter, NPC_ARENA_MASTERS, setArenaAdapter } from './arenaService.js';
+
+export const SUPABASE_URL = 'https://iogyrqqdibtstzsltgny.supabase.co';
+export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_hu6lZzwXiOQ8IFvlGyB84g_DrvtFnDy';
+
+const CLOUD_TOKEN_KEY = 'dtdl_cloud_token_v1';
+const CLOUD_CREDS_CACHE_KEY = 'dtdl_cloud_mig_hint_v1';
+
+const cloudState = {
+  connected: false,
+  online: typeof navigator !== 'undefined' ? navigator.onLine !== false : true,
+  lastSyncAt: 0,
+  lastError: null,
+  mode: 'initializing', // 'cloud' | 'local_fallback' | 'guest'
+};
+
+function getCloudToken() {
+  try {
+    return sessionStorage.getItem(CLOUD_TOKEN_KEY) || localStorage.getItem(CLOUD_TOKEN_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+function setCloudToken(token, remember = true) {
+  try {
+    if (!token) {
+      sessionStorage.removeItem(CLOUD_TOKEN_KEY);
+      localStorage.removeItem(CLOUD_TOKEN_KEY);
+      return;
+    }
+    sessionStorage.setItem(CLOUD_TOKEN_KEY, token);
+    if (remember) localStorage.setItem(CLOUD_TOKEN_KEY, token);
+  } catch { /* ignore */ }
+}
+
+async function sbFetch(path, { method = 'GET', body = null, timeoutMs = 6500 } = {}) {
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+  try {
+    const res = await fetch(`${SUPABASE_URL}${path}`, {
+      method,
+      headers: {
+        apikey: SUPABASE_PUBLISHABLE_KEY,
+        Authorization: `Bearer ${SUPABASE_PUBLISHABLE_KEY}`,
+        'Content-Type': 'application/json',
+      },
+      body: body != null ? JSON.stringify(body) : undefined,
+      signal: ctrl ? ctrl.signal : undefined,
+    });
+    if (!res.ok) {
+      const txt = await res.text().catch(() => '');
+      throw new Error(`HTTP ${res.status}: ${txt.slice(0, 140)}`);
+    }
+    const text = await res.text();
+    cloudState.connected = true;
+    cloudState.lastError = null;
+    return text ? JSON.parse(text) : null;
+  } catch (err) {
+    cloudState.lastError = String(err?.message || err);
+    throw err;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+export function getCloudStatus() {
+  const token = getCloudToken();
+  return {
+    ...cloudState,
+    hasToken: !!token,
+    projectRef: 'iogyrqqdibtstzsltgny',
+  };
+}
+
+// ============================================================================
+// 1. HYBRID AUTH ADAPTER (Cloud-first + Seamless Local Account Migration)
+// ============================================================================
+function persistLocalSessionMirror(user, remember = true) {
+  const payload = JSON.stringify({
+    id: user.id,
+    username: user.username,
+    displayName: user.displayName,
+    isGuest: !!user.isGuest,
+    isCloud: !!user.isCloud,
+  });
+  try {
+    sessionStorage.setItem('dtdl_session_v1', payload);
+    if (remember) localStorage.setItem('dtdl_session_v1', payload);
+  } catch { /* ignore */ }
+}
+
+export const HybridSupabaseAuthAdapter = {
+  async register({ username, password, confirmPassword, displayName }) {
+    const u = (username || '').trim();
+    const dn = (displayName || '').trim() || u;
+    if (!/^[a-zA-Z0-9_]{4,20}$/.test(u)) {
+      return { ok: false, field: 'username', error: 'Tên đăng nhập gồm 4–20 ký tự không dấu (a-z, 0-9, _).' };
+    }
+    if (!password || password.length < 6) {
+      return { ok: false, field: 'password', error: 'Mật khẩu tối thiểu 6 ký tự.' };
+    }
+    if (confirmPassword !== undefined && password !== confirmPassword) {
+      return { ok: false, field: 'confirm', error: 'Mật khẩu xác nhận không khớp.' };
+    }
+
+    try {
+      const res = await sbFetch('/rest/v1/rpc/rpc_auth_register', {
+        method: 'POST',
+        body: { p_username: u, p_password: password, p_display_name: dn },
+      });
+      if (!res || !res.ok) {
+        return res || { ok: false, error: 'Không thể đăng ký trên máy chủ.' };
+      }
+      // Also mirror locally for offline resilience
+      await LocalStorageAuthAdapter.register({ username: u, password, confirmPassword: password, displayName: dn }).catch(() => {});
+      setCloudToken(res.sessionToken, true);
+      const user = { ...res.user, isCloud: true };
+      persistLocalSessionMirror(user, true);
+      cloudState.mode = 'cloud';
+      cloudState.lastSyncAt = Date.now();
+      return { ok: true, user };
+    } catch {
+      cloudState.mode = 'local_fallback';
+      return LocalStorageAuthAdapter.register({ username, password, confirmPassword, displayName });
+    }
+  },
+
+  async login({ username, password, remember = true }) {
+    const u = (username || '').trim();
+    if (!u) return { ok: false, field: 'username', error: 'Vui lòng nhập tên đăng nhập.' };
+    if (!password) return { ok: false, field: 'password', error: 'Vui lòng nhập mật khẩu.' };
+
+    try {
+      let res = await sbFetch('/rest/v1/rpc/rpc_auth_login', {
+        method: 'POST',
+        body: { p_username: u, p_password: password },
+      });
+
+      // Seamless migration: if account existed locally before Supabase was linked, auto-provision to cloud!
+      if (res && !res.ok && res.field === 'username') {
+        const localTry = await LocalStorageAuthAdapter.login({ username: u, password, remember });
+        if (localTry && localTry.ok) {
+          const oldLocalId = localTry.user.id;
+          const regRes = await sbFetch('/rest/v1/rpc/rpc_auth_register', {
+            method: 'POST',
+            body: { p_username: u, p_password: password, p_display_name: localTry.user.displayName },
+          });
+          if (regRes && regRes.ok) {
+            // Migrate existing local save under oldLocalId to the new cloud userId!
+            const oldSave = await LocalStorageSaveAdapter.loadGameState(oldLocalId);
+            if (oldSave) {
+              oldSave.userId = regRes.user.id;
+              await LocalStorageSaveAdapter.saveGameState(regRes.user.id, oldSave);
+              await sbFetch('/rest/v1/rpc/rpc_save_game', {
+                method: 'POST',
+                body: { p_token: regRes.sessionToken, p_payload: oldSave },
+              }).catch(() => {});
+            }
+            res = regRes;
+          } else {
+            return localTry;
+          }
+        }
+      }
+
+      if (!res || !res.ok) return res || { ok: false, error: 'Đăng nhập thất bại.' };
+      setCloudToken(res.sessionToken, remember);
+      const user = { ...res.user, isCloud: true };
+      persistLocalSessionMirror(user, remember);
+      cloudState.mode = 'cloud';
+      cloudState.lastSyncAt = Date.now();
+      return { ok: true, user };
+    } catch {
+      cloudState.mode = 'local_fallback';
+      return LocalStorageAuthAdapter.login({ username, password, remember });
+    }
+  },
+
+  async loginGuest() {
+    setCloudToken('');
+    cloudState.mode = 'guest';
+    return LocalStorageAuthAdapter.loginGuest();
+  },
+
+  async logout() {
+    const token = getCloudToken();
+    setCloudToken('');
+    if (token) {
+      sbFetch('/rest/v1/rpc/rpc_auth_logout', { method: 'POST', body: { p_token: token } }).catch(() => {});
+    }
+    return LocalStorageAuthAdapter.logout();
+  },
+
+  async getCurrentUser() {
+    const u = await LocalStorageAuthAdapter.getCurrentUser();
+    if (u && !u.isGuest && getCloudToken()) {
+      cloudState.mode = 'cloud';
+    } else if (u && u.isGuest) {
+      cloudState.mode = 'guest';
+    }
+    return u;
+  },
+};
+
+// ============================================================================
+// 2. HYBRID SAVE ADAPTER (Instant Local Write + Throttled Supabase Cloud Sync)
+// ============================================================================
+let _pendingCloudSaveTimer = null;
+let _latestSavePayload = null;
+
+async function pushCloudSaveNow(payload) {
+  const token = getCloudToken();
+  if (!token || !payload) return false;
+  try {
+    const res = await sbFetch('/rest/v1/rpc/rpc_save_game', {
+      method: 'POST',
+      body: { p_token: token, p_payload: payload },
+    });
+    if (res && res.ok) {
+      cloudState.lastSyncAt = Date.now();
+      cloudState.mode = 'cloud';
+      return true;
+    }
+  } catch { /* offline fallback */ }
+  return false;
+}
+
+export const HybridSupabaseSaveAdapter = {
+  async saveGameState(userId, payload) {
+    const localOk = await LocalStorageSaveAdapter.saveGameState(userId, payload);
+    const token = getCloudToken();
+    if (token && userId && userId !== 'guest_offline' && payload) {
+      _latestSavePayload = payload;
+      if (!_pendingCloudSaveTimer) {
+        _pendingCloudSaveTimer = setTimeout(() => {
+          _pendingCloudSaveTimer = null;
+          const p = _latestSavePayload;
+          _latestSavePayload = null;
+          pushCloudSaveNow(p);
+        }, 900);
+      }
+    }
+    return localOk;
+  },
+
+  async loadGameState(userId) {
+    const localData = await LocalStorageSaveAdapter.loadGameState(userId);
+    const token = getCloudToken();
+    if (!token || !userId || userId === 'guest_offline') return localData;
+
+    try {
+      const res = await sbFetch('/rest/v1/rpc/rpc_load_game', {
+        method: 'POST',
+        body: { p_token: token },
+      });
+      if (res && res.ok) {
+        cloudState.lastSyncAt = Date.now();
+        const cloudData = res.payload || null;
+        if (cloudData && (!localData || (cloudData.ts || 0) > (localData.ts || 0))) {
+          await LocalStorageSaveAdapter.saveGameState(userId, cloudData);
+          return cloudData;
+        }
+        if (localData && !cloudData) {
+          // Upload existing local save to cloud automatically
+          pushCloudSaveNow(localData);
+        }
+      }
+    } catch { /* fallback to localData */ }
+    return localData;
+  },
+
+  async hasSave(userId) {
+    if (await LocalStorageSaveAdapter.hasSave(userId)) return true;
+    const token = getCloudToken();
+    if (!token || !userId || userId === 'guest_offline') return false;
+    try {
+      const res = await sbFetch('/rest/v1/rpc/rpc_load_game', {
+        method: 'POST',
+        body: { p_token: token },
+      });
+      return !!(res && res.ok && res.hasSave);
+    } catch {
+      return false;
+    }
+  },
+
+  async clearSave(userId) {
+    const token = getCloudToken();
+    if (token && userId && userId !== 'guest_offline') {
+      sbFetch('/rest/v1/rpc/rpc_clear_save', { method: 'POST', body: { p_token: token } }).catch(() => {});
+    }
+    return LocalStorageSaveAdapter.clearSave(userId);
+  },
+};
+
+// ============================================================================
+// 3. HYBRID CROSS-PLAYER MARKET ADAPTER
+// ============================================================================
+export const HybridSupabaseMarketAdapter = {
+  async listListings({ slot = 'all', minTier = 0, maxPrice = Infinity, search = '' } = {}) {
+    const localAI = (await LocalStorageMarketAdapter.listListings({ slot, minTier, maxPrice, search }))
+      .filter((x) => x.isAI);
+    try {
+      const rows = await sbFetch('/rest/v1/market_listings?status=eq.active&order=created_at.desc&limit=80');
+      if (Array.isArray(rows)) {
+        const q = (search || '').trim().toLowerCase();
+        const cloudMapped = rows.map((r) => ({
+          id: r.id,
+          sellerId: r.seller_user_id,
+          sellerName: r.seller_name,
+          item: r.item_json,
+          price: Number(r.price_gold),
+          marketRef: Number(r.market_ref_gold),
+          createdAt: new Date(r.created_at).getTime(),
+          status: r.status,
+          isAI: !!r.is_ai,
+          isCloud: true,
+        }))
+          .filter((l) => slot === 'all' || (l.item && l.item.s === slot))
+          .filter((l) => (l.item ? (l.item.t || 0) : 0) >= minTier)
+          .filter((l) => l.price <= maxPrice)
+          .filter((l) => !q || (l.item && l.item.n.toLowerCase().includes(q)) || (l.sellerName || '').toLowerCase().includes(q));
+        return [...cloudMapped, ...localAI];
+      }
+    } catch { /* fallback */ }
+    return LocalStorageMarketAdapter.listListings({ slot, minTier, maxPrice, search });
+  },
+
+  async getListingById(listingId) {
+    try {
+      const rows = await sbFetch(`/rest/v1/market_listings?id=eq.${encodeURIComponent(listingId)}&limit=1`);
+      if (Array.isArray(rows) && rows[0]) {
+        const r = rows[0];
+        return {
+          id: r.id,
+          sellerId: r.seller_user_id,
+          sellerName: r.seller_name,
+          item: r.item_json,
+          price: Number(r.price_gold),
+          marketRef: Number(r.market_ref_gold),
+          status: r.status,
+          isCloud: true,
+        };
+      }
+    } catch { /* fallback */ }
+    return LocalStorageMarketAdapter.getListingById(listingId);
+  },
+
+  async createListing(payload) {
+    const token = getCloudToken();
+    if (token) {
+      try {
+        const id = `lst_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+        const marketRef = Math.max(1, Math.round(payload.price));
+        const res = await sbFetch('/rest/v1/rpc/rpc_market_create_listing', {
+          method: 'POST',
+          body: {
+            p_token: token,
+            p_id: id,
+            p_seller_name: payload.sellerName || 'Tu Sĩ',
+            p_item: payload.item,
+            p_price: Math.round(payload.price),
+            p_market_ref: marketRef,
+          },
+        });
+        if (res && res.ok) {
+          return {
+            ok: true,
+            listing: {
+              id,
+              sellerId: payload.sellerId,
+              sellerName: payload.sellerName || 'Tu Sĩ',
+              item: JSON.parse(JSON.stringify(payload.item)),
+              price: Math.round(payload.price),
+              marketRef,
+              status: 'active',
+              isCloud: true,
+            },
+          };
+        }
+        if (res && res.error) return res;
+      } catch { /* fallback */ }
+    }
+    return LocalStorageMarketAdapter.createListing(payload);
+  },
+
+  async buyListing(payload) {
+    const token = getCloudToken();
+    if (token && payload.listingId && !String(payload.listingId).startsWith('lst_ai_')) {
+      try {
+        const res = await sbFetch('/rest/v1/rpc/rpc_market_buy_listing', {
+          method: 'POST',
+          body: {
+            p_token: token,
+            p_listing_id: payload.listingId,
+            p_buyer_name: payload.buyerName || 'Tu Sĩ',
+            p_buyer_gold: Math.round(payload.buyerGold || 0),
+          },
+        });
+        if (res && res.ok) return res;
+        // Might be a local listing if not found on cloud
+      } catch { /* fallback */ }
+    }
+    return LocalStorageMarketAdapter.buyListing(payload);
+  },
+
+  async cancelListing(payload) {
+    const token = getCloudToken();
+    if (token) {
+      try {
+        const res = await sbFetch('/rest/v1/rpc/rpc_market_cancel_listing', {
+          method: 'POST',
+          body: { p_token: token, p_listing_id: payload.listingId },
+        });
+        if (res && res.ok) return res;
+      } catch { /* fallback */ }
+    }
+    return LocalStorageMarketAdapter.cancelListing(payload);
+  },
+
+  async claimPayouts(sellerId) {
+    const localRes = await LocalStorageMarketAdapter.claimPayouts(sellerId);
+    const token = getCloudToken();
+    if (!token) return localRes;
+    try {
+      const cloudRes = await sbFetch('/rest/v1/rpc/rpc_market_claim_payouts', {
+        method: 'POST',
+        body: { p_token: token },
+      });
+      if (cloudRes && cloudRes.ok) {
+        return {
+          ok: true,
+          totalGold: (localRes.totalGold || 0) + Number(cloudRes.totalGold || 0),
+          records: [...(cloudRes.records || []), ...(localRes.records || [])],
+        };
+      }
+    } catch { /* fallback */ }
+    return localRes;
+  },
+
+  async getPendingPayoutCount(sellerId) {
+    const localCnt = await LocalStorageMarketAdapter.getPendingPayoutCount(sellerId);
+    const token = getCloudToken();
+    if (!token) return localCnt;
+    try {
+      const cloudCnt = await sbFetch('/rest/v1/rpc/rpc_market_pending_count', {
+        method: 'POST',
+        body: { p_token: token },
+      });
+      return localCnt + (Number(cloudCnt) || 0);
+    } catch {
+      return localCnt;
+    }
+  },
+
+  executeAtomicDirectTrade: (p) => LocalStorageMarketAdapter.executeAtomicDirectTrade(p),
+  getTradeHistory: () => LocalStorageMarketAdapter.getTradeHistory(),
+};
+
+// ============================================================================
+// 4. HYBRID WORLD CHAT ADAPTER
+// ============================================================================
+export const HybridSupabaseChatAdapter = {
+  async getMessages(channel = 'all') {
+    try {
+      const filter = channel === 'world'
+        ? '&channel=in.(world,system)'
+        : (channel !== 'all' ? `&channel=eq.${encodeURIComponent(channel)}` : '');
+      const rows = await sbFetch(`/rest/v1/world_chat_messages?select=id,channel,sender_user_id,sender_name,body,item_card,created_at${filter}&order=created_at.desc&limit=60`);
+      if (Array.isArray(rows) && rows.length > 0) {
+        return rows.reverse().map((r) => ({
+          id: r.id,
+          channel: r.channel,
+          senderId: r.sender_user_id || 'guest',
+          sender: r.sender_name,
+          text: r.body,
+          itemCard: r.item_card || null,
+          ts: new Date(r.created_at).getTime(),
+        }));
+      }
+    } catch { /* fallback */ }
+    return LocalStorageChatAdapter.getMessages(channel);
+  },
+
+  async postMessage({ channel = 'world', senderId, sender, text, itemCard = null }) {
+    const localRes = await LocalStorageChatAdapter.postMessage({ channel, senderId, sender, text, itemCard });
+    if (!localRes.ok) return localRes;
+    const msg = localRes.message;
+    sbFetch('/rest/v1/rpc/rpc_chat_post_message', {
+      method: 'POST',
+      body: {
+        p_token: getCloudToken(),
+        p_id: msg.id,
+        p_channel: msg.channel,
+        p_sender_name: msg.sender,
+        p_body: msg.text,
+        p_item_card: msg.itemCard,
+      },
+    }).catch(() => {});
+    return localRes;
+  },
+
+  async postSystemNotice(text) {
+    return this.postMessage({ channel: 'system', senderId: 'system', sender: 'Thiên Đạo', text });
+  },
+};
+
+// ============================================================================
+// 5. HYBRID ARENA ADAPTER
+// ============================================================================
+export const HybridSupabaseArenaAdapter = {
+  async registerPlayerSnapshot(payload) {
+    const localRes = await LocalStorageArenaAdapter.registerPlayerSnapshot(payload);
+    const token = getCloudToken();
+    if (token && localRes.ok && localRes.snapshot) {
+      const s = localRes.snapshot;
+      sbFetch('/rest/v1/rpc/rpc_arena_upsert_fighter', {
+        method: 'POST',
+        body: {
+          p_token: token,
+          p_name: s.name,
+          p_lv: s.lv,
+          p_realm: s.realm,
+          p_soul_idx: s.soulIdx,
+          p_soul_name: s.soulName,
+          p_sprite: s.sprite,
+          p_dao_hanh: s.daoHanh,
+          p_hp: s.hp,
+          p_atk: s.atk,
+        },
+      }).catch(() => {});
+    }
+    return localRes;
+  },
+
+  async listFighters(excludeUserId = null) {
+    try {
+      const rows = await sbFetch('/rest/v1/arena_fighters?select=*&order=lv.asc&limit=40');
+      if (Array.isArray(rows) && rows.length > 0) {
+        const cloudSnaps = rows
+          .filter((r) => r.user_id !== excludeUserId)
+          .map((r) => ({
+            id: `snap_${r.user_id}`,
+            userId: r.user_id,
+            name: r.name,
+            lv: r.lv,
+            realm: r.realm,
+            soulIdx: r.soul_idx,
+            soulName: r.soul_name,
+            sprite: r.sprite,
+            daoHanh: Number(r.dao_hanh),
+            hp: r.hp,
+            atk: r.atk,
+            wins: r.wins || 0,
+            isPlayerSnapshot: true,
+          }));
+        return [...cloudSnaps, ...NPC_ARENA_MASTERS].sort((a, b) => (a.lv || 1) - (b.lv || 1));
+      }
+    } catch { /* fallback */ }
+    return LocalStorageArenaAdapter.listFighters(excludeUserId);
+  },
+
+  async recordMatchResult(entry) {
+    const res = await LocalStorageArenaAdapter.recordMatchResult(entry);
+    sbFetch('/rest/v1/rpc/rpc_arena_record_match', {
+      method: 'POST',
+      body: {
+        p_mode: entry.mode || 'duel',
+        p_fighter_a: entry.fighterA || 'A',
+        p_fighter_b: entry.fighterB || 'B',
+        p_winner: entry.winner || 'A',
+        p_wager: entry.wager || 0,
+        p_payout: entry.payout || 0,
+      },
+    }).catch(() => {});
+    return res;
+  },
+
+  async getMatchHistory() {
+    try {
+      const rows = await sbFetch('/rest/v1/arena_matches?select=*&order=played_at.desc&limit=25');
+      if (Array.isArray(rows) && rows.length > 0) {
+        return rows.map((r) => ({
+          mode: r.mode,
+          fighterA: r.fighter_a_name,
+          fighterB: r.fighter_b_name,
+          winner: r.winner_name,
+          wager: Number(r.wager_gold),
+          payout: Number(r.payout_gold),
+          ts: new Date(r.played_at).getTime(),
+        }));
+      }
+    } catch { /* fallback */ }
+    return LocalStorageArenaAdapter.getMatchHistory();
+  },
+};
+
+// ============================================================================
+// 6. WORLD GLOBAL REGISTRY CLOUD SYNC (5 Divine Furnaces, 50 Manuals, Locks)
+// ============================================================================
+export async function syncRegistryEntryToCloud({
+  key, category, itemId, ownerId = '', ownerName = 'Tu Sĩ', unlockAtMs = null, permanent = false, metadata = {},
+}) {
+  try {
+    return await sbFetch('/rest/v1/rpc/rpc_registry_sync_entry', {
+      method: 'POST',
+      body: {
+        p_key: key,
+        p_category: category,
+        p_item_id: itemId,
+        p_owner_id: ownerId || null,
+        p_owner_name: ownerName,
+        p_unlock_at: unlockAtMs ? new Date(unlockAtMs).toISOString() : null,
+        p_permanent: !!permanent,
+        p_metadata: metadata,
+      },
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function pullCloudWorldRegistryIntoLocal() {
+  try {
+    const rows = await sbFetch('/rest/v1/world_global_registry?select=*&limit=250');
+    if (!Array.isArray(rows) || rows.length === 0) return false;
+    const raw = localStorage.getItem('dautu_world_global_registry_v1');
+    const local = raw ? JSON.parse(raw) : {
+      version: 1,
+      updatedAt: Date.now(),
+      divineLocks: {},
+      npcUniqueManualGiven: {},
+      divinePools: { divine_manuals: {}, divine_furnaces: {} },
+    };
+    for (const r of rows) {
+      if (r.category === 'divine_lock' && r.unlock_at) {
+        local.divineLocks[r.item_id] = {
+          itemId: r.item_id,
+          winnerAccountId: r.owner_account_id || 'cloud',
+          lastClaimedAt: new Date(r.last_claimed_at).getTime(),
+          unlockAt: new Date(r.unlock_at).getTime(),
+        };
+      } else if (r.category === 'npc_unique_manual' && r.permanently_locked) {
+        local.npcUniqueManualGiven[r.item_id] = {
+          given: true,
+          npcId: r.item_id,
+          manualId: r.metadata?.manualId || r.item_id,
+          manualName: r.metadata?.manualName || '',
+          recipientAccountId: r.owner_account_id || 'cloud',
+          recipientName: r.owner_name || 'Tu Sĩ',
+          claimedAt: new Date(r.last_claimed_at).getTime(),
+        };
+      } else if (r.category === 'divine_pool_furnaces') {
+        local.divinePools.divine_furnaces[r.item_id] = {
+          itemId: r.item_id,
+          ownerAccountId: r.owner_account_id || 'cloud',
+          ownerName: r.owner_name || 'Tu Sĩ',
+          claimedAt: new Date(r.last_claimed_at).getTime(),
+        };
+      } else if (r.category === 'divine_pool_manuals') {
+        local.divinePools.divine_manuals[r.item_id] = {
+          itemId: r.item_id,
+          ownerAccountId: r.owner_account_id || 'cloud',
+          ownerName: r.owner_name || 'Tu Sĩ',
+          claimedAt: new Date(r.last_claimed_at).getTime(),
+        };
+      }
+    }
+    local.updatedAt = Date.now();
+    localStorage.setItem('dautu_world_global_registry_v1', JSON.stringify(local));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function initSupabaseCloud() {
+  setAuthAdapter(HybridSupabaseAuthAdapter);
+  setSaveAdapter(HybridSupabaseSaveAdapter);
+  setMarketAdapter(HybridSupabaseMarketAdapter);
+  setChatAdapter(HybridSupabaseChatAdapter);
+  setArenaAdapter(HybridSupabaseArenaAdapter);
+
+  // Warm connection & pull global divine registry asynchronously
+  pullCloudWorldRegistryIntoLocal().then((ok) => {
+    if (ok) cloudState.connected = true;
+  });
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('online', () => {
+      cloudState.online = true;
+      pullCloudWorldRegistryIntoLocal();
+    });
+    window.addEventListener('offline', () => { cloudState.online = false; });
+  }
+}
+

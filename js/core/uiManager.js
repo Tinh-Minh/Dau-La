@@ -333,10 +333,12 @@ export function handleCharacterNavTab(G, tabId) {
 export function getCommerceNavTabs(G) {
   const stallCount = (G && G.stall && G.stall.items) ? G.stall.items.length : 0;
   return [
-    { id: 'shop', icon: '🏮', label: 'Tụ Bảo Các' },
-    { id: 'stall', icon: '🏪', label: 'Sạp Hàng Cá Nhân', badge: stallCount > 0 ? `${stallCount}/8` : '' },
-    { id: 'market', icon: '⚖️', label: 'Chợ Liên Tài Khoản' },
-    { id: 'direct', icon: '🤝', label: 'Giao Dịch Trực Tiếp' },
+    { id: 'shop', icon: '🏮', label: 'Tụ Bảo' },
+    { id: 'stall', icon: '🏪', label: 'Sạp Hàng', badge: stallCount > 0 ? `${stallCount}/8` : '' },
+    { id: 'commissions', icon: '📋', label: 'Đơn Hàng' },
+    { id: 'auction', icon: '🏛️', label: 'Đấu Giá' },
+    { id: 'market', icon: '⚖️', label: 'Chợ' },
+    { id: 'direct', icon: '🤝', label: 'Giao Dịch' },
   ];
 }
 
@@ -344,6 +346,8 @@ export function handleCommerceNavTab(G, tabId) {
   if (!G) return;
   if (tabId === 'shop') G.openShop?.('shop');
   else if (tabId === 'stall') G.openStall?.();
+  else if (tabId === 'commissions') G.openCommissions?.();
+  else if (tabId === 'auction') G.openAuction?.();
   else if (tabId === 'market') G.openMarket?.('market');
   else if (tabId === 'direct') G.openMarket?.('direct');
 }

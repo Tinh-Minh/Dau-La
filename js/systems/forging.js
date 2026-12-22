@@ -6,7 +6,10 @@ import { chatService } from '../services/chatService.js';
 import {
   EQUIP_SLOTS, SLOTS, SLOT_ICONS, ITEM_COLORS, RARITY_NAMES,
   getEnhancedItemStats, getEnhanceMultiplier, countMaterialInBag, consumeMaterialFromBag,
+  makeItem, addItemToBag,
 } from '../config/items.js';
+import { ensureEconomyState } from './economyEngine.js';
+import { spreadRumor } from './rumorEngine.js';
 import { recalcStats, computeDaoHanh } from '../entities/player.js';
 import { audio } from '../core/audio.js';
 import { openPage } from '../core/uiManager.js';
@@ -71,7 +74,7 @@ export function getWeaponAuraProfile(enh = 0) {
   };
 }
 
-export function getEnhanceInfo(item) {
+export function getEnhanceInfo(item, homesteadBonusPct = 0) {
   if (!item || !EQUIP_SLOTS.includes(item.s)) return null;
   const curEnh = Math.max(0, Math.min(MAX_ENHANCE, item.enh || 0));
   if (curEnh >= MAX_ENHANCE) {
@@ -118,7 +121,7 @@ export function getEnhanceInfo(item) {
  * Pure enhancement execution (unit-testable with custom rng).
  */
 export function attemptEnhance(P, item, useProtectCharm = false, rng = Math.random, homesteadBonusPct = 0) {
-  const info = getEnhanceInfo(item);
+  const info = getEnhanceInfo(item, homesteadBonusPct);
   if (!info || info.isMax) {
     return { ok: false, msg: 'Trang bị đã đạt cường hóa tối đa (+15)!' };
   }
@@ -150,6 +153,12 @@ export function attemptEnhance(P, item, useProtectCharm = false, rng = Math.rand
     item.enh = info.nextEnh;
     item.pity = 0;
     item.pityLv = 0;
+    if (item.durability == null) { item.durability = 100; item.maxDurability = 100; }
+    ensureEconomyState(P);
+    P.reputation.forging = Math.min(1000, (P.reputation.forging || 0) + (item.enh >= 7 ? 20 : 6));
+    if (item.enh >= 7) {
+      spreadRumor(P, `${P.name || 'Tu Sĩ'} đã rèn thành công [${item.n} +${item.enh}] tại Lò Rèn Thần Binh!`, 'legend', { forging: 15 });
+    }
     recalcStats(P);
     return {
       ok: true,
@@ -472,6 +481,14 @@ export function openForgeUI(G, preselectId = null) {
             <button type="button" class="ui-btn ui-btn-gold" data-fgact="enhance" style="max-width:none;width:100%;padding:11px">🔨 ĐẬP CƯỜNG HÓA (+${info.nextEnh})</button>
           </div>
         `}
+        <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px;padding-top:8px;border-top:1px dashed #cbb07e">
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" data-fgact="repair_all">🛠️ Sửa Đồ Đang Mặc</button>
+            <button type="button" class="ui-btn ui-btn-xs ui-btn-jade" data-fgact="craft_wpn">⚔️ Đúc Vũ Khí (2 Đá + 1 Yêu Đan + 60 LT)</button>
+            <button type="button" class="ui-btn ui-btn-xs ui-btn-jade" data-fgact="craft_arm">🛡️ Đúc Giáp (2 Đá + 1 Yêu Đan + 55 LT)</button>
+          </div>
+          ${selItem ? `<div style="font-size:11px;color:#6e4e2e">Độ bền món chọn: <b>${getItemDurability(selItem).cur}/${getItemDurability(selItem).max}</b>${selItem.craftedBy ? ` · Chú tạo: <b>${selItem.craftedBy}</b>` : ''}</div>` : ''}
+        </div>
       </aside>
     </div>
   `;
@@ -536,6 +553,26 @@ export function openForgeUI(G, preselectId = null) {
           openForgeUI(G, forgeSelectedId);
           return;
         }
+        if (act === 'repair_all') {
+          const repRes = repairAllEquipped(P);
+          forgeLastBanner = repRes.msg;
+          forgeLastOutcome = repRes.ok ? 'success' : 'fail';
+          if (repRes.ok) { audio.playPickup(); G.autoSave(); }
+          G.say(repRes.msg, 3);
+          openForgeUI(G, forgeSelectedId);
+          return;
+        }
+        if (act === 'craft_wpn' || act === 'craft_arm') {
+          const bpId = act === 'craft_wpn' ? 'bp_weapon_linh' : 'bp_armor_linh';
+          const cr = craftEquipmentFromBlueprint(P, bpId, G.worldClock);
+          forgeLastBanner = cr.msg;
+          forgeLastOutcome = cr.ok ? 'success' : 'fail';
+          if (cr.ok) { audio.playForgeSuccess(); triggerForgeBurst(true); G.autoSave(); }
+          else audio.playForgeFail();
+          G.say(cr.msg, 3.5);
+          openForgeUI(G, forgeSelectedId);
+          return;
+        }
         if (act === 'enhance' && selItem) {
           audio.playForgeStrike();
           const res = attemptEnhance(P, selItem, forgeUseCharm && charms > 0);
@@ -556,4 +593,118 @@ export function openForgeUI(G, preselectId = null) {
       };
     },
   });
+}
+
+
+// === Batch 4: Equipment Blueprint Crafting (craftedBy), Durability & Repair ===
+
+export const FORGE_BLUEPRINTS = [
+  {
+    id: 'bp_weapon_linh',
+    name: 'Phôi Vũ Khí Linh Văn',
+    slot: 'weapon',
+    gold: 60,
+    mats: [{ kind: 'enhance_stone', qty: 2 }, { kind: 'beast_core', qty: 1 }],
+    baseTier: 1,
+    repGain: 14,
+  },
+  {
+    id: 'bp_armor_linh',
+    name: 'Phôi Chiến Giáp Huyền Thiết',
+    slot: 'armor',
+    gold: 55,
+    mats: [{ kind: 'enhance_stone', qty: 2 }, { kind: 'beast_core', qty: 1 }],
+    baseTier: 1,
+    repGain: 12,
+  },
+];
+
+export function getItemDurability(item) {
+  if (!item) return { cur: 100, max: 100, broken: false };
+  const max = Math.max(20, item.maxDurability || 100);
+  const cur = Math.max(0, Math.min(max, item.durability == null ? max : item.durability));
+  return { cur, max, broken: cur <= 0 };
+}
+
+export function damageEquippedDurability(P, amount = 1) {
+  if (!P || !P.eq || amount <= 0) return;
+  for (const s of ['weapon', 'armor', 'helm', 'pants', 'boots']) {
+    const it = P.eq[s];
+    if (!it) continue;
+    if (it.maxDurability == null) it.maxDurability = 100;
+    if (it.durability == null) it.durability = it.maxDurability;
+    it.durability = Math.max(0, it.durability - amount);
+  }
+}
+
+export function repairItem(P, item) {
+  if (!P || !item) return { ok: false, msg: 'Vật phẩm không hợp lệ.' };
+  const d = getItemDurability(item);
+  if (d.cur >= d.max) return { ok: false, msg: `[${item.n}] vẫn còn nguyên vẹn (${d.cur}/${d.max}).` };
+  const cost = Math.max(5, Math.round((d.max - d.cur) * 0.45));
+  if ((P.gold || 0) < cost) return { ok: false, msg: `Cần ${cost} LT để sửa [${item.n}].` };
+  P.gold -= cost;
+  item.durability = d.max;
+  return { ok: true, cost, msg: `🛠️ Đã sửa [${item.n}] về ${d.max}/${d.max} độ bền (-${cost} LT).` };
+}
+
+export function repairAllEquipped(P) {
+  if (!P || !P.eq) return { ok: false, msg: 'Chưa có trang bị.' };
+  let totalCost = 0;
+  let repairedCount = 0;
+  for (const slot of EQUIP_SLOTS) {
+    const it = P.eq[slot];
+    if (!it) continue;
+    const d = getItemDurability(it);
+    if (d.cur < d.max) {
+      totalCost += Math.max(5, Math.round((d.max - d.cur) * 0.45));
+      repairedCount++;
+    }
+  }
+  if (!repairedCount) return { ok: true, cost: 0, msg: 'Mọi trang bị đang mặc đều nguyên vẹn (100%).' };
+  if ((P.gold || 0) < totalCost) return { ok: false, msg: `Cần ${totalCost} LT để sửa ${repairedCount} món đang mặc.` };
+  P.gold -= totalCost;
+  for (const slot of EQUIP_SLOTS) {
+    const it = P.eq[slot];
+    if (!it) continue;
+    const d = getItemDurability(it);
+    it.maxDurability = d.max;
+    it.durability = d.max;
+  }
+  return { ok: true, cost: totalCost, count: repairedCount, msg: `🛠️ Đã sửa ${repairedCount} trang bị đang mặc (-${totalCost} LT).` };
+}
+
+export function craftEquipmentFromBlueprint(P, bpId, clock = null, rng = Math.random) {
+  if (!P) return { ok: false, msg: 'Chưa có nhân vật.' };
+  const bp = FORGE_BLUEPRINTS.find((b) => b.id === bpId);
+  if (!bp) return { ok: false, msg: 'Không tìm thấy bản vẽ rèn.' };
+  if ((P.gold || 0) < bp.gold) return { ok: false, msg: `Cần ${bp.gold} LT để khai lô đúc phôi.` };
+  for (const m of bp.mats) {
+    const have = countMaterialInBag(P, m.kind);
+    if (have < m.qty) return { ok: false, msg: `Thiếu nguyên liệu ${m.kind} (${have}/${m.qty}).` };
+  }
+  if ((P.bag || []).length >= 125) return { ok: false, msg: 'Túi đồ đã đầy (125/125)! Hãy dọn bớt chỗ trước khi đúc trang bị.' };
+  P.gold -= bp.gold;
+  for (const m of bp.mats) consumeMaterialFromBag(P, m.kind, m.qty);
+
+  ensureEconomyState(P);
+  const forgeRep = P.reputation.forging || 0;
+  const roll = rng();
+  let tier = bp.baseTier;
+  if (roll > 0.90 - Math.min(0.20, forgeRep / 1000)) tier = Math.min(5, bp.baseTier + 2);
+  else if (roll > 0.55 - Math.min(0.20, forgeRep / 1200)) tier = Math.min(5, bp.baseTier + 1);
+
+  const crafted = makeItem(tier, bp.slot);
+  const maker = P.name || 'Tu Sĩ';
+  crafted.craftedBy = maker;
+  crafted.durability = 100;
+  crafted.maxDurability = 100;
+  crafted.n = `${crafted.n} (${maker} chú tạo)`;
+  addItemToBag(P, crafted);
+
+  P.reputation.forging = Math.min(1000, forgeRep + bp.repGain);
+  if (tier >= 3) {
+    spreadRumor(P, `${maker} vừa tự tay đúc ra [${crafted.n}] phẩm chất cao!`, 'legend', { forging: 18 }, clock);
+  }
+  return { ok: true, item: crafted, tier, msg: `⚔️ Đúc thành công [${crafted.n}]! Uy tín Thợ Rèn +${bp.repGain}.` };
 }

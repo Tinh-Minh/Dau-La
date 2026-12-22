@@ -196,11 +196,12 @@ body.ui-page-open #skillCancelZone {
 .ui-nav-tabs {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 5px;
-  overflow-x: auto;
   scrollbar-width: none;
   padding: 2px 0;
   min-width: 0;
+  max-width: 100%;
 }
 .ui-nav-tabs::-webkit-scrollbar { display: none; }
 .ui-nav-tab {
@@ -208,13 +209,13 @@ body.ui-page-open #skillCancelZone {
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 6px 11px;
+  gap: 4px;
+  padding: 5px 9px;
   border-radius: 8px;
   border: 1px solid rgba(255, 224, 150, 0.22);
   background: rgba(255, 255, 255, 0.06);
   color: #e6dcc7;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;

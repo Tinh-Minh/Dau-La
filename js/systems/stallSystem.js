@@ -3,6 +3,10 @@ import { transferDivineFurnaceOwnership } from '../config/furnaces.js';
 import { rollRandomPersonality, decideStallAction } from './npcPersonality.js';
 // Market Stall System (Bày Sạp Chợ Trời) + Smart NPC Visitor AI (Buy / Haggle / Reject)
 import { getMarketPrice, ITEM_COLORS, addItemToBag } from '../config/items.js';
+import { getRegionalMarketPrice, getRegionalPriceBreakdown, recordMarketSale, rollNpcNeed, doesItemMatchNpcNeed, getHotRegionSummary } from './economyEngine.js';
+import { spreadRumor } from './rumorEngine.js';
+import { adjustNpcSentiment } from './npcMemory.js';
+import { getRegionAt } from '../config/worldData.js';
 import { REGIONS, WANDER_RIGHTEOUS, NPC_SURNAMES, NPC_NAMES } from '../config/worldData.js';
 import { audio } from '../core/audio.js';
 import { openPage, closeAllPages, getCommerceNavTabs, handleCommerceNavTab, showToast } from '../core/uiManager.js';
@@ -46,10 +50,35 @@ function restoreItemToPlayerBag(P, item) {
 
 // Pure evaluation logic for NPC visitor inspecting a stall item
 export function evaluateStallOffer(entry, visitor = null, sellerPlayer = null) {
-  return decideStallAction(visitor || { name: 'Khách', personality: rollRandomPersonality() }, entry, sellerPlayer);
+  const base = decideStallAction(visitor || { name: 'Khách', personality: rollRandomPersonality() }, entry, sellerPlayer);
+  if (visitor && visitor.need && entry && entry.item) {
+    const match = doesItemMatchNpcNeed(entry.item, visitor.need);
+    if (match.match) {
+      const willingMax = Math.round((entry.marketRef || 10) * match.bonusMult);
+      if (entry.price <= willingMax) {
+        return {
+          ...base,
+          decision: 'buy',
+          offerPrice: entry.price,
+          line: `${match.reason} (+${visitor.need.bonusPct}% nhu cầu: ${visitor.need.label})`,
+          matchedNeed: true,
+        };
+      }
+      if (entry.price <= Math.round(willingMax * 1.25)) {
+        return {
+          ...base,
+          decision: 'haggle',
+          offerPrice: willingMax,
+          line: `Ta đang ${visitor.need.label.toLowerCase()}, bớt còn ${willingMax} LT nhé!`,
+          matchedNeed: true,
+        };
+      }
+    }
+  }
+  return base;
 }
 
-function makeVisitor(stall) {
+function makeVisitor(stall, regionId = 0) {
   const angle = (Math.random() * 0.8 + 0.1) * Math.PI; // Approach from below/sides
   const sx = stall.x + Math.cos(angle) * 210;
   const sy = stall.y + 70 + Math.sin(angle) * 140;
@@ -71,6 +100,7 @@ function makeVisitor(stall) {
     animPhase: Math.random() * 6.28,
     lv: 10 + Math.floor(Math.random() * 35),
     personality: rollRandomPersonality(),
+    need: rollNpcNeed(regionId),
   };
 }
 
@@ -105,6 +135,21 @@ export function completeStallSale(G, slotId, finalPrice, buyerName, kind = 'buy'
     detachFurnaceOwnership(G.P, entry.item.furnaceId);
   }
   G.P.gold += finalPrice;
+  const reg = getRegionAt ? getRegionAt(st.x, st.y) : null;
+  const regionId = reg ? (reg.id || 0) : 0;
+  recordMarketSale(G.P, entry.item, regionId, entry.item.stack || 1);
+
+  // Batch 4: Consequence of selling waste/poison pills vs Divine/Supreme pills!
+  const isWasteSold = !!(entry.item && (entry.item.isWaste || entry.item.quality === 'waste' || entry.item.pillQuality === 'waste'));
+  const isDivineSold = !!(entry.item && (entry.item.quality === 'divine' || entry.item.pillQuality === 'divine' || entry.item.quality === 'supreme' || entry.item.pillQuality === 'supreme'));
+  if (isWasteSold) {
+    adjustNpcSentiment(G.P, buyerName, -120, 'sold_poison_pill', `Bán Phế Đan [${entry.item.n}] gây trúng độc`, G.worldClock);
+    spreadRumor(G.P, `${G.P.name || 'Tu Sĩ'} bán Phế Đan [${entry.item.n}] khiến ${buyerName} ngộ độc ngay tại chợ!`, 'warning', { merchant: -18, alchemy: -15, infamy: 35, wanted: 18 }, G.worldClock);
+    G.say(`☠️ CẢNH BÁO! ${buyerName} uống phải Phế Đan bị ngộ độc, la ó tố cáo bạn! (Uy tín giảm, Tai tiếng +35, Truy Nã +18)`, 6);
+  } else if (isDivineSold) {
+    adjustNpcSentiment(G.P, buyerName, 60, 'sold_divine_pill', `Bán Thần/Cực Đan [${entry.item.n}] chất lượng tuyệt hảo`, G.worldClock);
+    spreadRumor(G.P, `${G.P.name || 'Tu Sĩ'} vừa bán [${entry.item.n}] cực phẩm cho ${buyerName} tại Chợ Trời!`, 'legend', { merchant: 15, alchemy: 20, righteous: 12 }, G.worldClock);
+  }
   pushStallHistory(st, {
     kind,
     buyer: buyerName,
@@ -195,7 +240,8 @@ export function updateStallSystem(G, dt) {
     st.spawnTimer -= dt;
     if (st.spawnTimer <= 0) {
       st.spawnTimer = 3.2 + Math.random() * 2.5;
-      st.visitors.push(makeVisitor(st));
+      const reg = getRegionAt ? getRegionAt(st.x, st.y) : null;
+      st.visitors.push(makeVisitor(st, reg ? (reg.id || 0) : 0));
     }
   }
 
@@ -316,15 +362,22 @@ export function openStallUI(G) {
         }).join('');
 
     // Column 2: Bag Items to Stage
+    const curReg = getRegionAt ? getRegionAt(G.P.x, G.P.y) : null;
+    const curRegionId = curReg ? (curReg.id || 0) : 0;
+    const hotInfo = getHotRegionSummary(curRegionId, G.P, G.worldClock);
     const bagHtml = !G.P.bag.length
       ? `<div class="ui-inspector-empty">Túi đồ đang trống.<br><span style="font-size:12px">Hãy đi săn Yêu Thú lấy Yêu Đan, trang bị hoặc luyện đan để bày bán!</span></div>`
       : G.P.bag.map((it, i) => {
-          const mRef = getMarketPrice(it) * (it.stack || 1);
+          const brk = getRegionalPriceBreakdown(it, curRegionId, G.P, G.worldClock);
+          const mRef = brk.unit * (it.stack || 1);
           const col = ITEM_COLORS[it.t || 0] || '#f4ece0';
+          const pctBadge = brk.pctDiff !== 0
+            ? `<span style="color:${brk.pctDiff > 0 ? '#1b873f' : '#b71c1c'};font-weight:700"> (${brk.pctDiff > 0 ? '+' : ''}${brk.pctDiff}%)</span>`
+            : '';
           return `<div class="ui-city-item" style="border-left:3px solid ${col}">
             <div class="ui-city-info">
-              <div class="ui-city-name" style="color:${col}">${it.n}${it.enh ? ` +${it.enh}` : ''}${(it.stack || 1) > 1 ? ` ×${it.stack}` : ''}</div>
-              <div class="ui-city-sub">Giá thị trường gợi ý: <b>${mRef} LT</b></div>
+              <div class="ui-city-name" style="color:${col}">${it.n}${it.enh ? ` +${it.enh}` : ''}${(it.stack || 1) > 1 ? ` ×${it.stack}` : ''}${it.craftedBy ? ` <small style="color:#8d6e63">[${it.craftedBy}]</small>` : ''}</div>
+              <div class="ui-city-sub">Giá vùng: <b>${mRef} LT</b>${pctBadge}${brk.supplyPenalty > 0.02 ? ` · Cung dư -${Math.round(brk.supplyPenalty * 100)}%` : ''}</div>
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">
               <input type="number" min="1" max="999999" value="${mRef}" id="sp_${i}" class="ui-input" style="width:76px;padding:4px 6px;font-size:12px;text-align:right">
@@ -388,7 +441,7 @@ export function openStallUI(G) {
         <section class="ui-panel">
           <div class="ui-panel-title">🎒 Chọn Đồ Từ Túi (${G.P.bag.length})</div>
           <div style="font-size:11.5px;color:#524331;margin-bottom:4px">
-            Đặt giá ≤105% TT để bán nhanh, 106–135% dễ mặc cả, &gt;135% dễ bị từ chối.
+            <b>${hotInfo.regionName}</b> · Sự kiện: <b style="color:#9A6300">${hotInfo.event.title}</b> (${hotInfo.topHigh.slice(0, 2).map((x) => `${x.label} ${x.pct >= 0 ? '+' : ''}${x.pct}%`).join(', ')})
           </div>
           <div class="ui-scroll" style="display:flex;flex-direction:column;gap:8px">
             ${bagHtml}
@@ -456,8 +509,9 @@ export function openStallUI(G) {
               }
             }
             const inp = pageEl.querySelector(`#sp_${idx}`);
-            const price = Math.max(1, parseInt(inp ? inp.value : getMarketPrice(it), 10) || getMarketPrice(it));
-            const marketRef = getMarketPrice(it) * (it.stack || 1);
+            const regRef = getRegionalMarketPrice(it, curRegionId, G.P, G.worldClock);
+            const price = Math.max(1, parseInt(inp ? inp.value : regRef, 10) || regRef);
+            const marketRef = regRef * (it.stack || 1);
             G.P.bag.splice(idx, 1);
             if (it.kind === 'furnace' && it.furnaceId) detachFurnaceOwnership(G.P, it.furnaceId);
             st.items.push({ id: `sl_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`, item: it, price, marketRef });

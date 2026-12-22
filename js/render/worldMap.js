@@ -46,20 +46,42 @@ function drawContinentMap(wcv, G) {
   ctx.fillStyle = '#070a14';
   ctx.fillRect(0, 0, W, H);
 
-  // 10 Regions (5x2 grid)
+  const streamedSet = new Set((G.getStreamStats && G.getStreamStats().loadedRegions) || []);
+
+  // 10 Regions (5x2 grid) with rich Xianxia terrain shading, roads & mountain silhouettes
   for (const r of REGIONS) {
     const rx = tx(r.x);
     const ry = ty(r.y);
     const rw = r.w * sx;
     const rh = r.h * sy;
 
-    ctx.fillStyle = r.bg;
+    const grad = ctx.createLinearGradient(rx, ry, rx, ry + rh);
+    grad.addColorStop(0, r.bg);
+    grad.addColorStop(1, '#121824');
+    ctx.fillStyle = grad;
     ctx.fillRect(rx, ry, rw, rh);
-    ctx.strokeStyle = 'rgba(255, 224, 150, 0.32)';
-    ctx.lineWidth = 1.5;
+
+    // Subtle procedural mountain peaks & contour lines so regions look like a real continent
+    ctx.save();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.07)';
+    for (let m = 0; m < 3; m++) {
+      const mx = rx + rw * (0.28 + m * 0.24);
+      const my = ry + rh * (0.48 + ((r.id + m) % 2) * 0.14);
+      ctx.beginPath();
+      ctx.moveTo(mx - 16, my + 10);
+      ctx.lineTo(mx, my - 11);
+      ctx.lineTo(mx + 16, my + 10);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
+    const isStreamed = streamedSet.has(r.id);
+    ctx.strokeStyle = isStreamed ? 'rgba(105, 240, 174, 0.72)' : 'rgba(255, 224, 150, 0.32)';
+    ctx.lineWidth = isStreamed ? 2.2 : 1.4;
     ctx.strokeRect(rx, ry, rw, rh);
 
-    // City box
+    // City box + road line out of city
     const c = r.cityRect;
     const unlocked = (G.unlockedCities || [0]).includes(r.id);
     const cx = tx(c.x);
@@ -67,7 +89,14 @@ function drawContinentMap(wcv, G) {
     const cw = c.w * sx;
     const ch = c.h * sy;
 
-    ctx.fillStyle = unlocked ? 'rgba(77, 208, 225, 0.42)' : 'rgba(255, 255, 255, 0.16)';
+    ctx.strokeStyle = 'rgba(218, 192, 142, 0.36)';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(cx + cw, cy + ch * 0.5);
+    ctx.lineTo(rx + rw * 0.85, ry + rh * 0.52);
+    ctx.stroke();
+
+    ctx.fillStyle = unlocked ? 'rgba(77, 208, 225, 0.44)' : 'rgba(255, 255, 255, 0.16)';
     ctx.fillRect(cx, cy, cw, ch);
     ctx.strokeStyle = unlocked ? '#4dd0e1' : '#d4c49c';
     ctx.lineWidth = 1.8;
@@ -126,11 +155,21 @@ function drawContinentMap(wcv, G) {
       ctx,
       r.name,
       rx + rw / 2,
-      ry + 18,
-      'rgba(10, 14, 28, 0.84)',
+      ry + 17,
+      'rgba(10, 14, 28, 0.86)',
       '#fff4d2',
       '700 12px system-ui, sans-serif',
       rw - 10,
+    );
+    drawLabelPill(
+      ctx,
+      r.rec,
+      rx + rw / 2,
+      ry + 37,
+      'rgba(18, 22, 38, 0.76)',
+      '#cbd5e1',
+      '600 10px system-ui, sans-serif',
+      rw - 14,
     );
     drawLabelPill(
       ctx,

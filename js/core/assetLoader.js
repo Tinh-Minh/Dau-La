@@ -205,16 +205,27 @@ export function getClassWeaponSprite(soulId) {
 }
 
 const CORE_PREFIXES = [
-  'hero_', 'outfit_', 'wpn_', 'visual_wpn_', 'weapon_',
-  'npc_', 'guard_', 'wander_', 'evil_',
-  'bldg_', 'ico_', 'skicon_', 'faction_',
-  'bridge_', 'array_', 'vein_', 'mount_', 'anim_mount_',
+  'hero_lnt_', 'hero_htc_', 'hero_hph_', 'wpn_',
+  'guard_', 'wander_', 'evil_',
+  'bldg_', 'ico_', 'skicon_',
+  'bridge_', 'array_', 'vein_',
   'walk_hero_', 'walk_beast_green_wolf', 'walk_beast_spirit_deer',
 ];
 
 const CORE_EXACT = new Set([
+  'outfit_male_tier0', 'outfit_female_tier0', 'outfit_male_tier1', 'outfit_female_tier1',
+  'visual_wpn_0', 'visual_wpn_1',
+  'mount_wind_wolf', 'anim_mount_wind_wolf',
+  'npc_moc_lao', 'npc_tieu_nguyet', 'npc_thanh_chu', 'npc_ho_phap',
+  'npc_tu_bao_cac', 'npc_quan_tro', 'npc_luc_uyen', 'npc_blacksmith',
+  'npc_alchemist', 'npc_immortal_envoy', 'npc_arena_master', 'npc_trade_broker',
+  'npc_scholar', 'npc_fortuneteller', 'npc_land_official', 'npc_seed_farmer',
+  'npc_inn_chef', 'npc_caravan_master',
   'tile_grass_1', 'tile_grass_2', 'tile_city_stone', 'tile_road_cobble',
-  'prop_homestead_gate', 'sect_gate', 'prop_portal',
+  'prop_homestead_gate', 'sect_gate', 'prop_portal', 'prop_market_stall', 'prop_arena_stage',
+  'node_ore_vein', 'node_spirit_timber',
+  'prop_tree_green', 'prop_tree_ancient', 'prop_tree_pine', 'prop_tree_bamboo',
+  'prop_grass_tuft', 'prop_bush_green', 'prop_flowers', 'prop_rock_cluster',
   'beast_green_wolf', 'beast_spirit_deer', 'beast_silver_wolf_king',
   'boss_como',
 ]);

@@ -1,6 +1,7 @@
 import { getEquippedSkill } from '../systems/skillLoadout.js';
 import { getAllOverworldNpcs } from '../entities/npc.js';
 import { getNpcPersonality, getPersonalityRevealState } from '../systems/npcPersonality.js';
+import { drawDayNightTint } from '../systems/worldClock.js';
 import { SECT_OVERWORLD_GATE, renderSectWorld } from '../systems/sectSystem.js';
 import { HOMESTEAD_OVERWORLD_GATE, renderHomesteadWorld } from '../systems/homestead.js';
 import { renderGatherNodes } from '../systems/lifeSkills.js';
@@ -1798,6 +1799,7 @@ export function renderWorld(ctx, G, VW, VH, now) {
 
   if (!dg && !G.inCelestialRealm && !G.inHomestead && !G.inSect && !panoramic) {
     drawWeatherParticles(ctx, getRegionAt(P.x, P.y), VW, VH, now);
+    drawDayNightTint(ctx, VW, VH, G.worldClock);
   }
 
   if (G.tribulation && G.tribulation.skyAlpha > 0) {

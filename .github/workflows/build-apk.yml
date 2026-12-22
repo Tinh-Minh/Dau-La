@@ -58,3 +58,4 @@ jobs:
         uses: softprops/action-release@v2
         with:
           files: dau-tu-dai-luc-mobile.apk
+

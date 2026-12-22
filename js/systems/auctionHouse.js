@@ -1,0 +1,327 @@
+// Auction House (Đấu Giá Hội) & Pawnshop / Loan System (Tiệm Cầm Đồ & Vay Nợ) — Batch 5
+// Periodic rare lots with live NPC bidders, equipment pawning with buyback, loans with due dates & debt penalties.
+
+import { makeItem, makeMaterial, getMarketPrice, addItemToBag, ITEM_COLORS } from '../config/items.js';
+import { getWorldClockInfo } from './worldClock.js';
+import { ensureEconomyState } from './economyEngine.js';
+import { spreadRumor } from './rumorEngine.js';
+import { audio } from '../core/audio.js';
+import { openPage, getCommerceNavTabs, handleCommerceNavTab, showToast } from '../core/uiManager.js';
+
+const NPC_BIDDERS = [
+  { name: 'Thiếu Gia Diệp Phong', trait: 'Hào Phóng', maxMult: 1.55 },
+  { name: 'Lão Thương Gia Chu Hổ', trait: 'Tham Lam', maxMult: 1.32 },
+  { name: 'Kiếm Khách Lãnh Nguyệt', trait: 'Kiêu Ngạo', maxMult: 1.48 },
+  { name: 'Trưởng Lão Thanh Sơn', trait: 'Điềm Đạm', maxMult: 1.38 },
+];
+
+export function ensureAuctionState(P, clock = null) {
+  if (!P) return null;
+  const ci = getWorldClockInfo(clock);
+  if (!P.auctionState || typeof P.auctionState !== 'object') {
+    P.auctionState = { day: 0, lots: [] };
+  }
+  if (!Array.isArray(P.loans)) P.loans = [];
+  if (!Array.isArray(P.pawnedItems)) P.pawnedItems = [];
+
+  // Process overdue loans
+  for (const loan of P.loans) {
+    if (loan.status === 'active' && ci.day > loan.dueDay) {
+      loan.status = 'overdue';
+      ensureEconomyState(P);
+      spreadRumor(
+        P,
+        `${P.name || 'Tu Sĩ'} quỵt nợ Tụ Bảo Các (${loan.totalDue} LT quá hạn ngày ${loan.dueDay}), bị ghi danh truy nã!`,
+        'warning',
+        { merchant: -25, infamy: 30, wanted: 20 },
+        clock
+      );
+    }
+  }
+
+  // Expire unredeemed pawned items
+  for (const p of P.pawnedItems) {
+    if (p.status === 'pawned' && ci.day > p.dueDay) {
+      p.status = 'forfeited';
+    }
+  }
+
+  // Rotate auction lots once per game day
+  if (P.auctionState.day !== ci.day || !P.auctionState.lots.length) {
+    const t = Math.min(5, Math.max(2, Math.floor((P.lv || 1) / 14) + 2));
+    const lot1 = makeItem(t, 'weapon');
+    const lot2 = makeItem(Math.min(5, t), 'armor');
+    const lot3 = makeMaterial('herb_1000', 2);
+    const makeLot = (id, item, base) => ({
+      id,
+      item,
+      startBid: base,
+      currentBid: base,
+      highestBidder: 'Chưa có ai trả giá',
+      isPlayerLeading: false,
+      roundsLeft: 3,
+      settled: false,
+    });
+    P.auctionState.day = ci.day;
+    P.auctionState.lots = [
+      makeLot(`auc_d${ci.day}_1`, lot1, Math.max(120, Math.round(getMarketPrice(lot1) * 0.75))),
+      makeLot(`auc_d${ci.day}_2`, lot2, Math.max(100, Math.round(getMarketPrice(lot2) * 0.75))),
+      makeLot(`auc_d${ci.day}_3`, lot3, Math.max(80, Math.round(getMarketPrice(lot3) * 1.4))),
+    ];
+  }
+  return P.auctionState;
+}
+
+export function placeAuctionBid(G, lotId, rng = Math.random) {
+  if (!G || !G.P) return { ok: false, msg: 'Chưa có nhân vật.' };
+  const P = G.P;
+  const st = ensureAuctionState(P, G.worldClock);
+  const lot = st.lots.find((l) => l.id === lotId);
+  if (!lot || lot.settled) return { ok: false, msg: 'Vật phẩm đã chốt đấu giá.' };
+
+  const step = Math.max(15, Math.round(lot.startBid * 0.15));
+  const myBid = lot.currentBid + step;
+  if ((P.gold || 0) < myBid) {
+    return { ok: false, msg: `Cần ít nhất ${myBid.toLocaleString('vi-VN')} LT để trả giá!` };
+  }
+
+  lot.currentBid = myBid;
+  lot.highestBidder = P.name || 'Tu Sĩ';
+  lot.isPlayerLeading = true;
+  lot.roundsLeft = Math.max(0, lot.roundsLeft - 1);
+
+  // NPC counter-bid simulation
+  const npc = NPC_BIDDERS[Math.floor(rng() * NPC_BIDDERS.length) % NPC_BIDDERS.length];
+  const npcMax = Math.round(lot.startBid * npc.maxMult);
+  let npcCountered = false;
+  if (lot.roundsLeft > 0 && myBid + step <= npcMax && rng() < 0.60) {
+    lot.currentBid = myBid + step;
+    lot.highestBidder = `${npc.name} (${npc.trait})`;
+    lot.isPlayerLeading = false;
+    npcCountered = true;
+  }
+
+  if (lot.roundsLeft <= 0 && lot.isPlayerLeading) {
+    if (!addItemToBag(P, lot.item)) {
+      return { ok: false, msg: 'Túi đồ đã đầy (125/125)! Hãy dọn bớt chỗ trước khi chốt đấu giá.' };
+    }
+    P.gold -= lot.currentBid;
+    lot.settled = true;
+    spreadRumor(P, `${P.name || 'Tu Sĩ'} đã vung ${lot.currentBid} LT thắng đấu giá [${lot.item.n}] tại Tụ Bảo Các!`, 'legend', { merchant: 12 }, G.worldClock);
+    audio.playPickup();
+    G.autoSave();
+    return { ok: true, won: true, msg: `🎉 Chúc mừng! Bạn đã thắng đấu giá [${lot.item.n}] với giá ${lot.currentBid} LT!` };
+  }
+
+  G.autoSave();
+  return {
+    ok: true,
+    won: false,
+    npcCountered,
+    msg: npcCountered
+      ? `⚔️ ${lot.highestBidder} đã tranh giá lên ${lot.currentBid} LT! (Còn ${lot.roundsLeft} lượt)`
+      : `✓ Bạn đang dẫn đầu với ${lot.currentBid} LT! (Bấm tiếp để chốt phiên, còn ${lot.roundsLeft} lượt)`,
+  };
+}
+
+export function takeLoan(G, principal = 300) {
+  if (!G || !G.P) return { ok: false, msg: 'Chưa có nhân vật.' };
+  const P = G.P;
+  ensureAuctionState(P, G.worldClock);
+  const activeCount = P.loans.filter((l) => l.status === 'active' || l.status === 'overdue').length;
+  if (activeCount >= 2) return { ok: false, msg: 'Bạn đang có quá 2 khoản vay chưa trả!' };
+  const amt = Math.max(100, Math.min(2000, Math.round(principal)));
+  const totalDue = Math.round(amt * 1.15);
+  const ci = getWorldClockInfo(G.worldClock);
+  const loan = {
+    id: `loan_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+    principal: amt,
+    totalDue,
+    takenDay: ci.day,
+    dueDay: ci.day + 3,
+    status: 'active',
+  };
+  P.loans.unshift(loan);
+  P.gold = (P.gold || 0) + amt;
+  audio.playPickup();
+  G.autoSave();
+  return { ok: true, loan, msg: `💰 Đã vay ${amt} LT từ Tụ Bảo Các (trả ${totalDue} LT trước ngày ${loan.dueDay}).` };
+}
+
+export function repayLoan(G, loanId) {
+  if (!G || !G.P) return { ok: false, msg: 'Chưa có nhân vật.' };
+  const P = G.P;
+  ensureAuctionState(P, G.worldClock);
+  const loan = P.loans.find((l) => l.id === loanId);
+  if (!loan || loan.status === 'paid') return { ok: false, msg: 'Khoản vay không hợp lệ.' };
+  if ((P.gold || 0) < loan.totalDue) return { ok: false, msg: `Cần ${loan.totalDue} LT để tất toán khoản vay.` };
+  P.gold -= loan.totalDue;
+  loan.status = 'paid';
+  ensureEconomyState(P);
+  P.reputation.merchant = Math.min(1000, (P.reputation.merchant || 0) + 10);
+  if (P.reputation.wanted > 0) P.reputation.wanted = Math.max(0, P.reputation.wanted - 10);
+  audio.playPickup();
+  G.autoSave();
+  return { ok: true, msg: `✅ Đã trả xong nợ ${loan.totalDue} LT! Uy tín Thương Nhân +10.` };
+}
+
+export function pawnBagItem(G, bagIdx) {
+  if (!G || !G.P) return { ok: false, msg: 'Chưa có nhân vật.' };
+  const P = G.P;
+  ensureAuctionState(P, G.worldClock);
+  const it = P.bag[bagIdx];
+  if (!it) return { ok: false, msg: 'Không tìm thấy vật phẩm.' };
+  if (it.kind === 'furnace' && it.isDivineUnique) return { ok: false, msg: 'Không thể cầm cố Đan Lô Cấp Thần!' };
+  const mRef = getMarketPrice(it) * (it.stack || 1);
+  const payout = Math.max(10, Math.round(mRef * 0.60));
+  const redeemPrice = Math.max(15, Math.round(mRef * 0.75));
+  const ci = getWorldClockInfo(G.worldClock);
+  P.bag.splice(bagIdx, 1);
+  P.gold = (P.gold || 0) + payout;
+  P.pawnedItems.unshift({
+    id: `pawn_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+    item: it,
+    payout,
+    redeemPrice,
+    dueDay: ci.day + 3,
+    status: 'pawned',
+  });
+  audio.playPickup();
+  G.autoSave();
+  return { ok: true, msg: `🏷️ Đã cầm [${it.n}] nhận ${payout} LT (chuộc lại ${redeemPrice} LT trước ngày ${ci.day + 3}).` };
+}
+
+export function redeemPawnedItem(G, pawnId) {
+  if (!G || !G.P) return { ok: false, msg: 'Chưa có nhân vật.' };
+  const P = G.P;
+  ensureAuctionState(P, G.worldClock);
+  const rec = P.pawnedItems.find((p) => p.id === pawnId);
+  if (!rec || rec.status !== 'pawned') return { ok: false, msg: 'Vật phẩm đã chuộc hoặc quá hạn.' };
+  if ((P.gold || 0) < rec.redeemPrice) return { ok: false, msg: `Cần ${rec.redeemPrice} LT để chuộc lại.` };
+  if (!addItemToBag(P, rec.item)) return { ok: false, msg: 'Túi đồ đã đầy (125/125)! Hãy dọn bớt chỗ trước khi chuộc đồ.' };
+  P.gold -= rec.redeemPrice;
+  rec.status = 'redeemed';
+  audio.playPickup();
+  G.autoSave();
+  return { ok: true, msg: `✓ Đã chuộc lại [${rec.item.n}] về Túi đồ!` };
+}
+
+export function openAuctionHouseUI(G) {
+  if (!G.P || G.D) return;
+  const render = () => {
+    const P = G.P;
+    const st = ensureAuctionState(P, G.worldClock);
+    const ci = getWorldClockInfo(G.worldClock);
+
+    const lotsHtml = st.lots.map((l) => {
+      const col = ITEM_COLORS[l.item.t || 0] || '#f4ece0';
+      const step = Math.max(15, Math.round(l.startBid * 0.15));
+      const nextBid = l.currentBid + step;
+      return `<div class="ui-city-item" style="border-left:3px solid ${col};flex-direction:column;align-items:stretch;gap:5px">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div class="ui-city-name" style="color:${col}">${l.item.n}${(l.item.stack || 1) > 1 ? ` ×${l.item.stack}` : ''}</div>
+          <b style="color:#9A6300">${l.currentBid.toLocaleString('vi-VN')} LT</b>
+        </div>
+        <div class="ui-city-sub">Dẫn đầu: <b>${l.highestBidder}</b> · ${l.settled ? '✅ Đã chốt' : `Còn ${l.roundsLeft} lượt trả giá`}</div>
+        <div style="display:flex;justify-content:flex-end">
+          <button type="button" data-bid="${l.id}" class="ui-btn ui-btn-xs ${l.settled ? 'ui-btn-sec' : 'ui-btn-gold'}" ${l.settled ? 'disabled' : ''}>🔨 Trả giá ${nextBid.toLocaleString('vi-VN')} LT</button>
+        </div>
+      </div>`;
+    }).join('');
+
+    const activeLoans = P.loans.filter((l) => l.status !== 'paid');
+    const loansHtml = activeLoans.length
+      ? activeLoans.map((l) => `<div class="ui-city-item" style="border-left:3px solid ${l.status === 'overdue' ? '#b71c1c' : '#ef6c00'}">
+          <div class="ui-city-info">
+            <div class="ui-city-name">${l.status === 'overdue' ? '🚨 QUÁ HẠN' : '📜 Khoản vay'} ${l.principal} LT → Trả <b>${l.totalDue} LT</b></div>
+            <div class="ui-city-sub">Hạn trả: Ngày ${l.dueDay} (hiện ngày ${ci.day})</div>
+          </div>
+          <button type="button" data-repay="${l.id}" class="ui-btn ui-btn-xs ui-btn-jade">Tất toán</button>
+        </div>`).join('')
+      : '<div class="ui-inspector-empty">Không có khoản nợ nào.</div>';
+
+    const activePawns = P.pawnedItems.filter((p) => p.status === 'pawned');
+    const pawnListHtml = activePawns.map((p) => `<div class="ui-city-item" style="border-left:3px solid #78909c">
+        <div class="ui-city-info">
+          <div class="ui-city-name">${p.item.n}</div>
+          <div class="ui-city-sub">Chuộc: <b>${p.redeemPrice} LT</b> · Hạn ngày ${p.dueDay}</div>
+        </div>
+        <button type="button" data-redeem="${p.id}" class="ui-btn ui-btn-xs ui-btn-gold">Chuộc lại</button>
+      </div>`).join('');
+
+    const bagPawnHtml = P.bag.map((it, i) => {
+      const blocked = it.kind === 'furnace' && it.isDivineUnique;
+      return `<div class="ui-city-item">
+        <div class="ui-city-info">
+          <div class="ui-city-name">${it.n}${(it.stack || 1) > 1 ? ` ×${it.stack}` : ''}</div>
+          <div class="ui-city-sub">${blocked ? 'Không thể cầm cố Đan Lô Cấp Thần' : `Cầm nhận ${Math.max(10, Math.round(getMarketPrice(it) * (it.stack || 1) * 0.6))} LT`}</div>
+        </div>
+        <button type="button" data-pawn="${i}" class="ui-btn ui-btn-xs ui-btn-sec" ${blocked ? 'disabled' : ''}>${blocked ? 'Bị khóa' : 'Cầm cố'}</button>
+      </div>`;
+    }).join('');
+
+    const bodyHtml = `
+      <div class="ui-grid-2-eq">
+        <section class="ui-panel">
+          <div class="ui-panel-title">🏛️ Phiên Đấu Giá Ngày ${ci.day} (${st.lots.length} lô)</div>
+          <div style="font-size:11.5px;color:#524331;margin-bottom:6px">
+            Các phú gia NPC (<i>Hào Phóng, Tham Lam, Kiêu Ngạo</i>) sẽ tranh giá trực tiếp theo từng lượt!
+          </div>
+          <div class="ui-scroll" style="display:flex;flex-direction:column;gap:8px">${lotsHtml}</div>
+        </section>
+
+        <section class="ui-panel">
+          <div class="ui-panel-title">🏦 Vay Nợ & Tiệm Cầm Đồ</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">
+            <button type="button" data-loan="200" class="ui-btn ui-btn-xs ui-btn-gold">Vay 200 LT</button>
+            <button type="button" data-loan="500" class="ui-btn ui-btn-xs ui-btn-gold">Vay 500 LT</button>
+            <button type="button" data-loan="1000" class="ui-btn ui-btn-xs ui-btn-gold">Vay 1000 LT</button>
+          </div>
+          <div style="font-size:11px;color:#524331;margin-bottom:6px">Lãi suất 15%, hạn 3 ngày game. Quá hạn bị trừ Uy Tín & ghi danh Truy Nã!</div>
+          <div class="ui-scroll" style="display:flex;flex-direction:column;gap:6px">
+            ${loansHtml}
+            ${pawnListHtml}
+            <div style="font-size:12px;font-weight:700;color:#524331;margin-top:6px">Cầm cố nhanh đồ trong túi:</div>
+            ${bagPawnHtml || '<div class="ui-inspector-empty">Túi trống.</div>'}
+          </div>
+        </section>
+      </div>
+    `;
+
+    openPage(G, {
+      id: 'commerce_auction',
+      icon: '🏛️',
+      title: 'Tụ Bảo Các — Đấu Giá Hội & Cầm Đồ',
+      subtitle: `Đấu giá tranh vật phẩm hiếm với NPC · Vay nóng & cầm cố trang bị (Linh Thạch: ${(P.gold || 0).toLocaleString('vi-VN')} LT)`,
+      theme: 'ink',
+      tabs: getCommerceNavTabs(G),
+      activeTab: 'auction',
+      onTab: (tabId) => {
+        if (tabId === 'auction') return;
+        handleCommerceNavTab(G, tabId);
+      },
+      bodyHtml,
+      footerLeftHtml: `<span class="ui-hk-hint">Lô đấu giá làm mới mỗi ngày mới · Cầm đồ giữ 3 ngày game</span>`,
+      footerRightHtml: `<button type="button" class="ui-btn ui-btn-sec" data-page-close="1">Đóng (ESC)</button>`,
+      onMount: (pageEl) => {
+        pageEl.onclick = (ev) => {
+          const b = ev.target.closest('button');
+          if (!b || b.dataset.uiClose || b.dataset.uiBack || b.dataset.uitab) return;
+          audio.playUI();
+          let res = null;
+          if (b.dataset.bid) res = placeAuctionBid(G, b.dataset.bid);
+          else if (b.dataset.loan) res = takeLoan(G, +b.dataset.loan);
+          else if (b.dataset.repay) res = repayLoan(G, b.dataset.repay);
+          else if (b.dataset.pawn != null) res = pawnBagItem(G, +b.dataset.pawn);
+          else if (b.dataset.redeem) res = redeemPawnedItem(G, b.dataset.redeem);
+          if (res) {
+            showToast(res.msg, res.ok ? 'success' : 'error', 3600);
+            G.say(res.msg, 4);
+          }
+          render();
+        };
+      },
+    });
+  };
+  render();
+}

@@ -11,6 +11,8 @@ import { rollDivineFurnaceDiscovery } from '../config/furnaces.js';
 import {
   countMaterialInBag, consumeMaterialFromBag, addItemToBag, makeMaterial,
 } from '../config/items.js';
+import { ensureEconomyState } from './economyEngine.js';
+import { spreadRumor } from './rumorEngine.js';
 import { recalcStats } from '../entities/player.js';
 import { audio } from '../core/audio.js';
 import { openPage, closeAllPages } from '../core/uiManager.js';
@@ -436,6 +438,11 @@ export function resolveAlchemyBrew(P, recipe, flameAccuracy = 0.75, rng = Math.r
     recipeId: recipe.id,
     pillEffect: recipe.effect,
     pillQuality: qualityKey,
+    quality: qualityKey,
+    craftedBy: P.name || 'Tu Sĩ',
+    purity: qualityKey === 'waste' ? Math.round(12 + rng() * 20) : qualityKey === 'low' ? Math.round(45 + rng() * 15) : qualityKey === 'mid' ? Math.round(62 + rng() * 15) : qualityKey === 'high' ? Math.round(78 + rng() * 12) : qualityKey === 'supreme' ? Math.round(90 + rng() * 7) : 100,
+    hasDefect: qualityKey === 'waste',
+    isWaste: qualityKey === 'waste',
     pillVal: powerVal,
     pillDur: recipe.dur || 60,
     tempBuff,
@@ -450,6 +457,16 @@ export function resolveAlchemyBrew(P, recipe, flameAccuracy = 0.75, rng = Math.r
   };
 
   addItemToBag(P, pillItem);
+  ensureEconomyState(P);
+  if (qualityKey === 'waste') {
+    P.reputation.alchemy = Math.max(-500, (P.reputation.alchemy || 0) - 2);
+  } else {
+    const repGain = qualityKey === 'divine' ? 40 : qualityKey === 'supreme' ? 22 : qualityKey === 'high' ? 12 : 6;
+    P.reputation.alchemy = Math.min(1000, (P.reputation.alchemy || 0) + repGain);
+    if (qualityKey === 'divine' || qualityKey === 'supreme') {
+      spreadRumor(P, `${P.name || 'Tu Sĩ'} đã khai lô luyện thành [${pillItem.n}] thuần khiết ${pillItem.purity}%!`, 'legend', { alchemy: 10 });
+    }
+  }
 
   return {
     ok: true,
@@ -863,7 +880,7 @@ export function openAlchemyUI(G) {
         ctx.strokeStyle = '#ffd54a';
         ctx.lineWidth = 2;
         ctx.strokeRect(10 + z0 * (w - 20), 26, zoneW * (w - 20), 30);
-        ctx.fillStyle = '#fff8e1';
+        ctx.fillStyle = '#3e2723';
         ctx.font = 'bold 12px system-ui, sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText(isDanDe ? 'Vùng Hỏa Hầu Hoàn Hảo (×2 Thiên Phú Đan Đế)' : 'Vùng Hỏa Hầu Hoàn Hảo — Bấm Khai Lò để giữ lửa', w / 2, 16);

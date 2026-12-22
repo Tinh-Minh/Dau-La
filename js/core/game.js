@@ -18,6 +18,8 @@ import { bindInput } from './input.js';
 import { resolveEntityCollisions, pointInRect } from './collision.js';
 import { hasSave, saveGameState, loadGameState, clearSave } from './saveSystem.js';
 import { authService } from '../services/authService.js';
+import { initSupabaseCloud, getCloudStatus } from '../services/supabaseCloud.js';
+initSupabaseCloud();
 import { openProfile } from '../systems/profileUI.js';
 import { toggleMount, openMountsUI, updateMountTrail, isFlyingMounted, getActiveMount } from '../systems/mounts.js';
 import { createMountAnimState, stepMountAnim, resetMountAnimState } from '../systems/mountAnimator.js';
@@ -43,6 +45,10 @@ import { spawnSpiritRingDrop } from '../entities/spiritRing.js';
 import { absorbGuard, mitigate, regenGuard, playerAttack, castSkill, playerDash } from '../systems/combat.js';
 import { attemptBreakthrough, updateRingAbsorption } from '../systems/cultivation.js';
 import { createTribulationState, updateTribulation } from '../systems/tribulation.js';
+import { createWorldClockState, updateWorldClock } from '../systems/worldClock.js';
+import { updateEconomy } from '../systems/economyEngine.js';
+import { openCommissionBoardUI } from '../systems/commissionBoard.js';
+import { openAuctionHouseUI } from '../systems/auctionHouse.js';
 import { buildDungeon, updateDungeon } from '../systems/dungeon.js';
 import { initWildVeins, updateWildVeins, getActiveCityVein, getPlayerWildVein } from '../systems/spiritVein.js';
 import { unlockCityAt } from '../systems/teleport.js';
@@ -120,6 +126,7 @@ const G = {
   sideActive: [], sideDone: [], dungeonsCleared: {}, hiddenDungeonsCleared: {}, thunderPillarsLit: [], inCelestialRealm: false, inHomestead: false, inSect: false, retinue: [], lowerWorldCache: null,
   dungeon: null, overworldCache: null,
   tribulation: createTribulationState(),
+  worldClock: createWorldClockState(),
   stall: createStallState(),
   arena: createArenaState(),
   D: null, pause: 0, msg: '', mt: 0,
@@ -164,6 +171,8 @@ G.closeAllPages = () => closeAllPages(G);
 G.openForge = (id = null) => openForgeUI(G, id);
 G.openAlchemy = () => openAlchemyUI(G);
 G.openStall = () => openStallUI(G);
+G.openCommissions = () => openCommissionBoardUI(G);
+G.openAuction = () => openAuctionHouseUI(G);
 G.openMarket = (tab = 'market') => openMarketAndTradeUI(G, tab);
 G.openArena = () => openArenaModal(G);
 G.openHomestead = () => (G.inHomestead ? openHomesteadManageModal(G) : (G.P?.homestead?.landTier ? enterHomestead(G) : openHomesteadManageModal(G)));
@@ -215,6 +224,7 @@ G.getStreamStats = () => getStreamStats(G);
 G.checkUpdate = (manual = true) => checkForGameUpdate(G, { manual });
 G.installMobileApp = () => promptInstallMobileApp(G);
 G.getAppVersionInfo = () => getAppVersionInfo();
+G.getCloudStatus = () => getCloudStatus();
 G.enterCelestialRealm = () => enterCelestialRealm(G);
 G.exitCelestialRealm = (toCity = false) => exitCelestialRealm(G, toCity);
 
@@ -452,6 +462,7 @@ async function continueSavedGame() {
   G.sideActive = data.sideActive || [];
   G.sideDone = data.sideDone || [];
   G.dungeonsCleared = data.dungeonsCleared || {}; G.hiddenDungeonsCleared = data.hiddenDungeonsCleared || {}; G.thunderPillarsLit = Array.isArray(data.thunderPillarsLit) ? data.thunderPillarsLit : []; G.inCelestialRealm = false; G.inHomestead = false;
+  G.worldClock = createWorldClockState(data.worldClock);
   if (data.P.relationships) G.P.relationships = data.P.relationships;
   if (data.P.homestead) G.P.homestead = data.P.homestead;
   if (data.P.lifeSkills) G.P.lifeSkills = data.P.lifeSkills;
@@ -872,6 +883,8 @@ function update(dt) {
   syncAimAndMouse(dt);
   const { P, input, dungeon: dg } = G;
   updateMapStreamer(G, dt);
+  updateWorldClock(G.worldClock, dt);
+  updateEconomy(G, dt);
   const inCel = !!G.inCelestialRealm;
   const inHs = !!G.inHomestead;
   const inSc = !!G.inSect;

@@ -6,6 +6,7 @@ import { FURNACES_32_BY_ID } from '../config/furnaces.js';
 import { hasRootBoneInjury, getRootBonePenalties } from './rootBoneSystem.js';
 import { audio } from '../core/audio.js';
 import { getWeaponAuraProfile } from './forging.js';
+import { getReputationStatus, getRecentRumors } from './rumorEngine.js';
 import { openPage, closeAllPages, getCharacterNavTabs, handleCharacterNavTab } from '../core/uiManager.js';
 
 const ATTR_META = [
@@ -53,6 +54,9 @@ export function openProfile(G, pendingAlloc = null) {
 
   const injured = hasRootBoneInjury(P);
   const rbPen = getRootBonePenalties(P);
+  const repStatus = getReputationStatus(P);
+  const rep = P.reputation || {};
+  const recentRumors = getRecentRumors(P, 3);
   const activeFurnace = FURNACES_32_BY_ID[P.furnaceId] || null;
   const pb = P.pillBuffs || {};
   const activeBuffBadges = [];
@@ -126,6 +130,13 @@ export function openProfile(G, pendingAlloc = null) {
           <div>
             <div style="font-size:12px;font-weight:800;color:#5c3718;margin-bottom:5px">Vòng Hồn Hoàn (${(P.rings || []).filter(Boolean).length}/${(P.rings || []).length})</div>
             <div class="prof-rings">${ringsHtml}</div>
+          </div>
+
+          <div class="prof-meta-card" style="margin:0;border-left:3px solid ${repStatus.color}">
+            <div><b>Danh tiếng Giang Hồ:</b> <span style="color:${repStatus.color};font-weight:800">${repStatus.icon} ${repStatus.label}</span></div>
+            <div style="font-size:11.5px;color:#5d4037">${repStatus.desc}</div>
+            <div style="font-size:11.5px;margin-top:3px">Thương Gia: <b>${rep.merchant || 0}</b> · Đan Sư: <b>${rep.alchemy || 0}</b> · Thợ Rèn: <b>${rep.forging || 0}</b> · Tai Tiếng: <b>${rep.infamy || 0}</b> · Truy Nã: <b>${rep.wanted || 0}</b></div>
+            ${recentRumors.length ? `<div style="font-size:11px;color:#6e4e2e;margin-top:4px;border-top:1px dashed #cbb07e;padding-top:4px"><b>Tin đồn gần đây:</b><br>${recentRumors.map((rm) => `• [Ngày ${rm.day}] ${rm.text}`).join('<br>')}</div>` : ''}
           </div>
         </div>
       </section>
