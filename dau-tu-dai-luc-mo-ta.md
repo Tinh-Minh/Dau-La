@@ -227,3 +227,9 @@
 - Sửa lỗi tên GitHub Action trong `.github/workflows/build-apk.yml`: `softprops/action-release@v2` → `softprops/action-gh-release@v2`, bổ sung cấu hình `android/local.properties` tự động từ `$ANDROID_HOME`/`$ANDROID_SDK_ROOT` và tên bản phát hành tiếng Việt kèm `generate_release_notes: true`.
 - Nâng `version.json` lên **`1.1.0`** (`build: 202612221145`).
 - Đẩy commit và tag **`v1.1.0`** lên GitHub để Actions tự động build **`dau-tu-dai-luc-mobile.apk`** và đính kèm vào trang Releases.
+
+
+## Chuyển GitHub Pages Thành Trang Chỉ Tải APK Android
+- Tạo **`download/index.html`**: giao diện tối giản xanh lam chuyên dùng để tải **`dau-tu-dai-luc-mobile.apk`** từ GitHub Releases (`releases/latest/download/dau-tu-dai-luc-mobile.apk`), tự đọc `version.json` để hiện phiên bản, ghi chú cập nhật, mã build và hướng dẫn cài đặt 3 bước trên Android.
+- Cập nhật **`.github/workflows/deploy.yml`**: GitHub Pages chỉ đóng gói và xuất bản thư mục `public/` gồm `index.html` (trang tải), `version.json`, và `assets/icons/icon-192.png`/`icon-512.png` — **không** xuất bản bản game web lên GitHub Pages.
+- File `index.html` gốc của game vẫn được giữ nguyên để phục vụ phát triển nội bộ và để `build-apk.yml` đóng gói vào file `.apk`.

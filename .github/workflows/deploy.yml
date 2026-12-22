@@ -1,4 +1,4 @@
-name: Deploy Đấu Tu Đại Lục (Web + Mobile PWA)
+name: Deploy Trang Tải APK (GitHub Pages)
 
 on:
   push:
@@ -24,28 +24,23 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Stamp auto-update build into version.json
+      - name: Prepare APK-only download site in public/
         run: |
-          node -e "
-            const fs = require('fs');
-            const v = JSON.parse(fs.readFileSync('version.json', 'utf8'));
-            const now = new Date();
-            const pad = (n) => String(n).padStart(2, '0');
-            const stamp = '' + now.getUTCFullYear() + pad(now.getUTCMonth()+1) + pad(now.getUTCDate()) + pad(now.getUTCHours()) + pad(now.getUTCMinutes()) + '-b${{ github.run_number }}';
-            v.build = stamp;
-            fs.writeFileSync('version.json', JSON.stringify(v, null, 2) + '\n');
-            console.log('Updated version.json:', v);
-          "
+          rm -rf public
+          mkdir -p public/assets/icons
+          cp download/index.html public/index.html
+          cp version.json public/version.json
+          cp assets/icons/icon-192.png public/assets/icons/icon-192.png
+          cp assets/icons/icon-512.png public/assets/icons/icon-512.png
 
       - name: Setup GitHub Pages
         uses: actions/configure-pages@v5
 
-      - name: Upload static site artifact
+      - name: Upload download-page artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: "."
+          path: "public"
 
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
-

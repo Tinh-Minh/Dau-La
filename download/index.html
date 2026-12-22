@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tải Đấu Tu Đại Lục — Android APK</title>
+  <link rel="icon" type="image/png" href="./assets/icons/icon-192.png" />
+  <style>
+    :root {
+      --bg-top: #18365b;
+      --bg-mid: #122846;
+      --bg-bot: #0b192e;
+      --card: rgba(24, 52, 86, 0.88);
+      --border: rgba(147, 197, 253, 0.28);
+      --text: #eef4fc;
+      --muted: #b6cbe6;
+      --gold-1: #f6c453;
+      --gold-2: #d18d1c;
+      --gold-ink: #1e1303;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      min-height: 100vh;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(circle at 50% 0%, rgba(96, 165, 250, 0.22), transparent 55%),
+        linear-gradient(180deg, var(--bg-top) 0%, var(--bg-mid) 52%, var(--bg-bot) 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px 16px;
+    }
+
+    .card {
+      width: 100%;
+      max-width: 440px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 28px 22px 24px;
+      box-shadow: 0 18px 46px rgba(0, 0, 0, 0.42);
+      backdrop-filter: blur(10px);
+      text-align: center;
+    }
+
+    .icon-wrap {
+      width: 96px;
+      height: 96px;
+      margin: 0 auto 14px;
+      border-radius: 22px;
+      padding: 3px;
+      background: linear-gradient(135deg, #fde68a, #38bdf8);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+
+    .icon-wrap img {
+      width: 100%;
+      height: 100%;
+      border-radius: 19px;
+      display: block;
+      object-fit: cover;
+      background: #0d1d34;
+    }
+
+    h1 {
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: 0.2px;
+      margin-bottom: 8px;
+    }
+
+    .badges {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .badge {
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(147, 197, 253, 0.32);
+      background: rgba(11, 25, 46, 0.65);
+      color: #dbeafe;
+    }
+
+    .badge.android {
+      color: #86efac;
+      border-color: rgba(134, 239, 172, 0.36);
+    }
+
+    .notes {
+      text-align: left;
+      background: rgba(10, 23, 42, 0.56);
+      border: 1px solid rgba(147, 197, 253, 0.18);
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-bottom: 18px;
+      font-size: 13px;
+      line-height: 1.5;
+      color: var(--muted);
+    }
+
+    .notes strong {
+      color: var(--text);
+    }
+
+    .btn-download {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+      padding: 14px 18px;
+      border-radius: 12px;
+      text-decoration: none;
+      font-size: 16px;
+      font-weight: 800;
+      color: var(--gold-ink);
+      background: linear-gradient(180deg, var(--gold-1), var(--gold-2));
+      box-shadow: 0 6px 18px rgba(209, 141, 28, 0.35);
+      transition: transform 0.12s ease, filter 0.12s ease;
+    }
+
+    .btn-download:active {
+      transform: scale(0.98);
+      filter: brightness(0.96);
+    }
+
+    .btn-sub {
+      display: inline-block;
+      margin-top: 12px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #93c5fd;
+      text-decoration: none;
+    }
+
+    .btn-sub:hover {
+      text-decoration: underline;
+    }
+
+    .steps {
+      margin-top: 20px;
+      padding-top: 16px;
+      border-top: 1px solid rgba(147, 197, 253, 0.18);
+      text-align: left;
+    }
+
+    .steps h2 {
+      font-size: 13px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: #fde68a;
+      margin-bottom: 8px;
+    }
+
+    .steps ol {
+      padding-left: 18px;
+      font-size: 13px;
+      line-height: 1.65;
+      color: var(--muted);
+    }
+
+    .foot {
+      margin-top: 16px;
+      font-size: 11.5px;
+      color: #8ea9cc;
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="icon-wrap">
+      <img src="./assets/icons/icon-192.png" alt="Biểu tượng Đấu Tu Đại Lục" />
+    </div>
+    <h1>Đấu Tu Đại Lục</h1>
+    <div class="badges">
+      <span class="badge android">Android APK</span>
+      <span class="badge" id="verBadge">v1.1.0</span>
+    </div>
+
+    <div class="notes" id="notesBox">
+      <strong>Nội dung bản mới:</strong>
+      <span id="notesText">Bản phát hành APK v1.1.0: Bản đồ mở rộng ×50, 480 bãi quái, sửa lỗi Bí Cảnh & tái xuất ngẫu nhiên, trồng trọt thực tế, câu cá trực tiếp trên map, kho giới hạn & thanh sử dụng nhanh.</span>
+    </div>
+
+    <a
+      class="btn-download"
+      id="downloadBtn"
+      href="https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk"
+    >
+      ⬇ Tải APK về điện thoại (.apk)
+    </a>
+
+    <a
+      class="btn-sub"
+      href="https://github.com/Tinh-Minh/Dau-La/releases"
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      Xem danh sách các phiên bản phát hành →
+    </a>
+
+    <section class="steps">
+      <h2>Hướng dẫn cài đặt trên Android</h2>
+      <ol>
+        <li>Bấm nút <strong>Tải APK về điện thoại (.apk)</strong> ở trên.</li>
+        <li>Mở file <code>dau-tu-dai-luc-mobile.apk</code> vừa tải xong.</li>
+        <li>Nếu điện thoại hỏi quyền, chọn <strong>Cho phép cài đặt ứng dụng không rõ nguồn gốc</strong> rồi nhấn <strong>Cài đặt</strong>.</li>
+      </ol>
+    </section>
+
+    <div class="foot" id="buildInfo">Trang tải chính thức · Chỉ cung cấp file cài đặt Android APK</div>
+  </main>
+
+  <script>
+    fetch('./version.json', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!data) return;
+        if (data.version) {
+          document.getElementById('verBadge').textContent = 'v' + data.version;
+        }
+        if (data.notes) {
+          document.getElementById('notesText').textContent = data.notes;
+        }
+        if (data.build) {
+          document.getElementById('buildInfo').textContent =
+            'Bản dựng: ' + data.build + ' · Chỉ cung cấp file cài đặt Android APK';
+        }
+      })
+      .catch(() => {});
+  </script>
+</body>
+</html>
