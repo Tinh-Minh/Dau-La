@@ -1,4 +1,4 @@
-import { REGIONS, WATERS, PORTALS, TRIBULATION_GROUND } from '../config/worldData.js';
+import { REGIONS, WATERS, PORTALS, TRIBULATION_GROUND, isPointInDeepSea } from '../config/worldData.js';
 import { getPortalCoords } from './portalManager.js';
 import { audio } from '../core/audio.js';
 
@@ -23,6 +23,7 @@ export function spawnWildVein(existing = [], G = null) {
     const c = r.cityRect;
     if (cx > c.x - 160 && cx < c.x + c.w + 160 && cy > c.y - 160 && cy < c.y + c.h + 160) continue;
     if (WATERS.some((w) => cx > w.x - 110 && cx < w.x + w.w + 110 && cy > w.y - 110 && cy < w.y + w.h + 110)) continue;
+    if (isPointInDeepSea(cx, cy, 220)) continue;
     if (PORTALS.some((p) => {
       const pos = G ? getPortalCoords(G, p) : p;
       return Math.hypot(cx - pos.x, cy - pos.y) < 200;

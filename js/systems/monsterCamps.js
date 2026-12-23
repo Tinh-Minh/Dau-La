@@ -2,7 +2,7 @@
 // Uses deterministic seeding + proximity streaming so FPS stays silky-smooth (60–90 FPS)
 // with zero startup freeze!
 
-import { REGIONS, getRegionAt, getBlockingCityRect, isPointInWater } from '../config/worldData.js';
+import { REGIONS, getRegionAt, getBlockingCityRect, isPointInWater, isPointInDeepSea } from '../config/worldData.js';
 import { spawnBeast } from '../entities/enemy.js';
 
 export const CAMPS_PER_REGION = 48; // 45–50 monster camps per map!
@@ -38,9 +38,9 @@ function buildAllCamps() {
       for (let gx = 0; gx < cols; gx++) {
         let cx = r.x + 900 + gx * cellW + Math.round((0.18 + rng() * 0.64) * cellW);
         let cy = r.y + 900 + gy * cellH + Math.round((0.18 + rng() * 0.64) * cellH);
-        // Push away from city walls & deep water
-        for (let t = 0; t < 10; t++) {
-          if (!getBlockingCityRect(cx, cy, 620) && !isPointInWater(cx, cy, 100)) break;
+        // Push away from city walls, inland water & deep sea
+        for (let t = 0; t < 16; t++) {
+          if (!getBlockingCityRect(cx, cy, 620) && !isPointInWater(cx, cy, 100) && !isPointInDeepSea(cx, cy, 240)) break;
           cx = r.x + 900 + Math.round(rng() * (r.w - 1800));
           cy = r.y + 900 + Math.round(rng() * (r.h - 1800));
         }
@@ -136,7 +136,7 @@ export function updateMonsterCampStreamer(G, dt, force = false) {
       const rad = 40 + Math.random() * camp.radius;
       const bx = camp.x + Math.cos(ang) * rad;
       const by = camp.y + Math.sin(ang) * rad;
-      if (!getBlockingCityRect(bx, by, 420) && !isPointInWater(bx, by, 70)) {
+      if (!getBlockingCityRect(bx, by, 420) && !isPointInWater(bx, by, 70) && !isPointInDeepSea(bx, by, 160)) {
         b.x = bx;
         b.y = by;
         b.homeX = bx;

@@ -11,6 +11,7 @@ import {
   REGIONS,
   BRIDGES,
   CHASM_RECTS,
+  SEA_ISLETS,
   WATERS,
   ROADS,
   NPCS,
@@ -95,29 +96,81 @@ function getChunk(cx, cy) {
   const wx = cx * CHUNK_SIZE;
   const wy = cy * CHUNK_SIZE;
 
-  g.fillStyle = '#0a0814';
+  // Genshin-style Deep Great Ocean base (replaces dark chasm void!)
+  const seaGrad = g.createLinearGradient(0, 0, CHUNK_SIZE, CHUNK_SIZE);
+  seaGrad.addColorStop(0, '#0d4e78');
+  seaGrad.addColorStop(0.5, '#105c8c');
+  seaGrad.addColorStop(1, '#0b4469');
+  g.fillStyle = seaGrad;
   g.fillRect(0, 0, CHUNK_SIZE, CHUNK_SIZE);
 
-  for (const r of REGIONS) {
-    if (r.x + r.w <= wx || r.x >= wx + CHUNK_SIZE || r.y + r.h <= wy || r.y >= wy + CHUNK_SIZE) continue;
-    const rx0 = Math.max(0, r.x - wx);
-    const ry0 = Math.max(0, r.y - wy);
-    const rx1 = Math.min(CHUNK_SIZE, r.x + r.w - wx);
-    const ry1 = Math.min(CHUNK_SIZE, r.y + r.h - wy);
-
-    g.save();
+  // Subtle baked ocean bathymetry wave streaks
+  g.strokeStyle = 'rgba(130, 224, 245, 0.10)';
+  g.lineWidth = 2;
+  for (let wyOff = 32; wyOff < CHUNK_SIZE; wyOff += 64) {
     g.beginPath();
-    g.rect(rx0, ry0, rx1 - rx0, ry1 - ry0);
-    g.clip();
+    for (let wxOff = 0; wxOff <= CHUNK_SIZE; wxOff += 32) {
+      const waveY = wyOff + Math.sin((wx + wxOff) * 0.014 + (wy + wyOff) * 0.008) * 7;
+      if (wxOff === 0) g.moveTo(wxOff, waveY);
+      else g.lineTo(wxOff, waveY);
+    }
+    g.stroke();
+  }
+
+  // Helper to trace organic coastline polygon shifted into chunk space
+  const tracePoly = (pts) => {
+    g.beginPath();
+    for (let i = 0; i < pts.length; i++) {
+      const px = pts[i][0] - wx;
+      const py = pts[i][1] - wy;
+      if (i === 0) g.moveTo(px, py);
+      else g.lineTo(px, py);
+    }
+    g.closePath();
+  };
+
+  for (const r of REGIONS) {
+    if (r.x + r.w + 380 <= wx || r.x - 380 >= wx + CHUNK_SIZE || r.y + r.h + 380 <= wy || r.y - 380 >= wy + CHUNK_SIZE) continue;
+    const poly = r.landPoly;
+
+    // Layer 1: Turquoise Shallow Coastal Surf & Foam Halo outside coastline
+    if (poly && poly.length >= 3) {
+      g.save();
+      g.lineJoin = 'round';
+      tracePoly(poly);
+      g.strokeStyle = 'rgba(26, 152, 189, 0.72)';
+      g.lineWidth = 220;
+      g.stroke();
+      g.strokeStyle = 'rgba(62, 206, 224, 0.85)';
+      g.lineWidth = 128;
+      g.stroke();
+      g.strokeStyle = 'rgba(225, 250, 255, 0.52)';
+      g.lineWidth = 34;
+      g.stroke();
+      g.restore();
+    }
+
+    // Layer 2: Organic Continent Landmass clipped to coastline
+    g.save();
+    if (poly && poly.length >= 3) {
+      tracePoly(poly);
+      g.clip();
+    } else {
+      const rx0 = Math.max(0, r.x - wx);
+      const ry0 = Math.max(0, r.y - wy);
+      g.beginPath();
+      g.rect(rx0, ry0, Math.min(CHUNK_SIZE, r.x + r.w - wx) - rx0, Math.min(CHUNK_SIZE, r.y + r.h - wy) - ry0);
+      g.clip();
+    }
 
     g.fillStyle = r.bg;
-    g.fillRect(rx0, ry0, rx1 - rx0, ry1 - ry0);
+    g.fillRect(0, 0, CHUNK_SIZE, CHUNK_SIZE);
 
     const tiles = r.tiles || ['tile_grass_1'];
-    const tx0 = Math.floor((wx + rx0) / TILE_SIZE);
-    const ty0 = Math.floor((wy + ry0) / TILE_SIZE);
-    const tx1 = Math.ceil((wx + rx1) / TILE_SIZE);
-    const ty1 = Math.ceil((wy + ry1) / TILE_SIZE);
+    const tx0 = Math.floor(wx / TILE_SIZE);
+    const ty0 = Math.floor(wy / TILE_SIZE);
+    const tx1 = Math.ceil((wx + CHUNK_SIZE) / TILE_SIZE);
+    const ty1 = Math.ceil((wy + CHUNK_SIZE) / TILE_SIZE);
 
     for (let ty = ty0; ty < ty1; ty++) {
       for (let tx = tx0; tx < tx1; tx++) {
@@ -128,6 +181,31 @@ function getChunk(cx, cy) {
           g.drawImage(img, tx * TILE_SIZE - wx, ty * TILE_SIZE - wy, TILE_SIZE, TILE_SIZE);
         }
       }
+    }
+
+    // Layer 3: Golden Sandy Beach Rim along interior coast (Genshin Impact warm sunlit sand!)
+    if (poly && poly.length >= 3) {
+      g.save();
+      g.lineJoin = 'round';
+      tracePoly(poly);
+      g.strokeStyle = r.id === 8 ? 'rgba(210, 236, 248, 0.78)' : (r.id === 6 ? 'rgba(138, 92, 74, 0.72)' : 'rgba(236, 212, 149, 0.90)');
+      g.lineWidth = 175;
+      g.stroke();
+      g.strokeStyle = r.id === 8 ? 'rgba(235, 248, 255, 0.92)' : (r.id === 6 ? 'rgba(164, 112, 86, 0.84)' : 'rgba(245, 227, 174, 0.96)');
+      g.lineWidth = 88;
+      g.stroke();
+      // Subtle coastal pebbles / coral dots along shoreline
+      for (let i = 0; i < poly.length; i++) {
+        const px = poly[i][0] - wx;
+        const py = poly[i][1] - wy;
+        if (px < -100 || px > CHUNK_SIZE + 100 || py < -100 || py > CHUNK_SIZE + 100) continue;
+        const h1 = hash2D(i * 13 + r.id, r.id * 7 + 3);
+        g.fillStyle = h1 > 0.6 ? 'rgba(255, 138, 128, 0.55)' : 'rgba(122, 108, 86, 0.45)';
+        g.beginPath();
+        g.ellipse(px + (h1 - 0.5) * 40, py + (hash2D(i, r.id + 11) - 0.5) * 40, 8 + h1 * 7, 5 + h1 * 4, h1 * 3, 0, Math.PI * 2);
+        g.fill();
+      }
+      g.restore();
     }
 
     const roadImg = assets.getImage('tile_road_cobble');
@@ -194,6 +272,30 @@ function getChunk(cx, cy) {
       }
     }
 
+    g.restore();
+  }
+
+  // Layer 4: Archipelago Satellite Islets inside the Great Ocean straits
+  for (const isl of (SEA_ISLETS || [])) {
+    if (isl.cx + isl.rx + 180 < wx || isl.cx - isl.rx - 180 > wx + CHUNK_SIZE ||
+        isl.cy + isl.ry + 180 < wy || isl.cy - isl.ry - 180 > wy + CHUNK_SIZE) continue;
+    g.save();
+    g.lineJoin = 'round';
+    tracePoly(isl.pts);
+    g.strokeStyle = 'rgba(56, 202, 224, 0.78)';
+    g.lineWidth = 76;
+    g.stroke();
+    g.strokeStyle = 'rgba(225, 250, 255, 0.55)';
+    g.lineWidth = 18;
+    g.stroke();
+    g.fillStyle = '#ead496';
+    g.fill();
+    g.clip();
+    // Lush green/biome crown in islet center
+    g.fillStyle = isl.bg || '#5a7d4a';
+    g.beginPath();
+    g.ellipse(isl.cx - wx, isl.cy - wy, isl.rx * 0.62, isl.ry * 0.62, 0, 0, Math.PI * 2);
+    g.fill();
     g.restore();
   }
 
@@ -1009,27 +1111,30 @@ export function renderWorld(ctx, G, VW, VH, now) {
       }
     }
 
-    // 2. Chasms
-    for (const ch of CHASM_RECTS) {
-      if (ch.x + ch.w < vLeft || ch.x > vRight || ch.y + ch.h < vTop || ch.y > vBottom) continue;
-      ctx.fillStyle = '#0c0918';
-      ctx.fillRect(ch.x, ch.y, ch.w, ch.h);
-    }
-
-    // 3. Single Bridges
-    for (const b of BRIDGES) {
-      if (b.x + b.w < vLeft || b.x > vRight || b.y + b.h < vTop || b.y > vBottom) continue;
+    // 2. Animated Coastal Surf Foam & Ocean Sunlight Sparkles (viewport-culled, replaces dark chasms!)
+    if (!panoramic) {
       ctx.save();
-      ctx.translate(b.x + b.w / 2, b.y + b.h / 2);
-      if (b.dir === 'h') ctx.rotate(Math.PI / 2);
-      assets.drawSprite(ctx, b.sprite, 0, 0, b.dir === 'h' ? b.h + 24 : b.w + 24, b.dir === 'h' ? b.w + 18 : b.h + 18, false, () => {
-        ctx.save();
-        ctx.strokeStyle = 'rgba(215, 180, 120, 0.72)';
-        ctx.lineWidth = 2;
-        ctx.setLineDash([6, 4]);
-        ctx.strokeRect(-b.w / 2, -b.h / 2, b.w, b.h);
-        ctx.restore();
-      });
+      const foamPulse = Math.sin(now * 2.4);
+      ctx.strokeStyle = `rgba(230, 252, 255, ${(0.34 + 0.14 * foamPulse).toFixed(2)})`;
+      ctx.lineWidth = 4.5;
+      ctx.lineCap = 'round';
+      for (const r of REGIONS) {
+        if (r.x + r.w + 300 < vLeft || r.x - 300 > vRight || r.y + r.h + 300 < vTop || r.y - 300 > vBottom) continue;
+        const poly = r.landPoly;
+        if (!poly || poly.length < 3) continue;
+        for (let i = 0; i < poly.length; i++) {
+          const a = poly[i];
+          const b = poly[(i + 1) % poly.length];
+          if (Math.max(a[0], b[0]) < vLeft - 140 || Math.min(a[0], b[0]) > vRight + 140 ||
+              Math.max(a[1], b[1]) < vTop - 140 || Math.min(a[1], b[1]) > vBottom + 140) continue;
+          // Draw animated foaming surf along inter-continent coastlines
+          const shift = Math.sin(now * 2.2 + i * 0.9) * 8;
+          ctx.beginPath();
+          ctx.moveTo(a[0] + shift * 0.35, a[1] + shift * 0.35);
+          ctx.lineTo(b[0] + shift * 0.35, b[1] + shift * 0.35);
+          ctx.stroke();
+        }
+      }
       ctx.restore();
     }
 

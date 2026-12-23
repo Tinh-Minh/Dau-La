@@ -1,5 +1,6 @@
 import { saveRepository } from '../services/saveRepository.js';
 import { migrateEquipment, migrateItem } from '../config/items.js';
+import { isPointInDeepSea, isPointInWater, findNearestSafeShore } from '../config/worldData.js';
 
 export function buildSavePayload(G) {
   if (!G.P) return null;
@@ -174,6 +175,14 @@ export function migrateLoadedData(data) {
   }
   if (!Array.isArray(data.P.rings) || data.P.rings.length < 7) {
     data.P.rings = [...(data.P.rings || []), null, null, null, null, null, null, null].slice(0, 7);
+  }
+  // Safe shore auto-recovery: if an old save lands inside the new Great Ocean / deep water, nudge cleanly onto nearest beach!
+  if (Number.isFinite(data.P.x) && Number.isFinite(data.P.y)) {
+    if (isPointInDeepSea(data.P.x, data.P.y, 18) || isPointInWater(data.P.x, data.P.y, 12)) {
+      const safeShore = findNearestSafeShore(data.P.x, data.P.y);
+      data.P.x = safeShore.x;
+      data.P.y = safeShore.y;
+    }
   }
   data.v = 20;
   return data;

@@ -1,4 +1,4 @@
-import { COLS, ROWS, ZONE_W, ZONE_H, CHASM_W, BRIDGE_W, CW } from './constants.js';
+import { COLS, ROWS, ZONE_W, ZONE_H, SEA_CHANNEL_W, CHASM_W, BRIDGE_W, CW } from './constants.js';
 
 export const ML = 'Mộc Lão';
 export const TN = 'Tiểu Nguyệt';
@@ -166,6 +166,66 @@ const REGION_DEFS = [
   },
 ];
 
+// Smooth organic Genshin-style coastline displacement per region edge (net positive bulge -> land area >= 100%)
+export function getCoastOutOffset(r, side, t) {
+  const s = Math.max(0, Math.min(1, t));
+  const seed = (r.id + 1) * 1.73 + (side === 'east' ? 0.4 : side === 'west' ? 1.9 : side === 'south' ? 3.1 : 4.7);
+  // Keep Thiên Thành & all city borders 100% dry land!
+  const nearCityNorthWest = (side === 'west' && s < 0.22) || (side === 'north' && s < 0.18);
+  if (nearCityNorthWest) return 0;
+  // Outer world borders stay gentle & flush; inter-continent ocean coasts have lively capes, peninsulas & coves!
+  const isOuterEdge =
+    (side === 'west' && r.col === 0) ||
+    (side === 'east' && r.col === COLS - 1) ||
+    (side === 'north' && r.row === 0) ||
+    (side === 'south' && r.row === ROWS - 1);
+  if (isOuterEdge) {
+    return 0;
+  }
+  const wave =
+    Math.sin(s * Math.PI * 5 + seed) * 125 +
+    Math.cos(s * Math.PI * 9 - seed * 1.4) * 62 +
+    Math.sin(s * Math.PI * 15 + seed * 0.7) * 28 +
+    42; // +42px net outward bias so playable land area is strictly >= original rectangle!
+  // Taper cleanly near corners so polygons join seamlessly
+  const cornerFade = Math.sin(s * Math.PI);
+  return wave * (0.35 + 0.65 * Math.pow(cornerFade, 0.55));
+}
+
+function buildRegionLandPolygon(r) {
+  const pts = [];
+  const segs = 24;
+  // North edge (left -> right)
+  for (let i = 0; i <= segs; i++) {
+    const t = i / segs;
+    const x = r.x + t * r.w;
+    const y = r.y - getCoastOutOffset(r, 'north', t);
+    pts.push([Math.round(x), Math.round(y)]);
+  }
+  // East edge (top -> bottom)
+  for (let i = 1; i <= segs; i++) {
+    const t = i / segs;
+    const x = r.x + r.w + getCoastOutOffset(r, 'east', t);
+    const y = r.y + t * r.h;
+    pts.push([Math.round(x), Math.round(y)]);
+  }
+  // South edge (right -> left)
+  for (let i = 1; i <= segs; i++) {
+    const t = 1 - i / segs;
+    const x = r.x + t * r.w;
+    const y = r.y + r.h + getCoastOutOffset(r, 'south', t);
+    pts.push([Math.round(x), Math.round(y)]);
+  }
+  // West edge (bottom -> top)
+  for (let i = 1; i < segs; i++) {
+    const t = 1 - i / segs;
+    const x = r.x - getCoastOutOffset(r, 'west', t);
+    const y = r.y + t * r.h;
+    pts.push([Math.round(x), Math.round(y)]);
+  }
+  return pts;
+}
+
 export const REGIONS = REGION_DEFS.map((d) => {
   const o = regionOrigin(d.col, d.row);
   const isStarter = d.id === 0;
@@ -176,14 +236,139 @@ export const REGIONS = REGION_DEFS.map((d) => {
   const tpY = isStarter ? 560 : cityRect.y + 270;
   const veinX = isStarter ? 450 : cityRect.x + 480;
   const veinY = isStarter ? 820 : cityRect.y + 270;
-  return {
+  const reg = {
     ...d,
     x: o.x, y: o.y, w: ZONE_W, h: ZONE_H,
     cityRect,
     tp: { x: tpX, y: tpY, r: 54 },
     cityVein: { x: veinX, y: veinY, r: 72 },
   };
+  reg.landPoly = buildRegionLandPolygon(reg);
+  return reg;
 });
+
+// Scenic Genshin-style Archipelago Satellite Islets dotted inside the Great Ocean straits
+export const SEA_ISLETS = [];
+for (let row = 0; row < ROWS; row++) {
+  for (let col = 0; col < COLS - 1; col++) {
+    const rA = REGIONS[row * COLS + col];
+    const seaCx = rA.x + ZONE_W + SEA_CHANNEL_W / 2;
+    const spots = [0.22, 0.50, 0.78];
+    spots.forEach((f, idx) => {
+      const cy = rA.y + ZONE_H * f + ((col + idx) % 2 === 0 ? -180 : 180);
+      const rx = 115 + ((col * 37 + idx * 53) % 55);
+      const ry = 145 + ((row * 41 + idx * 67) % 70);
+      const seed = (row * 11 + col * 5 + idx * 3 + 1) * 1.37;
+      const pts = [];
+      for (let k = 0; k < 18; k++) {
+        const a = (k / 18) * Math.PI * 2;
+        const wob = 1 + 0.16 * Math.sin(a * 2 + seed) + 0.1 * Math.cos(a * 3 - seed);
+        pts.push([Math.round(seaCx + Math.cos(a) * rx * wob), Math.round(cy + Math.sin(a) * ry * wob)]);
+      }
+      SEA_ISLETS.push({
+        id: `islet_v_${row}_${col}_${idx}`,
+        cx: seaCx, cy, rx, ry, seed, pts,
+        bg: rA.bg,
+        regionId: rA.id,
+      });
+    });
+  }
+}
+for (let col = 0; col < COLS; col++) {
+  const rTop = REGIONS[col];
+  const seaCy = rTop.y + ZONE_H + SEA_CHANNEL_W / 2;
+  [0.28, 0.68].forEach((f, idx) => {
+    const cx = rTop.x + ZONE_W * f + (idx === 0 ? 120 : -140);
+    const rx = 155 + ((col * 29 + idx * 47) % 60);
+    const ry = 110 + ((col * 31 + idx * 43) % 48);
+    const seed = (col * 7 + idx * 5 + 2) * 1.91;
+    const pts = [];
+    for (let k = 0; k < 18; k++) {
+      const a = (k / 18) * Math.PI * 2;
+      const wob = 1 + 0.15 * Math.sin(a * 2 + seed) + 0.09 * Math.cos(a * 3 - seed);
+      pts.push([Math.round(cx + Math.cos(a) * rx * wob), Math.round(seaCy + Math.sin(a) * ry * wob)]);
+    }
+    SEA_ISLETS.push({
+      id: `islet_h_${col}_${idx}`,
+      cx, cy: seaCy, rx, ry, seed, pts,
+      bg: rTop.bg,
+      regionId: rTop.id,
+    });
+  });
+}
+
+// Signed distance inside continent/islet land (>0: land/beach, 0..-95: walkable turquoise surf, <-95: deep sea)
+export function getLandSignedMargin(x, y) {
+  let best = -1e9;
+  for (let i = 0; i < REGIONS.length; i++) {
+    const r = REGIONS[i];
+    if (x < r.x - 420 || x > r.x + r.w + 420 || y < r.y - 420 || y > r.y + r.h + 420) continue;
+    const tX = Math.max(0, Math.min(1, (x - r.x) / r.w));
+    const tY = Math.max(0, Math.min(1, (y - r.y) / r.h));
+    const west = r.x - getCoastOutOffset(r, 'west', tY);
+    const east = r.x + r.w + getCoastOutOffset(r, 'east', tY);
+    const north = r.y - getCoastOutOffset(r, 'north', tX);
+    const south = r.y + r.h + getCoastOutOffset(r, 'south', tX);
+    const margin = Math.min(x - west, east - x, y - north, south - y);
+    if (margin > best) best = margin;
+  }
+  for (let i = 0; i < SEA_ISLETS.length; i++) {
+    const isl = SEA_ISLETS[i];
+    const dx = x - isl.cx;
+    const dy = y - isl.cy;
+    if (Math.abs(dx) > isl.rx * 1.45 + 140 || Math.abs(dy) > isl.ry * 1.45 + 140) continue;
+    const a = Math.atan2(dy, dx);
+    const wob = 1 + 0.16 * Math.sin(a * 2 + isl.seed) + 0.1 * Math.cos(a * 3 - isl.seed);
+    const ex = isl.rx * wob;
+    const ey = isl.ry * wob;
+    const norm = Math.sqrt((dx * dx) / (ex * ex) + (dy * dy) / (ey * ey));
+    const avgR = (ex + ey) * 0.5;
+    const margin = (1 - norm) * avgR;
+    if (margin > best) best = margin;
+  }
+  return best;
+}
+
+export const SHALLOW_SEA_DEPTH = 95;
+export const BEACH_WIDTH = 175;
+
+export function getSeaZoneAt(x, y) {
+  const m = getLandSignedMargin(x, y);
+  if (m >= BEACH_WIDTH) return 'land';
+  if (m >= 0) return 'beach';
+  if (m >= -SHALLOW_SEA_DEPTH) return 'shallow';
+  return 'deep_sea';
+}
+
+export function isPointInDeepSea(x, y, pad = 0) {
+  return getLandSignedMargin(x, y) < -(SHALLOW_SEA_DEPTH - pad);
+}
+
+export function isPointInAnyWater(x, y, pad = 0) {
+  return Boolean(isPointInWater(x, y, pad) || isPointInDeepSea(x, y, pad));
+}
+
+// Find nearest safe beach / dry land coordinate (used for Save Migration & Khinh Công rescue)
+export function findNearestSafeShore(x, y) {
+  const px = Number.isFinite(x) ? x : 560;
+  const py = Number.isFinite(y) ? y : 600;
+  if (!isPointInDeepSea(px, py, 20) && !isPointInWater(px, py, 16)) {
+    return { x: px, y: py };
+  }
+  // Project onto nearest continent interior with safe beach inset (260px inside coastline)
+  let best = null;
+  let bestDist = Infinity;
+  for (const r of REGIONS) {
+    const cx = Math.max(r.x + 280, Math.min(r.x + r.w - 280, px));
+    const cy = Math.max(r.y + 280, Math.min(r.y + r.h - 280, py));
+    const d = Math.hypot(cx - px, cy - py);
+    if (d < bestDist && !isPointInDeepSea(cx, cy, 40) && !isPointInWater(cx, cy, 32)) {
+      bestDist = d;
+      best = { x: Math.round(cx), y: Math.round(cy) };
+    }
+  }
+  return best || { x: 560, y: 600 };
+}
 
 export function getRegionAt(x, y) {
   for (const r of REGIONS) {
@@ -211,47 +396,20 @@ export function getBlockingCityRect(x, y, pad = 28) {
 }
 
 export const zoneName = (x, y) => {
+  if (isPointInDeepSea(x, y, 0)) return 'Biển Lớn Vô Tận';
   for (const r of REGIONS) {
     if (x >= r.cityRect.x && x <= r.cityRect.x + r.cityRect.w && y >= r.cityRect.y && y <= r.cityRect.y + r.cityRect.h) return r.city;
   }
-  return getRegionAt(x, y).name;
+  const r = getRegionAt(x, y);
+  if (getSeaZoneAt(x, y) === 'beach' || getSeaZoneAt(x, y) === 'shallow') return `Bãi Biển ${r.name}`;
+  return r.name;
 };
 
-// Build Chasms (320px wide) & 13 Single Bridges (220px wide)
+// Dark chasms & static inter-continent bridges removed — continents are separated by Genshin-style Great Ocean & Beaches!
+// Kept as empty exports for backward compatibility with existing module imports.
 export const BRIDGES = [];
 export const CHASM_RECTS = [];
 export const BRIDGE_RAILS = [];
-
-for (let row = 0; row < ROWS; row++) {
-  for (let col = 0; col < COLS - 1; col++) {
-    const rA = REGIONS[row * COLS + col];
-    const rB = REGIONS[row * COLS + col + 1];
-    const gapX = rA.x + ZONE_W;
-    const bridgeY = rA.y + Math.round(ZONE_H / 2 - BRIDGE_W / 2);
-    const sprite = col === 1 && row === 0 ? 'bridge_jade' : col >= 2 && row === 0 ? 'bridge_iron' : row === 1 && col === 0 ? 'bridge_desert' : row === 1 && col === 2 ? 'bridge_ice' : row === 1 && col === 3 ? 'bridge_jade' : rA.bridge;
-    BRIDGES.push({ id: `bh_${row}_${col}`, dir: 'h', x: gapX - 20, y: bridgeY, w: CHASM_W + 40, h: BRIDGE_W, sprite, from: rA.id, to: rB.id });
-    CHASM_RECTS.push({ x: gapX, y: rA.y, w: CHASM_W, h: bridgeY - rA.y, kind: 'chasm' });
-    CHASM_RECTS.push({ x: gapX, y: bridgeY + BRIDGE_W, w: CHASM_W, h: rA.y + ZONE_H - (bridgeY + BRIDGE_W), kind: 'chasm' });
-    BRIDGE_RAILS.push({ x: gapX - 10, y: bridgeY - 14, w: CHASM_W + 20, h: 14 });
-    BRIDGE_RAILS.push({ x: gapX - 10, y: bridgeY + BRIDGE_W, w: CHASM_W + 20, h: 14 });
-  }
-}
-
-for (let col = 0; col < COLS; col++) {
-  const rTop = REGIONS[col], rBot = REGIONS[COLS + col];
-  const gapY = rTop.y + ZONE_H;
-  const bridgeX = rTop.x + Math.round(ZONE_W / 2 - BRIDGE_W / 2);
-  const sprite = col === 0 ? 'bridge_desert' : col === 3 ? 'bridge_ice' : col === 4 ? 'bridge_jade' : 'bridge_iron';
-  BRIDGES.push({ id: `bv_${col}`, dir: 'v', x: bridgeX, y: gapY - 20, w: BRIDGE_W, h: CHASM_W + 40, sprite, from: rTop.id, to: rBot.id });
-  CHASM_RECTS.push({ x: rTop.x, y: gapY, w: bridgeX - rTop.x, h: CHASM_W, kind: 'chasm' });
-  CHASM_RECTS.push({ x: bridgeX + BRIDGE_W, y: gapY, w: rTop.x + ZONE_W - (bridgeX + BRIDGE_W), h: CHASM_W, kind: 'chasm' });
-  BRIDGE_RAILS.push({ x: bridgeX - 14, y: gapY - 10, w: 14, h: CHASM_W + 20 });
-  BRIDGE_RAILS.push({ x: bridgeX + BRIDGE_W, y: gapY - 10, w: 14, h: CHASM_W + 20 });
-}
-
-for (let col = 0; col < COLS - 1; col++) {
-  CHASM_RECTS.push({ x: REGIONS[col].x + ZONE_W, y: REGIONS[col].y + ZONE_H, w: CHASM_W, h: CHASM_W, kind: 'chasm' });
-}
 
 function buildOrganicLake(cx, cy, rx, ry, seed, r, label, kind, hasDock = false) {
   const pts = [];
@@ -318,10 +476,11 @@ for (const r of REGIONS) {
   const cx = r.tp.x, cy = r.tp.y;
   const midY = r.y + ZONE_H / 2;
   const midX = r.x + ZONE_W / 2;
-  if (r.col < COLS - 1) ROADS.push({ x1: cx, y1: cy, x2: r.x + ZONE_W, y2: midY, c: r.road });
-  if (r.col > 0) ROADS.push({ x1: r.x, y1: midY, x2: cx, y2: cy, c: r.road });
-  if (r.row === 0) ROADS.push({ x1: cx, y1: cy, x2: midX, y2: r.y + ZONE_H, c: r.road });
-  if (r.row === 1) ROADS.push({ x1: midX, y1: r.y, x2: cx, y2: cy, c: r.road });
+  // Scenic roads leading out of cities toward coastal harbors & beaches
+  if (r.col < COLS - 1) ROADS.push({ x1: cx, y1: cy, x2: r.x + ZONE_W - 220, y2: midY, c: r.road });
+  if (r.col > 0) ROADS.push({ x1: r.x + 220, y1: midY, x2: cx, y2: cy, c: r.road });
+  if (r.row === 0) ROADS.push({ x1: cx, y1: cy, x2: midX, y2: r.y + ZONE_H - 220, c: r.road });
+  if (r.row === 1) ROADS.push({ x1: midX, y1: r.y + 220, x2: cx, y2: cy, c: r.road });
 }
 
 // Fixed NPCs across Thiên Thành & Regional Cities
@@ -484,7 +643,7 @@ function isBlockedForScenery(x, y, r, padCity = 90) {
   if (x > c.x - padCity && x < c.x + c.w + padCity && y > c.y - padCity && y < c.y + c.h + padCity) return true;
   if (Math.abs(y - (r.y + ZONE_H / 2)) < 195 && (x < r.x + 320 || x > r.x + ZONE_W - 320)) return true;
   if (Math.abs(x - (r.x + ZONE_W / 2)) < 195 && (y < r.y + 320 || y > r.y + ZONE_H - 320)) return true;
-  if (isPointInWater(x, y, 52)) return true;
+  if (isPointInWater(x, y, 52) || isPointInDeepSea(x, y, 220)) return true;
   if (PORTALS.some((p) => Math.hypot(x - p.x, y - p.y) < 170)) return true;
   if (Math.hypot(x - ASCENSION_ALTAR.x, y - ASCENSION_ALTAR.y) < 190) return true;
   return false;
@@ -586,7 +745,7 @@ export function generateOverworldProps() {
         for (let c = 0; c < clutterN; c++) {
           const cx = tx + (rnd() - 0.5) * 95;
           const cy = ty + 8 + (rnd() - 0.5) * 58;
-          if (isPointInWater(cx, cy, 24)) continue;
+          if (isPointInWater(cx, cy, 24) || isPointInDeepSea(cx, cy, 180)) continue;
           const cs = r.clutter[Math.floor(rnd() * r.clutter.length)];
           const cScale = 0.8 + rnd() * 0.4;
           groundDetails.push({

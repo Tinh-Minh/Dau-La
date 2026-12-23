@@ -10,6 +10,7 @@ import {
   WANDER_EVIL,
   GUARD_SPRITES,
   isPointInWater,
+  isPointInDeepSea,
   getBlockingCityRect,
 } from '../config/worldData.js';
 
@@ -64,7 +65,7 @@ export function resetOverworldMonstersToHome(enemies) {
       for (let i = 0; i < 20; i++) {
         const cx = r.x + 240 + ((i * 197) % Math.max(200, r.w - 480));
         const cy = r.y + 240 + ((i * 251) % Math.max(200, r.h - 480));
-        if (!getBlockingCityRect(cx, cy, 160) && !isPointInWater(cx, cy, 65)) {
+        if (!getBlockingCityRect(cx, cy, 160) && !isPointInWater(cx, cy, 65) && !isPointInDeepSea(cx, cy, 220)) {
           hx = cx; hy = cy; break;
         }
       }
@@ -143,7 +144,7 @@ export function spawnBeast(forcedRegionId = null, forcedElite = false) {
     const cx = r.x + 220 + rI(r.w - 440);
     const cy = r.y + 220 + rI(r.h - 440);
     if (getBlockingCityRect(cx, cy, cityPad)) continue;
-    if (isPointInWater(cx, cy, 65)) continue;
+    if (isPointInWater(cx, cy, 65) || isPointInDeepSea(cx, cy, 220)) continue;
     x = cx; y = cy;
     break;
   }
@@ -270,7 +271,7 @@ export function spawnWanderingNPC(inCityFlag) {
   for (let i = 0; i < 16; i++) {
     const cx = inCityFlag ? c.x + 140 + rI(c.w - 280) : r.x + 260 + rI(r.w - 520);
     const cy = inCityFlag ? c.y + 140 + rI(c.h - 280) : r.y + 260 + rI(r.h - 520);
-    if (!inCityFlag && isPointInWater(cx, cy, 65)) continue;
+    if (!inCityFlag && (isPointInWater(cx, cy, 65) || isPointInDeepSea(cx, cy, 220))) continue;
     x = cx; y = cy;
     break;
   }

@@ -1,5 +1,5 @@
 import { WW, WH } from '../config/constants.js';
-import { REGIONS, BRIDGES, WATERS, PORTALS } from '../config/worldData.js';
+import { REGIONS, BRIDGES, SEA_ISLETS, WATERS, PORTALS } from '../config/worldData.js';
 import { isPortalClosed, getPortalCoords, getPortalRemainingSec } from '../systems/portalManager.js';
 import { getRegionMonsterCamps } from '../systems/monsterCamps.js';
 import {
@@ -45,12 +45,17 @@ function drawContinentMap(wcv, G) {
   const tx = (x) => pad + x * sx;
   const ty = (y) => pad + y * sy;
 
-  ctx.fillStyle = '#070a14';
+  // Genshin-style Great Ocean backdrop on Full World Map
+  const seaGrad = ctx.createLinearGradient(0, 0, W, H);
+  seaGrad.addColorStop(0, '#0a3a61');
+  seaGrad.addColorStop(0.5, '#0f517d');
+  seaGrad.addColorStop(1, '#093456');
+  ctx.fillStyle = seaGrad;
   ctx.fillRect(0, 0, W, H);
 
   const streamedSet = new Set((G.getStreamStats && G.getStreamStats().loadedRegions) || []);
 
-  // 10 Regions (5x2 grid) with rich Xianxia terrain shading, roads & mountain silhouettes
+  // 10 Organic Continents surrounded by turquoise shallows & golden sandy beaches
   for (const r of REGIONS) {
     const rx = tx(r.x);
     const ry = ty(r.y);
@@ -60,12 +65,30 @@ function drawContinentMap(wcv, G) {
     const grad = ctx.createLinearGradient(rx, ry, rx, ry + rh);
     grad.addColorStop(0, r.bg);
     grad.addColorStop(1, '#121824');
-    ctx.fillStyle = grad;
-    ctx.fillRect(rx, ry, rw, rh);
+
+    if (Array.isArray(r.landPoly) && r.landPoly.length >= 3) {
+      ctx.save();
+      ctx.beginPath();
+      r.landPoly.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(tx(pt[0]), ty(pt[1])) : ctx.lineTo(tx(pt[0]), ty(pt[1]))));
+      ctx.closePath();
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = 'rgba(72, 206, 228, 0.55)';
+      ctx.lineWidth = 7;
+      ctx.stroke();
+      ctx.strokeStyle = '#ecd495';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.fillStyle = grad;
+      ctx.fill();
+      ctx.restore();
+    } else {
+      ctx.fillStyle = grad;
+      ctx.fillRect(rx, ry, rw, rh);
+    }
 
     // Subtle procedural mountain peaks & contour lines so regions look like a real continent
     ctx.save();
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.07)';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
     for (let m = 0; m < 3; m++) {
       const mx = rx + rw * (0.28 + m * 0.24);
       const my = ry + rh * (0.48 + ((r.id + m) % 2) * 0.14);
@@ -79,9 +102,16 @@ function drawContinentMap(wcv, G) {
     ctx.restore();
 
     const isStreamed = streamedSet.has(r.id);
-    ctx.strokeStyle = isStreamed ? 'rgba(105, 240, 174, 0.72)' : 'rgba(255, 224, 150, 0.32)';
-    ctx.lineWidth = isStreamed ? 2.2 : 1.4;
-    ctx.strokeRect(rx, ry, rw, rh);
+    if (isStreamed && Array.isArray(r.landPoly)) {
+      ctx.save();
+      ctx.beginPath();
+      r.landPoly.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(tx(pt[0]), ty(pt[1])) : ctx.lineTo(tx(pt[0]), ty(pt[1]))));
+      ctx.closePath();
+      ctx.strokeStyle = 'rgba(105, 240, 174, 0.85)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // City box + road line out of city
     const c = r.cityRect;
@@ -103,6 +133,17 @@ function drawContinentMap(wcv, G) {
     ctx.strokeStyle = unlocked ? '#4dd0e1' : '#d4c49c';
     ctx.lineWidth = 1.8;
     ctx.strokeRect(cx, cy, cw, ch);
+  }
+
+  // Archipelago Satellite Islets
+  for (const isl of (SEA_ISLETS || [])) {
+    ctx.fillStyle = '#ead496';
+    ctx.strokeStyle = 'rgba(72, 206, 228, 0.6)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.ellipse(tx(isl.cx), ty(isl.cy), Math.max(2.5, isl.rx * sx), Math.max(2.5, isl.ry * sy), 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
   }
 
   // Waters

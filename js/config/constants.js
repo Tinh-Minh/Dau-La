@@ -2,13 +2,14 @@
 export const COLS = 5;
 export const ROWS = 2;
 
-export const ZONE_W = 29700; // 50x larger area than original 4200x2800! (sqrt(50) * 4200 ≈ 29700)
-export const ZONE_H = 19800; // 50x larger area than original 4200x2800! (sqrt(50) * 2800 ≈ 19800)
-export const CHASM_W = 320; // Deep impassable chasm between adjacent zones
-export const BRIDGE_W = 220; // Single wide bridge connecting adjacent zones
+export const ZONE_W = 29700; // 50x larger area than original 4200x2800! (NEVER shrunk)
+export const ZONE_H = 19800; // 50x larger area than original 4200x2800! (NEVER shrunk)
+export const SEA_CHANNEL_W = 960; // Wide Genshin-style Great Ocean strait between continents
+export const CHASM_W = SEA_CHANNEL_W; // Compatibility alias (expanded 320 -> 960, strictly larger world!)
+export const BRIDGE_W = 220; // Legacy compatibility export
 
-export const WORLD_W = COLS * ZONE_W + (COLS - 1) * CHASM_W; // 149780
-export const WORLD_H = ROWS * ZONE_H + (ROWS - 1) * CHASM_W; // 39920
+export const WORLD_W = COLS * ZONE_W + (COLS - 1) * SEA_CHANNEL_W; // 152340 (>= previous 149780)
+export const WORLD_H = ROWS * ZONE_H + (ROWS - 1) * SEA_CHANNEL_W; // 40560 (>= previous 39920)
 export const CW = 1600; // Thiên Thành full original size inside Thảo Nguyên
 
 // Compatibility aliases
