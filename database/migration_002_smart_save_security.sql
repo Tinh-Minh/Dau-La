@@ -141,7 +141,18 @@ BEGIN
   END LOOP;
 END $$;
 
--- Lock cheat_flags completely (neither SELECT nor writes allowed for players)
+-- Lock ALL private/sensitive tables & schema completely from direct anon/authenticated SELECT or writes
+-- (All personal reads & writes MUST flow through verified SECURITY DEFINER RPCs)
+REVOKE ALL ON SCHEMA app_private FROM PUBLIC, anon, authenticated;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'app_private') THEN
+    EXECUTE 'REVOKE ALL ON ALL TABLES IN SCHEMA app_private FROM PUBLIC, anon, authenticated';
+    EXECUTE 'REVOKE ALL ON ALL SEQUENCES IN SCHEMA app_private FROM PUBLIC, anon, authenticated';
+    EXECUTE 'REVOKE ALL ON ALL FUNCTIONS IN SCHEMA app_private FROM PUBLIC, anon, authenticated';
+  END IF;
+END $$;
+
 REVOKE ALL ON TABLE public.cheat_flags FROM PUBLIC, anon, authenticated;
 DROP POLICY IF EXISTS cheat_flags_deny_all ON public.cheat_flags;
 CREATE POLICY cheat_flags_deny_all ON public.cheat_flags
@@ -149,21 +160,47 @@ CREATE POLICY cheat_flags_deny_all ON public.cheat_flags
   USING (false)
   WITH CHECK (false);
 
--- Owner-scoped read-only policies for private player tables
+REVOKE ALL ON TABLE public.game_saves FROM PUBLIC, anon, authenticated;
 DROP POLICY IF EXISTS game_saves_select_own ON public.game_saves;
-CREATE POLICY game_saves_select_own ON public.game_saves
-  FOR SELECT TO authenticated
-  USING ((SELECT auth.uid())::text = user_id);
+DROP POLICY IF EXISTS game_saves_deny_direct ON public.game_saves;
+CREATE POLICY game_saves_deny_direct ON public.game_saves
+  FOR ALL TO anon, authenticated
+  USING (false)
+  WITH CHECK (false);
 
+REVOKE ALL ON TABLE public.player_save_backups FROM PUBLIC, anon, authenticated;
 DROP POLICY IF EXISTS player_save_backups_select_own ON public.player_save_backups;
-CREATE POLICY player_save_backups_select_own ON public.player_save_backups
-  FOR SELECT TO authenticated
-  USING ((SELECT auth.uid())::text = user_id);
+DROP POLICY IF EXISTS player_save_backups_deny_direct ON public.player_save_backups;
+CREATE POLICY player_save_backups_deny_direct ON public.player_save_backups
+  FOR ALL TO anon, authenticated
+  USING (false)
+  WITH CHECK (false);
+
+DO $$
+BEGIN
+  IF to_regclass('public.market_payouts') IS NOT NULL THEN
+    EXECUTE 'REVOKE ALL ON TABLE public.market_payouts FROM PUBLIC, anon, authenticated';
+    DROP POLICY IF EXISTS market_payouts_deny_direct ON public.market_payouts;
+    CREATE POLICY market_payouts_deny_direct ON public.market_payouts
+      FOR ALL TO anon, authenticated
+      USING (false)
+      WITH CHECK (false);
+  END IF;
+END $$;
 
 -- Public read-only policies for non-sensitive multiplayer feeds (only when tables exist)
 DO $$
 BEGIN
+  IF to_regclass('public.player_profiles') IS NOT NULL THEN
+    EXECUTE 'GRANT SELECT ON TABLE public.player_profiles TO anon, authenticated';
+    DROP POLICY IF EXISTS player_profiles_public_read ON public.player_profiles;
+    CREATE POLICY player_profiles_public_read ON public.player_profiles
+      FOR SELECT TO anon, authenticated
+      USING (true);
+  END IF;
+
   IF to_regclass('public.market_listings') IS NOT NULL THEN
+    EXECUTE 'GRANT SELECT ON TABLE public.market_listings TO anon, authenticated';
     DROP POLICY IF EXISTS market_listings_public_read ON public.market_listings;
     CREATE POLICY market_listings_public_read ON public.market_listings
       FOR SELECT TO anon, authenticated
@@ -171,6 +208,7 @@ BEGIN
   END IF;
 
   IF to_regclass('public.world_chat_messages') IS NOT NULL THEN
+    EXECUTE 'GRANT SELECT ON TABLE public.world_chat_messages TO anon, authenticated';
     DROP POLICY IF EXISTS world_chat_public_read ON public.world_chat_messages;
     CREATE POLICY world_chat_public_read ON public.world_chat_messages
       FOR SELECT TO anon, authenticated
@@ -178,6 +216,7 @@ BEGIN
   END IF;
 
   IF to_regclass('public.arena_fighters') IS NOT NULL THEN
+    EXECUTE 'GRANT SELECT ON TABLE public.arena_fighters TO anon, authenticated';
     DROP POLICY IF EXISTS arena_fighters_public_read ON public.arena_fighters;
     CREATE POLICY arena_fighters_public_read ON public.arena_fighters
       FOR SELECT TO anon, authenticated
@@ -185,6 +224,7 @@ BEGIN
   END IF;
 
   IF to_regclass('public.arena_matches') IS NOT NULL THEN
+    EXECUTE 'GRANT SELECT ON TABLE public.arena_matches TO anon, authenticated';
     DROP POLICY IF EXISTS arena_matches_public_read ON public.arena_matches;
     CREATE POLICY arena_matches_public_read ON public.arena_matches
       FOR SELECT TO anon, authenticated
@@ -192,6 +232,7 @@ BEGIN
   END IF;
 
   IF to_regclass('public.world_global_registry') IS NOT NULL THEN
+    EXECUTE 'GRANT SELECT ON TABLE public.world_global_registry TO anon, authenticated';
     DROP POLICY IF EXISTS world_registry_public_read ON public.world_global_registry;
     CREATE POLICY world_registry_public_read ON public.world_global_registry
       FOR SELECT TO anon, authenticated
@@ -354,6 +395,12 @@ DECLARE
   v_max_gold_delta bigint;
   v_max_lv_delta   integer;
   v_forged_furnace text;
+  v_old_divine_cnt integer := 0;
+  v_new_divine_cnt integer := 0;
+  v_backup_time_ok boolean := false;
+  v_backup_lv_ok   boolean := false;
+  v_backup_div_ok  boolean := false;
+  v_backup_reason  text;
   v_did_backup     boolean := false;
   v_slot           integer;
   v_new_rev        bigint;
@@ -504,15 +551,38 @@ BEGIN
     END IF;
   END IF;
 
-  -- 6) 3-Slot Rotating Backup Snapshot (previous good save before overwrite)
-  IF v_row.save_payload <> '{}'::jsonb AND (
-       v_row.last_backup_at IS NULL
-       OR (now() - v_row.last_backup_at) >= interval '15 minutes'
-       OR v_reason IN ('breakthrough', 'divine_drop', 'pre_restore')
-     ) THEN
+  -- 6) Server-Verified 3-Slot Rotating Backup Snapshot
+  --    NEVER trusts client p_milestone_reason / p_is_milestone to rotate backups (prevents 3-slot wipe spam).
+  --    Only rotates when server proves: (a) >= 15 minutes elapsed since last_backup_at, OR
+  --    (b) genuine progression (new_lv > old_lv OR net gain of valid isDivineUnique items).
+  --    'pre_restore' is strictly reserved for restore_save_backup().
+  IF jsonb_typeof(v_old_p->'bag') = 'array' THEN
+    SELECT count(*)::integer
+      INTO v_old_divine_cnt
+      FROM jsonb_array_elements(v_old_p->'bag') AS elem
+     WHERE COALESCE((elem->>'isDivineUnique')::boolean, false) = true;
+  END IF;
+
+  IF jsonb_typeof(v_new_p->'bag') = 'array' THEN
+    SELECT count(*)::integer
+      INTO v_new_divine_cnt
+      FROM jsonb_array_elements(v_new_p->'bag') AS elem
+     WHERE COALESCE((elem->>'isDivineUnique')::boolean, false) = true;
+  END IF;
+
+  v_backup_time_ok := (v_row.last_backup_at IS NULL OR (now() - v_row.last_backup_at) >= interval '15 minutes');
+  v_backup_lv_ok   := (v_old_p <> '{}'::jsonb AND v_new_lv > v_old_lv);
+  v_backup_div_ok  := (v_old_p <> '{}'::jsonb AND v_new_divine_cnt > v_old_divine_cnt);
+
+  IF v_row.save_payload <> '{}'::jsonb AND (v_backup_time_ok OR v_backup_lv_ok OR v_backup_div_ok) THEN
+    v_backup_reason := CASE
+      WHEN v_backup_div_ok THEN 'divine_drop'
+      WHEN v_backup_lv_ok  THEN 'breakthrough'
+      ELSE 'periodic'
+    END;
     v_slot := ((v_row.save_revision - 1) % 3)::integer + 1;
     INSERT INTO public.player_save_backups (user_id, slot_index, save_revision, schema_version, reason, payload, created_at)
-    VALUES (v_uid, v_slot, v_row.save_revision, COALESCE(v_row.schema_version, 20), v_reason, v_row.save_payload, now())
+    VALUES (v_uid, v_slot, v_row.save_revision, COALESCE(v_row.schema_version, 20), v_backup_reason, v_row.save_payload, now())
     ON CONFLICT (user_id, slot_index) DO UPDATE
       SET save_revision  = EXCLUDED.save_revision,
           schema_version = EXCLUDED.schema_version,
@@ -842,6 +912,34 @@ BEGIN
   RETURN jsonb_build_object('ok', true, 'sender', v_safe_name, 'body', v_safe_body);
 END;
 $$;
+
+-- ============================================================================
+-- 6. CLOSE LEGACY RPC BACKDOORS (PREVENT BYPASSING SESSION LOCK / SANITY / LOCKS)
+-- ============================================================================
+DO $$
+DECLARE
+  rec record;
+BEGIN
+  FOR rec IN
+    SELECT n.nspname AS schema_name,
+           p.proname AS func_name,
+           pg_get_function_identity_arguments(p.oid) AS args
+      FROM pg_proc p
+      JOIN pg_namespace n ON n.oid = p.pronamespace
+     WHERE n.nspname = 'public'
+       AND p.proname IN (
+         'rpc_save_game',
+         'rpc_market_buy_listing',
+         'rpc_save_player_raw',
+         'rpc_overwrite_save'
+       )
+  LOOP
+    EXECUTE format(
+      'REVOKE EXECUTE ON FUNCTION %I.%I(%s) FROM PUBLIC, anon, authenticated',
+      rec.schema_name, rec.func_name, rec.args
+    );
+  END LOOP;
+END $$;
 
 -- Grant execute strictly to anon/authenticated for verified RPCs (functions internally verify auth.uid() / session token)
 GRANT EXECUTE ON FUNCTION public.sanitize_game_text(text, integer) TO anon, authenticated;

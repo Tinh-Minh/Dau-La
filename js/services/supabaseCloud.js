@@ -160,15 +160,37 @@ export const HybridSupabaseAuthAdapter = {
             body: { p_username: u, p_password: password, p_display_name: localTry.user.displayName },
           });
           if (regRes && regRes.ok) {
-            // Migrate existing local save under oldLocalId to the new cloud userId!
+            // Migrate existing local save under oldLocalId to the new cloud userId via Smart Save RPC (fallback 404 to legacy)
             const oldSave = await LocalStorageSaveAdapter.loadGameState(oldLocalId);
             if (oldSave) {
               oldSave.userId = regRes.user.id;
               await LocalStorageSaveAdapter.saveGameState(regRes.user.id, oldSave);
-              await sbFetch('/rest/v1/rpc/rpc_save_game', {
-                method: 'POST',
-                body: { p_token: regRes.sessionToken, p_payload: oldSave },
-              }).catch(() => {});
+              try {
+                const claim = await sbFetch('/rest/v1/rpc/claim_game_session', {
+                  method: 'POST',
+                  body: { p_token: regRes.sessionToken, p_device_info: 'account_migrate' },
+                });
+                if (claim && claim.ok && claim.session_token) {
+                  await sbFetch('/rest/v1/rpc/smart_save_player', {
+                    method: 'POST',
+                    body: {
+                      p_token: regRes.sessionToken,
+                      p_session_token: claim.session_token,
+                      p_expected_revision: Number(claim.save_revision || 1),
+                      p_is_milestone: true,
+                      p_milestone_reason: 'account_migrate',
+                      p_payload: oldSave,
+                    },
+                  }).catch(() => {});
+                }
+              } catch (migErr) {
+                if (String(migErr?.message || '').includes('404')) {
+                  await sbFetch('/rest/v1/rpc/rpc_save_game', {
+                    method: 'POST',
+                    body: { p_token: regRes.sessionToken, p_payload: oldSave },
+                  }).catch(() => {});
+                }
+              }
             }
             res = regRes;
           } else {
@@ -416,6 +438,20 @@ export const HybridSupabaseMarketAdapter = {
     if (token && payload.listingId && !String(payload.listingId).startsWith('lst_ai_')) {
       try {
         await flushPendingCloudSave();
+        // Prefer hardened atomic RPC (derives gold & buyer strictly on server; ASC lock order)
+        try {
+          const safeRes = await sbFetch('/rest/v1/rpc/rpc_market_buy_listing_safe', {
+            method: 'POST',
+            body: {
+              p_token: token,
+              p_listing_id: payload.listingId,
+            },
+          });
+          if (safeRes) return safeRes;
+        } catch (safeErr) {
+          // Only fall back to legacy RPC if Migration 002 has not yet been applied (HTTP 404)
+          if (!String(safeErr?.message || '').includes('404')) throw safeErr;
+        }
         const res = await sbFetch('/rest/v1/rpc/rpc_market_buy_listing', {
           method: 'POST',
           body: {
