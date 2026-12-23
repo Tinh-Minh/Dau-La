@@ -1,6 +1,6 @@
 {
-  "version": "1.6.0",
-  "build": "202612240005",
+  "version": "1.7.0",
+  "build": "202612240132",
   "channel": "stable",
-  "notes": "Đại tu toàn diện v1.6.0: Hợp nhất logic nghiệp vụ 5 cụm & khóa tài sản (MAX_BAG, Đan Lô Cấp Thần, Save v20), loại bỏ khối nâu/đen & tách nền 27 sprite, đổi nền Popup Vàng Kem tương phản chuẩn WCAG AAA (PC & Mobile), sửa 6 lỗi thực tế (Sạp Hàng, Độ Kiếp map riêng, Chat hỗn hợp, Câu Cá 125/125) và kiểm chứng 10/10 cụm trên Chrome thật."
+  "notes": "Bản phát hành v1.7.0: Đại tu bản đồ Biển Lớn & bãi cát kiểu Genshin Impact (152340×40560, 34 đảo nhỏ), cơ chế Khinh Công (phím V / nút Khinh) & Linh Thú Bay vượt Biển, hoạt ảnh bay & bước chân thật 4 khung bằng Nano Banana, Minimap Radar bám tâm nhân vật PC/Mobile và cách ly tuyệt đối 100% map riêng (sửa triệt để lỗi Lính Canh)."
 }
