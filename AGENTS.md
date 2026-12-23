@@ -19,3 +19,6 @@ Các quy tắc này áp dụng bắt buộc cho mọi lượt phát triển, s�
   2. Chạy unit test cho logic nghiệp vụ mới/sửa.
   3. Test trực tiếp trên trình duyệt Chrome (`http://localhost:8080`), kiểm tra `scrollWidth <= clientWidth` cho modal UI, xác nhận **0 lỗi Console** và **0 lỗi 404/mạng**.
 - Ghi toàn bộ thay đổi vào `dau-tu-dai-luc-mo-ta.md` trước khi bàn giao.
+
+## 5. Luôn trả link test trực tiếp sau khi hoàn thành tác vụ
+- Trước khi kết thúc mọi lượt chỉnh sửa game, phải kiểm tra/khởi chạy local HTTP server nền (ưu tiên cổng `8080`, nếu bận thì chọn cổng trống khác), xác nhận server đang phản hồi HTTP `200`, và in nổi bật ở cuối báo cáo đúng 1 link bấm trực tiếp vào game kèm tham số phá cache (ví dụ: `http://localhost:8080/game.html?t=<timestamp>`) để người dùng click mở trình duyệt test ngay mà không cần tự tìm hay chạy lại server.
