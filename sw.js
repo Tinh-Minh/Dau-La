@@ -1,9 +1,9 @@
-// Service Worker for Đấu Tu Đại Lục (Mobile PWA + Streaming-Friendly Auto-Update)
-// - Respects GTA VI-style lazy sprite streaming: NEVER eagerly precaches all 906 PNGs.
-// - version.json is ALWAYS fetched from network (no cache) for instant update detection.
-// - HTML/JS/CSS use network-first so updates arrive reliably; sprites use cache-first after streaming.
+// Service Worker for Đấu Tu Đại Lục (2-Tier OTA Hot-Update + Streaming-Friendly Sprite Cache)
+// - Tier 1 (code updates): swaps SHELL_CACHE while PRESERVING RUNTIME_CACHE (911 PNG sprites) to save 4G data.
+// - version.json & config/live-release.json ALWAYS bypass cache (no-store) for instant OTA detection.
+// - HTML/JS/CSS use network-first; streamed sprites use cache-first.
 
-const SHELL_CACHE = 'dtdl-shell-v8';
+const SHELL_CACHE = 'dtdl-shell-v9';
 const RUNTIME_CACHE = 'dtdl-runtime-v7';
 const SHELL_FILES = [
   './',
@@ -43,13 +43,25 @@ self.addEventListener('message', (event) => {
   const data = event.data || {};
   if (data.type === 'SKIP_WAITING') {
     self.skipWaiting();
-  } else if (data.type === 'CLEAR_SHELL_CACHE') {
+  } else if (data.type === 'CLEAR_SHELL_ONLY') {
     event.waitUntil(
-      Promise.all([caches.delete(SHELL_CACHE), caches.delete(RUNTIME_CACHE)])
+      caches.keys()
+        .then((keys) => Promise.all(keys.filter((k) => k.startsWith('dtdl-shell-')).map((k) => caches.delete(k))))
         .then(() => {
-          if (event.ports && event.ports[0]) {
-            event.ports[0].postMessage({ ok: true });
-          }
+          if (event.ports && event.ports[0]) event.ports[0].postMessage({ ok: true, clearedRuntime: false });
+        })
+    );
+  } else if (data.type === 'CLEAR_SHELL_CACHE' || data.type === 'CLEAR_ALL_CACHES') {
+    const clearRuntime = data.clearRuntime !== false;
+    event.waitUntil(
+      caches.keys()
+        .then((keys) => Promise.all(
+          keys
+            .filter((k) => k.startsWith('dtdl-shell-') || (clearRuntime && k.startsWith('dtdl-runtime-')))
+            .map((k) => caches.delete(k))
+        ))
+        .then(() => {
+          if (event.ports && event.ports[0]) event.ports[0].postMessage({ ok: true, clearedRuntime: clearRuntime });
         })
     );
   }
@@ -62,13 +74,17 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // NEVER cache version.json so auto-updater always sees the newest build immediately
-  if (url.pathname.endsWith('/version.json') || url.pathname.endsWith('version.json')) {
+  // NEVER cache version.json or live-release.json so OTA updater always sees newest release immediately
+  if (
+    url.pathname.endsWith('/version.json') ||
+    url.pathname.endsWith('version.json') ||
+    url.pathname.endsWith('/live-release.json')
+  ) {
     event.respondWith(fetch(req, { cache: 'no-store' }));
     return;
   }
 
-  // Streamed sprites: cache-first to save mobile data & make revisiting maps instant
+  // Streamed sprites: cache-first to save mobile 4G data & keep map transitions instant
   if (url.pathname.includes('/assets/sprites/')) {
     event.respondWith(
       caches.open(RUNTIME_CACHE).then((cache) =>
@@ -84,7 +100,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // App shell (HTML / JS / CSS): network-first so players always get updates smoothly
+  // App shell (HTML / JS / CSS): network-first so OTA updates arrive reliably
   event.respondWith(
     fetch(req)
       .then((res) => {
@@ -94,7 +110,6 @@ self.addEventListener('fetch', (event) => {
         }
         return res;
       })
-      .catch(() => caches.match(req).then((cached) => cached || caches.match('./index.html')))
+      .catch(() => caches.match(req).then((cached) => cached || caches.match('./game.html') || caches.match('./index.html')))
   );
 });
-

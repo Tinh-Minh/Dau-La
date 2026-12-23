@@ -1,5 +1,6 @@
 import { audio } from '../core/audio.js';
 import { getAppVersionInfo, checkForGameUpdate, promptInstallMobileApp } from '../core/autoUpdater.js';
+import { getOtaStatus, checkAndApplyOtaUpdate, getUiScale, applyUiScale, toggleAppFullscreen } from '../core/otaUpdater.js';
 import { getCloudStatus } from '../services/supabaseCloud.js';
 import { getSmartSaveStatus, saveNowMilestone, listSaveBackups, restoreSaveBackupSlot } from '../core/smartSaveManager.js';
 import { escapeHtml } from '../core/sanitize.js';
@@ -71,12 +72,30 @@ export function openSettingsUI(G) {
 
             <div class="ui-city-item">
               <div class="ui-city-info">
-                <div class="ui-city-name">Bản Điện Thoại & Tự Động Cập Nhật</div>
-                <div class="ui-city-sub" id="setVerLbl">Phiên bản v${getAppVersionInfo().version} (${getAppVersionInfo().build}) · Tự kiểm tra bản mới mỗi 2 phút</div>
+                <div class="ui-city-name">🔍 Tỷ Lệ Giao Diện (UI Scale) &amp; Toàn Màn Hình</div>
+                <div class="ui-city-sub">Điều chỉnh cỡ chữ &amp; khung bảng từ 85% đến 115% (giữ nguyên tâm ngắm bản đồ)</div>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <input type="range" id="setUiScaleRange" min="85" max="115" step="5" value="${Math.round(getUiScale() * 100)}" aria-label="Tỷ lệ giao diện" style="width:110px;accent-color:#8A4B0E;cursor:pointer">
+                <span id="setUiScaleVal" style="font-weight:700;min-width:42px;color:#1D1409">${Math.round(getUiScale() * 100)}%</span>
+                <button type="button" class="ui-btn ui-btn-sec ui-btn-sm" id="setFullscreenBtn">🖥️ Toàn màn hình</button>
+              </div>
+            </div>
+
+            <div class="ui-city-item">
+              <div class="ui-city-info">
+                <div class="ui-city-name">Bản Cập Nhật Nóng OTA &amp; Nền Tảng</div>
+                <div class="ui-city-sub" id="setVerLbl">${(() => {
+                  const ota = getOtaStatus();
+                  const appV = getAppVersionInfo();
+                  const ver = ota.version || appV.version;
+                  const bld = ota.build || appV.build;
+                  return `Phiên bản v${escapeHtml(ver)}${bld ? ` (${escapeHtml(bld)})` : ''} · Nền tảng & Vỏ: <b>${escapeHtml(ota.shell.label)}</b> · Kiểm tra OTA tự động mỗi 10 phút`;
+                })()}</div>
               </div>
               <div style="display:flex;gap:6px;flex-wrap:wrap">
-                <button type="button" class="ui-btn ui-btn-sec ui-btn-sm" id="setCheckUpdBtn">🔄 Cập nhật</button>
-                <button type="button" class="ui-btn ui-btn-gold ui-btn-sm" id="setInstallPwaBtn">📲 Cài App</button>
+                <button type="button" class="ui-btn ui-btn-gold ui-btn-sm" id="setCheckUpdBtn">🔄 Kiểm tra cập nhật ngay</button>
+                <button type="button" class="ui-btn ui-btn-sec ui-btn-sm" id="setInstallPwaBtn">📲 Cài App</button>
               </div>
             </div>
 
@@ -260,16 +279,48 @@ export function openSettingsUI(G) {
         const refBtn = pageEl.querySelector('#setRefreshBackups');
         if (refBtn) refBtn.onclick = () => { audio.playUI(); pendingConfirmSlot = null; loadBackupsIntoDom(); };
         loadBackupsIntoDom();
+        const scaleRange = pageEl.querySelector('#setUiScaleRange');
+        const scaleValEl = pageEl.querySelector('#setUiScaleVal');
+        if (scaleRange) {
+          scaleRange.oninput = () => {
+            const pct = Math.round(applyUiScale(Number(scaleRange.value)) * 100);
+            if (scaleValEl) scaleValEl.textContent = `${pct}%`;
+            if (msgEl) msgEl.textContent = `✓ Đã đặt tỷ lệ giao diện ${pct}% (tự lưu).`;
+          };
+        }
+        const fsBtn = pageEl.querySelector('#setFullscreenBtn');
+        if (fsBtn) {
+          fsBtn.onclick = async () => {
+            audio.playUI();
+            const r = await toggleAppFullscreen();
+            if (msgEl) {
+              msgEl.textContent = r.ok
+                ? (r.fullscreen ? '✓ Đã bật chế độ Toàn màn hình.' : '✓ Đã thoát chế độ Toàn màn hình.')
+                : '⚠️ Trình duyệt không cho phép chuyển toàn màn hình lúc này.';
+            }
+          };
+        }
+
         const updBtn = pageEl.querySelector('#setCheckUpdBtn');
         if (updBtn) {
           updBtn.onclick = async () => {
             audio.playUI();
-            if (msgEl) msgEl.textContent = 'Đang kiểm tra phiên bản mới...';
+            if (msgEl) msgEl.textContent = 'Đang kiểm tra phiên bản mới (OTA)...';
+            const otaRes = await checkAndApplyOtaUpdate(G, { manual: true });
+            if (otaRes && otaRes.ok && (otaRes.status === 'updating_and_reloading' || otaRes.status === 'reload_guarded')) {
+              if (msgEl) msgEl.textContent = `✨ Đã tìm thấy bản mới v${otaRes.remote?.version} — đang áp dụng cập nhật nóng!`;
+              return;
+            }
+            if (otaRes && otaRes.status === 'shell_upgrade_required') {
+              if (msgEl) msgEl.textContent = `⚠️ Cần nâng cấp vỏ ứng dụng tối thiểu v${otaRes.minShellVersion}.`;
+              return;
+            }
             const r = await checkForGameUpdate(G, { manual: true });
             if (msgEl) {
               if (r.ok && r.hasUpdate) msgEl.textContent = `✨ Đã tìm thấy bản mới v${r.version.version}! Nhấn "Cập nhật ngay" ở thanh trên.`;
+              else if (otaRes && otaRes.ok) msgEl.textContent = `✓ Đang ở bản mới nhất v${otaRes.remote?.version || getOtaStatus().version}.`;
               else if (r.ok) msgEl.textContent = `✓ Đang ở bản mới nhất v${r.version.version} (${r.version.build}).`;
-              else msgEl.textContent = '⚠️ Chưa kiểm tra được bản cập nhật lúc này.';
+              else msgEl.textContent = '⚠️ Chưa kiểm tra được bản cập nhật lúc này (offline).';
             }
           };
         }

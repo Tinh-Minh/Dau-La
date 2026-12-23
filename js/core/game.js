@@ -13,6 +13,7 @@ import { REGIONS, BUILDINGS, CITY_WALLS, CHASM_RECTS, BRIDGE_RAILS, WATER_RECTS,
 import { assets, getClassHeroSprite, getClassWeaponSprite, getPlayerOutfitSprite } from './assetLoader.js';
 import { initMapStreamer, updateMapStreamer, getStreamStats } from './mapStreamer.js';
 import { initAutoUpdater, checkForGameUpdate, promptInstallMobileApp, getAppVersionInfo } from './autoUpdater.js';
+import { initOtaUpdater, checkAndApplyOtaUpdate, applyUiScale, getUiScale, toggleAppFullscreen, getOtaStatus } from './otaUpdater.js';
 import { audio } from './audio.js';
 import { bindInput } from './input.js';
 import { resolveEntityCollisions, pointInRect } from './collision.js';
@@ -272,6 +273,11 @@ G.isSafe = () => {
 G.refreshSkillButtons = () => syncSkillButtons(G);
 G.getStreamStats = () => getStreamStats(G);
 G.checkUpdate = (manual = true) => checkForGameUpdate(G, { manual });
+G.checkOtaUpdate = (manual = true) => checkAndApplyOtaUpdate(G, { manual });
+G.setUiScale = (scale) => applyUiScale(scale);
+G.getUiScale = () => getUiScale();
+G.toggleFullscreen = () => toggleAppFullscreen();
+G.getOtaStatus = () => getOtaStatus();
 G.installMobileApp = () => promptInstallMobileApp(G);
 G.getAppVersionInfo = () => getAppVersionInfo();
 G.getCloudStatus = () => getCloudStatus();
@@ -1560,6 +1566,7 @@ if (typeof document !== 'undefined') {
 if (typeof window !== 'undefined') window.G = G;
 assets.loadAll();
 initAutoUpdater(G);
+initOtaUpdater(G);
 fit();
 applyControlMode(detectDefaultControlMode());
 

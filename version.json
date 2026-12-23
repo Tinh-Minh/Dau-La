@@ -1,6 +1,21 @@
 {
   "version": "1.7.0",
-  "build": "202612240132",
+  "build": "202612240220",
   "channel": "stable",
-  "notes": "Bản phát hành v1.7.0: Đại tu bản đồ Biển Lớn & bãi cát kiểu Genshin Impact (152340×40560, 34 đảo nhỏ), cơ chế Khinh Công (phím V / nút Khinh) & Linh Thú Bay vượt Biển, hoạt ảnh bay & bước chân thật 4 khung bằng Nano Banana, Minimap Radar bám tâm nhân vật PC/Mobile và cách ly tuyệt đối 100% map riêng (sửa triệt để lỗi Lính Canh)."
+  "shellCache": "dtdl-shell-v9",
+  "runtimeCache": "dtdl-runtime-v7",
+  "minShellVersion": 1,
+  "notes": "Bản phát hành v1.7.0: Đại tu bản đồ Biển Lớn & bãi cát kiểu Genshin Impact, Khinh Công vượt Biển, Lưu Game Thông Minh (Smart Hybrid Save + 3 mốc dự phòng), bảo mật RLS/RPC, khóa vỏ Mobile/Desktop và cập nhật nóng OTA 2 tầng.",
+  "changelog": [
+    "Lưu Game Thông Minh (tự đồng bộ Cloud 60s + 5 Mốc Vàng + 3 Mốc Dự Phòng)",
+    "Bịt kín lỗ hổng RPC cũ, xác minh backup phía server & khóa SELECT trực tiếp",
+    "Khóa cứng zoom vỏ Mobile APK / Desktop EXE & cấu hình URL phát hành tập trung",
+    "Cập nhật nóng OTA 2 tầng giữ nguyên cache 911 ảnh + Tỷ lệ giao diện (85%–115%)"
+  ],
+  "updatedAt": "2026-12-24T02:20:00+07:00",
+  "downloadUrls": {
+    "web": "https://tinh-minh.github.io/Dau-La/game.html",
+    "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",
+    "exe": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-windows.exe"
+  }
 }

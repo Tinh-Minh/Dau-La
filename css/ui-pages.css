@@ -4,6 +4,7 @@
    ========================================================================== */
 
 :root {
+  --ui-scale: 1;
   --popup-bg: linear-gradient(135deg, #FFFCE0 0%, #FFF7BC 42%, #FEF1A0 74%, #FFFBE2 100%);
   --popup-card: #FFFDF4;
   --popup-card-soft: rgba(255, 253, 244, 0.88);
@@ -1842,4 +1843,12 @@ body.ui-page-open #gameUpdateBanner {
   #alFlameCanvas {
     max-height: 66px;
   }
+}
+
+/* UI Scale (85% - 115%) — scales popups & HUD bars without altering Canvas coordinate math */
+.ui-page,
+#topTools,
+#pcHotbar,
+#hudChat {
+  zoom: var(--ui-scale, 1);
 }
