@@ -2623,8 +2623,10 @@ export function rollPillRecipeDrop(G, activityLabel = 'Hoạt Động', rng = Ma
       const msg = `🌟 Đan Đạo hiển linh! [${G.P.name || G.P.nm || 'Tu Sĩ'}] vừa hữu duyên đoạt được Đan Phương Cấp Thần [${chosen.name}]!`;
       if (typeof G.say === 'function') G.say(msg, 5.2);
       if (typeof G.broadcastSystem === 'function') G.broadcastSystem(msg);
+      if (typeof G.saveNowMilestone === 'function') G.saveNowMilestone('divine_drop');
     } else if (typeof G.say === 'function') {
       G.say(`📜 Nhặt được Đan Phương [${chosen.tierLabel}]: ${chosen.name}!`, 3.6);
+      if (chosen.tier === 'su_thi' && typeof G.saveNowMilestone === 'function') G.saveNowMilestone('divine_drop');
     }
   }
   return { recipe: chosen, item, lock, activityLabel, storedIn };

@@ -571,7 +571,7 @@ export function openForgeUI(G, preselectId = null) {
           const cr = craftEquipmentFromBlueprint(P, bpId, G.worldClock);
           forgeLastBanner = cr.msg;
           forgeLastOutcome = cr.ok ? 'success' : 'fail';
-          if (cr.ok) { audio.playForgeSuccess(); triggerForgeBurst(true); G.autoSave(); }
+          if (cr.ok) { audio.playForgeSuccess(); triggerForgeBurst(true); if (typeof G.saveNowMilestone === 'function') G.saveNowMilestone('forge_enhance'); else G.autoSave(); }
           else audio.playForgeFail();
           G.say(cr.msg, 3.5);
           openForgeUI(G, forgeSelectedId);
@@ -591,7 +591,8 @@ export function openForgeUI(G, preselectId = null) {
           else audio.playForgeFail();
           triggerForgeBurst(res.success);
           G.say(res.msg, 3);
-          G.autoSave();
+          if (typeof G.saveNowMilestone === 'function') G.saveNowMilestone('forge_enhance');
+          else G.autoSave();
           openForgeUI(G, forgeSelectedId);
         }
       };

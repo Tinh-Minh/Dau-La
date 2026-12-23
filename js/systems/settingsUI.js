@@ -1,7 +1,9 @@
 import { audio } from '../core/audio.js';
-import { saveGameState } from '../core/saveSystem.js';
 import { getAppVersionInfo, checkForGameUpdate, promptInstallMobileApp } from '../core/autoUpdater.js';
 import { getCloudStatus } from '../services/supabaseCloud.js';
+import { getSmartSaveStatus, saveNowMilestone, listSaveBackups, restoreSaveBackupSlot } from '../core/smartSaveManager.js';
+import { escapeHtml } from '../core/sanitize.js';
+import { realmLabel } from '../config/constants.js';
 import { openPage, closeAllPages, getCharacterNavTabs, handleCharacterNavTab } from '../core/uiManager.js';
 
 const KEYBINDING_ROWS = [
@@ -10,6 +12,7 @@ const KEYBINDING_ROWS = [
   { keys: 'Giữ 1 – 6', action: 'Định vị & tung Kỹ Năng Ô 1 đến Ô 6' },
   { keys: 'Giữ 7 hoặc Q', action: 'Định vị & tung Tuyệt Kỹ / Bí Kíp (Ô 7)' },
   { keys: 'Space / Shift', action: 'Lướt né nhanh' },
+  { keys: 'V', action: 'Bật / Tắt Khinh Công Ngự Phong vượt Biển Lớn' },
   { keys: 'E / F', action: 'Tương tác NPC, Nhặt vật phẩm, Hấp thụ Hồn Hoàn' },
   { keys: 'R', action: 'Triệu hồi / Xuống Thú Cưỡi' },
   { keys: 'H', action: 'Dùng nhanh Đan Hồi Huyết' },
@@ -79,21 +82,36 @@ export function openSettingsUI(G) {
 
             <div class="ui-city-item">
               <div class="ui-city-info">
-                <div class="ui-city-name">☁️ Máy Chủ Đám Mây Supabase</div>
+                <div class="ui-city-name">☁️ Đồng Bộ Thông Minh & Bảo Vệ Phiên</div>
                 <div class="ui-city-sub">${(() => {
                   const cs = getCloudStatus();
-                  if (G.user?.isGuest) return 'Đang ở chế độ Khách (lưu trên trình duyệt · đăng nhập tài khoản để đồng bộ Cloud)';
-                  if (cs.hasToken) return `Đã kết nối Cloud (${cs.projectRef}) · Tự đồng bộ Nhân Vật, Chợ, Chat & Lôi Đài`;
-                  return 'Chế độ Offline dự phòng · Sẽ tự đồng bộ lên Cloud khi đăng nhập lại';
+                  const ss = getSmartSaveStatus();
+                  if (G.user?.isGuest) return 'Lưu cục bộ (Khách) · Hỗ trợ 3 mốc dự phòng xoay vòng trên thiết bị';
+                  if (ss.syncStatus === 'session_replaced') return '🔴 Tài khoản vừa đăng nhập ở thiết bị khác — Đã tạm dừng ghi Cloud!';
+                  if (ss.syncStatus === 'revision_conflict') return '⚠️ Phát hiện bản lưu Cloud mới hơn — Không ghi đè bản cũ!';
+                  if (ss.syncStatus === 'offline_pending') return '🟠 Chờ đồng bộ (Offline) · Sẽ tự đẩy lên Cloud khi có mạng lại';
+                  if (cs.hasToken) return `🟢 Đã lưu Cloud (${cs.projectRef} · Phiên bản #${ss.saveRevision}) · Tự lưu 60s & lưu tức thì tại Mốc Vàng`;
+                  return 'Chế độ cục bộ dự phòng · Sẽ tự đồng bộ khi đăng nhập lại';
                 })()}</div>
               </div>
-              <span class="ui-page-pill active" style="width:auto;min-width:max-content;padding:5px 12px;font-size:11.5px;white-space:nowrap;flex-shrink:0;display:inline-flex;align-items:center;gap:4px">${getCloudStatus().hasToken ? '🟢 Cloud Online' : '🟡 Local'}</span>
+              <span class="ui-page-pill active" style="width:auto;min-width:max-content;padding:5px 12px;font-size:11.5px;white-space:nowrap;flex-shrink:0;display:inline-flex;align-items:center;gap:4px">${escapeHtml(getSmartSaveStatus().label)}</span>
             </div>
 
-            <div class="ui-city-item" style="margin-top:8px;border-color:rgba(255,120,120,0.35)">
+            <div class="ui-city-item" style="flex-direction:column;align-items:stretch;gap:8px">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+                <div>
+                  <div class="ui-city-name">🕰️ Khôi Phục Bản Lưu Dự Phòng (3 Mốc)</div>
+                  <div class="ui-city-sub">Tự động xoay vòng 3 mốc gần nhất (mỗi 15 phút hoặc trước Đột phá / Rơi đồ Thần)</div>
+                </div>
+                <button type="button" class="ui-btn ui-btn-sec ui-btn-xs" id="setRefreshBackups">↻ Tải danh sách</button>
+              </div>
+              <div id="setBackupsList" style="display:flex;flex-direction:column;gap:6px;font-size:12px;color:#4D391F">Đang tải danh sách mốc sao lưu...</div>
+            </div>
+
+            <div class="ui-city-item" style="margin-top:8px;border-color:rgba(163,22,22,0.45)">
               <div class="ui-city-info">
                 <div class="ui-city-name">Tài khoản hiện tại</div>
-                <div class="ui-city-sub">${G.user ? `👤 ${G.user.displayName} (@${G.user.username})` : 'Chế độ Khách'} · Nhân vật: <b>${G.P.name || 'Tu Sĩ'}</b></div>
+                <div class="ui-city-sub">${G.user ? `👤 ${escapeHtml(G.user.displayName)} (@${escapeHtml(G.user.username)})` : 'Chế độ Khách'} · Nhân vật: <b>${escapeHtml(G.P.name || 'Tu Sĩ')}</b></div>
               </div>
               <button type="button" class="ui-btn ui-btn-danger ui-btn-sm" id="setLogoutBtn">🚪 Đăng Xuất</button>
             </div>
@@ -162,10 +180,86 @@ export function openSettingsUI(G) {
         if (saveBtn) {
           saveBtn.onclick = async () => {
             audio.playUI();
-            const ok = await saveGameState(G);
-            if (msgEl) msgEl.textContent = ok ? '✓ Đã lưu toàn bộ tiến trình nhân vật & tài khoản!' : '⚠️ Không thể lưu game lúc này.';
+            const res = await saveNowMilestone(G, 'manual_save');
+            if (msgEl) {
+              if (res && res.ok) msgEl.textContent = res.localOnly ? '✓ Đã lưu toàn bộ tiến trình cục bộ (Khách)!' : `✓ Đã lưu Cloud an toàn (Phiên bản #${res.saveRevision || getSmartSaveStatus().saveRevision})!`;
+              else msgEl.textContent = `⚠️ ${res?.code === 'RATE_LIMITED' ? `Đã lưu cục bộ — Cloud sẽ đồng bộ sau ${res.retryAfterSec || 2}s.` : (res?.error || 'Đã lưu cục bộ (chờ đồng bộ Cloud).')}`;
+            }
+            loadBackupsIntoDom();
           };
         }
+
+        let pendingConfirmSlot = null;
+        const backupsBox = pageEl.querySelector('#setBackupsList');
+        const REASON_LABELS = {
+          periodic: 'Định kỳ',
+          breakthrough: 'Đột phá',
+          divine_drop: 'Rơi Cấp Thần',
+          market_trade: 'Giao dịch Chợ',
+          forge_enhance: 'Lò Rèn',
+          pre_restore: 'Trước khi khôi phục',
+          manual_save: 'Lưu thủ công',
+          auto: 'Tự động',
+        };
+
+        const loadBackupsIntoDom = async () => {
+          if (!backupsBox) return;
+          const res = await listSaveBackups(G);
+          const list = (res && res.ok && Array.isArray(res.backups)) ? res.backups : [];
+          if (!list.length) {
+            backupsBox.innerHTML = '<div style="color:#4D391F">Chưa có mốc dự phòng nào. Hệ thống sẽ tự tạo khi bạn lưu game hoặc đạt Mốc Vàng.</div>';
+            return;
+          }
+          backupsBox.innerHTML = list.map((b) => {
+            const dtStr = b.created_at ? new Date(b.created_at).toLocaleString('vi-VN') : '';
+            const reasonTxt = REASON_LABELS[b.reason] || escapeHtml(b.reason || 'Tự động');
+            const isConfirm = pendingConfirmSlot === b.slot_index;
+            return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 9px;background:#FFFDF4;border:1px solid #C29F52;border-radius:4px;flex-wrap:wrap">
+              <div style="min-width:0">
+                <div style="font-weight:700;color:#1D1409">Mốc #${b.slot_index} · ${escapeHtml(b.char_name || 'Tu Sĩ')} (${escapeHtml(realmLabel(b.lv || 1))})</div>
+                <div style="font-size:11.5px;color:#4D391F">${escapeHtml(dtStr)} · Lý do: <b>${reasonTxt}</b> · ${Number(b.gold || 0).toLocaleString('vi-VN')} LT</div>
+              </div>
+              <div style="display:flex;gap:6px;flex-shrink:0">
+                ${isConfirm
+                  ? `<button type="button" class="ui-btn ui-btn-danger ui-btn-xs" data-bk-confirm="${b.slot_index}">Xác nhận khôi phục</button><button type="button" class="ui-btn ui-btn-sec ui-btn-xs" data-bk-cancel="1">Hủy</button>`
+                  : `<button type="button" class="ui-btn ui-btn-gold ui-btn-xs" data-bk-ask="${b.slot_index}">Khôi phục</button>`}
+              </div>
+            </div>`;
+          }).join('');
+
+          backupsBox.querySelectorAll('[data-bk-ask]').forEach((btn) => {
+            btn.onclick = () => {
+              audio.playUI();
+              pendingConfirmSlot = Number(btn.dataset.bkAsk);
+              loadBackupsIntoDom();
+            };
+          });
+          backupsBox.querySelectorAll('[data-bk-cancel]').forEach((btn) => {
+            btn.onclick = () => {
+              audio.playUI();
+              pendingConfirmSlot = null;
+              loadBackupsIntoDom();
+            };
+          });
+          backupsBox.querySelectorAll('[data-bk-confirm]').forEach((btn) => {
+            btn.onclick = async () => {
+              audio.playUI();
+              const slot = Number(btn.dataset.bkConfirm);
+              pendingConfirmSlot = null;
+              const r = await restoreSaveBackupSlot(G, slot);
+              if (msgEl) {
+                msgEl.textContent = r && r.ok
+                  ? `✓ Đã khôi phục thành công Mốc #${slot} (bản cũ đã tự chụp lại)!`
+                  : `⚠️ ${r?.error || 'Khôi phục thất bại.'}`;
+              }
+              loadBackupsIntoDom();
+            };
+          });
+        };
+
+        const refBtn = pageEl.querySelector('#setRefreshBackups');
+        if (refBtn) refBtn.onclick = () => { audio.playUI(); pendingConfirmSlot = null; loadBackupsIntoDom(); };
+        loadBackupsIntoDom();
         const updBtn = pageEl.querySelector('#setCheckUpdBtn');
         if (updBtn) {
           updBtn.onclick = async () => {

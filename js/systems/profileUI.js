@@ -8,6 +8,7 @@ import { audio } from '../core/audio.js';
 import { getWeaponAuraProfile } from './forging.js';
 import { getReputationStatus, getRecentRumors } from './rumorEngine.js';
 import { openPage, closeAllPages, getCharacterNavTabs, handleCharacterNavTab } from '../core/uiManager.js';
+import { escapeHtml } from '../core/sanitize.js';
 
 const ATTR_META = [
   { k: 'str', name: 'Sức Mạnh (Lực Đạo)', desc: 'Tăng Công Vật Lý & sát thương đánh thường' },
@@ -97,7 +98,7 @@ export function openProfile(G, pendingAlloc = null) {
     <div class="ui-cols-2-left">
       <section class="ui-panel">
         <div class="ui-panel-title">
-          <span>👤 ${P.name || 'Tu Sĩ'} · ${realmLabel(P.lv)}</span>
+          <span>👤 ${escapeHtml(P.name || 'Tu Sĩ')} · ${realmLabel(P.lv)}</span>
           <span style="font-size:12px;color:#9a540c">Đạo Hạnh: <b>${st.daoHanh.toLocaleString('vi-VN')}</b></span>
         </div>
         <div class="ui-scroll" style="display:flex;flex-direction:column;gap:10px">
@@ -181,7 +182,7 @@ export function openProfile(G, pendingAlloc = null) {
     id: 'profile',
     icon: '👤',
     title: 'Hồ Sơ & Thuộc Tính Nhân Vật',
-    subtitle: `${P.name || 'Tu Sĩ'} · ${realmLabel(P.lv)} · ${sp.n}`,
+    subtitle: `${escapeHtml(P.name || 'Tu Sĩ')} · ${realmLabel(P.lv)} · ${sp.n}`,
     theme: 'parchment',
     tabs: getCharacterNavTabs(P),
     activeTab: 'profile',

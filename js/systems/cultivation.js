@@ -47,7 +47,8 @@ export function attemptBreakthrough(G) {
   G.FX.push({ k: 'r', x: P.x, y: P.y, r: 160, c: '#ffd54a', life: 0.85, m: 0.85 });
   G.say(`Đột phá thành công lên ${realmLabel(P.lv)}! (+5 Điểm Tiềm Năng — bấm C để cộng)`, 4.5);
   G.checkQuestProgress('lv');
-  G.autoSave();
+  if (typeof G.saveNowMilestone === 'function') G.saveNowMilestone('breakthrough');
+  else G.autoSave();
 }
 
 export function startRingAbsorption(G, ring) {
@@ -203,7 +204,8 @@ function openBranchChoiceModal(G, slot, ring) {
         audio.playBreakthrough();
         G.say(`Đã gắn ${ring.label} vào "${sk.n} · ${br.name}"!`, 4.5);
         G.checkQuestProgress('ring_abs');
-        G.autoSave();
+        if (typeof G.saveNowMilestone === 'function') G.saveNowMilestone('breakthrough');
+        else G.autoSave();
         closeAllPages(G);
       };
     },

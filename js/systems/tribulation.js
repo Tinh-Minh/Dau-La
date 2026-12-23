@@ -354,7 +354,8 @@ function completeTribulation(G) {
     6
   );
   G.checkQuestProgress('lv');
-  G.autoSave();
+  if (typeof G.saveNowMilestone === 'function') G.saveNowMilestone('breakthrough');
+  else G.autoSave();
 }
 
 function failTribulation(G) {

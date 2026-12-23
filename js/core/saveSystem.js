@@ -1,6 +1,7 @@
 import { saveRepository } from '../services/saveRepository.js';
 import { migrateEquipment, migrateItem } from '../config/items.js';
 import { isPointInDeepSea, isPointInWater, findNearestSafeShore } from '../config/worldData.js';
+import { sanitizeEntityName } from './sanitize.js';
 
 export function buildSavePayload(G) {
   if (!G.P) return null;
@@ -13,7 +14,7 @@ export function buildSavePayload(G) {
     gender: G.gender || 'male',
     appearanceIdx: G.appearanceIdx == null ? -1 : G.appearanceIdx,
     P: {
-      name: P.name || (G.user ? G.user.displayName : 'Tu Sĩ'),
+      name: sanitizeEntityName(P.name || (G.user ? G.user.displayName : 'Tu Sĩ'), 'Tu Sĩ', 36),
       x: (G.dungeon || G.inCelestialRealm || G.inHomestead || G.inSect) ? 460 : Math.round(P.x),
       y: (G.dungeon || G.inCelestialRealm || G.inHomestead || G.inSect) ? 460 : Math.round(P.y),
       hp: Math.round(P.hp),
@@ -190,6 +191,10 @@ export function migrateLoadedData(data) {
   if (data.P.khinhCongMax == null || !Number.isFinite(data.P.khinhCongMax)) data.P.khinhCongMax = 100;
   data.P.khinhCongActive = false;
   data.P.khinhCongAlt = 0;
+  data.P.name = sanitizeEntityName(data.P.name, 'Tu Sĩ', 36);
+  if (data.P.sect && data.P.sect.name) {
+    data.P.sect.name = sanitizeEntityName(data.P.sect.name, 'Thanh Vân Tông', 48);
+  }
   data.v = 20;
   return data;
 }

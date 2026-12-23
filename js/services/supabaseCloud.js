@@ -8,6 +8,7 @@ import { LocalStorageMarketAdapter, setMarketAdapter } from './marketService.js'
 import { LocalStorageChatAdapter, setChatAdapter } from './chatService.js';
 import { LocalStorageArenaAdapter, NPC_ARENA_MASTERS, setArenaAdapter } from './arenaService.js';
 import { setAntiCheatReporter } from './antiCheat.js';
+import { setSmartSaveRpcTransport } from '../core/smartSaveManager.js';
 
 export const SUPABASE_URL = 'https://iogyrqqdibtstzsltgny.supabase.co';
 export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_hu6lZzwXiOQ8IFvlGyB84g_DrvtFnDy';
@@ -43,8 +44,8 @@ function setCloudToken(token, remember = true) {
   } catch { /* ignore */ }
 }
 
-async function sbFetch(path, { method = 'GET', body = null, timeoutMs = 6500 } = {}) {
-  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+async function sbFetch(path, { method = 'GET', body = null, timeoutMs = 6500, keepalive = false } = {}) {
+  const ctrl = !keepalive && typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
   try {
     const res = await fetch(`${SUPABASE_URL}${path}`, {
@@ -55,11 +56,14 @@ async function sbFetch(path, { method = 'GET', body = null, timeoutMs = 6500 } =
         'Content-Type': 'application/json',
       },
       body: body != null ? JSON.stringify(body) : undefined,
+      keepalive: !!keepalive,
       signal: ctrl ? ctrl.signal : undefined,
     });
     if (!res.ok) {
       const txt = await res.text().catch(() => '');
-      throw new Error(`HTTP ${res.status}: ${txt.slice(0, 140)}`);
+      const err = new Error(`HTTP ${res.status}: ${txt.slice(0, 140)}`);
+      err.status = res.status;
+      throw err;
     }
     const text = await res.text();
     cloudState.connected = true;
@@ -724,6 +728,81 @@ export function initSupabaseCloud() {
   setMarketAdapter(HybridSupabaseMarketAdapter);
   setChatAdapter(HybridSupabaseChatAdapter);
   setArenaAdapter(HybridSupabaseArenaAdapter);
+  setSmartSaveRpcTransport({
+    hasCloudAuth: () => !!getCloudToken(),
+    async claimSession(deviceInfo = '') {
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'NO_TOKEN' };
+      try {
+        return await sbFetch('/rest/v1/rpc/claim_game_session', {
+          method: 'POST',
+          body: { p_device_info: deviceInfo, p_token: token },
+        });
+      } catch (err) {
+        // Backward-compatible fallback if Migration 002 SQL has not been applied on remote DB yet
+        if (err && err.status === 404) {
+          const legacy = await sbFetch('/rest/v1/rpc/rpc_load_game', {
+            method: 'POST',
+            body: { p_token: token },
+          }).catch(() => null);
+          return {
+            ok: true,
+            session_token: `legacy_${token.slice(0, 12)}`,
+            save_revision: 1,
+            payload: legacy && legacy.ok ? legacy.payload : null,
+            legacyFallback: true,
+          };
+        }
+        throw err;
+      }
+    },
+    async smartSave({ sessionToken, expectedRevision, isMilestone, milestoneReason, payload, keepalive = false }) {
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'NO_TOKEN' };
+      try {
+        return await sbFetch('/rest/v1/rpc/smart_save_player', {
+          method: 'POST',
+          keepalive,
+          body: {
+            p_session_token: sessionToken,
+            p_expected_revision: expectedRevision,
+            p_is_milestone: !!isMilestone,
+            p_milestone_reason: milestoneReason || 'periodic',
+            p_payload: payload,
+            p_token: token,
+          },
+        });
+      } catch (err) {
+        if (err && err.status === 404) {
+          const leg = await sbFetch('/rest/v1/rpc/rpc_save_game', {
+            method: 'POST',
+            keepalive,
+            body: { p_token: token, p_payload: payload },
+          });
+          return leg && leg.ok
+            ? { ok: true, save_revision: expectedRevision + 1, legacyFallback: true }
+            : { ok: false, code: 'LEGACY_SAVE_FAILED', error: leg?.error };
+        }
+        throw err;
+      }
+    },
+    async listBackups() {
+      const token = getCloudToken();
+      if (!token) return { ok: false, backups: [] };
+      return sbFetch('/rest/v1/rpc/list_save_backups', {
+        method: 'POST',
+        body: { p_token: token },
+      });
+    },
+    async restoreBackup(slotIndex, sessionToken) {
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'NO_TOKEN' };
+      return sbFetch('/rest/v1/rpc/restore_save_backup', {
+        method: 'POST',
+        body: { p_slot_index: slotIndex, p_session_token: sessionToken, p_token: token },
+      });
+    },
+  });
   setAntiCheatReporter((entry) => {
     const token = getCloudToken();
     if (!token || !entry) return;

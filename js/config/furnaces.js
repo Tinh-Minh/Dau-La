@@ -749,6 +749,7 @@ export function rollDivineFurnaceDiscovery(G, activityLabel = 'Boss Tối Thư�
     const extra = storedIn === 'warehouse' ? ' (📦 Túi đầy — đã tự động cất an toàn vào Kho Đồ Cá Nhân!)' : '';
     if (typeof G.say === 'function') G.say(msg + extra, 5.5);
     if (typeof G.broadcastSystem === 'function') G.broadcastSystem(msg);
+    if (typeof G.saveNowMilestone === 'function') G.saveNowMilestone('divine_drop');
   }
   return { ...res, item: tradeItem, storedIn };
 }

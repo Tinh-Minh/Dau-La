@@ -8,6 +8,7 @@ import { getRegionalPriceBreakdown, getHotRegionSummary } from './economyEngine.
 import { getRegionAt } from '../config/worldData.js';
 import { audio } from '../core/audio.js';
 import { openPage, closeAllPages, getCommerceNavTabs, handleCommerceNavTab, showToast } from '../core/uiManager.js';
+import { escapeHtml } from '../core/sanitize.js';
 
 export async function claimPendingMarketPayouts(G, silent = false) {
   if (!G.P) return 0;
@@ -18,7 +19,8 @@ export async function claimPendingMarketPayouts(G, silent = false) {
     const summary = res.records.map((r) => `[${r.itemName}] (${r.buyerName} mua)`).join(', ');
     G.say(`💰 Nhận ${res.totalGold} Linh Thạch tiền bán hàng từ Chợ: ${summary}!`, 5.5);
     audio.playPickup();
-    G.autoSave();
+    if (typeof G.saveNowMilestone === 'function') G.saveNowMilestone('market_trade');
+    else G.autoSave();
     return res.totalGold;
   }
   if (!silent) G.say('Hiện không có khoản tiền bán hàng nào chờ nhận.', 2.5);
@@ -66,8 +68,8 @@ export function openMarketAndTradeUI(G, initialTab = 'market') {
             const isMine = l.sellerId === uid;
             return `<div class="ui-city-item" style="border-left:3px solid ${col}">
               <div class="ui-city-info">
-                <div class="ui-city-name" style="color:${col}">${l.item.n}${l.item.enh ? ` +${l.item.enh}` : ''}${(l.item.stack || 1) > 1 ? ` ×${l.item.stack}` : ''}</div>
-                <div class="ui-city-sub">Người bán: <b>${l.sellerName}</b> · Giá TT: ${l.marketRef} LT</div>
+                <div class="ui-city-name" style="color:${col}">${escapeHtml(l.item.n)}${l.item.enh ? ` +${l.item.enh}` : ''}${(l.item.stack || 1) > 1 ? ` ×${l.item.stack}` : ''}</div>
+                <div class="ui-city-sub">Người bán: <b>${escapeHtml(l.sellerName)}</b> · Giá TT: ${l.marketRef} LT</div>
               </div>
               <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
                 <b style="color:#9A6300;font-size:13px">${l.price.toLocaleString('vi-VN')} LT</b>
@@ -154,7 +156,7 @@ export function openMarketAndTradeUI(G, initialTab = 'market') {
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
               <label for="partnerSel" style="font-size:12.5px;color:#9A6300;font-weight:700">🤝 Đối tác giao dịch:</label>
               <select id="partnerSel" class="ui-select">
-                ${partnerPool.map((p, i) => `<option value="${i}" ${i === partnerIdx ? 'selected' : ''}>${p.name}</option>`).join('')}
+                ${partnerPool.map((p, i) => `<option value="${i}" ${i === partnerIdx ? 'selected' : ''}>${escapeHtml(p.name)}</option>`).join('')}
               </select>
             </div>
             <div style="font-size:12.5px;font-weight:700;color:${fair ? '#146630' : '#A31616'}">
@@ -299,7 +301,8 @@ export function openMarketAndTradeUI(G, initialTab = 'market') {
             showToast(`✅ Mua thành công [${res.item.n}] giá ${res.price} LT!`, 'success', 3800);
             G.say(`✅ Mua thành công [${res.item.n}] từ ${res.sellerName} giá ${res.price} LT!`, 4.5);
             audio.playPickup();
-            G.autoSave();
+            if (typeof G.saveNowMilestone === 'function') G.saveNowMilestone('market_trade');
+            else G.autoSave();
             if (G.refreshChat) G.refreshChat();
             render();
             return;
@@ -346,7 +349,8 @@ export function openMarketAndTradeUI(G, initialTab = 'market') {
               itemCard: { listingId: res.listing.id, itemName: it.n, tier: it.t || 0, enh: it.enh || 0, price, slot: it.s },
             });
             showToast(`📤 Đã đăng bán [${it.n}] (${price} LT) lên Chợ & Chat Mua Bán!`, 'success', 3800);
-            G.autoSave();
+            if (typeof G.saveNowMilestone === 'function') G.saveNowMilestone('market_trade');
+            else G.autoSave();
             if (G.refreshChat) G.refreshChat();
             render();
             return;
@@ -412,7 +416,8 @@ export function openMarketAndTradeUI(G, initialTab = 'market') {
             showToast(`🤝 Giao dịch trực tiếp với ${partner.name} thành công!`, 'success', 3800);
             G.say(`🤝 Giao dịch trực tiếp với ${partner.name} thành công!`, 4);
             audio.playPickup();
-            G.autoSave();
+            if (typeof G.saveNowMilestone === 'function') G.saveNowMilestone('market_trade');
+            else G.autoSave();
             render();
           }
         };

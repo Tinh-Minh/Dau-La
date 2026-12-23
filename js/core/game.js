@@ -66,6 +66,16 @@ import { openWorldMapModal } from '../render/worldMap.js';
 import { initUIManager, openLegacyModal, closeAllPages } from './uiManager.js';
 import { openSettingsUI } from '../systems/settingsUI.js';
 import { toggleKhinhCong, updateKhinhCong, canCrossDeepSea, isKhinhCongFlying, enforceDeepSeaShorelineBlock } from '../systems/khinhCong.js';
+import {
+  claimCloudSessionForUser,
+  saveLocalSmart,
+  saveNowMilestone,
+  tickSmartSave,
+  syncOnReconnect,
+  setSmartSaveUiHandlers,
+  resetSmartSaveState,
+} from './smartSaveManager.js';
+import { escapeHtml, sanitizeEntityName } from './sanitize.js';
 
 const $ = (id) => document.getElementById(id);
 const cv = $('c');
@@ -219,7 +229,8 @@ G.openFamily = () => openFamilyModal(G);
 G.addMaterial = (kind, qty = 1) => addItemToBag(G.P, makeMaterial(kind, qty));
 G.logoutAccount = async () => {
   stopRealtimeMultiplayer();
-  if (G.P) await saveGameState(G);
+  if (G.P) await saveNowMilestone(G, 'logout');
+  resetSmartSaveState();
   await authService.logout();
   G.user = null;
   G.P = null;
@@ -249,7 +260,8 @@ G.advanceDialog = () => {
 G.checkQuestProgress = (t) => checkQuestProgress(G, t);
 G.openShop = (t) => openShop(G, t);
 G.openAppearancePicker = () => openAppearancePicker(G, false);
-G.autoSave = () => { saveGameState(G); };
+G.autoSave = () => { saveLocalSmart(G, 'auto'); };
+G.saveNowMilestone = (reason = 'milestone', opts = {}) => saveNowMilestone(G, reason, opts);
 
 G.isSafe = () => {
   if (G.inCelestialRealm || G.inHomestead || G.inSect) return true;
@@ -499,7 +511,7 @@ function startNewGame(soulIdx, gender, charName) {
   G.gender = gender || 'male';
   G.appearanceIdx = -1;
   G.appearance = null;
-  const finalName = (charName || '').trim() || (G.user ? G.user.displayName : 'Tu Sĩ');
+  const finalName = sanitizeEntityName((charName || '').trim() || (G.user ? G.user.displayName : 'Tu Sĩ'), 'Tu Sĩ', 36);
   G.P = createPlayer(finalName);
   ensureSkillLoadout(G.P, G.sp);
   recalcStats(G.P);
@@ -536,19 +548,17 @@ function startNewGame(soulIdx, gender, charName) {
   ]);
   claimPendingMarketPayouts(G, true);
   arenaService.registerPlayerSnapshot({ userId: G.user ? G.user.id : 'guest_offline', displayName: G.P.name, P: G.P, soulIdx: G.soulIdx, soulName: G.sp.n, sprite: getClassHeroSprite(G.sp.id, G.gender) });
-  G.autoSave();
+  claimCloudSessionForUser(G.user).then(() => saveNowMilestone(G, 'new_character'));
   initRealtimeMultiplayer(G);
 }
 
-async function continueSavedGame() {
-  const uid = G.user ? G.user.id : 'guest_offline';
-  const data = await loadGameState(uid);
-  if (!data) return;
+function applyLoadedSaveData(data) {
+  if (!data || !data.P) return;
   G.soulIdx = data.soulIdx ?? 0; G.sp = SOULS[G.soulIdx] || SOULS[0];
   G.gender = data.gender || 'male';
   G.appearanceIdx = data.appearanceIdx == null ? -1 : data.appearanceIdx;
   G.appearance = G.appearanceIdx >= 0 ? (APPEARANCES[G.appearanceIdx] || null) : null;
-  G.P = createPlayer(data.P.name || (G.user ? G.user.displayName : 'Tu Sĩ'));
+  G.P = createPlayer(sanitizeEntityName(data.P.name || (G.user ? G.user.displayName : 'Tu Sĩ'), 'Tu Sĩ', 36));
   Object.assign(G.P, data.P);
   ensureSkillLoadout(G.P, G.sp);
   recalcStats(G.P);
@@ -579,6 +589,23 @@ async function continueSavedGame() {
   G.syncCompanions();
   ov.hidden = true;
   ov.classList.remove('bag-mode', 'xianxia-modal');
+}
+
+setSmartSaveUiHandlers({
+  onApplyPayload: (_g, payload) => {
+    applyLoadedSaveData(payload);
+  },
+});
+
+async function continueSavedGame() {
+  const uid = G.user ? G.user.id : 'guest_offline';
+  const claim = await claimCloudSessionForUser(G.user);
+  let data = await loadGameState(uid);
+  if (claim && claim.ok && claim.payload && (!data || (claim.payload.ts || 0) >= (data.ts || 0))) {
+    data = claim.payload;
+  }
+  if (!data) return;
+  applyLoadedSaveData(data);
   G.say(`Chào mừng ${G.P.name} trở lại Đại Lục! (${G.sp.n} · ${realmLabel(G.P.lv)})`, 3.5);
   initRealtimeMultiplayer(G);
 }
@@ -713,9 +740,9 @@ function showCharacterSelectCard(saved) {
   menu.innerHTML = `
   <div class="auth-card">
     <div class="char-select-card">
-      <img src="assets/sprites/${heroKey}.png" alt="${tempP.name}">
+      <img src="assets/sprites/${heroKey}.png" alt="${escapeHtml(tempP.name)}">
       <div>
-        <div style="font-size:17px;font-weight:800;color:#9A6300">${tempP.name}</div>
+        <div style="font-size:17px;font-weight:800;color:#9A6300">${escapeHtml(tempP.name)}</div>
         <div style="font-size:13px;color:#1D1409">${realmLabel(tempP.lv)} · <span style="color:#7C1D12;font-weight:700">${soul.n}</span> (${saved.gender === 'female' ? 'Nữ' : 'Nam'})</div>
         <div style="font-size:13px;color:#9A6300;font-weight:700;margin-top:3px">Đạo Hạnh: ${dh.toLocaleString('vi-VN')} · ${(saved.unlockedCities || [0]).length}/10 Thành</div>
       </div>
@@ -845,7 +872,7 @@ function handleAction(k, extraAim = null) {
   if (k === 'zoomReset') { setTargetZoom(1.0); return; }
   if (k === 'wmap') { openWorldMapModal(G); return; }
   if (k === 'save') {
-    saveGameState(G).then((ok) => G.say(ok ? 'Đã lưu tiến trình tài khoản!' : 'Không thể lưu game.', 2.5));
+    saveNowMilestone(G, 'manual_save').then((res) => G.say(res && res.ok ? 'Đã lưu tiến trình tài khoản!' : 'Đã lưu cục bộ (chờ đồng bộ Cloud).', 2.5));
     audio.playUI(); return;
   }
   if (k === 'mute') { audio.toggleMute(); syncSkillButtons(G); return; }
@@ -1535,6 +1562,23 @@ assets.loadAll();
 initAutoUpdater(G);
 fit();
 applyControlMode(detectDefaultControlMode());
+
+// Smart Hybrid Save lifecycle: 60s periodic cloud sync (only when dirty), tab-hide keepalive flush, & reconnect auto-sync
+if (typeof window !== 'undefined') {
+  setInterval(() => {
+    if (G && G.P) tickSmartSave(G);
+  }, 5000);
+  window.addEventListener('online', () => {
+    if (G && G.P) syncOnReconnect(G);
+  });
+  const flushOnLeave = () => {
+    if (G && G.P) saveNowMilestone(G, 'tab_hide', { keepalive: true });
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) flushOnLeave();
+  });
+  window.addEventListener('pagehide', flushOnLeave);
+}
 (async () => {
   const existingUser = await authService.getCurrentUser();
   if (existingUser) {

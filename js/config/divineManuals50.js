@@ -1949,6 +1949,7 @@ export function rollDivineManualDrop(G, activityLabel = 'Tu Luyện', rng = Math
     const broadcast = `Thiên địa chấn động! [${playerName}] vừa hữu duyên đoạt được Thần Thánh Công Pháp [${chosen.n}]!`;
     if (typeof G.say === 'function') G.say(broadcast, 5.5);
     if (typeof G.broadcastSystem === 'function') G.broadcastSystem(broadcast);
+    if (typeof G.saveNowMilestone === 'function') G.saveNowMilestone('divine_drop');
   }
 
   return { manual: chosen, lock, activityLabel };

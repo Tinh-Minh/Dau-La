@@ -1,4 +1,5 @@
 import { openPage, closeAllPages, showToast } from '../core/uiManager.js';
+import { escapeHtml, sanitizeEntityName } from '../core/sanitize.js';
 import { upgradeCompanionRealm, getCompanionRealmUpgradeCost } from './companionTrain.js';
 import { openCompanionAlchemyModal, collectCompanionPillsToBag } from './companionAlchemy.js';
 import { assets } from '../core/assetLoader.js';
@@ -76,8 +77,8 @@ export function foundSect(P, { name, slogan, color = '#4fc3f7' }) {
   P.gold -= cost;
   P.sect = {
     founded: true,
-    name: (name || 'Thanh Vân Môn').trim().slice(0, 24),
-    slogan: (slogan || 'Đạo Tâm Bất Diệt · Kiếm Chỉ Thương Khung').trim().slice(0, 48),
+    name: sanitizeEntityName(name, 'Thanh Vân Môn', 24),
+    slogan: sanitizeEntityName(slogan, 'Đạo Tâm Bất Diệt · Kiếm Chỉ Thương Khung', 48),
     color,
     level: 1,
     treasury: 200,
@@ -494,7 +495,7 @@ export function openSectModal(G, initialTab = 'overview') {
         <div class="ui-grid-2-eq">
           <section class="ui-panel">
             <div class="ui-panel-title">⛩️ Thông Tin Tông Môn</div>
-            <div style="font-size:18px;font-weight:800;color:#9A6300">${sect.name} — Cấp ${sect.level}/5</div>
+            <div style="font-size:18px;font-weight:800;color:#9A6300">${escapeHtml(sect.name)} — Cấp ${sect.level}/5</div>
             <div style="font-size:13px;color:#1B5599;font-style:italic;margin:6px 0">"${sect.slogan}"</div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px">
               <div class="ui-city-item" style="flex-direction:column;align-items:flex-start">
@@ -622,7 +623,7 @@ export function openSectModal(G, initialTab = 'overview') {
     openPage(G, {
       id: `sect_${tab}`,
       icon: '⛩️',
-      title: `Quản Lý Sơn Môn — ${sect.name}`,
+      title: `Quản Lý Sơn Môn — ${escapeHtml(sect.name)}`,
       subtitle: `Cấp ${sect.level}/5 · Đệ tử: ${sect.disciples.length}/${maxD} · Quỹ: ${Math.floor(sect.treasury || 0)} LT`,
       theme: 'ink',
       tabs,
