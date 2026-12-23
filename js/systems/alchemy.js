@@ -770,14 +770,14 @@ export function openAlchemyUI(G) {
     : filteredRecipes.map((r) => {
         const active = r.id === recipe.id;
         const enough = r.learned && (r.mats || []).every((m) => countMaterialInBag(P, m.kind) >= m.qty) && (P.gold || 0) >= (r.gold || 0);
-        return `<button type="button" class="ui-mount-card ${active ? 'selected' : ''}" data-alrec="${r.id}" style="padding:7px 9px;margin-bottom:5px;opacity:${r.learned ? 1 : 0.72}" ${r.learned ? '' : 'data-unlearned="1"'}>
+        return `<button type="button" class="ui-mount-card ${active ? 'selected' : ''}" data-alrec="${r.id}" style="padding:7px 9px;margin-bottom:5px;${r.learned ? '' : 'background:#EDE0B0 !important;'}" ${r.learned ? '' : 'data-unlearned="1"'}>
           <img src="assets/sprites/${r.icon}.png" alt="${r.name}" style="width:36px;height:36px;image-rendering:pixelated">
           <div style="min-width:0;flex:1">
-            <div style="font-size:12.5px;font-weight:800;color:${r.tier === 'cap_than' ? '#b45309' : r.tier === 'su_thi' ? '#7b1fa2' : '#2b1d11'}">${r.name}</div>
-            <div style="font-size:11px;color:#6e4e2e">
+            <div style="font-size:12.5px;font-weight:800;color:${r.tier === 'cap_than' ? '#A31616' : r.tier === 'su_thi' ? '#6A1E9C' : '#3B1E06'}">${r.name}</div>
+            <div style="font-size:11px;color:#4D391F">
               [${r.tierLabel || 'Cơ Bản'}] · Tinh Thần ≥ ${r.minMen} · ${r.gold} LT
             </div>
-            <div style="font-size:10.5px;font-weight:700;color:${!r.learned ? '#991b1b' : enough ? '#1b873f' : '#854d0e'}">
+            <div style="font-size:10.5px;font-weight:700;color:${!r.learned ? '#A31616' : enough ? '#146630' : '#875000'}">
               ${!r.learned ? '🔒 Chưa học (Rơi Boss/Phó Bản/Nhiệm Vụ)' : enough ? '✓ Đủ nguyên liệu' : 'Thiếu nguyên liệu / LT'}
             </div>
           </div>
@@ -816,8 +816,8 @@ export function openAlchemyUI(G) {
   const talentHtml = isDanDe
     ? `<div class="ui-status-banner ui-status-ok">🔥 <b>Thiên Phú Đan Đế</b> (Thiên Sinh Đan Tâm) · Vùng lửa ×2 · +35% Thượng/Cực Phẩm · Mở khóa Thần Đan!</div>`
     : P.alchemyTalentChecked
-      ? `<div class="ui-status-banner" style="background:rgba(20,48,80,0.82);border:1px solid rgba(145,198,242,0.45);color:#dceeff">☯ <b>Đan Sư Cần Cù</b> · Chưa có duyên Thiên Sinh Đan Tâm (vẫn luyện được Trung/Thượng Phẩm khi Tinh Thần &amp; Lò cao).</div>`
-      : `<div class="ui-status-banner" style="background:rgba(24,56,92,0.86);border:1px solid rgba(255,215,102,0.55);color:#eef6ff;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+      ? `<div class="ui-status-banner" style="background:var(--popup-card,#FFFDF4);border:1px solid var(--popup-border,#C29F52);color:var(--popup-sub,#4D391F)">☯ <b>Đan Sư Cần Cù</b> · Chưa có duyên Thiên Sinh Đan Tâm (vẫn luyện được Trung/Thượng Phẩm khi Tinh Thần &amp; Lò cao).</div>`
+      : `<div class="ui-status-banner" style="background:var(--popup-card,#FFFDF4);border:1.5px solid var(--popup-header-border,#A88032);color:var(--popup-text,#1D1409);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
           <span>☯ <b>Khảo Nghiệm Đan Đạo</b> (15% tài khoản mang ẩn mệnh Thiên Sinh Đan Tâm)</span>
           <button type="button" class="ui-btn ui-btn-xs ui-btn-gold" data-alact="awaken" title="${awaken.reasons.join(' | ')}">🔥 Khảo Nghiệm</button>
         </div>`;
@@ -855,12 +855,12 @@ export function openAlchemyUI(G) {
         </div>
         ${talentHtml}
         <div class="ui-scroll" style="display:flex;flex-direction:column;gap:10px">
-          <div style="display:flex;align-items:center;gap:14px;padding:12px;border-radius:6px;background:rgba(16,42,72,0.82);border:1.5px solid rgba(145,198,242,0.48);color:#eef6ff">
-            <img src="assets/sprites/${furnace.sprite}.png" alt="${furnace.name}" style="width:74px;height:74px;object-fit:contain;image-rendering:pixelated;flex-shrink:0">
+          <div style="display:flex;align-items:center;gap:14px;padding:12px;border-radius:4px;background:var(--popup-card,#FFFDF4);border:1.5px solid var(--popup-border,#C29F52);color:var(--popup-text,#1D1409)">
+            <img src="assets/sprites/${furnace.sprite}.png" alt="${furnace.name}" style="width:74px;height:74px;object-fit:contain;image-rendering:pixelated;flex-shrink:0;padding:4px;border-radius:4px;background:var(--popup-slot-bg,#EBD99E);border:1.5px solid var(--popup-slot-border,#9E7B34);filter:drop-shadow(0 1px 1px rgba(30,18,5,0.55))">
             <div style="min-width:0;flex:1">
-              <div style="font-size:15px;font-weight:800;color:#ffe28a">${recipe.name}</div>
-              <div style="font-size:12px;color:#cfe4fa;margin-top:3px">${recipe.desc || ''}</div>
-              <div style="font-size:12px;color:#eef6ff;margin-top:5px"><b>Phí lửa:</b> ${recipe.gold} LT · <b>Tinh Thần yêu cầu:</b> ${recipe.minMen}</div>
+              <div style="font-size:15px;font-weight:800;color:var(--popup-title,#3B1E06)">${recipe.name}</div>
+              <div style="font-size:12px;color:var(--popup-sub,#4D391F);margin-top:3px">${recipe.desc || ''}</div>
+              <div style="font-size:12px;color:var(--popup-text,#1D1409);margin-top:5px"><b>Phí lửa:</b> <b style="color:var(--popup-gold,#875000)">${recipe.gold} LT</b> · <b>Tinh Thần yêu cầu:</b> ${recipe.minMen}</div>
             </div>
           </div>
 
@@ -868,13 +868,13 @@ export function openAlchemyUI(G) {
 
           ${warrior ? `<div class="ui-status-banner ui-status-warn">⚠ <b>Cảnh báo Chiến Sĩ cố luyện đan:</b> Sức Mạnh + Thể Chất (${P.attrs.str + P.attrs.con}) &gt; Tinh Thần + Linh Lực (${P.attrs.men + P.attrs.spi}) hoặc Tinh Thần &lt; ${recipe.minMen}! Lửa rung lắc mạnh, tỷ lệ ra <b>Phế Đan</b> rất cao (60%–85%).</div>` : ''}
 
-          <div style="padding:10px;border-radius:3px;background:#F3E7C9;border:2px solid #b9934c;text-align:center">
+          <div style="padding:10px;border-radius:4px;background:var(--popup-stage-bg,#3A2D1D);border:2px solid var(--popup-stage-border,#B0883B);text-align:center">
             <canvas id="alFlameCanvas" width="420" height="84" style="position:relative;width:100%;max-width:420px;height:auto;display:block;margin:0 auto"></canvas>
           </div>
 
           <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center">
             <button type="button" class="ui-btn ui-btn-gold" id="alBrewBtn" data-alact="start_brew" ${canBrew ? '' : 'disabled'}>🔥 Khai Lò Luyện Đan (4.5s)</button>
-            <button type="button" class="ui-btn ui-btn-danger" id="alHeatBtn" hidden>🔥 GIỮ ĐỂ TĂNG LỬA (hoặc phím Space)</button>
+            <button type="button" class="ui-btn ui-btn-danger" id="alHeatBtn" style="white-space:normal;line-height:1.25" hidden>🔥 GIỮ TĂNG LỬA (Space)</button>
           </div>
 
           ${alchemyLastResult ? `<div class="fg-result-banner ${alchemyLastClass}">${alchemyLastResult}</div>` : ''}

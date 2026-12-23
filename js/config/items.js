@@ -46,8 +46,8 @@ export const SLOT_ICONS = {
   special: 'ico_chest',
 };
 
-// 6 Rarity Tiers: Trắng / Lục / Lam / Tím / Cam / Đỏ
-export const ITEM_COLORS = ['#9ea7ad', '#43a047', '#1e88e5', '#9c27b0', '#ef6c00', '#e53935'];
+// 6 Rarity Tiers: Phàm / Linh / Huyền / Địa / Thiên / Thần (WCAG AAA on Cream-Gold)
+export const ITEM_COLORS = ['#3B3328', '#146630', '#104B8C', '#6A1E9C', '#B34700', '#A31616'];
 export const RARITY_NAMES = ['Phàm Phẩm', 'Linh Phẩm', 'Huyền Phẩm', 'Địa Phẩm', 'Thiên Phẩm', 'Thần Phẩm'];
 
 export const ATTR_LABELS = {

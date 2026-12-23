@@ -399,14 +399,14 @@ export function openForgeUI(G, preselectId = null) {
     ? Object.entries(curStats).map(([k, v]) => {
       const lbl = { atk: 'Công', skillAtk: 'Công Kỹ', def: 'Thủ', hp: 'HP', mp: 'Nội Năng', guard: 'Cương Khí', crit: 'Bạo Kích%', spd: 'Tốc Chạy' }[k] || k;
       const nv = nextStats ? nextStats[k] : v;
-      return `<div class="ui-combat-cell"><span>${lbl}</span><span><b>+${v}</b>${nv > v ? ` → <strong style="color:#1b873f">+${nv}</strong>` : ''}</span></div>`;
+      return `<div class="ui-combat-cell"><span>${lbl}</span><span><b>+${v}</b>${nv > v ? ` → <strong style="color:#146630">+${nv}</strong>` : ''}</span></div>`;
     }).join('')
     : '';
 
   const listHtml = list.length === 0
     ? '<div style="font-size:12.5px;color:#7c5e3c;padding:12px">Chưa có trang bị nào để cường hóa.</div>'
     : list.map(({ item, equipped }) => {
-      const col = ITEM_COLORS[item.t] || '#9ea7ad';
+      const col = ITEM_COLORS[item.t] || '#3B3328';
       const enh = item.enh || 0;
       const active = selItem && item.id === selItem.id;
       return `<button type="button" class="ui-mount-card ${active ? 'selected' : ''}" data-fgsel="${item.id}" style="padding:7px 9px;margin-bottom:6px">

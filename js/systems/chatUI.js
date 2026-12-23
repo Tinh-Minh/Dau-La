@@ -35,7 +35,7 @@ export function openFullChatPage(G, initialChannel = 'world') {
           let cardHtml = '';
           if (m.itemCard) {
             const c = m.itemCard;
-            const col = ITEM_COLORS[c.tier || 0] || '#ffd740';
+            const col = ITEM_COLORS[c.tier || 0] || '#875000';
             const isMine = m.senderId === uid;
             cardHtml = `<div class="ui-city-item" style="margin-top:6px;border-left:3px solid ${col};background:#F3E7C9">
               <div class="ui-city-info">
@@ -50,7 +50,7 @@ export function openFullChatPage(G, initialChannel = 'world') {
           const cls = m.channel === 'system' ? 'sys' : m.channel === 'trade' ? 'trd' : '';
           return `<div class="ui-chat-msg ${cls}">
             <div style="display:flex;justify-content:space-between;gap:8px;font-size:11px;color:#524331;margin-bottom:2px">
-              <b style="color:${m.channel === 'system' ? '#ffd54f' : m.channel === 'trade' ? '#80cbc4' : '#f4ece0'}">${escapeHtml(m.sender)}</b>
+              <b style="color:${m.channel === 'system' ? '#7C1D12' : m.channel === 'trade' ? '#104B8C' : '#3B1E06'}">${escapeHtml(m.sender)}</b>
               <span>[${tStr}]</span>
             </div>
             <div style="font-size:13px;line-height:1.45">${escapeHtml(m.text)}</div>
@@ -62,7 +62,7 @@ export function openFullChatPage(G, initialChannel = 'world') {
       ? `<div class="ui-inspector-empty">Túi đồ đang trống — không có vật phẩm để rao bán.</div>`
       : G.P.bag.map((it, i) => {
           const ref = getMarketPrice(it) * (it.stack || 1);
-          const col = ITEM_COLORS[it.t || 0] || '#f4ece0';
+          const col = ITEM_COLORS[it.t || 0] || '#3B3328';
           return `<div class="ui-city-item" style="border-left:3px solid ${col}">
             <div class="ui-city-info">
               <div class="ui-city-name" style="color:${col}">${escapeHtml(it.n)}${it.enh ? ` +${it.enh}` : ''}${(it.stack || 1) > 1 ? ` ×${it.stack}` : ''}</div>

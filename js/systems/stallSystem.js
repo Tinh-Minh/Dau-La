@@ -346,7 +346,7 @@ export function openStallUI(G) {
     const stagedHtml = !st.items.length
       ? `<div class="ui-inspector-empty">Chưa bày món nào.<br><span style="font-size:12px">Chọn vật phẩm từ cột giữa để đưa lên sạp (tối đa 8 món).</span></div>`
       : st.items.map((e) => {
-          const col = ITEM_COLORS[e.item.t || 0] || '#f4ece0';
+          const col = ITEM_COLORS[e.item.t || 0] || '#3B3328';
           const ratio = Math.round((e.price / Math.max(1, e.marketRef)) * 100);
           const hint = ratio <= 105 ? '🟢 Dễ bán ngay' : ratio <= 135 ? '🟡 Khách mặc cả' : '🔴 Hét giá';
           return `<div class="ui-city-item" style="border-left:3px solid ${col}">
@@ -367,7 +367,7 @@ export function openStallUI(G) {
       : G.P.bag.map((it, i) => {
           const brk = getRegionalPriceBreakdown(it, curRegionId, G.P, G.worldClock);
           const mRef = brk.unit * (it.stack || 1);
-          const col = ITEM_COLORS[it.t || 0] || '#f4ece0';
+          const col = ITEM_COLORS[it.t || 0] || '#3B3328';
           const pctBadge = brk.pctDiff !== 0
             ? `<span style="color:${brk.pctDiff > 0 ? '#1b873f' : '#b71c1c'};font-weight:700"> (${brk.pctDiff > 0 ? '+' : ''}${brk.pctDiff}%)</span>`
             : '';

@@ -430,7 +430,7 @@ export function openArenaModal(G) {
           Chưa có trận biểu diễn nào đang mở kèo.<br>
           Triệu tập 2 Cao Thủ lên Lôi Đài Thiên Thành để mở <b>15 giây đặt cược</b> rồi xem giao chiến trực tiếp!
           <div style="margin-top:12px">
-            <button type="button" class="ui-btn ui-btn-gold" data-act="open_bet">📣 Mở Trận Đấu &amp; Kèo Cược Mới (15s)</button>
+            <button type="button" class="ui-btn ui-btn-gold" data-act="open_bet" style="white-space:normal;max-width:100%;line-height:1.25">📣 Mở Trận &amp; Kèo Mới (15s)</button>
           </div>
         </div>`;
     } else if (A.mode === 'bet_open' && A.specA && A.specB) {

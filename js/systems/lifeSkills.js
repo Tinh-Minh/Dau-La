@@ -60,7 +60,7 @@ export const FISHING_RODS = [
     zoneMult: 1.0,
     rareBonus: 0,
     escapeReduce: 0,
-    color: '#d7ccc8',
+    color: '#3B3328',
     desc: 'Cần trúc mộc mạc mặc định. Tốc độ & vùng xanh chuẩn.',
   },
   {
@@ -74,7 +74,7 @@ export const FISHING_RODS = [
     zoneMult: 1.22,
     rareBonus: 0.06,
     escapeReduce: 0.30,
-    color: '#81c784',
+    color: '#146630',
     desc: 'Giảm -14% tốc độ thanh câu, +22% độ rộng vùng xanh, -30% tuột cá.',
   },
   {
@@ -88,7 +88,7 @@ export const FISHING_RODS = [
     zoneMult: 1.38,
     rareBonus: 0.14,
     escapeReduce: 0.55,
-    color: '#4dd0e1',
+    color: '#104B8C',
     desc: 'Giảm -24% tốc độ thanh câu, +38% vùng xanh, +14% gặp cá hiếm & -55% tuột cá.',
   },
   {
@@ -102,7 +102,7 @@ export const FISHING_RODS = [
     zoneMult: 1.55,
     rareBonus: 0.24,
     escapeReduce: 0.75,
-    color: '#ffd54f',
+    color: '#B34700',
     desc: 'Thần cần: -34% tốc độ, +55% vùng xanh, +24% cá quý/rương báu & -75% tuột cá!',
   },
 ];
@@ -112,7 +112,7 @@ export const FISH_SPECIES = [
     id: 'fish_gold_carp',
     name: 'Cá Chép Vàng',
     rarityLabel: 'Thường',
-    color: '#ffe082',
+    color: '#875000',
     weight: 46,
     speed: 0.72,
     zoneWidth: 0.34,
@@ -125,7 +125,7 @@ export const FISH_SPECIES = [
     id: 'fish_ice_trout',
     name: 'Cá Hồi Băng',
     rarityLabel: 'Khá',
-    color: '#80deea',
+    color: '#104B8C',
     weight: 30,
     speed: 1.12,
     zoneWidth: 0.25,
@@ -138,7 +138,7 @@ export const FISH_SPECIES = [
     id: 'fish_spirit_koi',
     name: 'Cá Koi Linh Thủy',
     rarityLabel: 'Quý Hiếm',
-    color: '#ff8a80',
+    color: '#A31616',
     weight: 17,
     speed: 1.54,
     zoneWidth: 0.18,
@@ -151,7 +151,7 @@ export const FISH_SPECIES = [
     id: 'treasure_chest',
     name: 'Rương Báu Đáy Hồ',
     rarityLabel: 'Kỳ Ngộ',
-    color: '#ffd54f',
+    color: '#B34700',
     weight: 7,
     speed: 1.92,
     zoneWidth: 0.13,
@@ -240,12 +240,12 @@ export function openRodShopUI(G, discount = 1.0) {
       const st = rod.price > 0 ? getShopStockEntry(G.P, 'rod_shop', rod.id, rod.maxStock || 2, rod.restockSec || 240) : null;
       const stockTxt = st
         ? (st.outOfStock
-            ? `<span style="color:#ff9e98">Hết hàng · Làm mới sau ${formatRestockCountdown(st.remSec)}</span>`
+            ? `<span style="color:#A31616;font-weight:700">Hết hàng · Làm mới sau ${formatRestockCountdown(st.remSec)}</span>`
             : `Kho: <b>${st.stock}/${st.maxStock}</b>${st.remSec > 0 ? ` · Làm mới: ${formatRestockCountdown(st.remSec)}` : ''}`)
         : 'Cần mặc định (vô hạn)';
       return `<div class="ui-city-item" style="border-left:3px solid ${rod.color}">
         <div class="ui-city-info">
-          <div class="ui-city-name" style="color:${rod.color}">${rod.name} ${isEq ? '· <span style="color:#7bf0a8;font-size:11.5px">(Đang dùng)</span>' : inBag ? '· <span style="color:#ffe082;font-size:11.5px">(Có trong túi)</span>' : ''}</div>
+          <div class="ui-city-name" style="color:${rod.color}">${rod.name} ${isEq ? '· <span style="color:#146630;font-size:11.5px;font-weight:700">(Đang dùng)</span>' : inBag ? '· <span style="color:#875000;font-size:11.5px;font-weight:700">(Có trong túi)</span>' : ''}</div>
           <div class="ui-city-sub">${rod.desc}</div>
           <div class="ui-city-sub" style="margin-top:2px">${stockTxt}</div>
         </div>

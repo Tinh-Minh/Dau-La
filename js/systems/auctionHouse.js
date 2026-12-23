@@ -226,7 +226,7 @@ export function openAuctionHouseUI(G) {
     const ci = getWorldClockInfo(G.worldClock);
 
     const lotsHtml = st.lots.map((l) => {
-      const col = ITEM_COLORS[l.item.t || 0] || '#f4ece0';
+      const col = ITEM_COLORS[l.item.t || 0] || '#3B3328';
       const step = Math.max(15, Math.round(l.startBid * 0.15));
       const nextBid = l.currentBid + step;
       return `<div class="ui-city-item" style="border-left:3px solid ${col};flex-direction:column;align-items:stretch;gap:5px">

@@ -27,11 +27,11 @@ export const GIFT_LIMIT_PER_CYCLE = 5;
 export const GIFT_CYCLE_MS = 5 * 60 * 1000; // 5 minutes real-time cycle
 
 export const AFFINITY_TIERS = [
-  { min: 0, max: 99, id: 'stranger', label: 'Người Lạ', color: '#b0bec5', perk: 'Chưa có ưu đãi' },
-  { min: 100, max: 299, id: 'acquaintance', label: 'Quen Biết', color: '#80deea', perk: 'Mở thêm lời thoại thân thiện' },
-  { min: 300, max: 599, id: 'close', label: 'Thân Thiết', color: '#69f0ae', perk: 'Giảm 10% giá mua bán & mở thoại tâm sự' },
-  { min: 600, max: 899, id: 'confidant', label: 'Tri Kỷ', color: '#ffd54f', perk: 'Thỉnh thoảng tặng quà đáp lễ & bí kíp nhỏ' },
-  { min: 900, max: 1000, id: 'soulmate', label: 'Tâm Đầu Ý Hợp', color: '#ff80ab', perk: 'Mở khóa quyền Kết Đạo Lữ (Giai đoạn 5)!' },
+  { min: 0, max: 99, id: 'stranger', label: 'Người Lạ', color: '#4D391F', perk: 'Chưa có ưu đãi' },
+  { min: 100, max: 299, id: 'acquaintance', label: 'Quen Biết', color: '#104B8C', perk: 'Mở thêm lời thoại thân thiện' },
+  { min: 300, max: 599, id: 'close', label: 'Thân Thiết', color: '#146630', perk: 'Giảm 10% giá mua bán & mở thoại tâm sự' },
+  { min: 600, max: 899, id: 'confidant', label: 'Tri Kỷ', color: '#875000', perk: 'Thỉnh thoảng tặng quà đáp lễ & bí kíp nhỏ' },
+  { min: 900, max: 1000, id: 'soulmate', label: 'Tâm Đầu Ý Hợp', color: '#A31616', perk: 'Mở khóa quyền Kết Đạo Lữ (Giai đoạn 5)!' },
 ];
 
 export const NPC_PROFILES = {

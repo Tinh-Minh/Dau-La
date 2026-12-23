@@ -18,8 +18,8 @@ export function openRemotePlayerMenu(G, rp) {
   const selfId = getSelfPlayerId(G);
   const mySafe = !!(G.isSafe?.() || inCity(G.P.x, G.P.y));
   const pkBadge = rp.pkMode === 'pk'
-    ? '<span style="color:#ff8a80;font-weight:800">● Chế độ PK</span>'
-    : '<span style="color:#86efac;font-weight:700">● Hòa Bình</span>';
+    ? '<span style="color:#A31616;font-weight:800">● Chế độ PK</span>'
+    : '<span style="color:#146630;font-weight:700">● Hòa Bình</span>';
   const hpPct = Math.max(0, Math.min(100, Math.round(((rp.hp || 0) / Math.max(1, rp.mhp || 1)) * 100)));
 
   const html = `
@@ -27,24 +27,24 @@ export function openRemotePlayerMenu(G, rp) {
       <div class="ui-panel" style="padding:10px">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
           <div>
-            <div style="font-size:15px;font-weight:800;color:#ffe39c">${esc(rp.name)}</div>
-            <div style="font-size:11.5px;color:#cbd5e1">Lv.${rp.lv || 1} · ${esc(rp.realm || 'Phàm Nhân')} · ${esc(rp.soulName || 'Tán Tu')}</div>
-            ${rp.sectName ? `<div style="font-size:11px;color:#7dd3fc">Sơn môn: ${esc(rp.sectName)}</div>` : ''}
+            <div style="font-size:15px;font-weight:800;color:#3B1E06">${esc(rp.name)}</div>
+            <div style="font-size:11.5px;color:#4D391F">Lv.${rp.lv || 1} · ${esc(rp.realm || 'Phàm Nhân')} · ${esc(rp.soulName || 'Tán Tu')}</div>
+            ${rp.sectName ? `<div style="font-size:11px;color:#104B8C;font-weight:700">Sơn môn: ${esc(rp.sectName)}</div>` : ''}
           </div>
           <div style="text-align:right;font-size:11px">
             <div>${pkBadge}</div>
-            <div style="color:#fde68a">ĐH: ${Number(rp.daoHanh || 0).toLocaleString('vi-VN')}</div>
+            <div style="color:#875000;font-weight:700">ĐH: ${Number(rp.daoHanh || 0).toLocaleString('vi-VN')}</div>
           </div>
         </div>
-        <div style="margin-top:6px;background:rgba(0,0,0,0.4);border-radius:6px;height:10px;overflow:hidden;border:1px solid rgba(255,255,255,0.2)">
-          <div style="height:100%;width:${hpPct}%;background:linear-gradient(90deg,#ef4444,#22c55e)"></div>
+        <div style="margin-top:6px;background:var(--popup-track-bg,#E2CE8A);border-radius:3px;height:10px;overflow:hidden;border:1px solid var(--popup-slot-border,#9E7B34)">
+          <div style="height:100%;width:${hpPct}%;background:linear-gradient(90deg,#B32424,#1B7A3B)"></div>
         </div>
-        <div style="font-size:10.5px;color:#cbd5e1;text-align:right;margin-top:2px">HP: ${rp.hp || 0} / ${rp.mhp || 100}</div>
+        <div style="font-size:10.5px;color:#4D391F;font-weight:700;text-align:right;margin-top:2px">HP: ${rp.hp || 0} / ${rp.mhp || 100}</div>
       </div>
 
       <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px">
         <button type="button" class="ui-btn ui-btn-gold" data-rp-act="duel">⚔️ Mời Tỉ Thí (1v1)</button>
-        <button type="button" class="ui-btn ui-btn-crimson" data-rp-act="pk">${G.pkMode === 'pk' ? '🕊 Tắt PK Đỏ' : '💀 Bật PK Đỏ'}</button>
+        <button type="button" class="ui-btn ui-btn-danger" data-rp-act="pk">${G.pkMode === 'pk' ? '🕊 Tắt PK Đỏ' : '💀 Bật PK Đỏ'}</button>
         <button type="button" class="ui-btn ui-btn-jade" data-rp-act="party">👥 Mời Tổ Đội</button>
         <button type="button" class="ui-btn ui-btn-sec" data-rp-act="trade">⚖️ Giao Dịch</button>
         <button type="button" class="ui-btn ui-btn-sec" data-rp-act="friend">🤝 Kết Bạn</button>
@@ -52,14 +52,14 @@ export function openRemotePlayerMenu(G, rp) {
       </div>
 
       <div class="ui-panel" style="padding:8px">
-        <div style="font-size:11px;font-weight:700;color:#fde68a;margin-bottom:4px">💬 Nhắn mật cho ${esc(rp.name)}</div>
+        <div style="font-size:11px;font-weight:700;color:#3B1E06;margin-bottom:4px">💬 Nhắn mật cho ${esc(rp.name)}</div>
         <div style="display:flex;gap:6px">
           <input id="rpWhisperInput" class="ui-input" placeholder="Nhập lời nhắn..." maxlength="120" style="flex:1">
           <button type="button" class="ui-btn ui-btn-gold" data-rp-act="whisper">Gửi</button>
         </div>
       </div>
 
-      ${mySafe ? '<div style="font-size:10.5px;color:#93c5fd;text-align:center">ℹ Đang trong vùng an toàn (thành): chỉ có thể Tỉ Thí 1v1, không PK Đỏ.</div>' : ''}
+      ${mySafe ? '<div style="font-size:10.5px;color:#104B8C;font-weight:700;text-align:center">ℹ Đang trong vùng an toàn (thành): chỉ có thể Tỉ Thí 1v1, không PK Đỏ.</div>' : ''}
     </div>
   `;
 
@@ -157,8 +157,8 @@ export function openIncomingDuelPrompt(G, payload) {
     theme: 'ink',
     bodyHtml: `
       <div style="text-align:center;display:flex;flex-direction:column;gap:10px;padding:12px">
-        <div style="font-size:14px;color:#fff5d6"><b>${esc(payload.fromName)}</b> (Lv.${payload.fromLv || 1}) muốn Tỉ Thí với bạn!</div>
-        <div style="font-size:11.5px;color:#cbd5e1">Thua trận Tỉ Thí không rớt đồ, không mất tu vi.</div>
+        <div style="font-size:14px;color:#1D1409"><b>${esc(payload.fromName)}</b> (Lv.${payload.fromLv || 1}) muốn Tỉ Thí với bạn!</div>
+        <div style="font-size:11.5px;color:#4D391F">Thua trận Tỉ Thí không rớt đồ, không mất tu vi.</div>
         <div style="display:flex;gap:8px;justify-content:center">
           <button type="button" class="ui-btn ui-btn-gold" id="duelAcceptBtn">⚔️ Nhận lời</button>
           <button type="button" class="ui-btn ui-btn-sec" id="duelDeclineBtn">Từ chối</button>
@@ -203,7 +203,7 @@ export function openIncomingPartyPrompt(G, payload) {
     theme: 'ink',
     bodyHtml: `
       <div style="text-align:center;display:flex;flex-direction:column;gap:10px;padding:12px">
-        <div style="font-size:14px;color:#fff5d6"><b>${esc(payload.fromName)}</b> (Lv.${payload.fromLv || 1}) mời bạn vào Tổ Đội!</div>
+        <div style="font-size:14px;color:#1D1409"><b>${esc(payload.fromName)}</b> (Lv.${payload.fromLv || 1}) mời bạn vào Tổ Đội!</div>
         <div style="display:flex;gap:8px;justify-content:center">
           <button type="button" class="ui-btn ui-btn-jade" id="partyAcceptBtn">Đồng ý</button>
           <button type="button" class="ui-btn ui-btn-sec" id="partyDeclineBtn">Từ chối</button>
@@ -237,3 +237,4 @@ export function openIncomingPartyPrompt(G, payload) {
     },
   });
 }
+

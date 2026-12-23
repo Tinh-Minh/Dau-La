@@ -16,11 +16,11 @@ export { SECT_W, SECT_H, SECT_LOCS, getSectColliders };
 export const SECT_OVERWORLD_GATE = { x: 1740, y: 520, r: 82, name: 'Sơn Môn Đỉnh Linh Sơn' };
 
 export const DISCIPLE_QUALITIES = [
-  { id: 'mortal', label: 'Phàm Phẩm', color: '#eceff1', weight: 45, trainMult: 1.0, sprite: 'disciple_mortal', talent: 'Cần Cù Tạp Dịch' },
-  { id: 'spirit', label: 'Linh Phẩm', color: '#69f0ae', weight: 30, trainMult: 1.4, sprite: 'disciple_spirit', talent: 'Linh Căn Thanh Thuần' },
-  { id: 'earth', label: 'Địa Phẩm', color: '#4fc3f7', weight: 16, trainMult: 1.8, sprite: 'disciple_earth', talent: 'Địa Mạch Kiếm Cốt' },
-  { id: 'heaven', label: 'Thiên Phẩm', color: '#ce93d8', weight: 7, trainMult: 2.3, sprite: 'disciple_heaven', talent: 'Kiếm Tâm Thông Minh' },
-  { id: 'saint', label: 'Thánh Phẩm', color: '#ff7043', weight: 2, trainMult: 3.0, sprite: 'disciple_saint', talent: 'Tuyệt Thế Thiên Kiêu' },
+  { id: 'mortal', label: 'Phàm Phẩm', color: '#3B3328', weight: 45, trainMult: 1.0, sprite: 'disciple_mortal', talent: 'Cần Cù Tạp Dịch' },
+  { id: 'spirit', label: 'Linh Phẩm', color: '#146630', weight: 30, trainMult: 1.4, sprite: 'disciple_spirit', talent: 'Linh Căn Thanh Thuần' },
+  { id: 'earth', label: 'Địa Phẩm', color: '#104B8C', weight: 16, trainMult: 1.8, sprite: 'disciple_earth', talent: 'Địa Mạch Kiếm Cốt' },
+  { id: 'heaven', label: 'Thiên Phẩm', color: '#6A1E9C', weight: 7, trainMult: 2.3, sprite: 'disciple_heaven', talent: 'Kiếm Tâm Thông Minh' },
+  { id: 'saint', label: 'Thánh Phẩm', color: '#A31616', weight: 2, trainMult: 3.0, sprite: 'disciple_saint', talent: 'Tuyệt Thế Thiên Kiêu' },
 ];
 
 export const SECT_ROLES = [
@@ -438,7 +438,7 @@ export function openSectModal(G, initialTab = 'overview') {
         <div style="font-size:13px;color:#524331;line-height:1.5;margin-bottom:10px">
           Tự đặt tên Tông Môn, chiêu mộ đệ tử từ Phàm Phẩm đến Thánh Phẩm, xây dựng công trình, truyền dạy võ công và mở Đan Phòng đệ tử!
         </div>
-        <div style="font-size:13px;font-weight:700;color:${check.ok ? '#69f0ae' : '#ef9a9a'};margin-bottom:12px">
+        <div style="font-size:13px;font-weight:700;color:${check.ok ? '#146630' : '#A31616'};margin-bottom:12px">
           ${check.ok ? '✅ Đủ điều kiện Khai Sơn! (Phí lập phái: 800 Linh Thạch)' : `⚠️ ${check.reason}`}
         </div>
         <div style="display:grid;gap:10px;margin-bottom:14px">

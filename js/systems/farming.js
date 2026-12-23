@@ -475,11 +475,11 @@ export function openSeedShopUI(G, discount = 1.0, onBack = null) {
       const restockSec = c.branch === 'herb' ? (c.seedPrice >= 110 ? 240 : 150) : 90;
       const st = getShopStockEntry(G.P, 'seed_shop', c.id, maxStock, restockSec);
       const stockTxt = st.outOfStock
-        ? `<span style="color:#ff9e98">Hết hàng · Làm mới: ${formatRestockCountdown(st.remSec)}</span>`
+        ? `<span style="color:#A31616;font-weight:700">Hết hàng · Làm mới: ${formatRestockCountdown(st.remSec)}</span>`
         : `Kho: <b>${st.stock}/${st.maxStock}</b>${st.remSec > 0 ? ` · Làm mới: ${formatRestockCountdown(st.remSec)}` : ''}`;
-      return `<div class="ui-city-item" style="border-left:3px solid ${c.branch === 'herb' ? '#26a69a' : '#ffb300'}">
+      return `<div class="ui-city-item" style="border-left:3px solid ${c.branch === 'herb' ? '#146630' : '#875000'}">
         <div class="ui-city-info">
-          <div class="ui-city-name">${c.name} <span style="font-size:11.5px;color:#9bd6ff">(Có: ${owned})</span></div>
+          <div class="ui-city-name">${c.name} <span style="font-size:11.5px;color:#104B8C;font-weight:700">(Có: ${owned})</span></div>
           <div class="ui-city-sub">${c.desc}</div>
           <div class="ui-city-sub">${stockTxt}</div>
         </div>
@@ -544,7 +544,7 @@ export function openPlotActionModal(G, plotIdx) {
       const listHtml = avail.length
         ? avail.map((c) => `<div class="ui-city-item">
             <div class="ui-city-info">
-              <div class="ui-city-name">${c.name} <span style="font-size:11px;color:#9bd6ff">(${c.branch === 'herb' ? 'Dược Liệu' : 'Nông Sản'})</span></div>
+              <div class="ui-city-name">${c.name} <span style="font-size:11px;color:#104B8C;font-weight:700">(${c.branch === 'herb' ? 'Dược Liệu' : 'Nông Sản'})</span></div>
               <div class="ui-city-sub">Thời gian lớn: <b>${c.growSec}s</b> · Đang có: <b>${getTotalSeedCount(G.P, c.id)}</b> hạt</div>
             </div>
             <button type="button" class="ui-btn ui-btn-xs ui-btn-jade plant-seed-btn" data-id="${c.id}">${plot.state === 'empty' ? '⛏️ Cuốc & Gieo' : '🌱 Gieo hạt'}</button>
@@ -566,25 +566,25 @@ export function openPlotActionModal(G, plotIdx) {
       const prog = getPlotProgress(plot);
       const dInfo = plot.disease ? CROP_DISEASES[plot.disease] : null;
       const stageNames = ['Hạt Mầm (1/4)', 'Cây Non (2/4)', 'Ra Hoa (3/4)', 'Chín Rộ Phát Sáng (4/4)!'];
-      const hCol = prog.health >= 80 ? '#7bf0a8' : (prog.health >= 50 ? '#ffe082' : '#ff9e98');
+      const hCol = prog.health >= 80 ? '#146630' : (prog.health >= 50 ? '#B34700' : '#A31616');
       bodyHtml = `
         <section class="ui-panel" style="max-width:620px;margin:0 auto">
           <div class="ui-panel-title">🌿 ${def ? def.name : 'Cây Trồng'} — ${stageNames[prog.stage]}</div>
           <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:6px;flex-wrap:wrap;gap:6px">
             <span>Sức khỏe cây: <b style="color:${hCol}">${prog.health}/100</b></span>
-            <span>Đất: ${plot.watered ? '<b style="color:#9bd6ff">💧 Đã tưới (-30% TG)</b>' : 'Khô ráo'} · ${plot.fertilized ? '<b style="color:#ffe082">✨ Đã bón phân (+Hiếm)</b>' : 'Chưa bón phân'}</span>
+            <span>Đất: ${plot.watered ? '<b style="color:#104B8C">💧 Đã tưới (-30% TG)</b>' : 'Khô ráo'} · ${plot.fertilized ? '<b style="color:#875000">✨ Đã bón phân (+Hiếm)</b>' : 'Chưa bón phân'}</span>
           </div>
           ${dInfo ? `<div class="ui-status-banner ui-status-warn" style="margin-bottom:8px"><b>${dInfo.label}:</b> ${dInfo.desc}</div>` : ''}
-          ${plot.weedy ? `<div style="font-size:12px;color:#ffe082;margin-bottom:8px">🌾 Có cỏ dại mọc chen — làm giảm 15% tốc độ lớn!</div>` : ''}
-          <div style="background:rgba(12,30,56,0.72);border:1px solid rgba(132,188,235,0.42);border-radius:4px;height:16px;overflow:hidden;margin-bottom:12px">
-            <div style="width:${Math.round(prog.progress * 100)}%;height:100%;background:linear-gradient(90deg,#4caf50,#ffd54f)"></div>
+          ${plot.weedy ? `<div style="font-size:12px;color:#B34700;font-weight:700;margin-bottom:8px">🌾 Có cỏ dại mọc chen — làm giảm 15% tốc độ lớn!</div>` : ''}
+          <div style="background:var(--popup-track-bg,#E2CE8A);border:1px solid var(--popup-slot-border,#9E7B34);border-radius:3px;height:16px;overflow:hidden;margin-bottom:12px">
+            <div style="width:${Math.round(prog.progress * 100)}%;height:100%;background:linear-gradient(90deg,#1B7A3B,#A66300)"></div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
             ${(!plot.watered || plot.disease === 'drought') && !prog.ready ? '<button type="button" id="farmWaterBtn" class="ui-btn ui-btn-gold">💧 Tưới Nước (-30% TG)</button>' : ''}
             ${plot.disease && plot.disease !== 'drought' ? `<button type="button" id="farmCureBtn" class="ui-btn ui-btn-danger">🧪 Chữa ${dInfo.label} (${dInfo.cureCost} LT)</button>` : ''}
             ${plot.weedy ? '<button type="button" id="farmWeedBtn" class="ui-btn ui-btn-sec">🌿 Làm Cỏ (Miễn phí)</button>' : ''}
             ${!plot.fertilized && !prog.ready ? '<button type="button" id="farmFertBtn" class="ui-btn ui-btn-sec">✨ Bón Phân (25 LT · +Hiếm)</button>' : ''}
-            ${prog.ready ? '<button type="button" id="farmHarvestBtn" class="ui-btn ui-btn-jade" style="flex:1">✨ Thu Hoạch Ngay!</button>' : `<div style="width:100%;text-align:center;font-size:13px;color:#ffe082;padding-top:6px">⏳ Còn <b>${prog.remSec}</b> giây nữa chín</div>`}
+            ${prog.ready ? '<button type="button" id="farmHarvestBtn" class="ui-btn ui-btn-jade" style="flex:1">✨ Thu Hoạch Ngay!</button>' : `<div style="width:100%;text-align:center;font-size:13px;color:#875000;font-weight:700;padding-top:6px">⏳ Còn <b>${prog.remSec}</b> giây nữa chín</div>`}
           </div>
         </section>
       `;

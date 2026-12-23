@@ -268,7 +268,7 @@ export function openMartialArtsModal(G) {
                    <div style="font-size:12.5px;font-weight:700;color:#1F1912;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${sk.n}</div>
                    <div style="font-size:10.5px;color:#524331">MP ${sk.c || 0} · CD ${sk.cd || 0}s</div>
                  </div>`
-              : `<span style="font-size:11.5px;color:#64748b">${idx === 6 ? 'Ô Tuyệt Kỹ (Trống)' : 'Ô Trống'}</span>`}
+              : `<span style="font-size:11.5px;color:#4D391F">${idx === 6 ? 'Ô Tuyệt Kỹ (Trống)' : 'Ô Trống'}</span>`}
           </div>
           ${sk ? `<button type="button" class="ui-btn ui-btn-xs ui-btn-sec ma-unequip" data-slot="${idx}">Tháo</button>` : ''}
         </div>`;
@@ -286,7 +286,7 @@ export function openMartialArtsModal(G) {
           <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1">
             <img src="assets/sprites/${sk.icon || 'skicon_slash'}.png" style="width:30px;height:30px;image-rendering:pixelated;flex-shrink:0">
             <div style="min-width:0">
-              <div style="font-size:12.5px;font-weight:700;color:${f ? f.c : '#ffd740'}">${sk.n} <small style="color:#524331">(${f ? f.n : (sk.rarity || 'Công Pháp')})</small></div>
+              <div style="font-size:12.5px;font-weight:700;color:#3B1E06">${sk.n} <small style="color:#4D391F">(${f ? f.n : (sk.rarity || 'Công Pháp')})</small></div>
               <div style="font-size:11px;color:#524331">MP ${sk.c || 0} · CD ${sk.cd || 0}s · ${sk.rangeLabel || `Tầm ${sk.range || sk.r || 180}px`}</div>
             </div>
           </div>
@@ -309,19 +309,19 @@ export function openMartialArtsModal(G) {
               <button type="button" class="ui-btn ui-btn-xs ui-btn-danger ma-forget" data-id="${p.id}">Quên</button>
             </div>`;
           }).join('')
-        : '<div style="font-size:12px;color:#78909c;padding:6px">Chưa học kỹ năng Bị Động nào.</div>';
+        : '<div style="font-size:12px;color:#4D391F;padding:6px">Chưa học kỹ năng Bị Động nào.</div>';
 
       const detailHtml = selDef ? (() => {
         const f = FACTION_BY_ID[selDef.factionId];
         const risk = (selDef.element || selDef.alignment || selDef.bodyHarm)
           ? evaluateManualRisk(P, G.sp, selDef)
           : { risky: false, reasons: [] };
-        return `<div style="display:flex;flex-direction:column;gap:8px;padding:10px;border-radius:3px;background:#F3E7C9;border:1px solid rgba(255,217,125,0.28)">
+        return `<div style="display:flex;flex-direction:column;gap:8px;padding:10px;border-radius:4px;background:var(--popup-card,#FFFDF4);border:1px solid var(--popup-border,#C29F52)">
           <div style="display:flex;align-items:center;gap:10px">
-            <img src="assets/sprites/${selDef.icon || 'skicon_slash'}.png" style="width:44px;height:44px;image-rendering:pixelated;border-radius:3px;border:1.5px solid #ffd97d;background:#F3E7C9;padding:4px">
+            <img src="assets/sprites/${selDef.icon || 'skicon_slash'}.png" style="width:44px;height:44px;image-rendering:pixelated;border-radius:4px;border:1.5px solid var(--popup-slot-border,#9E7B34);background:var(--popup-slot-bg,#EBD99E);filter:drop-shadow(0 1px 1px rgba(30,18,5,0.55));padding:4px">
             <div style="min-width:0">
-              <div style="font-size:14px;font-weight:800;color:${f ? f.c : '#ffd97d'}">${selDef.n}</div>
-              <div style="font-size:11.5px;color:#1B5599">${selDef.kind === 'passive' ? '🪷 Bị Động' : '⚔️ Chủ Động'} · ${f ? f.n : 'Công Pháp Rải Rác / Thần Thánh'}</div>
+              <div style="font-size:14px;font-weight:800;color:#3B1E06">${selDef.n}</div>
+              <div style="font-size:11.5px;color:#104B8C">${selDef.kind === 'passive' ? '🪷 Bị Động' : '⚔️ Chủ Động'} · ${f ? f.n : 'Công Pháp Rải Rác / Thần Thánh'}</div>
             </div>
           </div>
           <div style="font-size:12px;color:#1F1912;line-height:1.45">${selDef.desc || 'Tuyệt học thượng cổ.'}</div>
@@ -341,12 +341,12 @@ export function openMartialArtsModal(G) {
         ? unlearnedManuals.slice(0, 40).map((m) => `
             <div class="ui-city-item" data-sel-skill="${m.id}">
               <div class="ui-city-info">
-                <div class="ui-city-name" style="color:${m.isDivine ? '#ffd740' : '#80deea'};font-size:12px">${m.isDivine ? '🌟 ' : '📜 '}${m.n}</div>
+                <div class="ui-city-name" style="color:${m.isDivine ? '#A31616' : '#104B8C'};font-size:12px">${m.isDivine ? '🌟 ' : '📜 '}${m.n}</div>
                 <div class="ui-city-sub">${m.element || 'Linh khí'} · ${m.kind === 'passive' ? 'Bị Động' : `CD ${m.cd || 0}s`}</div>
               </div>
               <button type="button" class="ui-btn ui-btn-xs ui-btn-jade ma-learn" data-id="${m.id}">+ Học</button>
             </div>`).join('')
-        : '<div style="font-size:12px;color:#78909c;padding:6px">Chưa có bí kíp chưa học trong kho (săn Boss, Phó Bản, Nhiệm Vụ để nhặt 350 Công Pháp).</div>';
+        : '<div style="font-size:12px;color:#4D391F;padding:6px">Chưa có bí kíp chưa học trong kho (săn Boss, Phó Bản, Nhiệm Vụ để nhặt 350 Công Pháp).</div>';
 
       bodyHtml = `
         <div class="ui-cols-3">
@@ -355,15 +355,15 @@ export function openMartialArtsModal(G) {
               <span>⚔️ 7 Ô Chiến Đấu (${curFac.n})</span>
             </div>
             <div class="ui-scroll">
-              <div style="display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:3px;background:#F3E7C9;border:1px solid ${curFac.c}66;margin-bottom:8px">
-                <img src="assets/sprites/${curFac.emblem}.png" style="width:32px;height:32px;image-rendering:pixelated">
+              <div style="display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:4px;background:var(--popup-card,#FFFDF4);border:1px solid var(--popup-border,#C29F52);margin-bottom:8px">
+                <img src="assets/sprites/${curFac.emblem}.png" style="width:32px;height:32px;image-rendering:pixelated;padding:2px;border-radius:3px;background:#3A2D1D;border:1px solid #B0883B">
                 <div style="min-width:0">
-                  <div style="font-size:13px;font-weight:800;color:${curFac.c}">${curFac.n}</div>
-                  <div style="font-size:11px;color:#9A6300">Hệ: ${curFac.element} · Phái #${(G.soulIdx || 0) + 1}/23</div>
+                  <div style="font-size:13px;font-weight:800;color:#3B1E06">${curFac.n}</div>
+                  <div style="font-size:11px;color:#875000;font-weight:700">Hệ: ${curFac.element} · Phái #${(G.soulIdx || 0) + 1}/23</div>
                 </div>
               </div>
               ${slotCards}
-              <div style="margin-top:10px;padding:9px;border-radius:3px;background:${injured ? 'rgba(180,30,45,0.28)' : 'rgba(22,78,56,0.25)'};border:1px solid ${injured ? '#ef5350' : '#34d399'};font-size:11.5px;line-height:1.4">
+              <div style="margin-top:10px;padding:9px;border-radius:4px;background:${injured ? '#FCE8E6' : '#E6F5EA'};border:1px solid ${injured ? '#A31616' : '#146630'};color:${injured ? '#A31616' : '#146630'};font-size:11.5px;line-height:1.4">
                 ${injured
                   ? `<b>⚠️ Đang Thương Tổn Căn Cốt!</b> Dùng Đan Sử Thi/Thần để chữa lành, hoặc Phế Bỏ Công Pháp Học Lại (tụt 1 đại cảnh giới).`
                   : `<b>✦ Căn Cốt An Toàn:</b> Chưa bị xung khắc công pháp.`}
@@ -397,7 +397,7 @@ export function openMartialArtsModal(G) {
             </div>` : ''}
             <div class="ui-scroll">
               <div style="font-size:12px;font-weight:800;color:#1B5599;margin-bottom:5px">Kỹ Năng Chủ Động (${activeLearned.length}) — Bấm số 1..6 hoặc 7/Q để gắn lên thanh chiêu</div>
-              ${activeRows || '<div style="font-size:12px;color:#78909c">Trống</div>'}
+              ${activeRows || '<div style="font-size:12px;color:#4D391F">Trống</div>'}
               <div style="font-size:12px;font-weight:800;color:#1E6B3A;margin:10px 0 5px">🪷 Kỹ Năng Bị Động (${passiveLearned.length}) · Tổng: Công +${passBonuses.atk}, Nội +${passBonuses.skillAtk}, Thủ +${passBonuses.def}, HP +${passBonuses.hp}</div>
               ${passiveRows}
             </div>
@@ -430,7 +430,7 @@ export function openMartialArtsModal(G) {
           <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1">
             <img src="assets/sprites/${sk.icon || 'skicon_slash'}.png" style="width:28px;height:28px;image-rendering:pixelated;flex-shrink:0">
             <div style="min-width:0">
-              <div style="font-size:12.5px;font-weight:700;color:${sk.kind === 'passive' ? '#69f0ae' : f.c}">${sk.kind === 'passive' ? '[Bị Động]' : '[Chủ Động]'} ${sk.n}</div>
+              <div style="font-size:12.5px;font-weight:700;color:${sk.kind === 'passive' ? '#146630' : '#3B1E06'}">${sk.kind === 'passive' ? '[Bị Động]' : '[Chủ Động]'} ${sk.n}</div>
               <div style="font-size:11px;color:#524331">${sk.desc}</div>
             </div>
           </div>
@@ -457,15 +457,15 @@ export function openMartialArtsModal(G) {
 
           <section class="ui-panel">
             <div class="ui-panel-title">
-              <span style="color:${f.c}">${f.n} (${f.element})</span>
+              <span style="color:#3B1E06">${f.n} (${f.element})</span>
               ${browseFactionIdx !== G.soulIdx
                 ? `<button type="button" class="ui-btn ui-btn-xs ui-btn-gold" id="maSwitchFacBtn">⛩️ Chuyển Phái Chính</button>`
-                : '<span style="font-size:12px;color:#9A6300">★ Phái Hiện Tại</span>'}
+                : '<span style="font-size:12px;color:#875000">★ Phái Hiện Tại</span>'}
             </div>
-            ${feedbackHtml ? `<div style="background:#F3E7C9;border-left:3px solid #ffd54f;padding:7px 10px;border-radius:3px;font-size:12px;color:#1F1912">${feedbackHtml}</div>` : ''}
-            <div style="display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:3px;background:#F3E7C9;border:1px solid ${f.c}66">
-              <img src="assets/sprites/${f.emblem}.png" style="width:42px;height:42px;image-rendering:pixelated">
-              <div style="font-size:12px;color:#1F1912;line-height:1.45">${f.d}</div>
+            ${feedbackHtml ? `<div style="background:#FFFDF4;border-left:3px solid #875000;padding:7px 10px;border-radius:3px;font-size:12px;color:#1D1409">${feedbackHtml}</div>` : ''}
+            <div style="display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:4px;background:var(--popup-card,#FFFDF4);border:1px solid var(--popup-border,#C29F52)">
+              <img src="assets/sprites/${f.emblem}.png" style="width:42px;height:42px;image-rendering:pixelated;padding:2px;border-radius:3px;background:#3A2D1D;border:1px solid #B0883B">
+              <div style="font-size:12px;color:#1D1409;line-height:1.45">${f.d}</div>
             </div>
             <div class="ui-scroll">${fSkills}</div>
           </section>

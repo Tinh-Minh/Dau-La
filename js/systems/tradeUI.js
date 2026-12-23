@@ -62,7 +62,7 @@ export function openMarketAndTradeUI(G, initialTab = 'market') {
       const marketListHtml = !listings.length
         ? `<div class="ui-inspector-empty">Không có tin đăng nào phù hợp.</div>`
         : listings.map((l) => {
-            const col = ITEM_COLORS[l.item.t || 0] || '#f4ece0';
+            const col = ITEM_COLORS[l.item.t || 0] || '#3B3328';
             const isMine = l.sellerId === uid;
             return `<div class="ui-city-item" style="border-left:3px solid ${col}">
               <div class="ui-city-info">
@@ -86,7 +86,7 @@ export function openMarketAndTradeUI(G, initialTab = 'market') {
         : G.P.bag.map((it, i) => {
             const brk = getRegionalPriceBreakdown(it, curRegionId, G.P, G.worldClock);
             const ref = brk.unit * (it.stack || 1);
-            const col = ITEM_COLORS[it.t || 0] || '#f4ece0';
+            const col = ITEM_COLORS[it.t || 0] || '#3B3328';
             const pctStr = brk.pctDiff !== 0 ? ` (${brk.pctDiff > 0 ? '+' : ''}${brk.pctDiff}%)` : '';
             return `<div class="ui-city-item" style="border-left:3px solid ${col}">
               <div class="ui-city-info">
@@ -157,7 +157,7 @@ export function openMarketAndTradeUI(G, initialTab = 'market') {
                 ${partnerPool.map((p, i) => `<option value="${i}" ${i === partnerIdx ? 'selected' : ''}>${p.name}</option>`).join('')}
               </select>
             </div>
-            <div style="font-size:12.5px;font-weight:700;color:${fair ? '#69f0ae' : '#ff8a80'}">
+            <div style="font-size:12.5px;font-weight:700;color:${fair ? '#146630' : '#A31616'}">
               ${fair ? '🟢 Kèo cân bằng — Đối phương sẵn sàng khóa' : '🔴 Đối phương thấy lỗ — hãy thêm đồ hoặc Linh Thạch'}
             </div>
           </div>
@@ -175,7 +175,7 @@ export function openMarketAndTradeUI(G, initialTab = 'market') {
               </div>
               <div class="ui-scroll" style="display:flex;flex-direction:column;gap:6px">
                 ${G.P.bag.slice(0, 16).map((it, i) => {
-                  const col = ITEM_COLORS[it.t || 0] || '#f4ece0';
+                  const col = ITEM_COLORS[it.t || 0] || '#3B3328';
                   const v = getMarketPrice(it) * (it.stack || 1);
                   return `<label class="ui-city-item" style="cursor:pointer;border-left:3px solid ${col}">
                     <span style="display:flex;align-items:center;gap:8px;color:${col};font-size:12.5px">
@@ -200,7 +200,7 @@ export function openMarketAndTradeUI(G, initialTab = 'market') {
               </div>
               <div class="ui-scroll" style="display:flex;flex-direction:column;gap:6px">
                 ${partner.items.map((it, i) => {
-                  const col = ITEM_COLORS[it.t || 0] || '#f4ece0';
+                  const col = ITEM_COLORS[it.t || 0] || '#3B3328';
                   const v = getMarketPrice(it) * (it.stack || 1);
                   return `<label class="ui-city-item" style="cursor:pointer;border-left:3px solid ${col}">
                     <span style="display:flex;align-items:center;gap:8px;color:${col};font-size:12.5px">

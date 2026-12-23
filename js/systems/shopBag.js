@@ -118,7 +118,7 @@ function renderInspectorHtml(G) {
     return `<div class="ui-inspector-empty">Vật phẩm không còn tồn tại.</div>`;
   }
 
-  const col = ITEM_COLORS[it.t] || '#9ea7ad';
+  const col = ITEM_COLORS[it.t] || '#3B3328';
   const isGear = EQUIP_SLOTS.includes(it.s);
   const req = isGear ? checkItemRequirements(P, it) : { ok: true, reasons: [] };
   const curEq = isGear && P.eq ? P.eq[it.s] : null;
@@ -260,7 +260,7 @@ function buildBagGridCells(P) {
       continue;
     }
     const { idx, it } = entry;
-    const col = ITEM_COLORS[it.t] || '#9ea7ad';
+    const col = ITEM_COLORS[it.t] || '#3B3328';
     const isGear = EQUIP_SLOTS.includes(it.s);
     const req = isGear ? checkItemRequirements(P, it) : { ok: true };
     const cur = isGear && P.eq ? P.eq[it.s] : null;
@@ -303,7 +303,7 @@ function renderBag(G) {
       if (!it) {
         whCells.push(`<div class="ui-bag-cell empty"></div>`);
       } else {
-        const col = ITEM_COLORS[it.t] || '#9ea7ad';
+        const col = ITEM_COLORS[it.t] || '#3B3328';
         const isSel = selectedRef && selectedRef.source === 'warehouse' && selectedRef.key === i;
         whCells.push(`<button type="button" class="ui-bag-cell filled ${isSel ? 'selected' : ''}" data-whidx="${i}" style="--rcol:${col}" title="${it.n}">
           <img src="assets/sprites/${it.icon || SLOT_ICONS[it.s] || 'ico_chest'}.png" alt="${it.n}">
@@ -808,7 +808,7 @@ export function openShop(G, type = 'shop') {
       desc: c.item ? formatItemStats(c.item).join(' · ') : 'Trang bị dã ngoại quý hiếm',
       cat: 'gear',
       icon: (c.item && c.item.icon) || 'visual_wpn_1',
-      color: ITEM_COLORS[(c.item && c.item.t) || 1] || '#d4af37',
+      color: ITEM_COLORS[(c.item && c.item.t) || 1] || '#875000',
       cost: c.cost,
       sold: c.sold,
       buy: () => {
@@ -850,7 +850,7 @@ export function openShop(G, type = 'shop') {
         desc: `${RARITY_NAMES[it.t]} · ${SLOTS[it.s]} · ${formatItemStats(it).slice(0, 3).join(', ')}`,
         cat: 'gear',
         icon: it.icon || SLOT_ICONS[it.s],
-        color: ITEM_COLORS[it.t] || '#d4af37',
+        color: ITEM_COLORS[it.t] || '#875000',
         cost: Math.round((it.price || 50) * 2.1),
         sold: false,
         buy: () => addItemToBag(P, it),

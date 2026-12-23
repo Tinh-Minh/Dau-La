@@ -682,7 +682,7 @@ function showCharacterSelectCard(saved) {
       <img src="assets/sprites/${heroKey}.png" alt="${tempP.name}">
       <div>
         <div style="font-size:17px;font-weight:800;color:#9A6300">${tempP.name}</div>
-        <div style="font-size:13px;color:#1F1912">${realmLabel(tempP.lv)} · <span style="color:${soul.c}">${soul.n}</span> (${saved.gender === 'female' ? 'Nữ' : 'Nam'})</div>
+        <div style="font-size:13px;color:#1D1409">${realmLabel(tempP.lv)} · <span style="color:#7C1D12;font-weight:700">${soul.n}</span> (${saved.gender === 'female' ? 'Nữ' : 'Nam'})</div>
         <div style="font-size:13px;color:#9A6300;font-weight:700;margin-top:3px">Đạo Hạnh: ${dh.toLocaleString('vi-VN')} · ${(saved.unlockedCities || [0]).length}/10 Thành</div>
       </div>
     </div>
@@ -753,16 +753,16 @@ function showTitleMenu() {
         <img class="emblem-prev" src="assets/sprites/${embKey}.png" alt="${s.n}">
         <img class="wpn-prev" src="assets/sprites/${wpnKey}.png" alt="Vũ khí ${s.n}">
       </div>
-      <div class="c-title" style="color:${s.c}">${i + 1}. ${s.n}</div>
-      <div class="c-desc">${s.element || ''} · ${s.weaponName || ''}<br><small style="color:#ffd882">${s.basicRangeLabel || ''}</small></div>
+      <div class="c-title">${i + 1}. ${s.n}</div>
+      <div class="c-desc">${s.element || ''} · ${s.weaponName || ''}<br><small style="color:#875000">${s.basicRangeLabel || ''}</small></div>
     </div>`;
   }
   html += `</div>`;
 
   html += `<div class="card" style="width:min(940px,95vw);text-align:left;font-size:12px">
-    <div><strong style="color:${selectedSoul.c}">${selectedSoul.n}</strong> — ${selectedSoul.d}</div>
+    <div><strong style="color:#3B1E06">${selectedSoul.n}</strong> — ${selectedSoul.d}</div>
     <div style="margin-top:4px"><strong>6 Chủ Động:</strong> ${skillsHtml}</div>
-    ${passivesHtml ? `<div style="margin-top:3px;color:#145a32"><strong>2 Bị Động:</strong> ${passivesHtml}</div>` : ''}
+    ${passivesHtml ? `<div style="margin-top:3px;color:#146630"><strong>2 Bị Động:</strong> ${passivesHtml}</div>` : ''}
   </div>`;
   html += `<div class="btn-row">
     <button data-start="1">⚔ Bắt đầu chơi (${selectedSoul.n} · ${creatorGender === 'female' ? 'Nữ' : 'Nam'})</button>

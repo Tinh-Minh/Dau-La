@@ -547,12 +547,12 @@ export function formatPersonalityBadgesHtml(P, npc, rec = null) {
   const { primary, secondary } = getNpcPersonality(npc);
   const vis = getPersonalityRevealState(P, name, rec);
   if (!vis.showPrimary) {
-    return `<span style="font-size:10px;color:#524331;border:1px dashed #455a64;padding:1px 6px;border-radius:3px" title="Tăng Tinh Thần >= 18 hoặc trò chuyện để nhìn thấu tính khí">❓ Tính khí chưa rõ</span>`;
+    return `<span style="font-size:10px;color:#4D391F;border:1px dashed #8F6B29;padding:1px 6px;border-radius:3px;background:#FFF9DC" title="Tăng Tinh Thần >= 18 hoặc trò chuyện để nhìn thấu tính khí">❓ Tính khí chưa rõ</span>`;
   }
-  const p1 = `<span style="font-size:10px;color:${primary.color};border:1px solid ${primary.color};padding:1px 6px;border-radius:3px;background:#F3E7C9" title="${primary.desc}">${primary.icon} ${primary.name}</span>`;
+  const p1 = `<span style="font-size:10px;font-weight:700;color:#1D1409;border:1px solid #9E7B34;border-left:3px solid ${primary.color};padding:1px 6px;border-radius:3px;background:#FFF9DC" title="${primary.desc}">${primary.icon} ${primary.name}</span>`;
   const p2 = vis.showSecondary
-    ? ` <span style="font-size:10px;color:${secondary.color};border:1px solid ${secondary.color}88;padding:1px 6px;border-radius:3px;background:#F3E7C9" title="${secondary.desc}">${secondary.icon} ${secondary.name}</span>`
-    : ` <span style="font-size:10px;color:#78909c;border:1px dashed #37474f;padding:1px 5px;border-radius:3px">❓ Khí phụ</span>`;
+    ? ` <span style="font-size:10px;font-weight:700;color:#4D391F;border:1px solid #C29F52;border-left:3px solid ${secondary.color};padding:1px 6px;border-radius:3px;background:#FFFDF4" title="${secondary.desc}">${secondary.icon} ${secondary.name}</span>`
+    : ` <span style="font-size:10px;color:#4D391F;border:1px dashed #8F6B29;padding:1px 5px;border-radius:3px;background:#FFF9DC">❓ Khí phụ</span>`;
   return p1 + p2;
 }
 

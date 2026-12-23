@@ -7,14 +7,14 @@ export const SENTIMENT_MAX = 1000;
 const MAX_MEMORIES_PER_NPC = 15;
 
 export const SENTIMENT_TIERS = [
-  { min: -1000, max: -600, id: 'nemesis',      label: 'Cừu Địch',         color: '#b71c1c', perk: 'Cực kỳ căm hận! Từ chối giao dịch & dễ rút đao tấn công.' },
-  { min: -599,  max: -300, id: 'hatred',       label: 'Oán Ghét',         color: '#e53935', perk: 'Tăng giá mua bán +25%, khó nhận nhiệm vụ ẩn.' },
-  { min: -299,  max: -100, id: 'annoyed',      label: 'Khó Chịu',         color: '#ef6c00', perk: 'Thái độ lạnh nhạt, hay mặc cả ép giá khi mua sạp.' },
-  { min: -99,   max: 99,   id: 'stranger',     label: 'Xa Lạ',            color: '#78909c', perk: 'Chưa có ưu đãi' },
-  { min: 100,   max: 299,  id: 'acquaintance', label: 'Quen Biết',        color: '#0288d1', perk: 'Mở thêm lời thoại thân thiện' },
-  { min: 300,   max: 599,  id: 'close',        label: 'Thân Thiết',       color: '#2e7d32', perk: 'Giảm 10% giá mua bán & mở thoại tâm sự' },
-  { min: 600,   max: 899,  id: 'confidant',    label: 'Tri Kỷ',           color: '#b8860b', perk: 'Thỉnh thoảng tặng quà đáp lễ & mách mối làm ăn' },
-  { min: 900,   max: 1000, id: 'soulmate',     label: 'Tâm Đầu Ý Hợp',    color: '#c2185b', perk: 'Mở khóa quyền Kết Đạo Lữ & tin cậy tuyệt đối!' },
+  { min: -1000, max: -600, id: 'nemesis',      label: 'Cừu Địch',         color: '#8A1010', perk: 'Cực kỳ căm hận! Từ chối giao dịch & dễ rút đao tấn công.' },
+  { min: -599,  max: -300, id: 'hatred',       label: 'Oán Ghét',         color: '#A31616', perk: 'Tăng giá mua bán +25%, khó nhận nhiệm vụ ẩn.' },
+  { min: -299,  max: -100, id: 'annoyed',      label: 'Khó Chịu',         color: '#B34700', perk: 'Thái độ lạnh nhạt, hay mặc cả ép giá khi mua sạp.' },
+  { min: -99,   max: 99,   id: 'stranger',     label: 'Xa Lạ',            color: '#4D391F', perk: 'Chưa có ưu đãi' },
+  { min: 100,   max: 299,  id: 'acquaintance', label: 'Quen Biết',        color: '#104B8C', perk: 'Mở thêm lời thoại thân thiện' },
+  { min: 300,   max: 599,  id: 'close',        label: 'Thân Thiết',       color: '#146630', perk: 'Giảm 10% giá mua bán & mở thoại tâm sự' },
+  { min: 600,   max: 899,  id: 'confidant',    label: 'Tri Kỷ',           color: '#875000', perk: 'Thỉnh thoảng tặng quà đáp lễ & mách mối làm ăn' },
+  { min: 900,   max: 1000, id: 'soulmate',     label: 'Tâm Đầu Ý Hợp',    color: '#9C1549', perk: 'Mở khóa quyền Kết Đạo Lữ & tin cậy tuyệt đối!' },
 ];
 
 // Real NPC <-> NPC Social Network (ripple ±20–30% when sentiment shifts sharply)

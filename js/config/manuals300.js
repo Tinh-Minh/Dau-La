@@ -15,7 +15,7 @@ export const MANUALS_300 = [
     "color": "#facc15",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -48,7 +48,7 @@ export const MANUALS_300 = [
     "color": "#4ade80",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -80,7 +80,7 @@ export const MANUALS_300 = [
     "color": "#38bdf8",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -112,7 +112,7 @@ export const MANUALS_300 = [
     "color": "#f97316",
     "rarity": "thien",
     "rarityLabel": "Thiên Phẩm",
-    "rarityColor": "#c084fc",
+    "rarityColor": "#6A1E9C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -144,7 +144,7 @@ export const MANUALS_300 = [
     "color": "#d97706",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -176,7 +176,7 @@ export const MANUALS_300 = [
     "color": "#67e8f9",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -208,7 +208,7 @@ export const MANUALS_300 = [
     "color": "#a855f7",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -240,7 +240,7 @@ export const MANUALS_300 = [
     "color": "#2dd4bf",
     "rarity": "thien",
     "rarityLabel": "Thiên Phẩm",
-    "rarityColor": "#c084fc",
+    "rarityColor": "#6A1E9C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -267,7 +267,7 @@ export const MANUALS_300 = [
     "color": "#6366f1",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "cam",
     "bodyHarm": 0.8,
     "compatibleFactions": [
@@ -294,7 +294,7 @@ export const MANUALS_300 = [
     "color": "#fef08a",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -321,7 +321,7 @@ export const MANUALS_300 = [
     "color": "#ef4444",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "cam",
     "bodyHarm": 0.5,
     "compatibleFactions": [
@@ -353,7 +353,7 @@ export const MANUALS_300 = [
     "color": "#84cc16",
     "rarity": "thien",
     "rarityLabel": "Thiên Phẩm",
-    "rarityColor": "#c084fc",
+    "rarityColor": "#6A1E9C",
     "alignment": "cam",
     "bodyHarm": 0.6,
     "compatibleFactions": [
@@ -385,7 +385,7 @@ export const MANUALS_300 = [
     "color": "#c084fc",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -418,7 +418,7 @@ export const MANUALS_300 = [
     "color": "#f472b6",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -448,7 +448,7 @@ export const MANUALS_300 = [
     "color": "#facc15",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -481,7 +481,7 @@ export const MANUALS_300 = [
     "color": "#4ade80",
     "rarity": "thien",
     "rarityLabel": "Thiên Phẩm",
-    "rarityColor": "#c084fc",
+    "rarityColor": "#6A1E9C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -513,7 +513,7 @@ export const MANUALS_300 = [
     "color": "#38bdf8",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -545,7 +545,7 @@ export const MANUALS_300 = [
     "color": "#f97316",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -572,7 +572,7 @@ export const MANUALS_300 = [
     "color": "#d97706",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -599,7 +599,7 @@ export const MANUALS_300 = [
     "color": "#67e8f9",
     "rarity": "thien",
     "rarityLabel": "Thiên Phẩm",
-    "rarityColor": "#c084fc",
+    "rarityColor": "#6A1E9C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -626,7 +626,7 @@ export const MANUALS_300 = [
     "color": "#a855f7",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -658,7 +658,7 @@ export const MANUALS_300 = [
     "color": "#2dd4bf",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -690,7 +690,7 @@ export const MANUALS_300 = [
     "color": "#6366f1",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -722,7 +722,7 @@ export const MANUALS_300 = [
     "color": "#fef08a",
     "rarity": "thien",
     "rarityLabel": "Thiên Phẩm",
-    "rarityColor": "#c084fc",
+    "rarityColor": "#6A1E9C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -754,7 +754,7 @@ export const MANUALS_300 = [
     "color": "#ef4444",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "cam",
     "bodyHarm": 0.4,
     "compatibleFactions": [
@@ -786,7 +786,7 @@ export const MANUALS_300 = [
     "color": "#84cc16",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "cam",
     "bodyHarm": 0.5,
     "compatibleFactions": [
@@ -818,7 +818,7 @@ export const MANUALS_300 = [
     "color": "#c084fc",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -851,7 +851,7 @@ export const MANUALS_300 = [
     "color": "#f472b6",
     "rarity": "thien",
     "rarityLabel": "Thiên Phẩm",
-    "rarityColor": "#c084fc",
+    "rarityColor": "#6A1E9C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -876,7 +876,7 @@ export const MANUALS_300 = [
     "color": "#facc15",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -904,7 +904,7 @@ export const MANUALS_300 = [
     "color": "#4ade80",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -931,7 +931,7 @@ export const MANUALS_300 = [
     "color": "#38bdf8",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -963,7 +963,7 @@ export const MANUALS_300 = [
     "color": "#f97316",
     "rarity": "thien",
     "rarityLabel": "Thiên Phẩm",
-    "rarityColor": "#c084fc",
+    "rarityColor": "#6A1E9C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -995,7 +995,7 @@ export const MANUALS_300 = [
     "color": "#d97706",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -1027,7 +1027,7 @@ export const MANUALS_300 = [
     "color": "#67e8f9",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -1059,7 +1059,7 @@ export const MANUALS_300 = [
     "color": "#a855f7",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -1091,7 +1091,7 @@ export const MANUALS_300 = [
     "color": "#2dd4bf",
     "rarity": "thien",
     "rarityLabel": "Thiên Phẩm",
-    "rarityColor": "#c084fc",
+    "rarityColor": "#6A1E9C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -1123,7 +1123,7 @@ export const MANUALS_300 = [
     "color": "#6366f1",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -1155,7 +1155,7 @@ export const MANUALS_300 = [
     "color": "#fef08a",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -1182,7 +1182,7 @@ export const MANUALS_300 = [
     "color": "#ef4444",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "cam",
     "bodyHarm": 0.8,
     "compatibleFactions": [
@@ -1209,7 +1209,7 @@ export const MANUALS_300 = [
     "color": "#84cc16",
     "rarity": "thien",
     "rarityLabel": "Thiên Phẩm",
-    "rarityColor": "#c084fc",
+    "rarityColor": "#6A1E9C",
     "alignment": "cam",
     "bodyHarm": 0.4,
     "compatibleFactions": [
@@ -1236,7 +1236,7 @@ export const MANUALS_300 = [
     "color": "#c084fc",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -1269,7 +1269,7 @@ export const MANUALS_300 = [
     "color": "#f472b6",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -1299,7 +1299,7 @@ export const MANUALS_300 = [
     "color": "#facc15",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -1332,7 +1332,7 @@ export const MANUALS_300 = [
     "color": "#4ade80",
     "rarity": "thien",
     "rarityLabel": "Thiên Phẩm",
-    "rarityColor": "#c084fc",
+    "rarityColor": "#6A1E9C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -1364,7 +1364,7 @@ export const MANUALS_300 = [
     "color": "#38bdf8",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -1396,7 +1396,7 @@ export const MANUALS_300 = [
     "color": "#f97316",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -1428,7 +1428,7 @@ export const MANUALS_300 = [
     "color": "#d97706",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -1460,7 +1460,7 @@ export const MANUALS_300 = [
     "color": "#67e8f9",
     "rarity": "thien",
     "rarityLabel": "Thiên Phẩm",
-    "rarityColor": "#c084fc",
+    "rarityColor": "#6A1E9C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -1487,7 +1487,7 @@ export const MANUALS_300 = [
     "color": "#a855f7",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -1514,7 +1514,7 @@ export const MANUALS_300 = [
     "color": "#2dd4bf",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -1541,7 +1541,7 @@ export const MANUALS_300 = [
     "color": "#6366f1",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "cam",
     "bodyHarm": 0.5,
     "compatibleFactions": [
@@ -1573,7 +1573,7 @@ export const MANUALS_300 = [
     "color": "#fef08a",
     "rarity": "thien",
     "rarityLabel": "Thiên Phẩm",
-    "rarityColor": "#c084fc",
+    "rarityColor": "#6A1E9C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -1605,7 +1605,7 @@ export const MANUALS_300 = [
     "color": "#ef4444",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "cam",
     "bodyHarm": 0.7,
     "compatibleFactions": [
@@ -1637,7 +1637,7 @@ export const MANUALS_300 = [
     "color": "#84cc16",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "cam",
     "bodyHarm": 0.8,
     "compatibleFactions": [
@@ -1669,7 +1669,7 @@ export const MANUALS_300 = [
     "color": "#c084fc",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -1702,7 +1702,7 @@ export const MANUALS_300 = [
     "color": "#f472b6",
     "rarity": "thien",
     "rarityLabel": "Thiên Phẩm",
-    "rarityColor": "#c084fc",
+    "rarityColor": "#6A1E9C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -1732,7 +1732,7 @@ export const MANUALS_300 = [
     "color": "#facc15",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -1765,7 +1765,7 @@ export const MANUALS_300 = [
     "color": "#4ade80",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -1792,7 +1792,7 @@ export const MANUALS_300 = [
     "color": "#38bdf8",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -1819,7 +1819,7 @@ export const MANUALS_300 = [
     "color": "#f97316",
     "rarity": "thien",
     "rarityLabel": "Thiên Phẩm",
-    "rarityColor": "#c084fc",
+    "rarityColor": "#6A1E9C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -1846,7 +1846,7 @@ export const MANUALS_300 = [
     "color": "#d97706",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -1878,7 +1878,7 @@ export const MANUALS_300 = [
     "color": "#67e8f9",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -1910,7 +1910,7 @@ export const MANUALS_300 = [
     "color": "#a855f7",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -1942,7 +1942,7 @@ export const MANUALS_300 = [
     "color": "#2dd4bf",
     "rarity": "thien",
     "rarityLabel": "Thiên Phẩm",
-    "rarityColor": "#c084fc",
+    "rarityColor": "#6A1E9C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -1974,7 +1974,7 @@ export const MANUALS_300 = [
     "color": "#6366f1",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -2006,7 +2006,7 @@ export const MANUALS_300 = [
     "color": "#fef08a",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -2038,7 +2038,7 @@ export const MANUALS_300 = [
     "color": "#ef4444",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "cam",
     "bodyHarm": 0.6,
     "compatibleFactions": [
@@ -2070,7 +2070,7 @@ export const MANUALS_300 = [
     "color": "#84cc16",
     "rarity": "thien",
     "rarityLabel": "Thiên Phẩm",
-    "rarityColor": "#c084fc",
+    "rarityColor": "#6A1E9C",
     "alignment": "cam",
     "bodyHarm": 0.7,
     "compatibleFactions": [
@@ -2097,7 +2097,7 @@ export const MANUALS_300 = [
     "color": "#c084fc",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -2125,7 +2125,7 @@ export const MANUALS_300 = [
     "color": "#f472b6",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -2150,7 +2150,7 @@ export const MANUALS_300 = [
     "color": "#facc15",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -2183,7 +2183,7 @@ export const MANUALS_300 = [
     "color": "#4ade80",
     "rarity": "thien",
     "rarityLabel": "Thiên Phẩm",
-    "rarityColor": "#c084fc",
+    "rarityColor": "#6A1E9C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -2215,7 +2215,7 @@ export const MANUALS_300 = [
     "color": "#38bdf8",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -2247,7 +2247,7 @@ export const MANUALS_300 = [
     "color": "#f97316",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -2279,7 +2279,7 @@ export const MANUALS_300 = [
     "color": "#d97706",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -2311,7 +2311,7 @@ export const MANUALS_300 = [
     "color": "#67e8f9",
     "rarity": "thien",
     "rarityLabel": "Thiên Phẩm",
-    "rarityColor": "#c084fc",
+    "rarityColor": "#6A1E9C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -2343,7 +2343,7 @@ export const MANUALS_300 = [
     "color": "#a855f7",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -2375,7 +2375,7 @@ export const MANUALS_300 = [
     "color": "#2dd4bf",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -2402,7 +2402,7 @@ export const MANUALS_300 = [
     "color": "#6366f1",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -2429,7 +2429,7 @@ export const MANUALS_300 = [
     "color": "#fef08a",
     "rarity": "thien",
     "rarityLabel": "Thiên Phẩm",
-    "rarityColor": "#c084fc",
+    "rarityColor": "#6A1E9C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -2456,7 +2456,7 @@ export const MANUALS_300 = [
     "color": "#ef4444",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "cam",
     "bodyHarm": 0.5,
     "compatibleFactions": [
@@ -2488,7 +2488,7 @@ export const MANUALS_300 = [
     "color": "#84cc16",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "cam",
     "bodyHarm": 0.6,
     "compatibleFactions": [
@@ -2520,7 +2520,7 @@ export const MANUALS_300 = [
     "color": "#c084fc",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -2553,7 +2553,7 @@ export const MANUALS_300 = [
     "color": "#f472b6",
     "rarity": "thien",
     "rarityLabel": "Thiên Phẩm",
-    "rarityColor": "#c084fc",
+    "rarityColor": "#6A1E9C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -2583,7 +2583,7 @@ export const MANUALS_300 = [
     "color": "#facc15",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -2616,7 +2616,7 @@ export const MANUALS_300 = [
     "color": "#4ade80",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -2648,7 +2648,7 @@ export const MANUALS_300 = [
     "color": "#38bdf8",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -2680,7 +2680,7 @@ export const MANUALS_300 = [
     "color": "#f97316",
     "rarity": "thien",
     "rarityLabel": "Thiên Phẩm",
-    "rarityColor": "#c084fc",
+    "rarityColor": "#6A1E9C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -2707,7 +2707,7 @@ export const MANUALS_300 = [
     "color": "#d97706",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -2734,7 +2734,7 @@ export const MANUALS_300 = [
     "color": "#67e8f9",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -2761,7 +2761,7 @@ export const MANUALS_300 = [
     "color": "#a855f7",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -2793,7 +2793,7 @@ export const MANUALS_300 = [
     "color": "#2dd4bf",
     "rarity": "thien",
     "rarityLabel": "Thiên Phẩm",
-    "rarityColor": "#c084fc",
+    "rarityColor": "#6A1E9C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -2825,7 +2825,7 @@ export const MANUALS_300 = [
     "color": "#6366f1",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "cam",
     "bodyHarm": 0.7,
     "compatibleFactions": [
@@ -2857,7 +2857,7 @@ export const MANUALS_300 = [
     "color": "#fef08a",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -2889,7 +2889,7 @@ export const MANUALS_300 = [
     "color": "#ef4444",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "cam",
     "bodyHarm": 0.4,
     "compatibleFactions": [
@@ -2921,7 +2921,7 @@ export const MANUALS_300 = [
     "color": "#84cc16",
     "rarity": "thien",
     "rarityLabel": "Thiên Phẩm",
-    "rarityColor": "#c084fc",
+    "rarityColor": "#6A1E9C",
     "alignment": "cam",
     "bodyHarm": 0.5,
     "compatibleFactions": [
@@ -2953,7 +2953,7 @@ export const MANUALS_300 = [
     "color": "#c084fc",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -2986,7 +2986,7 @@ export const MANUALS_300 = [
     "color": "#f472b6",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -3011,7 +3011,7 @@ export const MANUALS_300 = [
     "color": "#facc15",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -3039,7 +3039,7 @@ export const MANUALS_300 = [
     "color": "#4ade80",
     "rarity": "thien",
     "rarityLabel": "Thiên Phẩm",
-    "rarityColor": "#c084fc",
+    "rarityColor": "#6A1E9C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -3066,7 +3066,7 @@ export const MANUALS_300 = [
     "color": "#38bdf8",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -3098,7 +3098,7 @@ export const MANUALS_300 = [
     "color": "#f97316",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -3130,7 +3130,7 @@ export const MANUALS_300 = [
     "color": "#d97706",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -3162,7 +3162,7 @@ export const MANUALS_300 = [
     "color": "#67e8f9",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -3194,7 +3194,7 @@ export const MANUALS_300 = [
     "color": "#a855f7",
     "rarity": "thien",
     "rarityLabel": "Thiên Phẩm",
-    "rarityColor": "#c084fc",
+    "rarityColor": "#6A1E9C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -3226,7 +3226,7 @@ export const MANUALS_300 = [
     "color": "#2dd4bf",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -3258,7 +3258,7 @@ export const MANUALS_300 = [
     "color": "#6366f1",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -3290,7 +3290,7 @@ export const MANUALS_300 = [
     "color": "#fef08a",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -3317,7 +3317,7 @@ export const MANUALS_300 = [
     "color": "#ef4444",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "cam",
     "bodyHarm": 0.8,
     "compatibleFactions": [
@@ -3344,7 +3344,7 @@ export const MANUALS_300 = [
     "color": "#84cc16",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "cam",
     "bodyHarm": 0.4,
     "compatibleFactions": [
@@ -3371,7 +3371,7 @@ export const MANUALS_300 = [
     "color": "#c084fc",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -3404,7 +3404,7 @@ export const MANUALS_300 = [
     "color": "#f472b6",
     "rarity": "thien",
     "rarityLabel": "Thiên Phẩm",
-    "rarityColor": "#c084fc",
+    "rarityColor": "#6A1E9C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -3434,7 +3434,7 @@ export const MANUALS_300 = [
     "color": "#facc15",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -3467,7 +3467,7 @@ export const MANUALS_300 = [
     "color": "#4ade80",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -3499,7 +3499,7 @@ export const MANUALS_300 = [
     "color": "#38bdf8",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -3531,7 +3531,7 @@ export const MANUALS_300 = [
     "color": "#f97316",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -3563,7 +3563,7 @@ export const MANUALS_300 = [
     "color": "#d97706",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -3595,7 +3595,7 @@ export const MANUALS_300 = [
     "color": "#67e8f9",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -3622,7 +3622,7 @@ export const MANUALS_300 = [
     "color": "#a855f7",
     "rarity": "thien",
     "rarityLabel": "Thiên Phẩm",
-    "rarityColor": "#c084fc",
+    "rarityColor": "#6A1E9C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -3649,7 +3649,7 @@ export const MANUALS_300 = [
     "color": "#2dd4bf",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -3676,7 +3676,7 @@ export const MANUALS_300 = [
     "color": "#6366f1",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -3708,7 +3708,7 @@ export const MANUALS_300 = [
     "color": "#fef08a",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -3740,7 +3740,7 @@ export const MANUALS_300 = [
     "color": "#ef4444",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "cam",
     "bodyHarm": 0.7,
     "compatibleFactions": [
@@ -3772,7 +3772,7 @@ export const MANUALS_300 = [
     "color": "#84cc16",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "cam",
     "bodyHarm": 0.8,
     "compatibleFactions": [
@@ -3804,7 +3804,7 @@ export const MANUALS_300 = [
     "color": "#c084fc",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -3837,7 +3837,7 @@ export const MANUALS_300 = [
     "color": "#f472b6",
     "rarity": "thien",
     "rarityLabel": "Thiên Phẩm",
-    "rarityColor": "#c084fc",
+    "rarityColor": "#6A1E9C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -3867,7 +3867,7 @@ export const MANUALS_300 = [
     "color": "#facc15",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -3900,7 +3900,7 @@ export const MANUALS_300 = [
     "color": "#4ade80",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -3927,7 +3927,7 @@ export const MANUALS_300 = [
     "color": "#38bdf8",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -3954,7 +3954,7 @@ export const MANUALS_300 = [
     "color": "#f97316",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -3981,7 +3981,7 @@ export const MANUALS_300 = [
     "color": "#d97706",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -4013,7 +4013,7 @@ export const MANUALS_300 = [
     "color": "#67e8f9",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -4045,7 +4045,7 @@ export const MANUALS_300 = [
     "color": "#a855f7",
     "rarity": "thien",
     "rarityLabel": "Thiên Phẩm",
-    "rarityColor": "#c084fc",
+    "rarityColor": "#6A1E9C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -4077,7 +4077,7 @@ export const MANUALS_300 = [
     "color": "#2dd4bf",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -4109,7 +4109,7 @@ export const MANUALS_300 = [
     "color": "#6366f1",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "cam",
     "bodyHarm": 0.4,
     "compatibleFactions": [
@@ -4141,7 +4141,7 @@ export const MANUALS_300 = [
     "color": "#fef08a",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -4173,7 +4173,7 @@ export const MANUALS_300 = [
     "color": "#ef4444",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "cam",
     "bodyHarm": 0.6,
     "compatibleFactions": [
@@ -4205,7 +4205,7 @@ export const MANUALS_300 = [
     "color": "#84cc16",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "cam",
     "bodyHarm": 0.7,
     "compatibleFactions": [
@@ -4232,7 +4232,7 @@ export const MANUALS_300 = [
     "color": "#c084fc",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -4260,7 +4260,7 @@ export const MANUALS_300 = [
     "color": "#f472b6",
     "rarity": "thien",
     "rarityLabel": "Thiên Phẩm",
-    "rarityColor": "#c084fc",
+    "rarityColor": "#6A1E9C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -4285,7 +4285,7 @@ export const MANUALS_300 = [
     "color": "#facc15",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -4318,7 +4318,7 @@ export const MANUALS_300 = [
     "color": "#4ade80",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -4350,7 +4350,7 @@ export const MANUALS_300 = [
     "color": "#38bdf8",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -4382,7 +4382,7 @@ export const MANUALS_300 = [
     "color": "#f97316",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -4414,7 +4414,7 @@ export const MANUALS_300 = [
     "color": "#d97706",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -4446,7 +4446,7 @@ export const MANUALS_300 = [
     "color": "#67e8f9",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -4478,7 +4478,7 @@ export const MANUALS_300 = [
     "color": "#a855f7",
     "rarity": "thien",
     "rarityLabel": "Thiên Phẩm",
-    "rarityColor": "#c084fc",
+    "rarityColor": "#6A1E9C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -4510,7 +4510,7 @@ export const MANUALS_300 = [
     "color": "#2dd4bf",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -4537,7 +4537,7 @@ export const MANUALS_300 = [
     "color": "#6366f1",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -4564,7 +4564,7 @@ export const MANUALS_300 = [
     "color": "#fef08a",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -4591,7 +4591,7 @@ export const MANUALS_300 = [
     "color": "#ef4444",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "cam",
     "bodyHarm": 0.5,
     "compatibleFactions": [
@@ -4623,7 +4623,7 @@ export const MANUALS_300 = [
     "color": "#84cc16",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "cam",
     "bodyHarm": 0.6,
     "compatibleFactions": [
@@ -4655,7 +4655,7 @@ export const MANUALS_300 = [
     "color": "#c084fc",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -4688,7 +4688,7 @@ export const MANUALS_300 = [
     "color": "#f472b6",
     "rarity": "thien",
     "rarityLabel": "Thiên Phẩm",
-    "rarityColor": "#c084fc",
+    "rarityColor": "#6A1E9C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -4718,7 +4718,7 @@ export const MANUALS_300 = [
     "color": "#facc15",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -4751,7 +4751,7 @@ export const MANUALS_300 = [
     "color": "#4ade80",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -4783,7 +4783,7 @@ export const MANUALS_300 = [
     "color": "#38bdf8",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -4815,7 +4815,7 @@ export const MANUALS_300 = [
     "color": "#f97316",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -4842,7 +4842,7 @@ export const MANUALS_300 = [
     "color": "#d97706",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -4869,7 +4869,7 @@ export const MANUALS_300 = [
     "color": "#67e8f9",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -4896,7 +4896,7 @@ export const MANUALS_300 = [
     "color": "#a855f7",
     "rarity": "thien",
     "rarityLabel": "Thiên Phẩm",
-    "rarityColor": "#c084fc",
+    "rarityColor": "#6A1E9C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -4928,7 +4928,7 @@ export const MANUALS_300 = [
     "color": "#2dd4bf",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -4960,7 +4960,7 @@ export const MANUALS_300 = [
     "color": "#6366f1",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -4992,7 +4992,7 @@ export const MANUALS_300 = [
     "color": "#fef08a",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -5024,7 +5024,7 @@ export const MANUALS_300 = [
     "color": "#ef4444",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "cam",
     "bodyHarm": 0.4,
     "compatibleFactions": [
@@ -5056,7 +5056,7 @@ export const MANUALS_300 = [
     "color": "#84cc16",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "cam",
     "bodyHarm": 0.5,
     "compatibleFactions": [
@@ -5088,7 +5088,7 @@ export const MANUALS_300 = [
     "color": "#c084fc",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -5121,7 +5121,7 @@ export const MANUALS_300 = [
     "color": "#f472b6",
     "rarity": "thien",
     "rarityLabel": "Thiên Phẩm",
-    "rarityColor": "#c084fc",
+    "rarityColor": "#6A1E9C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -5146,7 +5146,7 @@ export const MANUALS_300 = [
     "color": "#facc15",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -5174,7 +5174,7 @@ export const MANUALS_300 = [
     "color": "#4ade80",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -5201,7 +5201,7 @@ export const MANUALS_300 = [
     "color": "#38bdf8",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -5233,7 +5233,7 @@ export const MANUALS_300 = [
     "color": "#f97316",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -5265,7 +5265,7 @@ export const MANUALS_300 = [
     "color": "#d97706",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -5297,7 +5297,7 @@ export const MANUALS_300 = [
     "color": "#67e8f9",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -5329,7 +5329,7 @@ export const MANUALS_300 = [
     "color": "#a855f7",
     "rarity": "thien",
     "rarityLabel": "Thiên Phẩm",
-    "rarityColor": "#c084fc",
+    "rarityColor": "#6A1E9C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -5361,7 +5361,7 @@ export const MANUALS_300 = [
     "color": "#2dd4bf",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -5393,7 +5393,7 @@ export const MANUALS_300 = [
     "color": "#6366f1",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "cam",
     "bodyHarm": 0.6,
     "compatibleFactions": [
@@ -5425,7 +5425,7 @@ export const MANUALS_300 = [
     "color": "#fef08a",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -5452,7 +5452,7 @@ export const MANUALS_300 = [
     "color": "#ef4444",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "cam",
     "bodyHarm": 0.8,
     "compatibleFactions": [
@@ -5479,7 +5479,7 @@ export const MANUALS_300 = [
     "color": "#84cc16",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "cam",
     "bodyHarm": 0.4,
     "compatibleFactions": [
@@ -5506,7 +5506,7 @@ export const MANUALS_300 = [
     "color": "#c084fc",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -5539,7 +5539,7 @@ export const MANUALS_300 = [
     "color": "#f472b6",
     "rarity": "thien",
     "rarityLabel": "Thiên Phẩm",
-    "rarityColor": "#c084fc",
+    "rarityColor": "#6A1E9C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -5569,7 +5569,7 @@ export const MANUALS_300 = [
     "color": "#facc15",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -5602,7 +5602,7 @@ export const MANUALS_300 = [
     "color": "#4ade80",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -5634,7 +5634,7 @@ export const MANUALS_300 = [
     "color": "#38bdf8",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -5666,7 +5666,7 @@ export const MANUALS_300 = [
     "color": "#f97316",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -5698,7 +5698,7 @@ export const MANUALS_300 = [
     "color": "#d97706",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -5730,7 +5730,7 @@ export const MANUALS_300 = [
     "color": "#67e8f9",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -5757,7 +5757,7 @@ export const MANUALS_300 = [
     "color": "#a855f7",
     "rarity": "thien",
     "rarityLabel": "Thiên Phẩm",
-    "rarityColor": "#c084fc",
+    "rarityColor": "#6A1E9C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -5784,7 +5784,7 @@ export const MANUALS_300 = [
     "color": "#2dd4bf",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -5811,7 +5811,7 @@ export const MANUALS_300 = [
     "color": "#6366f1",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -5843,7 +5843,7 @@ export const MANUALS_300 = [
     "color": "#fef08a",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -5875,7 +5875,7 @@ export const MANUALS_300 = [
     "color": "#ef4444",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "cam",
     "bodyHarm": 0.7,
     "compatibleFactions": [
@@ -5907,7 +5907,7 @@ export const MANUALS_300 = [
     "color": "#84cc16",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "cam",
     "bodyHarm": 0.8,
     "compatibleFactions": [
@@ -5939,7 +5939,7 @@ export const MANUALS_300 = [
     "color": "#c084fc",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -5972,7 +5972,7 @@ export const MANUALS_300 = [
     "color": "#f472b6",
     "rarity": "thien",
     "rarityLabel": "Thiên Phẩm",
-    "rarityColor": "#c084fc",
+    "rarityColor": "#6A1E9C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -6002,7 +6002,7 @@ export const MANUALS_300 = [
     "color": "#facc15",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -6035,7 +6035,7 @@ export const MANUALS_300 = [
     "color": "#4ade80",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -6062,7 +6062,7 @@ export const MANUALS_300 = [
     "color": "#38bdf8",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -6089,7 +6089,7 @@ export const MANUALS_300 = [
     "color": "#f97316",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -6116,7 +6116,7 @@ export const MANUALS_300 = [
     "color": "#d97706",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -6148,7 +6148,7 @@ export const MANUALS_300 = [
     "color": "#67e8f9",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -6180,7 +6180,7 @@ export const MANUALS_300 = [
     "color": "#a855f7",
     "rarity": "thien",
     "rarityLabel": "Thiên Phẩm",
-    "rarityColor": "#c084fc",
+    "rarityColor": "#6A1E9C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -6212,7 +6212,7 @@ export const MANUALS_300 = [
     "color": "#2dd4bf",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -6244,7 +6244,7 @@ export const MANUALS_300 = [
     "color": "#6366f1",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -6276,7 +6276,7 @@ export const MANUALS_300 = [
     "color": "#fef08a",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -6308,7 +6308,7 @@ export const MANUALS_300 = [
     "color": "#ef4444",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "cam",
     "bodyHarm": 0.6,
     "compatibleFactions": [
@@ -6340,7 +6340,7 @@ export const MANUALS_300 = [
     "color": "#84cc16",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "cam",
     "bodyHarm": 0.7,
     "compatibleFactions": [
@@ -6367,7 +6367,7 @@ export const MANUALS_300 = [
     "color": "#c084fc",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -6395,7 +6395,7 @@ export const MANUALS_300 = [
     "color": "#f472b6",
     "rarity": "thien",
     "rarityLabel": "Thiên Phẩm",
-    "rarityColor": "#c084fc",
+    "rarityColor": "#6A1E9C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -6420,7 +6420,7 @@ export const MANUALS_300 = [
     "color": "#facc15",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -6453,7 +6453,7 @@ export const MANUALS_300 = [
     "color": "#4ade80",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -6485,7 +6485,7 @@ export const MANUALS_300 = [
     "color": "#38bdf8",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -6517,7 +6517,7 @@ export const MANUALS_300 = [
     "color": "#f97316",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -6549,7 +6549,7 @@ export const MANUALS_300 = [
     "color": "#d97706",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -6581,7 +6581,7 @@ export const MANUALS_300 = [
     "color": "#67e8f9",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -6613,7 +6613,7 @@ export const MANUALS_300 = [
     "color": "#a855f7",
     "rarity": "thien",
     "rarityLabel": "Thiên Phẩm",
-    "rarityColor": "#c084fc",
+    "rarityColor": "#6A1E9C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -6645,7 +6645,7 @@ export const MANUALS_300 = [
     "color": "#2dd4bf",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -6672,7 +6672,7 @@ export const MANUALS_300 = [
     "color": "#6366f1",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "cam",
     "bodyHarm": 0.8,
     "compatibleFactions": [
@@ -6699,7 +6699,7 @@ export const MANUALS_300 = [
     "color": "#fef08a",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -6726,7 +6726,7 @@ export const MANUALS_300 = [
     "color": "#ef4444",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "cam",
     "bodyHarm": 0.5,
     "compatibleFactions": [
@@ -6758,7 +6758,7 @@ export const MANUALS_300 = [
     "color": "#84cc16",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "cam",
     "bodyHarm": 0.6,
     "compatibleFactions": [
@@ -6790,7 +6790,7 @@ export const MANUALS_300 = [
     "color": "#c084fc",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -6823,7 +6823,7 @@ export const MANUALS_300 = [
     "color": "#f472b6",
     "rarity": "thien",
     "rarityLabel": "Thiên Phẩm",
-    "rarityColor": "#c084fc",
+    "rarityColor": "#6A1E9C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -6853,7 +6853,7 @@ export const MANUALS_300 = [
     "color": "#facc15",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -6886,7 +6886,7 @@ export const MANUALS_300 = [
     "color": "#4ade80",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -6918,7 +6918,7 @@ export const MANUALS_300 = [
     "color": "#38bdf8",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -6950,7 +6950,7 @@ export const MANUALS_300 = [
     "color": "#f97316",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -6977,7 +6977,7 @@ export const MANUALS_300 = [
     "color": "#d97706",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -7004,7 +7004,7 @@ export const MANUALS_300 = [
     "color": "#67e8f9",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -7031,7 +7031,7 @@ export const MANUALS_300 = [
     "color": "#a855f7",
     "rarity": "thien",
     "rarityLabel": "Thiên Phẩm",
-    "rarityColor": "#c084fc",
+    "rarityColor": "#6A1E9C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -7063,7 +7063,7 @@ export const MANUALS_300 = [
     "color": "#2dd4bf",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -7095,7 +7095,7 @@ export const MANUALS_300 = [
     "color": "#6366f1",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -7127,7 +7127,7 @@ export const MANUALS_300 = [
     "color": "#fef08a",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -7159,7 +7159,7 @@ export const MANUALS_300 = [
     "color": "#ef4444",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "cam",
     "bodyHarm": 0.4,
     "compatibleFactions": [
@@ -7191,7 +7191,7 @@ export const MANUALS_300 = [
     "color": "#84cc16",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "cam",
     "bodyHarm": 0.5,
     "compatibleFactions": [
@@ -7223,7 +7223,7 @@ export const MANUALS_300 = [
     "color": "#c084fc",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -7256,7 +7256,7 @@ export const MANUALS_300 = [
     "color": "#f472b6",
     "rarity": "thien",
     "rarityLabel": "Thiên Phẩm",
-    "rarityColor": "#c084fc",
+    "rarityColor": "#6A1E9C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -7281,7 +7281,7 @@ export const MANUALS_300 = [
     "color": "#facc15",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -7309,7 +7309,7 @@ export const MANUALS_300 = [
     "color": "#4ade80",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -7336,7 +7336,7 @@ export const MANUALS_300 = [
     "color": "#38bdf8",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -7368,7 +7368,7 @@ export const MANUALS_300 = [
     "color": "#f97316",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -7400,7 +7400,7 @@ export const MANUALS_300 = [
     "color": "#d97706",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -7432,7 +7432,7 @@ export const MANUALS_300 = [
     "color": "#67e8f9",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -7464,7 +7464,7 @@ export const MANUALS_300 = [
     "color": "#a855f7",
     "rarity": "thien",
     "rarityLabel": "Thiên Phẩm",
-    "rarityColor": "#c084fc",
+    "rarityColor": "#6A1E9C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -7496,7 +7496,7 @@ export const MANUALS_300 = [
     "color": "#2dd4bf",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -7528,7 +7528,7 @@ export const MANUALS_300 = [
     "color": "#6366f1",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -7560,7 +7560,7 @@ export const MANUALS_300 = [
     "color": "#fef08a",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -7587,7 +7587,7 @@ export const MANUALS_300 = [
     "color": "#ef4444",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "cam",
     "bodyHarm": 0.8,
     "compatibleFactions": [
@@ -7614,7 +7614,7 @@ export const MANUALS_300 = [
     "color": "#84cc16",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "cam",
     "bodyHarm": 0.4,
     "compatibleFactions": [
@@ -7641,7 +7641,7 @@ export const MANUALS_300 = [
     "color": "#c084fc",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -7674,7 +7674,7 @@ export const MANUALS_300 = [
     "color": "#f472b6",
     "rarity": "thien",
     "rarityLabel": "Thiên Phẩm",
-    "rarityColor": "#c084fc",
+    "rarityColor": "#6A1E9C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -7704,7 +7704,7 @@ export const MANUALS_300 = [
     "color": "#facc15",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -7737,7 +7737,7 @@ export const MANUALS_300 = [
     "color": "#4ade80",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -7769,7 +7769,7 @@ export const MANUALS_300 = [
     "color": "#38bdf8",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -7801,7 +7801,7 @@ export const MANUALS_300 = [
     "color": "#f97316",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -7833,7 +7833,7 @@ export const MANUALS_300 = [
     "color": "#d97706",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -7865,7 +7865,7 @@ export const MANUALS_300 = [
     "color": "#67e8f9",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -7892,7 +7892,7 @@ export const MANUALS_300 = [
     "color": "#a855f7",
     "rarity": "thien",
     "rarityLabel": "Thiên Phẩm",
-    "rarityColor": "#c084fc",
+    "rarityColor": "#6A1E9C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -7919,7 +7919,7 @@ export const MANUALS_300 = [
     "color": "#2dd4bf",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -7946,7 +7946,7 @@ export const MANUALS_300 = [
     "color": "#6366f1",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "cam",
     "bodyHarm": 0.5,
     "compatibleFactions": [
@@ -7978,7 +7978,7 @@ export const MANUALS_300 = [
     "color": "#fef08a",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -8010,7 +8010,7 @@ export const MANUALS_300 = [
     "color": "#ef4444",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "cam",
     "bodyHarm": 0.7,
     "compatibleFactions": [
@@ -8042,7 +8042,7 @@ export const MANUALS_300 = [
     "color": "#84cc16",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "cam",
     "bodyHarm": 0.8,
     "compatibleFactions": [
@@ -8074,7 +8074,7 @@ export const MANUALS_300 = [
     "color": "#c084fc",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -8107,7 +8107,7 @@ export const MANUALS_300 = [
     "color": "#f472b6",
     "rarity": "thien",
     "rarityLabel": "Thiên Phẩm",
-    "rarityColor": "#c084fc",
+    "rarityColor": "#6A1E9C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -8137,7 +8137,7 @@ export const MANUALS_300 = [
     "color": "#facc15",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -8170,7 +8170,7 @@ export const MANUALS_300 = [
     "color": "#4ade80",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -8197,7 +8197,7 @@ export const MANUALS_300 = [
     "color": "#38bdf8",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -8224,7 +8224,7 @@ export const MANUALS_300 = [
     "color": "#f97316",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -8251,7 +8251,7 @@ export const MANUALS_300 = [
     "color": "#d97706",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -8283,7 +8283,7 @@ export const MANUALS_300 = [
     "color": "#67e8f9",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -8315,7 +8315,7 @@ export const MANUALS_300 = [
     "color": "#a855f7",
     "rarity": "thien",
     "rarityLabel": "Thiên Phẩm",
-    "rarityColor": "#c084fc",
+    "rarityColor": "#6A1E9C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -8347,7 +8347,7 @@ export const MANUALS_300 = [
     "color": "#2dd4bf",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -8379,7 +8379,7 @@ export const MANUALS_300 = [
     "color": "#6366f1",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -8411,7 +8411,7 @@ export const MANUALS_300 = [
     "color": "#fef08a",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -8443,7 +8443,7 @@ export const MANUALS_300 = [
     "color": "#ef4444",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "cam",
     "bodyHarm": 0.6,
     "compatibleFactions": [
@@ -8475,7 +8475,7 @@ export const MANUALS_300 = [
     "color": "#84cc16",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "cam",
     "bodyHarm": 0.7,
     "compatibleFactions": [
@@ -8502,7 +8502,7 @@ export const MANUALS_300 = [
     "color": "#c084fc",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -8530,7 +8530,7 @@ export const MANUALS_300 = [
     "color": "#f472b6",
     "rarity": "thien",
     "rarityLabel": "Thiên Phẩm",
-    "rarityColor": "#c084fc",
+    "rarityColor": "#6A1E9C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -8555,7 +8555,7 @@ export const MANUALS_300 = [
     "color": "#facc15",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -8588,7 +8588,7 @@ export const MANUALS_300 = [
     "color": "#4ade80",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -8620,7 +8620,7 @@ export const MANUALS_300 = [
     "color": "#38bdf8",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -8652,7 +8652,7 @@ export const MANUALS_300 = [
     "color": "#f97316",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -8684,7 +8684,7 @@ export const MANUALS_300 = [
     "color": "#d97706",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -8716,7 +8716,7 @@ export const MANUALS_300 = [
     "color": "#67e8f9",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -8748,7 +8748,7 @@ export const MANUALS_300 = [
     "color": "#a855f7",
     "rarity": "thien",
     "rarityLabel": "Thiên Phẩm",
-    "rarityColor": "#c084fc",
+    "rarityColor": "#6A1E9C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -8780,7 +8780,7 @@ export const MANUALS_300 = [
     "color": "#2dd4bf",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -8807,7 +8807,7 @@ export const MANUALS_300 = [
     "color": "#6366f1",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -8834,7 +8834,7 @@ export const MANUALS_300 = [
     "color": "#fef08a",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -8861,7 +8861,7 @@ export const MANUALS_300 = [
     "color": "#ef4444",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "cam",
     "bodyHarm": 0.5,
     "compatibleFactions": [
@@ -8893,7 +8893,7 @@ export const MANUALS_300 = [
     "color": "#84cc16",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "cam",
     "bodyHarm": 0.6,
     "compatibleFactions": [
@@ -8925,7 +8925,7 @@ export const MANUALS_300 = [
     "color": "#c084fc",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -8958,7 +8958,7 @@ export const MANUALS_300 = [
     "color": "#f472b6",
     "rarity": "thien",
     "rarityLabel": "Thiên Phẩm",
-    "rarityColor": "#c084fc",
+    "rarityColor": "#6A1E9C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -8988,7 +8988,7 @@ export const MANUALS_300 = [
     "color": "#facc15",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -9021,7 +9021,7 @@ export const MANUALS_300 = [
     "color": "#4ade80",
     "rarity": "pham",
     "rarityLabel": "Phàm Phẩm",
-    "rarityColor": "#b0bec5",
+    "rarityColor": "#3B3328",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -9053,7 +9053,7 @@ export const MANUALS_300 = [
     "color": "#38bdf8",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -9085,7 +9085,7 @@ export const MANUALS_300 = [
     "color": "#f97316",
     "rarity": "linh",
     "rarityLabel": "Linh Phẩm",
-    "rarityColor": "#4ade80",
+    "rarityColor": "#146630",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -9112,7 +9112,7 @@ export const MANUALS_300 = [
     "color": "#d97706",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "chinh",
     "bodyHarm": 0,
     "compatibleFactions": [
@@ -9139,7 +9139,7 @@ export const MANUALS_300 = [
     "color": "#67e8f9",
     "rarity": "dia",
     "rarityLabel": "Địa Phẩm",
-    "rarityColor": "#38bdf8",
+    "rarityColor": "#104B8C",
     "alignment": "trung",
     "bodyHarm": 0,
     "compatibleFactions": [

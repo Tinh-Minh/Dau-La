@@ -84,7 +84,7 @@ export function openProfile(G, pendingAlloc = null) {
         <div style="font-size:11.5px;color:#6e4e2e">${m.desc}</div>
       </div>
       <div style="font-size:15px;font-weight:800;color:#2b1d11;min-width:56px;text-align:right">
-        ${baseVal}${addVal > 0 ? `<span style="color:#1b873f;margin-left:3px">+${addVal}</span>` : ''}
+        ${baseVal}${addVal > 0 ? `<span style="color:#146630;margin-left:3px">+${addVal}</span>` : ''}
       </div>
       <div style="display:flex;gap:5px;flex-shrink:0">
         <button type="button" class="ui-btn ui-btn-xs ui-btn-gold" data-add="${m.k}:1"${availPts < 1 ? ' disabled' : ''}>+1</button>
@@ -113,7 +113,7 @@ export function openProfile(G, pendingAlloc = null) {
 
           <div class="prof-meta-card" style="margin:0">
             <div><b>Danh hiệu:</b> ${title} · <b>Giới tính:</b> ${G.gender === 'female' ? 'Nữ' : 'Nam'}</div>
-            <div><b>Võ Hồn / Phái:</b> <span style="color:${sp.c};font-weight:800">${sp.n}</span> · <b>Tầm:</b> ${sp.basicRangeLabel || 'Cận chiến'}</div>
+            <div><b>Võ Hồn / Phái:</b> <span style="color:#7C1D12;font-weight:800">${sp.n}</span> · <b>Tầm:</b> ${sp.basicRangeLabel || 'Cận chiến'}</div>
             <div><b>Thiên Phú Luyện Đan:</b> ${P.alchemyTalent === 'dan_de' ? '<span style="color:#c62828;font-weight:800">🔥 Đan Đế (Tốc +30%, Tỷ lệ cao)</span>' : 'Tu Sĩ Thường'} · <b>Đan Lô:</b> ${activeFurnace ? activeFurnace.name : 'Lò Đồng'}</div>
             <div class="prof-xp-wrap" style="margin-top:4px">
               <span>Tu Vi: ${Math.floor(P.xp)} / ${need} (${xpPct}%)</span>
