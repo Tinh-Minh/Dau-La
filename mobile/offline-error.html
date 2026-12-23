@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Đấu Tu Đại Lục — Không Có Kết Nối Mạng</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    background: linear-gradient(135deg, #FFFCE0 0%, #FFF7BC 42%, #FEF1A0 74%, #FFFBE2 100%);
+    color: #1D1409; font-family: Tahoma, "Segoe UI", Arial, sans-serif;
+    display: flex; align-items: center; justify-content: center; padding: 18px;
+  }
+  .card {
+    max-width: 460px; width: 100%; padding: 24px 22px; text-align: center;
+    background: #FFFDF4; border: 2px solid #A88032; border-radius: 4px;
+    box-shadow: 0 10px 28px rgba(59, 30, 6, 0.22);
+  }
+  h1 {
+    margin: 0 0 10px; font-family: "Times New Roman", Georgia, serif;
+    font-size: 22px; color: #7C1D12;
+  }
+  p { margin: 0 0 18px; font-size: 14px; line-height: 1.5; color: #4D391F; }
+  .actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  button {
+    padding: 9px 18px; font-size: 14px; font-weight: 700; border-radius: 4px; cursor: pointer;
+    border: 1.5px solid #5C2E06; background: #8A4B0E; color: #FFFFFF;
+  }
+  button.sec {
+    background: #FFF9DC; border-color: #8F6B29; color: #1D1409;
+  }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>⚔️ Không Thể Kết Nối Máy Chủ</h1>
+    <p>Thiết bị hiện không có kết nối mạng hoặc máy chủ đang bảo trì. Vui lòng kiểm tra Wi-Fi / 4G rồi nhấn <b>Thử lại</b>.</p>
+    <div class="actions">
+      <button type="button" id="retryBtn">🔄 Thử lại</button>
+      <button type="button" class="sec" id="localBtn">📱 Chơi bản cục bộ</button>
+    </div>
+  </div>
+  <script>
+    const params = new URLSearchParams(location.search);
+    const retryUrl = params.get('retry');
+    document.getElementById('retryBtn').addEventListener('click', () => {
+      if (retryUrl && /^https?:\/\//i.test(retryUrl)) location.replace(retryUrl);
+      else location.reload();
+    });
+    document.getElementById('localBtn').addEventListener('click', () => {
+      location.replace('https://localhost/index.html');
+    });
+  </script>
+</body>
+</html>

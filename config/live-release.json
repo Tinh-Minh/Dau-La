@@ -1,0 +1,12 @@
+{
+  "liveGameUrl": "https://tinh-minh.github.io/Dau-La/game.html",
+  "allowedOrigins": [
+    "https://tinh-minh.github.io",
+    "https://dau-tu-dai-luc.pages.dev",
+    "http://localhost:8080",
+    "http://127.0.0.1:8080"
+  ],
+  "fallbackLocal": true,
+  "shellVersion": 1,
+  "notes": "Chỉ cần đổi duy nhất liveGameUrl (và thêm domain vào allowedOrigins) khi trỏ tên miền Cloudflare Pages để đồng bộ Web, Android APK và Windows EXE."
+}
