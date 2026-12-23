@@ -1379,6 +1379,71 @@ async function runCluster8(cdp, baseUrl) {
   await cdp.pressKey('Escape', 'Escape');
   notes.push('Gia Viên (sprite sạch), Trồng/Tưới/Thu hoạch, Câu Cá, Nấu Ăn, Khai Khoáng & Chạy Hàng (khóa 125/125) OK');
 
+  // 8C. Phase 1+4 Live Chrome Check: Homestead combat isolation + Sea Blocking / Khinh Công / 4 New Nano Banana Sprites!
+  const phase14Check = await cdp.eval(`(async () => {
+    const hs = await import('./js/systems/homestead.js');
+    const cb = await import('./js/systems/combat.js');
+    const wd = await import('./js/config/worldData.js');
+    const kc = await import('./js/systems/khinhCong.js');
+    const mt = await import('./js/systems/mounts.js');
+    const al = await import('./js/core/assetLoader.js');
+    const G = window.G;
+    const P = G.P;
+
+    // 1. Homestead combat isolation (place player right at guard coords & swing!)
+    hs.enterHomestead(G);
+    const guard0 = (G.E || []).find((e) => e && e.t === 'guard');
+    if (guard0) { P.x = guard0.x; P.y = guard0.y; }
+    const hp0 = P.hp;
+    P.ca = 0;
+    cb.playerAttack(G);
+    const wantedInHs = G.wanted || 0;
+    const hpAfterHsAtk = P.hp;
+    hs.exitHomestead(G);
+
+    // 2. Beach / Deep Sea checks (open ocean strait at y=7200 away from islets): Ground Mount blocked, Flying Mount & Khinh Công pass, Exhaustion rescues!
+    const midSeaX = wd.REGIONS[0].x + wd.REGIONS[0].w + 480;
+    const midSeaY = wd.REGIONS[0].y + 7200;
+    const shore = wd.findNearestSafeShore(midSeaX, midSeaY);
+    P.ownedMounts = mt.MOUNTS.map((m) => m.id);
+    P.activeMountId = 'wind_wolf';
+    P.mounted = true;
+    P.x = midSeaX; P.y = midSeaY;
+    const groundBlocked = kc.enforceDeepSeaShorelineBlock(G, shore.x, shore.y);
+
+    P.activeMountId = 'spirit_crane';
+    P.mounted = true;
+    P.x = midSeaX; P.y = midSeaY;
+    const flyAllowed = !kc.enforceDeepSeaShorelineBlock(G, shore.x, shore.y);
+
+    P.mounted = false;
+    P.x = shore.x; P.y = shore.y;
+    P.khinhCong = 40;
+    const kcOn = kc.toggleKhinhCong(G);
+    P.x = midSeaX; P.y = midSeaY;
+    const kcSeaAllowed = !kc.enforceDeepSeaShorelineBlock(G, shore.x, shore.y);
+    P.khinhCong = 0.2;
+    kc.updateKhinhCong(G, 1.0);
+    const rescuedOnShore = !wd.isPointInDeepSea(P.x, P.y, 0) && !P.khinhCongActive;
+    P.x = 560; P.y = 600;
+
+    // 3. Prefetch all 4 new Nano Banana sprites!
+    al.assets.prefetchKeys(['khinh_cong_male', 'khinh_cong_female', 'walk_outfit_male', 'walk_outfit_female']);
+    return {
+      wantedInHs, hpSafe: hpAfterHsAtk >= hp0,
+      groundBlocked, flyAllowed, kcOn, kcSeaAllowed, rescuedOnShore,
+    };
+  })()`);
+  await cdp.waitFor(`(async () => {
+    const al = await import('./js/core/assetLoader.js');
+    return ['khinh_cong_male', 'khinh_cong_female', 'walk_outfit_male', 'walk_outfit_female'].every((k) => {
+      const im = al.assets.getImage(k); return im && im.complete && im.naturalWidth > 0;
+    });
+  })()`, 8000);
+  assert(phase14Check.wantedInHs === 0 && phase14Check.hpSafe && phase14Check.groundBlocked && phase14Check.flyAllowed && phase14Check.kcOn && phase14Check.kcSeaAllowed && phase14Check.rescuedOnShore,
+    `Kiểm tra Pha 1–4 trên Chrome thật lỗi: ${JSON.stringify(phase14Check)}`);
+  notes.push('Pha 1–4 Chrome thật: Đánh Gia Viên 0 truy nã, Thú Đất chặn Biển, Thú Bay/Khinh Công vượt Biển & cứu hộ + 4 sprite Nano Banana nạp sạch OK');
+
   return notes;
 }
 

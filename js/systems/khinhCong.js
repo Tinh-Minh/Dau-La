@@ -7,7 +7,8 @@
 import { isPointInDeepSea, isPointInWater, isPointInAnyWater, findNearestSafeShore } from '../config/worldData.js';
 import { isFlyingMounted, getActiveMount } from './mounts.js';
 import { audio } from '../core/audio.js';
-import { grantTeleportGrace, getSelfPlayerId } from '../services/realtimeMultiplayer.js';
+import { grantTeleportGrace } from '../services/antiCheat.js';
+import { getSelfPlayerId } from '../services/realtimeMultiplayer.js';
 
 export const KHINH_CONG_MAX = 100;
 export const KHINH_CONG_MIN_ACTIVATE = 22;
