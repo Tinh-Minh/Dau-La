@@ -5,7 +5,8 @@ import { WW, WH, MAX_LV, realmLabel, xpNeed } from '../config/constants.js';
 import { SECT_W, SECT_H, SECT_LOCS, SECT_POND, SECT_BRIDGES, HOMESTEAD_W, HOMESTEAD_H, HS_LOCS } from './privateMaps.js';
 import { CELESTIAL_W, CELESTIAL_H, CELESTIAL_ISLANDS } from '../systems/celestialRealm.js';
 import { MAIN_QUESTS } from '../config/quests.js';
-import { NPCS, REGIONS } from '../config/worldData.js';
+import { NPCS, REGIONS, WATERS, ROADS, PORTALS } from '../config/worldData.js';
+import { getVisibleRemotePlayers } from '../services/realtimeMultiplayer.js';
 import { guardMax, computeDaoHanh } from '../entities/player.js';
 import { getQuestObjective } from '../systems/story.js';
 import { getPlayerWildVein, WILD_CAPTURE_TIME, WILD_MAX_SLOTS } from '../systems/spiritVein.js';
@@ -182,6 +183,298 @@ function getActiveBuffPills(P) {
     pills.push({ text: '🧘 Đang Thiền Định', bg: 'rgba(20, 66, 54, 0.92)', bd: '#69f0ae', fg: '#e8f5e9' });
   }
   return pills;
+}
+
+// Shared Player-Centered Radar Minimap for BOTH PC & Mobile (0 NaN, uniform aspect ratio)
+function drawPlayerRadarMinimap(ctx, G, innerX, innerY, innerW, innerH, now, objective, circular = false) {
+  const { P, dungeon } = G;
+  if (!P) return;
+  const pxW = Number.isFinite(P.x) ? P.x : 0;
+  const pyW = Number.isFinite(P.y) ? P.y : 0;
+  const cx = innerX + innerW / 2;
+  const cy = innerY + innerH / 2;
+
+  const mapW = G.inSect ? SECT_W : G.inHomestead ? HOMESTEAD_W : G.inCelestialRealm ? CELESTIAL_W : (dungeon ? (dungeon.w || 1600) : WW);
+  const mapH = G.inSect ? SECT_H : G.inHomestead ? HOMESTEAD_H : G.inCelestialRealm ? CELESTIAL_H : (dungeon ? (dungeon.h || 1200) : WH);
+
+  // Uniform radar scale — zoomed right around the player so nearby terrain/coast/NPCs/monsters/portals are crystal clear
+  const viewRadius = G.inHomestead
+    ? 860
+    : G.inSect
+      ? 1050
+      : dungeon
+        ? 820
+        : G.inCelestialRealm
+          ? 1450
+          : (circular ? 1850 : 2150);
+  const scale = Math.max(0.012, Math.min(innerW, innerH) / (viewRadius * 2));
+
+  const halfViewW = (innerW / 2) / scale;
+  const halfViewH = (innerH / 2) / scale;
+  const camX = mapW <= halfViewW * 2 ? mapW / 2 : pxW;
+  const camY = mapH <= halfViewH * 2 ? mapH / 2 : pyW;
+
+  const toX = (wx) => cx + (wx - camX) * scale;
+  const toY = (wy) => cy + (wy - camY) * scale;
+  const vLeft = camX - halfViewW - 160;
+  const vRight = camX + halfViewW + 160;
+  const vTop = camY - halfViewH - 160;
+  const vBottom = camY + halfViewH + 160;
+
+  ctx.save();
+  ctx.beginPath();
+  if (circular) ctx.arc(cx, cy, Math.min(innerW, innerH) / 2, 0, Math.PI * 2);
+  else ctx.roundRect(innerX, innerY, innerW, innerH, 4);
+  ctx.clip();
+
+  if (G.inSect) {
+    ctx.fillStyle = '#1b382c';
+    ctx.fillRect(innerX, innerY, innerW, innerH);
+    ctx.fillStyle = '#264b3b';
+    ctx.fillRect(toX(0), toY(0), SECT_W * scale, SECT_H * scale);
+    ctx.fillStyle = '#a89a7e';
+    ctx.fillRect(toX(1320), toY(400), 160 * scale, 1360 * scale);
+    ctx.fillRect(toX(1110), toY(955), 580 * scale, 350 * scale);
+    ctx.fillStyle = '#25879c';
+    ctx.beginPath();
+    ctx.ellipse(toX(SECT_POND.x), toY(SECT_POND.y), SECT_POND.rx * scale, SECT_POND.ry * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffe082';
+    for (const br of SECT_BRIDGES) ctx.fillRect(toX(br.x) - 2.5, toY(br.y) - 2, 5, 4);
+    for (const [loc, col] of [[SECT_LOCS.mainHall, '#ffd54f'], [SECT_LOCS.library, '#80deea'], [SECT_LOCS.training, '#ffb74d'], [SECT_LOCS.garden, '#81c784'], [SECT_LOCS.gate, '#ffd54f'], [SECT_LOCS.teleport, '#4dd0e1']]) {
+      ctx.fillStyle = col;
+      ctx.fillRect(toX(loc.x) - 3, toY(loc.y) - 3, 6, 6);
+    }
+  } else if (G.inHomestead) {
+    ctx.fillStyle = '#244223';
+    ctx.fillRect(innerX, innerY, innerW, innerH);
+    ctx.fillStyle = '#386336';
+    ctx.fillRect(toX(0), toY(0), HOMESTEAD_W * scale, HOMESTEAD_H * scale);
+    ctx.fillStyle = '#795548';
+    ctx.fillRect(toX(236), toY(868), 676 * scale, 366 * scale);
+    ctx.fillStyle = '#26a69a';
+    ctx.beginPath();
+    ctx.ellipse(toX(HS_LOCS.pond.x), toY(HS_LOCS.pond.y), HS_LOCS.pond.rx * scale, HS_LOCS.pond.ry * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffd54f';
+    ctx.fillRect(toX(HS_LOCS.house.x) - 4, toY(HS_LOCS.house.y) - 3.5, 8, 7);
+    ctx.fillStyle = '#a5d6a7';
+    ctx.fillRect(toX(HS_LOCS.gate.x) - 3, toY(HS_LOCS.gate.y) - 2.5, 6, 5);
+  } else if (G.inCelestialRealm) {
+    ctx.fillStyle = '#14112e';
+    ctx.fillRect(innerX, innerY, innerW, innerH);
+    for (const isl of (CELESTIAL_ISLANDS || [])) {
+      ctx.fillStyle = isl.main ? '#8672c9' : '#65579e';
+      ctx.beginPath();
+      ctx.roundRect(toX(isl.x), toY(isl.y), Math.max(4, isl.w * scale), Math.max(4, isl.h * scale), 4);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 224, 130, 0.5)';
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+    }
+  } else if (dungeon) {
+    ctx.fillStyle = '#1c1528';
+    ctx.fillRect(innerX, innerY, innerW, innerH);
+    ctx.fillStyle = '#382a4c';
+    ctx.fillRect(toX(0), toY(0), mapW * scale, mapH * scale);
+    ctx.strokeStyle = 'rgba(206, 147, 216, 0.55)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(toX(0), toY(0), mapW * scale, mapH * scale);
+    if (Array.isArray(dungeon.chests)) {
+      for (const ch of dungeon.chests) {
+        if (ch.opened) continue;
+        ctx.fillStyle = '#ffd54f';
+        ctx.fillRect(toX(ch.x) - 2.5, toY(ch.y) - 2.5, 5, 5);
+      }
+    }
+    for (const e of (G.E || [])) {
+      if (!e || e.dead) continue;
+      ctx.fillStyle = e.boss ? '#ff6e40' : '#ef5350';
+      ctx.beginPath();
+      ctx.arc(toX(e.x), toY(e.y), e.boss ? 3.4 : 2.1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else {
+    // OVERWORLD: Deep Ocean + Genshin Coastlines/Beaches + Continents + Rivers + Roads + Cities + Portals + Entities
+    ctx.fillStyle = '#0e4c73';
+    ctx.fillRect(innerX, innerY, innerW, innerH);
+
+    for (const r of REGIONS) {
+      if (r.x + r.w < vLeft || r.x > vRight || r.y + r.h < vTop || r.y > vBottom) continue;
+      if (Array.isArray(r.landPoly) && r.landPoly.length >= 3) {
+        ctx.save();
+        ctx.beginPath();
+        r.landPoly.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(toX(pt[0]), toY(pt[1])) : ctx.lineTo(toX(pt[0]), toY(pt[1]))));
+        ctx.closePath();
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = 'rgba(72, 202, 228, 0.65)';
+        ctx.lineWidth = Math.max(4, 180 * scale);
+        ctx.stroke();
+        ctx.strokeStyle = '#e9d399';
+        ctx.lineWidth = Math.max(2.2, 85 * scale);
+        ctx.stroke();
+        ctx.fillStyle = r.bg;
+        ctx.fill();
+        ctx.restore();
+      } else {
+        ctx.fillStyle = r.bg;
+        ctx.fillRect(toX(r.x), toY(r.y), r.w * scale, r.h * scale);
+      }
+    }
+
+    ctx.fillStyle = '#1b8ab3';
+    for (const w of (WATERS || [])) {
+      if (w.x + w.w < vLeft || w.x > vRight || w.y + w.h < vTop || w.y > vBottom) continue;
+      ctx.fillRect(toX(w.x), toY(w.y), Math.max(1.5, w.w * scale), Math.max(1.5, w.h * scale));
+    }
+
+    ctx.fillStyle = 'rgba(214, 188, 138, 0.72)';
+    for (const rd of (ROADS || [])) {
+      if (rd.x + rd.w < vLeft || rd.x > vRight || rd.y + rd.h < vTop || rd.y > vBottom) continue;
+      ctx.fillRect(toX(rd.x), toY(rd.y), Math.max(1.5, rd.w * scale), Math.max(1.5, rd.h * scale));
+    }
+
+    for (const r of REGIONS) {
+      const c = r.cityRect;
+      if (!c || c.x + c.w < vLeft || c.x > vRight || c.y + c.h < vTop || c.y > vBottom) continue;
+      ctx.fillStyle = 'rgba(227, 211, 173, 0.45)';
+      ctx.strokeStyle = '#f5c451';
+      ctx.lineWidth = 1.1;
+      ctx.fillRect(toX(c.x), toY(c.y), Math.max(4, c.w * scale), Math.max(4, c.h * scale));
+      ctx.strokeRect(toX(c.x), toY(c.y), Math.max(4, c.w * scale), Math.max(4, c.h * scale));
+    }
+
+    for (const p of (PORTALS || [])) {
+      if (p.x < vLeft || p.x > vRight || p.y < vTop || p.y > vBottom) continue;
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      const px = toX(p.x), py = toY(p.y);
+      ctx.moveTo(px, py - 3.2);
+      ctx.lineTo(px + 3.2, py);
+      ctx.lineTo(px, py + 3.2);
+      ctx.lineTo(px - 3.2, py);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    for (const v of (G.wildVeins || [])) {
+      if (v.x < vLeft || v.x > vRight || v.y < vTop || v.y > vBottom) continue;
+      ctx.fillStyle = v.owner === 'player' ? '#4ADE80' : (Math.sin(now * 6) > 0 ? '#FB923C' : '#F5C451');
+      ctx.beginPath();
+      ctx.arc(toX(v.x), toY(v.y), 2.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.fillStyle = '#a7f3d0';
+    for (const n of (NPCS || [])) {
+      if (n.x < vLeft || n.x > vRight || n.y < vTop || n.y > vBottom) continue;
+      ctx.beginPath();
+      ctx.arc(toX(n.x), toY(n.y), 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    for (const e of (G.E || [])) {
+      if (!e || e.dead) continue;
+      if (e.x < vLeft || e.x > vRight || e.y < vTop || e.y > vBottom) continue;
+      if (e.t === 'guard') {
+        ctx.fillStyle = '#93c5fd';
+        ctx.fillRect(toX(e.x) - 1.2, toY(e.y) - 1.2, 2.4, 2.4);
+      } else if (e.t === 'npc' && !e.hostile) {
+        continue;
+      } else {
+        ctx.fillStyle = e.boss ? '#ff6e40' : (e.elite ? '#ffb74d' : '#ef5350');
+        ctx.beginPath();
+        ctx.arc(toX(e.x), toY(e.y), e.boss ? 3.2 : (e.elite ? 2.4 : 1.7), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    const remotes = getVisibleRemotePlayers ? getVisibleRemotePlayers(G) : [];
+    for (const rp of (remotes || [])) {
+      if (!Number.isFinite(rp.x) || !Number.isFinite(rp.y)) continue;
+      if (rp.x < vLeft || rp.x > vRight || rp.y < vTop || rp.y > vBottom) continue;
+      ctx.fillStyle = '#22d3ee';
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.arc(toX(rp.x), toY(rp.y), 2.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+
+  // Subtle radar ring around player
+  const pScreenX = toX(pxW);
+  const pScreenY = toY(pyW);
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  ctx.arc(pScreenX, pScreenY, Math.min(innerW, innerH) * 0.28, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Quest Objective Marker (inside radar OR pinned directional pointer on edge)
+  if (objective && !G.inSect && !G.inHomestead && !G.inCelestialRealm && Number.isFinite(objective.x) && Number.isFinite(objective.y)) {
+    const ox = toX(objective.x);
+    const oy = toY(objective.y);
+    const dx = ox - cx;
+    const dy = oy - cy;
+    const maxRx = innerW / 2 - 6;
+    const maxRy = innerH / 2 - 6;
+    const inView = circular
+      ? Math.hypot(dx, dy) <= Math.min(maxRx, maxRy)
+      : (Math.abs(dx) <= maxRx && Math.abs(dy) <= maxRy);
+    if (inView) {
+      ctx.fillStyle = '#F5C451';
+      ctx.strokeStyle = '#1b1208';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(ox, oy, 3.0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      const ang = Math.atan2(dy, dx);
+      const rad = circular
+        ? Math.min(maxRx, maxRy)
+        : Math.min(maxRx / Math.max(0.01, Math.abs(Math.cos(ang))), maxRy / Math.max(0.01, Math.abs(Math.sin(ang))));
+      const ex = cx + Math.cos(ang) * Math.max(8, rad - 2);
+      const ey = cy + Math.sin(ang) * Math.max(8, rad - 2);
+      ctx.save();
+      ctx.translate(ex, ey);
+      ctx.rotate(ang);
+      ctx.fillStyle = '#F5C451';
+      ctx.strokeStyle = '#1b1208';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(4.5, 0);
+      ctx.lineTo(-3.5, -3.2);
+      ctx.lineTo(-1.8, 0);
+      ctx.lineTo(-3.5, 3.2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // Player directional beacon (always dead-center!)
+  const faceAng = Number.isFinite(P.face) ? P.face : 0;
+  ctx.save();
+  ctx.translate(pScreenX, pScreenY);
+  ctx.rotate(faceAng);
+  ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = '#ef4444';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(5.6, 0);
+  ctx.lineTo(-4.0, -3.6);
+  ctx.lineTo(-2.0, 0);
+  ctx.lineTo(-4.0, 3.6);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.restore();
 }
 
 function drawMobileHUD(ctx, G, VW, VH, now) {
@@ -362,86 +655,26 @@ function drawMobileHUD(ctx, G, VW, VH, now) {
   ctx.fillText(ellipsizeText(ctx, qSub, qw - 18), qx + 10, qy + 30);
   ctx.restore();
 
-  // 3. REGION 2: TOP-RIGHT CIRCULAR MINIMAP
+  // 3. REGION 2: TOP-RIGHT CIRCULAR RADAR MINIMAP (Player-Centered)
   const mm = getMinimapRect(VW, VH, G);
   const cx = mm.x + mm.r;
   const cy = mm.y + mm.r;
   const r = mm.r;
 
   ctx.save();
-  ctx.fillStyle = 'rgba(13, 22, 36, 0.72)';
+  ctx.fillStyle = 'rgba(13, 22, 36, 0.78)';
   ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
 
-  ctx.save();
-  ctx.beginPath(); ctx.arc(cx, cy, r - 2, 0, Math.PI * 2); ctx.clip();
-  const innerX = mm.x + 2, innerY = mm.y + 2, innerW = mm.w - 4, innerH = mm.h - 4;
-  const mapW = G.inSect ? SECT_W : G.inHomestead ? HOMESTEAD_W : G.inCelestialRealm ? CELESTIAL_W : (dungeon ? dungeon.w : WW);
-  const mapH = G.inSect ? SECT_H : G.inHomestead ? HOMESTEAD_H : G.inCelestialRealm ? CELESTIAL_H : (dungeon ? dungeon.h : WH);
-  const sxMap = innerW / mapW;
-  const syMap = innerH / mapH;
+  drawPlayerRadarMinimap(ctx, G, mm.x + 2, mm.y + 2, mm.w - 4, mm.h - 4, now, o, true);
 
-  if (G.inSect) {
-    ctx.fillStyle = '#264b3b';
-    ctx.fillRect(innerX, innerY, innerW, innerH);
-    ctx.fillStyle = '#25879c';
-    ctx.beginPath();
-    ctx.ellipse(innerX + SECT_POND.x * sxMap, innerY + SECT_POND.y * syMap, SECT_POND.rx * sxMap, SECT_POND.ry * syMap, 0, 0, Math.PI * 2);
-    ctx.fill();
-    for (const [loc, col] of [[SECT_LOCS.mainHall, '#F5C451'], [SECT_LOCS.gate, '#F5C451'], [SECT_LOCS.teleport, '#38BDF8']]) {
-      ctx.fillStyle = col;
-      ctx.fillRect(innerX + loc.x * sxMap - 2, innerY + loc.y * syMap - 2, 4, 4);
-    }
-  } else if (G.inHomestead) {
-    ctx.fillStyle = '#386336';
-    ctx.fillRect(innerX, innerY, innerW, innerH);
-    ctx.fillStyle = '#26a69a';
-    ctx.beginPath();
-    ctx.ellipse(innerX + HS_LOCS.pond.x * sxMap, innerY + HS_LOCS.pond.y * syMap, HS_LOCS.pond.rx * sxMap, HS_LOCS.pond.ry * syMap, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#F5C451';
-    ctx.fillRect(innerX + HS_LOCS.house.x * sxMap - 2.5, innerY + HS_LOCS.house.y * syMap - 2.5, 5, 5);
-  } else if (G.inCelestialRealm) {
-    ctx.fillStyle = '#181432';
-    ctx.fillRect(innerX, innerY, innerW, innerH);
-    ctx.fillStyle = '#6b5ca5';
-    for (const isl of (CELESTIAL_ISLANDS || [])) {
-      ctx.fillRect(innerX + isl.x * sxMap, innerY + isl.y * syMap, Math.max(3, isl.w * sxMap), Math.max(3, isl.h * syMap));
-    }
-  } else if (!dungeon) {
-    for (const reg of REGIONS) {
-      ctx.fillStyle = reg.bg;
-      ctx.fillRect(innerX + reg.x * sxMap, innerY + reg.y * syMap, reg.w * sxMap, reg.h * syMap);
-    }
-    for (const v of (G.wildVeins || [])) {
-      ctx.fillStyle = v.owner === 'player' ? '#4ADE80' : (Math.sin(now * 6) > 0 ? '#FB923C' : '#F5C451');
-      ctx.beginPath();
-      ctx.arc(innerX + v.x * sxMap, innerY + v.y * syMap, 2.2, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  } else {
-    ctx.fillStyle = 'rgba(38, 52, 74, 0.85)';
-    ctx.fillRect(innerX, innerY, innerW, innerH);
-  }
-
-  // Player dot
-  ctx.fillStyle = '#ffffff';
-  ctx.strokeStyle = '#ef4444';
-  ctx.lineWidth = 1.4;
-  ctx.beginPath();
-  ctx.arc(innerX + P.x * sxMap, innerY + P.y * syMap, 3.2, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-
-  if (o && !G.inSect && !G.inHomestead && !G.inCelestialRealm) {
-    ctx.fillStyle = '#F5C451';
-    ctx.fillRect(innerX + o.x * sxMap - 2, innerY + o.y * syMap - 2, 4, 4);
-  }
-  ctx.restore();
-
-  // Crisp silver-white circular rim
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.82)';
+  // Crisp silver-white circular rim + cardinal N indicator
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
   ctx.lineWidth = 1.8;
   ctx.beginPath(); ctx.arc(cx, cy, r - 0.5, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = '#ffe39c';
+  ctx.font = '800 8px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('B', cx, mm.y + 9);
   ctx.restore();
 
   // Region 4 bottom-center HP bar intentionally removed on Mobile:
@@ -811,83 +1044,9 @@ export function drawHUD(ctx, G, VW, VH, now) {
   ctx.textAlign = 'right';
   ctx.fillText(`${Math.round(P.x / 10)},${Math.round(P.y / 10)}`, mx + mw - 6, my + 14);
 
-  // Minimap Body
-  const mapW = G.inSect ? SECT_W : G.inHomestead ? HOMESTEAD_W : G.inCelestialRealm ? CELESTIAL_W : (dungeon ? dungeon.w : WW);
-  const mapH = G.inSect ? SECT_H : G.inHomestead ? HOMESTEAD_H : G.inCelestialRealm ? CELESTIAL_H : (dungeon ? dungeon.h : WH);
+  // Minimap Body (Player-Centered Radar — click minimap or press Tab/M for Full World Map!)
   const innerX = mx + 4, innerY = mapY + 2, innerW = mw - 8, innerH = mapHpx - 6;
-  const sx = innerW / mapW, sy = innerH / mapH;
-
-  ctx.save();
-  ctx.beginPath();
-  ctx.roundRect(innerX, innerY, innerW, innerH, 4);
-  ctx.clip();
-
-  if (G.inSect) {
-    ctx.fillStyle = '#264b3b';
-    ctx.fillRect(innerX, innerY, innerW, innerH);
-    ctx.fillStyle = '#a89a7e';
-    ctx.fillRect(innerX + 1320 * sx, innerY + 400 * sy, 160 * sx, 1360 * sy);
-    ctx.fillRect(innerX + 1110 * sx, innerY + 955 * sy, 580 * sx, 350 * sy);
-    ctx.fillStyle = '#25879c';
-    ctx.beginPath();
-    ctx.ellipse(innerX + SECT_POND.x * sx, innerY + SECT_POND.y * sy, SECT_POND.rx * sx, SECT_POND.ry * sy, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#ffe082';
-    for (const br of SECT_BRIDGES) ctx.fillRect(innerX + br.x * sx - 2, innerY + br.y * sy - 1.5, 4, 3);
-    for (const [loc, col] of [[SECT_LOCS.mainHall, '#ffd54f'], [SECT_LOCS.library, '#80deea'], [SECT_LOCS.training, '#ffb74d'], [SECT_LOCS.garden, '#81c784'], [SECT_LOCS.gate, '#ffd54f'], [SECT_LOCS.teleport, '#4dd0e1']]) {
-      ctx.fillStyle = col;
-      ctx.fillRect(innerX + loc.x * sx - 2.5, innerY + loc.y * sy - 2.5, 5, 5);
-    }
-  } else if (G.inHomestead) {
-    ctx.fillStyle = '#386336';
-    ctx.fillRect(innerX, innerY, innerW, innerH);
-    ctx.fillStyle = '#795548';
-    ctx.fillRect(innerX + 236 * sx, innerY + 868 * sy, 676 * sx, 366 * sy);
-    ctx.fillStyle = '#26a69a';
-    ctx.beginPath();
-    ctx.ellipse(innerX + HS_LOCS.pond.x * sx, innerY + HS_LOCS.pond.y * sy, HS_LOCS.pond.rx * sx, HS_LOCS.pond.ry * sy, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#ffd54f';
-    ctx.fillRect(innerX + HS_LOCS.house.x * sx - 3.5, innerY + HS_LOCS.house.y * sy - 3, 7, 6);
-    ctx.fillStyle = '#a5d6a7';
-    ctx.fillRect(innerX + HS_LOCS.gate.x * sx - 2.5, innerY + HS_LOCS.gate.y * sy - 2, 5, 4);
-  } else if (G.inCelestialRealm) {
-    ctx.fillStyle = '#181432';
-    ctx.fillRect(innerX, innerY, innerW, innerH);
-    ctx.fillStyle = '#6b5ca5';
-    for (const isl of (CELESTIAL_ISLANDS || [])) {
-      ctx.fillRect(innerX + isl.x * sx, innerY + isl.y * sy, Math.max(3, isl.w * sx), Math.max(3, isl.h * sy));
-    }
-  } else if (!dungeon) {
-    for (const r of REGIONS) {
-      ctx.fillStyle = r.bg;
-      ctx.fillRect(innerX + r.x * sx, innerY + r.y * sy, r.w * sx, r.h * sy);
-    }
-    for (const v of (G.wildVeins || [])) {
-      ctx.fillStyle = v.owner === 'player' ? '#69f0ae' : (Math.sin(now * 6) > 0 ? '#ff9100' : '#ffd54a');
-      ctx.beginPath();
-      ctx.arc(innerX + v.x * sx, innerY + v.y * sy, 2.5, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  } else {
-    ctx.fillStyle = 'rgba(92, 62, 114, 0.72)';
-    ctx.fillRect(innerX, innerY, innerW, innerH);
-  }
-
-  // Player glowing marker
-  ctx.fillStyle = '#ffffff';
-  ctx.strokeStyle = '#ff5252';
-  ctx.lineWidth = 1.4;
-  ctx.beginPath();
-  ctx.arc(innerX + P.x * sx, innerY + P.y * sy, 3.2, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-
-  if (o && !G.inSect && !G.inHomestead && !G.inCelestialRealm) {
-    ctx.fillStyle = '#ffd54a';
-    ctx.fillRect(innerX + o.x * sx - 2, innerY + o.y * sy - 2, 4, 4);
-  }
-  ctx.restore();
+  drawPlayerRadarMinimap(ctx, G, innerX, innerY, innerW, innerH, now, o, false);
 
   // 8. Virtual joystick visual indicator
   const ps = G.input ? G.input.getJoyAnchor() : null;
