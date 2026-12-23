@@ -13,10 +13,10 @@ export const SECRET_MANUALS = [
 ];
 
 export const MASTERY_TIERS = [
-  { min: 0, label: 'Sơ Nhập', mult: 1.0, color: '#b0bec5' },
-  { min: 100, label: 'Tiểu Thành', mult: 1.18, color: '#69f0ae' },
-  { min: 300, label: 'Đại Thành', mult: 1.38, color: '#4fc3f7' },
-  { min: 600, label: 'Viên Mãn', mult: 1.65, color: '#ffd54f' },
+  { min: 0, label: 'Sơ Nhập', mult: 1.0, color: '#3B3328' },
+  { min: 100, label: 'Tiểu Thành', mult: 1.18, color: '#146630' },
+  { min: 300, label: 'Đại Thành', mult: 1.38, color: '#104B8C' },
+  { min: 600, label: 'Viên Mãn', mult: 1.65, color: '#875000' },
 ];
 
 export function getMasteryTier(xp = 0) {

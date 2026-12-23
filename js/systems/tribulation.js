@@ -40,6 +40,11 @@ export function createTribulationState() {
 
 export function startTribulation(G, forceAscension = false) {
   const { P, tribulation: T } = G;
+  if (!P || !T) return false;
+  if (G.inHomestead || G.inSect || G.dungeon) {
+    G.say?.('⚠️ Không thể độ kiếp bên trong Gia Viên, Sơn Môn hoặc Bí Cảnh! Hãy ra ngoài Đại Lục.', 3.5);
+    return false;
+  }
   const targetLv = forceAscension ? 82 : (P.lv + 1);
   const isAscension = forceAscension || P.lv === 81;
   const rIdx = realmIndex(targetLv);

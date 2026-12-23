@@ -347,18 +347,24 @@ export function resolveFishingCatch(P, accuracy = 0.8, rng = Math.random, forced
   }
 
   let bonusGold = sp.bonusGold || 0;
-  let item = null;
-  let rewardMsg = '';
+  const item = sp.id === 'treasure_chest' ? makeMaterial('spirit_pearl', 1) : makeMaterial(sp.id, 1);
+  if (!canAddItemToBag(P, item)) {
+    return {
+      ok: false,
+      bagFull: true,
+      species: sp,
+      msg: `🎒 Túi đồ đã đầy (${(P.bag || []).length}/${MAX_BAG})! Không thể chứa ${item.n}, hãy dọn bớt ô rồi câu tiếp.`,
+    };
+  }
 
+  let rewardMsg = '';
   if (sp.id === 'treasure_chest') {
     bonusGold += ls.lv * 35;
     P.gold = (P.gold || 0) + bonusGold;
-    item = makeMaterial('spirit_pearl', 1);
     addItemToBag(P, item);
     rewardMsg = `🎁 Rương Báu Đáy Hồ! +${bonusGold} LT & 1× Ngọc Trai Linh Thủy!`;
   } else {
     if (bonusGold > 0) P.gold = (P.gold || 0) + bonusGold;
-    item = makeMaterial(sp.id, 1);
     addItemToBag(P, item);
     rewardMsg = `🐟 Câu trúng [${sp.rarityLabel}] ${item.n}${bonusGold ? ` (+${bonusGold} LT)` : ''}!`;
   }
@@ -387,6 +393,10 @@ export function startFishingMiniGame(G, rng = Math.random) {
   }
   if (!isNearWaterForFishing(G)) {
     G.say('🎣 Hãy đứng gần bờ sông, hồ nước hoặc Ao Gia Viên để quăng cần câu!', 3);
+    return false;
+  }
+  if ((G.P.bag || []).length >= MAX_BAG) {
+    G.say(`🎒 Túi đồ đã đầy (${G.P.bag.length}/${MAX_BAG})! Hãy dọn bớt ô trước khi thả câu.`, 3.5);
     return false;
   }
   const ls = ensureLifeSkills(G.P).fishing;

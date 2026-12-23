@@ -339,7 +339,6 @@ export function openStallUI(G) {
   };
 
   const render = () => {
-    keepStagedOnSwitch = false;
     const draftName = st.name || `Tiệm Kỳ Trân của ${G.P.name}`;
 
     // Column 1: Stall Settings & Staged Items
@@ -390,19 +389,19 @@ export function openStallUI(G) {
           const tStr = new Date(h.ts).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
           const kind = h.kind || 'buy';
           let badge = '💰 Mua ngay';
-          let bCol = '#69f0ae';
-          let detail = `<span style="color:#9A6300;font-weight:700">+${h.price} LT</span>`;
+          let bCol = '#146630';
+          let detail = `<span style="color:#875000;font-weight:700">+${h.price} LT</span>`;
           if (kind === 'haggle_ok') {
             badge = '🤝 Chốt mặc cả';
-            bCol = '#80d8ff';
-            detail = `<span style="color:#9A6300;font-weight:700">+${h.price} LT</span> <small>(rao ${h.askPrice} LT)</small>`;
+            bCol = '#104B8C';
+            detail = `<span style="color:#875000;font-weight:700">+${h.price} LT</span> <small>(rao ${h.askPrice} LT)</small>`;
           } else if (kind === 'haggle_no') {
             badge = '✕ Từ chối mặc cả';
-            bCol = '#ffb74d';
+            bCol = '#B34700';
             detail = `Khách trả ${h.price} LT / rao ${h.askPrice} LT`;
           } else if (kind === 'reject') {
             badge = '💨 Chê đắt bỏ đi';
-            bCol = '#ef9a9a';
+            bCol = '#A31616';
             detail = `Giá rao ${h.price} LT`;
           }
           return `<div class="ui-city-item" style="border-left:3px solid ${bCol};flex-direction:column;align-items:stretch;gap:3px">
@@ -482,6 +481,7 @@ export function openStallUI(G) {
       footerLeftHtml: `<span class="ui-hk-hint">Đi xa quá 120px sẽ tự thu dọn sạp & hoàn đồ về Túi</span>`,
       footerRightHtml,
       onMount: (pageEl) => {
+        keepStagedOnSwitch = false;
         pageEl.onclick = (ev) => {
           const b = ev.target.closest('button');
           if (!b || b.dataset.uiClose || b.dataset.uiBack || b.dataset.uitab) return;

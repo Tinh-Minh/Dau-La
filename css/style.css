@@ -845,8 +845,10 @@ body.mode-pc #c { cursor: crosshair; }
   top: 2px;
   right: 2px;
   font-size: 10px;
-  background: rgba(211, 47, 47, 0.9);
-  border-radius: 4px;
+  background: #A31616;
+  color: #FFFFFF;
+  border: 1px solid #5C140B;
+  border-radius: 3px;
   padding: 0 2px;
 }
 

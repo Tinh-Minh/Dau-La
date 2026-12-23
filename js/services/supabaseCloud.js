@@ -486,13 +486,14 @@ export const HybridSupabaseMarketAdapter = {
 // ============================================================================
 export const HybridSupabaseChatAdapter = {
   async getMessages(channel = 'all') {
+    const localMsgs = await LocalStorageChatAdapter.getMessages(channel);
     try {
       const filter = channel === 'world'
         ? '&channel=in.(world,system)'
         : (channel !== 'all' ? `&channel=eq.${encodeURIComponent(channel)}` : '');
       const rows = await sbFetch(`/rest/v1/world_chat_messages?select=id,channel,sender_user_id,sender_name,body,item_card,created_at${filter}&order=created_at.desc&limit=60`);
       if (Array.isArray(rows) && rows.length > 0) {
-        return rows.reverse().map((r) => ({
+        const cloudMsgs = rows.reverse().map((r) => ({
           id: r.id,
           channel: r.channel,
           senderId: r.sender_user_id || 'guest',
@@ -501,9 +502,15 @@ export const HybridSupabaseChatAdapter = {
           itemCard: r.item_card || null,
           ts: new Date(r.created_at).getTime(),
         }));
+        const byId = new Map();
+        for (const m of cloudMsgs) byId.set(m.id, m);
+        for (const m of (localMsgs || [])) {
+          if (m && m.id && !byId.has(m.id)) byId.set(m.id, m);
+        }
+        return [...byId.values()].sort((a, b) => (a.ts || 0) - (b.ts || 0)).slice(-80);
       }
     } catch { /* fallback */ }
-    return LocalStorageChatAdapter.getMessages(channel);
+    return localMsgs;
   },
 
   async postMessage({ channel = 'world', senderId, sender, text, itemCard = null }) {
