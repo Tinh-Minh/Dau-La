@@ -1,6 +1,6 @@
 {
-  "version": "1.5.4",
-  "build": "202612221902",
+  "version": "1.6.0",
+  "build": "202612240005",
   "channel": "stable",
-  "notes": "Cải thiện điều khiển Mobile (v1.5.4): Cố định núm di chuyển (Joystick đứng yên góc dưới-trái), thêm nút Tương Tác (Tác) ngay trên cụm chiến đấu phải, hỗ trợ chạm trực tiếp vào NPC/Bí Cảnh/Sơn Môn/Gia Viên/Hồn Hoàn."
+  "notes": "Đại tu toàn diện v1.6.0: Hợp nhất logic nghiệp vụ 5 cụm & khóa tài sản (MAX_BAG, Đan Lô Cấp Thần, Save v20), loại bỏ khối nâu/đen & tách nền 27 sprite, đổi nền Popup Vàng Kem tương phản chuẩn WCAG AAA (PC & Mobile), sửa 6 lỗi thực tế (Sạp Hàng, Độ Kiếp map riêng, Chat hỗn hợp, Câu Cá 125/125) và kiểm chứng 10/10 cụm trên Chrome thật."
 }
