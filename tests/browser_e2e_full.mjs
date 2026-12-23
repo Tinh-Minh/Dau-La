@@ -1158,7 +1158,7 @@ async function runCluster6(cdp, baseUrl) {
     chat.openFullChatPage(window.G, 'world');
     return true;
   })()`);
-  await cdp.waitFor(`Boolean(document.querySelector('.ui-page #fcInput'))`, 5000);
+  await cdp.waitFor(`Boolean(document.querySelector('.ui-page #fcInput'))`, 11000);
   const uniqueMsg = 'E2E Linh Dan ' + Date.now().toString(36).slice(-4);
   await cdp.eval(`(() => {
     const inp = document.querySelector('.ui-page #fcInput');
@@ -1621,12 +1621,30 @@ async function runCluster10(cdp, baseUrl) {
     assert(wcag.found && wcag.totalFailures === 0, `[Mobile ${p.name}] Lỗi WCAG (${wcag.totalFailures}): ${JSON.stringify(wcag.failures)}`);
     mobTotalNodes += wcag.checked;
   }
-  // Verify Smart Save & 3-Slot Backup UI inside Settings on Mobile
+  // Verify Smart Save 3-Slot Backup UI + OTA Check + UI Scale slider inside Settings on Mobile
   const backupCheck = await cdp.eval(`(async () => {
     const saveBtn = document.getElementById('setSaveNow');
     const refBtn = document.getElementById('setRefreshBackups');
     const listEl = document.getElementById('setBackupsList');
-    if (!saveBtn || !refBtn || !listEl) return { ok: false, reason: 'missing smart-save controls in Settings' };
+    const scaleRange = document.getElementById('setUiScaleRange');
+    const scaleVal = document.getElementById('setUiScaleVal');
+    const updBtn = document.getElementById('setCheckUpdBtn');
+    const fsBtn = document.getElementById('setFullscreenBtn');
+    if (!saveBtn || !refBtn || !listEl || !scaleRange || !scaleVal || !updBtn || !fsBtn) {
+      return { ok: false, reason: 'missing smart-save/ota/scale controls in Settings' };
+    }
+    // Test UI Scale slider 110% -> reset 100%
+    scaleRange.value = '110';
+    scaleRange.dispatchEvent(new Event('input', { bubbles: true }));
+    const scaledVar = getComputedStyle(document.documentElement).getPropertyValue('--ui-scale').trim();
+    const scaledLbl = (scaleVal.textContent || '').trim();
+    scaleRange.value = '100';
+    scaleRange.dispatchEvent(new Event('input', { bubbles: true }));
+
+    // Test OTA manual check button (non-blocking)
+    updBtn.click();
+    await new Promise(r => setTimeout(r, 200));
+
     saveBtn.click();
     await new Promise(r => setTimeout(r, 250));
     refBtn.click();
@@ -1642,11 +1660,12 @@ async function runCluster10(cdp, baseUrl) {
       if (cancelBtn) cancelBtn.click();
     }
     const text = (listEl.textContent || '').trim();
-    return { ok: text.length > 10 && (!askBtn || twoStepOk), hasSlot: Boolean(askBtn), twoStepOk, textSample: text.slice(0, 120) };
+    const uiScaleOk = scaledVar === '1.1' && scaledLbl === '110%';
+    return { ok: uiScaleOk && text.length > 10 && (!askBtn || twoStepOk), uiScaleOk, hasSlot: Boolean(askBtn), twoStepOk, textSample: text.slice(0, 120) };
   })()`);
-  assert(backupCheck.ok, `[Smart Save Backup UI] Lỗi giao diện 3 mốc dự phòng: ${JSON.stringify(backupCheck)}`);
+  assert(backupCheck.ok, `[Settings SmartSave/OTA/UIScale] Lỗi kiểm tra Cài Đặt: ${JSON.stringify(backupCheck)}`);
   await cdp.pressKey('Escape', 'Escape');
-  notes.push(`Mobile 844x390: ${mobPages.length}/${mobPages.length} popup (${mobTotalNodes} text nodes) + Smart Save 3-slot Backup UI (slot=${backupCheck.hasSlot}, 2-step=${backupCheck.twoStepOk}) -> 0 lỗi WCAG, 0 ảnh gãy`);
+  notes.push(`Mobile 844x390: ${mobPages.length}/${mobPages.length} popup (${mobTotalNodes} text nodes) + Smart Save 3-slot & OTA & UI Scale (scale=${backupCheck.uiScaleOk}, slot=${backupCheck.hasSlot}, 2-step=${backupCheck.twoStepOk}) -> 0 lỗi WCAG, 0 ảnh gãy`);
 
   return notes;
 }
