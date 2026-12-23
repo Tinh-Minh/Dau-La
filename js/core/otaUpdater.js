@@ -16,7 +16,7 @@ export const OTA_CHECK_INTERVAL_MS = 10 * 60 * 1000;
 export const UI_SCALE_STORAGE_KEY = 'dtdl_ui_scale_v1';
 
 const DEFAULT_FALLBACK_DOWNLOADS = {
-  web: 'https://tinh-minh.github.io/Dau-La/game.html',
+  web: 'https://dau-tu-dai-luc.pages.dev/',
   apk: 'https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk',
   exe: 'https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-windows.exe',
 };

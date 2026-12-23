@@ -164,13 +164,13 @@ public final class ShellHardeningHelper {
     }
 
     private static final class ReleaseConfig {
-        String liveGameUrl = "https://tinh-minh.github.io/Dau-La/game.html";
+        String liveGameUrl = "https://dau-tu-dai-luc.pages.dev/game.html";
         boolean fallbackLocal = true;
         int shellVersion = DEFAULT_SHELL_VERSION;
         final List<String> allowedOrigins = new ArrayList<>();
         ReleaseConfig() {
-            allowedOrigins.add("https://tinh-minh.github.io");
             allowedOrigins.add("https://dau-tu-dai-luc.pages.dev");
+            allowedOrigins.add("https://tinh-minh.github.io");
         }
     }
 }

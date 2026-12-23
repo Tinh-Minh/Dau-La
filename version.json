@@ -1,20 +1,20 @@
 {
-  "version": "1.7.0",
-  "build": "202612240220",
+  "version": "1.8.0",
+  "build": "202612240306",
   "channel": "stable",
   "shellCache": "dtdl-shell-v9",
   "runtimeCache": "dtdl-runtime-v7",
   "minShellVersion": 1,
-  "notes": "Bản phát hành v1.7.0: Đại tu bản đồ Biển Lớn & bãi cát kiểu Genshin Impact, Khinh Công vượt Biển, Lưu Game Thông Minh (Smart Hybrid Save + 3 mốc dự phòng), bảo mật RLS/RPC, khóa vỏ Mobile/Desktop và cập nhật nóng OTA 2 tầng.",
+  "notes": "Bản phát hành v1.8.0: Phát hành chính thức trên Cloudflare Pages (dau-tu-dai-luc.pages.dev) với cập nhật nóng OTA 2 tầng giữ nguyên cache 911 ảnh, Lưu Game Thông Minh (Smart Hybrid Save + 3 mốc dự phòng), bảo mật RLS/RPC & khóa vỏ APK/EXE.",
   "changelog": [
-    "Lưu Game Thông Minh (tự đồng bộ Cloud 60s + 5 Mốc Vàng + 3 Mốc Dự Phòng)",
-    "Bịt kín lỗ hổng RPC cũ, xác minh backup phía server & khóa SELECT trực tiếp",
-    "Khóa cứng zoom vỏ Mobile APK / Desktop EXE & cấu hình URL phát hành tập trung",
-    "Cập nhật nóng OTA 2 tầng giữ nguyên cache 911 ảnh + Tỷ lệ giao diện (85%–115%)"
+    "Phát hành trực tuyến trên Cloudflare Pages (https://dau-tu-dai-luc.pages.dev)",
+    "Cập nhật nóng OTA 2 tầng giữ nguyên bộ đệm 911 ảnh + thanh trượt UI Scale (85%–115%)",
+    "Lưu Game Thông Minh (tự đồng bộ Cloud 60s + 5 Mốc Vàng + 3 Mốc Dự Phòng xoay vòng)",
+    "Bịt kín lỗ hổng RPC cũ, xác minh backup phía server & khóa vỏ Mobile APK / Desktop EXE"
   ],
-  "updatedAt": "2026-12-24T02:20:00+07:00",
+  "updatedAt": "2026-12-24T03:06:00+07:00",
   "downloadUrls": {
-    "web": "https://tinh-minh.github.io/Dau-La/game.html",
+    "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",
     "exe": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-windows.exe"
   }

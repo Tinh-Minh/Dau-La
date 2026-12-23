@@ -12,10 +12,10 @@ let mainWindow = null;
 
 function loadReleaseConfig() {
   const defaults = {
-    liveGameUrl: 'https://tinh-minh.github.io/Dau-La/game.html',
+    liveGameUrl: 'https://dau-tu-dai-luc.pages.dev/game.html',
     allowedOrigins: [
-      'https://tinh-minh.github.io',
       'https://dau-tu-dai-luc.pages.dev',
+      'https://tinh-minh.github.io',
       'http://localhost:8080',
       'http://127.0.0.1:8080',
     ],
