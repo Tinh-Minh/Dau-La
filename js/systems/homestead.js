@@ -160,6 +160,7 @@ export function enterHomestead(G) {
   } else {
     G._homesteadReturnPos = { x: G.P.x, y: G.P.y };
   }
+  G.clearCrimeAndAggro?.();
   G.inHomestead = true;
   assets.prefetchHomesteadAssets?.();
   G.P.x = HS_LOCS.gate.x;
@@ -177,6 +178,7 @@ export function enterHomestead(G) {
 export function exitHomestead(G) {
   if (!G || !G.inHomestead) return;
   G.inHomestead = false;
+  G.clearCrimeAndAggro?.();
   const ret = G._homesteadReturnPos || { x: HOMESTEAD_OVERWORLD_GATE.x, y: HOMESTEAD_OVERWORLD_GATE.y + 70 };
   G.P.x = ret.x;
   G.P.y = ret.y;

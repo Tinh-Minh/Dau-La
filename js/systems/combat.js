@@ -47,8 +47,14 @@ export function rollPlayerCrit(P, dmg) {
   };
 }
 
+function getCombatEnemies(G) {
+  if (!G || G.inHomestead || G.inSect) return [];
+  return Array.isArray(G.E) ? G.E : [];
+}
+
 export function findAimAngle(G, maxRange = 360) {
-  const { P, E } = G;
+  const { P } = G;
+  const E = getCombatEnemies(G);
   // In PC Mode, always aim directly toward mouse cursor in world space!
   if (G.controlMode === 'pc' && G.mouseWorld && G.mouseWorld.valid) {
     return Math.atan2(G.mouseWorld.y - P.y, G.mouseWorld.x - P.x);
@@ -93,7 +99,7 @@ export function resolveAimTarget(G, range, aimOverride = null) {
   // Mobile quick-tap: auto-target nearest enemy within range
   let best = null;
   let bd = range;
-  for (const e of G.E) {
+  for (const e of getCombatEnemies(G)) {
     if (e.dead) continue;
     if ((e.t === 'npc' && !e.hostile) || (e.t === 'guard' && !G.wanted)) continue;
     const d = Math.hypot(e.x - P.x, e.y - P.y);
@@ -120,7 +126,8 @@ function dismountForCombat(G) {
 }
 
 export function playerAttack(G, aimOverride = null) {
-  const { P, sp, E, FX } = G;
+  const { P, sp, FX } = G;
+  const E = getCombatEnemies(G);
   if (!P || P.ca > 0 || P.absorbing) return;
   if (!dismountForCombat(G)) return;
 
@@ -150,8 +157,10 @@ export function playerAttack(G, aimOverride = null) {
   const handOx = P.x + Math.cos(a) * 20;
   const handOy = P.y + Math.sin(a) * 20;
 
-  // Real-time PK / Duel check against online players
-  tryDamageRemotePlayers(G, P.x + Math.cos(a) * Math.min(basicRange * 0.5, 90), P.y + Math.sin(a) * Math.min(basicRange * 0.5, 90), Math.max(68, basicRange * 0.6), rawA, false);
+  // Real-time PK / Duel check against online players (never in peaceful private maps)
+  if (!G.inHomestead && !G.inSect) {
+    tryDamageRemotePlayers(G, P.x + Math.cos(a) * Math.min(basicRange * 0.5, 90), P.y + Math.sin(a) * Math.min(basicRange * 0.5, 90), Math.max(68, basicRange * 0.6), rawA, false);
+  }
 
   // Ranged basic attacks — distinct shape, color, trail & launch VFX per faction (NO shared orange fireball)
   if (isRanged) {
@@ -261,7 +270,8 @@ export function playerAttack(G, aimOverride = null) {
 }
 
 export function castSkill(G, i, aimOverride = null) {
-  const { P, sp, E, FX } = G;
+  const { P, sp, FX } = G;
+  const E = getCombatEnemies(G);
   if (!P || P.absorbing) return;
   if (!Array.isArray(P.cd) || P.cd.length < 7) P.cd = [0, 0, 0, 0, 0, 0, 0];
   if (!Array.isArray(P.rings) || P.rings.length < 7) {
@@ -343,7 +353,9 @@ export function castSkill(G, i, aimOverride = null) {
     P.x = endX;
     P.y = endY;
     P.inv = Math.max(P.inv || 0, 0.35);
-    tryDamageRemotePlayers(G, (startX + endX) * 0.5, (startY + endY) * 0.5, Math.max(80, dashDist * 0.65), A * (s.d || 1.6) * pMult, true);
+    if (!G.inHomestead && !G.inSect) {
+      tryDamageRemotePlayers(G, (startX + endX) * 0.5, (startY + endY) * 0.5, Math.max(80, dashDist * 0.65), A * (s.d || 1.6) * pMult, true);
+    }
     for (const e of E) {
       if (e.dead) continue;
       // Point-to-segment distance along dash trajectory
@@ -405,15 +417,17 @@ export function castSkill(G, i, aimOverride = null) {
 
   audio.playSkill();
 
-  // Real-time PK / Duel offensive skill damage check (never fires on heal/buff skills!)
-  tryDamageRemotePlayers(
-    G,
-    P.x + Math.cos(a) * Math.min(skillRange * 0.5, 110),
-    P.y + Math.sin(a) * Math.min(skillRange * 0.5, 110),
-    Math.max(96, skillRange * 0.7),
-    A * (s.d || 1.5) * pMult,
-    true
-  );
+  // Real-time PK / Duel offensive skill damage check (never fires on heal/buff skills or peaceful private maps!)
+  if (!G.inHomestead && !G.inSect) {
+    tryDamageRemotePlayers(
+      G,
+      P.x + Math.cos(a) * Math.min(skillRange * 0.5, 110),
+      P.y + Math.sin(a) * Math.min(skillRange * 0.5, 110),
+      Math.max(96, skillRange * 0.7),
+      A * (s.d || 1.5) * pMult,
+      true
+    );
+  }
 
   // 3. AOE / TARGETED CIRCLE / CONE SKILLS
   if (s.t === 'aoe' || branch.asAoe) {

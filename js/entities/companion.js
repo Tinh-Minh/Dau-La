@@ -80,7 +80,7 @@ export function updateCompanions(G, dt) {
     // Find closest valid enemy within range
     let target = null;
     let bd = 300;
-    if (compMode === 'follow' && !G.isSafe()) {
+    if (compMode === 'follow' && !G.isSafe() && !G.inHomestead && !G.inSect) {
       for (const e of E) {
         if (e.dead || e.t === 'guard' || (e.t === 'npc' && !e.hostile)) continue;
         const d = Math.hypot(e.x - c.x, e.y - c.y);
@@ -198,7 +198,7 @@ export function updateDeployedRetinue(G, dt) {
     }
 
     let target = null, bd = 320;
-    if (!G.isSafe || !G.isSafe()) {
+    if ((!G.isSafe || !G.isSafe()) && !G.inHomestead && !G.inSect) {
       for (const e of (E || [])) {
         if (!e || e.dead || e.t === 'guard' || (e.t === 'npc' && !e.hostile)) continue;
         const d = Math.hypot(e.x - f.x, e.y - f.y);

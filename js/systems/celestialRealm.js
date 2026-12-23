@@ -218,6 +218,7 @@ export function enterCelestialRealm(G) {
     B: G.B,
     rings: G.groundRings,
   };
+  G.clearCrimeAndAggro?.();
   G.inCelestialRealm = true;
   assets.prefetchCelestialAssets?.();
   G.E = [];
@@ -240,6 +241,7 @@ export function exitCelestialRealm(G, toCity = false) {
   if (!G.inCelestialRealm) return;
   const cache = G.lowerWorldCache;
   G.inCelestialRealm = false;
+  G.clearCrimeAndAggro?.();
   G.B = [];
   G.groundRings = cache ? cache.rings : [];
   G.E = cache ? cache.E : [];

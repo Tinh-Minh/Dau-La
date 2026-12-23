@@ -337,13 +337,43 @@ G.onEnemyKilled = (e) => {
   if (e.inSat) checkQuestProgress(G, 'sat_kill');
 };
 
+G.clearCrimeAndAggro = () => {
+  G.wanted = 0;
+  G.B = [];
+  const lists = [G.E, G.overworldCache?.E, G.lowerWorldCache?.E];
+  for (const list of lists) {
+    if (!Array.isArray(list)) continue;
+    for (const e of list) {
+      if (!e || e.dead) continue;
+      if (e.t === 'guard') {
+        if (typeof e.homeX === 'number' && typeof e.homeY === 'number') {
+          e.x = e.homeX;
+          e.y = e.homeY;
+        }
+        e.aggro = false;
+        e.moving = false;
+        e.cm = Math.max(e.cm || 0, 0.8);
+      } else if (e.t === 'npc') {
+        const hx = typeof e.homeX === 'number' ? e.homeX : e.x;
+        const hy = typeof e.homeY === 'number' ? e.homeY : e.y;
+        if (inCity(e.x, e.y) || inCity(hx, hy)) {
+          e.hostile = 0;
+          e.aggro = false;
+        }
+      }
+    }
+  }
+};
+
 G.hurtEnemy = (e, rawDmg, fromComp = false, isCrit = false) => {
+  // 100% spatial isolation: peaceful private maps (Gia Viên / Sơn Môn) NEVER damage overworld entities or trigger Guards!
+  if (G.inHomestead || G.inSect) return 0;
   const atkLv = fromComp ? Math.max(1, G.P.lv - 1) : G.P.lv;
   const d = absorbGuard(e, mitigate(rawDmg, atkLv, e));
   e.hp -= d; e.hit = 0.14;
   audio.playHit();
   if (e.t === 'npc') e.hostile = 1;
-  if (!G.dungeon && (e.t === 'npc' || e.t === 'guard') && inCity(e.x, e.y)) {
+  if (!G.dungeon && !G.inHomestead && !G.inSect && !G.inCelestialRealm && (e.t === 'npc' || e.t === 'guard') && inCity(e.x, e.y)) {
     G.wanted = 20;
     G.say('Cấm động thủ trong Thành! Lính canh đang truy bắt bạn!', 4);
   }
@@ -389,6 +419,7 @@ G.hurtPlayer = (rawDmg, atkLv, ignoreTrib = false) => {
     }
     G.inHomestead = false;
     G.inSect = false;
+    G.clearCrimeAndAggro();
     P.x = 300; P.y = 390;
     P.hp = P.mhp; P.mp = P.mmp;
     P.inv = 2.0; G.B = [];
@@ -399,6 +430,7 @@ G.hurtPlayer = (rawDmg, atkLv, ignoreTrib = false) => {
 
 G.enterDungeon = (id) => {
   if (G.dungeon) return;
+  G.clearCrimeAndAggro();
   resetOverworldMonstersToHome(G.E);
   G.overworldCache = { x: G.P.x, y: G.P.y, E: G.E, B: G.B, rings: G.groundRings };
   G.dungeon = buildDungeon(id);
@@ -429,6 +461,7 @@ G.exitDungeon = (toCity = false) => {
   if (toCity) { G.P.x = 300; G.P.y = 390; }
   else if (cache) { G.P.x = cache.x; G.P.y = cache.y; }
   resetOverworldMonstersToHome(G.E);
+  G.clearCrimeAndAggro();
   grantTeleportGrace(getSelfPlayerId(G), 3000);
   G.syncCompanions();
   if (cleared && dgId) {
@@ -1156,7 +1189,7 @@ function update(dt) {
 
   if (P.med) {
     const hsVeinMult = getHomesteadVeinMultiplier(G);
-    if (!inCapturedWild && G.E.some((e) => !e.dead && e.t !== 'guard' && !(e.t === 'npc' && !e.hostile) && Math.hypot(e.x - P.x, e.y - P.y) < 220)) {
+    if (!inCapturedWild && !inHs && !inSc && G.E.some((e) => !e.dead && e.t !== 'guard' && !(e.t === 'npc' && !e.hostile) && Math.hypot(e.x - P.x, e.y - P.y) < 220)) {
       P.med = false;
       G.say('Có địch ở gần, không thể thiền!', 2);
     } else {
@@ -1178,7 +1211,9 @@ function update(dt) {
   if (dg) updateDungeon(G, dt);
   updateCompanions(G, dt);
   updateSectSystem(G, dt);
-  updateNpcAutonomousAI(G, dt, getAllOverworldNpcs());
+  if (!dg && !inCel && !inHs && !inSc) {
+    updateNpcAutonomousAI(G, dt, getAllOverworldNpcs());
+  }
   updateCompanionAutoTrain(G, dt);
   tickCompanionAlchemyJobs(G, dt);
 
@@ -1188,7 +1223,8 @@ function update(dt) {
   }
 
   const safe = G.isSafe();
-  for (const e of G.E) {
+  const freezeOverworldEntities = inHs || inSc;
+  if (!freezeOverworldEntities) for (const e of G.E) {
     if (e.dead) continue;
     if (e.rooted > 0) e.rooted = Math.max(0, e.rooted - dt);
     const dxP = P.x - e.x;
@@ -1342,14 +1378,16 @@ function update(dt) {
     if (rects.some((r) => r.kind !== 'water' && pointInRect(b.x, b.y, b.r * 0.5, r))) {
       b.life = 0; hitSomething = true;
     } else if (b.own === 'p') {
-      for (const e of G.E) {
-        if (!e.dead && Math.hypot(e.x - b.x, e.y - b.y) < e.r + b.r) {
-          G.hurtEnemy(e, b.d, false, !!b.isCrit);
-          if (b.slow) e.slow = Math.max(e.slow || 0, b.slow);
-          b.life = 0; hitSomething = true; break;
+      if (!freezeOverworldEntities) {
+        for (const e of G.E) {
+          if (!e.dead && Math.hypot(e.x - b.x, e.y - b.y) < e.r + b.r) {
+            G.hurtEnemy(e, b.d, false, !!b.isCrit);
+            if (b.slow) e.slow = Math.max(e.slow || 0, b.slow);
+            b.life = 0; hitSomething = true; break;
+          }
         }
       }
-    } else if (Math.hypot(P.x - b.x, P.y - b.y) < 13 + b.r) {
+    } else if (!freezeOverworldEntities && Math.hypot(P.x - b.x, P.y - b.y) < 13 + b.r) {
       G.hurtPlayer(b.d, b.lv); b.life = 0; hitSomething = true;
     }
 
@@ -1359,7 +1397,7 @@ function update(dt) {
     if (b.life <= 0) G.B.splice(i, 1);
   }
 
-  if (!dg && !inCel) {
+  if (!dg && !inCel && !inHs && !inSc) {
     for (const h of G.H) {
       if (h.t > 0) h.t -= dt;
       else if (Math.hypot(h.x - P.x, h.y - P.y) < 32) {

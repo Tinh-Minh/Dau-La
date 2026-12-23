@@ -357,6 +357,7 @@ export function enterSectMap(G) {
   } else {
     G._sectReturnPos = { x: G.P.x, y: G.P.y };
   }
+  G.clearCrimeAndAggro?.();
   G.inSect = true;
   assets.prefetchSectAssets?.();
   G.P.x = SECT_LOCS.gate.x;
@@ -373,6 +374,7 @@ export function enterSectMap(G) {
 export function exitSectMap(G) {
   if (!G || !G.inSect) return;
   G.inSect = false;
+  G.clearCrimeAndAggro?.();
   const ret = G._sectReturnPos || { x: SECT_OVERWORLD_GATE.x, y: SECT_OVERWORLD_GATE.y + 80 };
   G.P.x = ret.x;
   G.P.y = ret.y;

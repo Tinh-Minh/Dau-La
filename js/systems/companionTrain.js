@@ -252,7 +252,7 @@ export function updateCompanionAutoTrain(G, dt, rng = Math.random) {
 
   const mode = P.companionMode || 'follow';
   const safeZone = typeof G.isSafe === 'function' ? G.isSafe() : false;
-  const enemies = Array.isArray(G.E) ? G.E : [];
+  const enemies = (G.inHomestead || G.inSect) ? [] : (Array.isArray(G.E) ? G.E : []);
 
   for (let i = 0; i < retinue.length; i++) {
     const f = retinue[i];
