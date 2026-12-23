@@ -254,6 +254,7 @@ export function bindInput(cv, getSize, handlers) {
     else if (k === 'c') handlers.onAction('profile');
     else if (k === 'm') handlers.onAction('m');
     else if (k === 'r') handlers.onAction('mount');
+    else if (k === 'v') handlers.onAction('khinhcong');
     else if (k === 'l') handlers.onAction('qlog');
     else if (k === 'k') handlers.onAction('martialArts');
     else if (k === 'f5') { e.preventDefault(); handlers.onAction('save'); }

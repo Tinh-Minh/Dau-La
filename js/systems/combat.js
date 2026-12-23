@@ -4,7 +4,7 @@ import { FACTION_BY_ID } from '../config/factions.js';
 import { getBasicAttackProfile } from '../config/basicAttackProfiles.js';
 import { spawnFactionSkillAnimation } from '../render/skillAnimations.js';
 import { TIER_COLORS, WORLD_W, WORLD_H, ringPowerMult, ringCdFactor } from '../config/constants.js';
-import { isPointInWater } from '../config/worldData.js';
+import { isPointInWater, isPointInAnyWater } from '../config/worldData.js';
 import { pointInRect } from '../core/collision.js';
 import { guardMax, playerAtk, playerSkillAtk, getDetailedStats } from '../entities/player.js';
 import { audio } from '../core/audio.js';
@@ -115,7 +115,15 @@ export function resolveAimTarget(G, range, aimOverride = null) {
 
 function dismountForCombat(G) {
   const { P } = G;
-  if (!P || !P.mounted) return true;
+  if (!P) return true;
+  if (P.khinhCongActive) {
+    if (!canLandHere(G, P.x, P.y)) {
+      G.say('Hãy bay vào bãi biển / đất liền trước khi tấn công!', 2.2);
+      return false;
+    }
+    P.khinhCongActive = false;
+  }
+  if (!P.mounted) return true;
   if (isFlyingMounted(P) && !canLandHere(G, P.x, P.y)) {
     G.say('Hãy bay vào đất liền trước khi tấn công!', 2.2);
     return false;
@@ -345,7 +353,7 @@ export function castSkill(G, i, aimOverride = null) {
     for (let stIdx = 1; stIdx <= steps; stIdx++) {
       const candX = Math.max(36, Math.min(maxW - 36, startX + Math.cos(a) * (dashDist * stIdx / steps)));
       const candY = Math.max(36, Math.min(maxH - 36, startY + Math.sin(a) * (dashDist * stIdx / steps)));
-      if (checkWater && isPointInWater(candX, candY, 14)) break;
+      if (checkWater && isPointInAnyWater(candX, candY, 14)) break;
       if (walls.some((w) => pointInRect(candX, candY, 14, w))) break;
       endX = candX;
       endY = candY;

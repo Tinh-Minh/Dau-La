@@ -683,6 +683,30 @@ body.mode-mobile #R button.interact-btn[data-k="e"] {
   box-shadow: 0 3px 12px rgba(16, 185, 129, 0.35) !important;
 }
 
+body.mode-mobile #R button.kc-btn[data-k="khinhcong"] {
+  width: var(--sub-size) !important;
+  height: var(--sub-size) !important;
+  border-radius: 50% !important;
+  right: 2px !important;
+  bottom: calc(var(--sub-size) * 3 + 48px) !important;
+  padding: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 0 !important;
+  border: 1.5px solid rgba(125, 211, 252, 0.78) !important;
+  background: radial-gradient(circle at 38% 30%, rgba(14, 78, 108, 0.86), rgba(9, 32, 52, 0.94)) !important;
+  color: #e0f7fa !important;
+  box-shadow: 0 3px 12px rgba(56, 189, 248, 0.35) !important;
+}
+body.mode-mobile #R button.kc-btn.kc-on {
+  border-color: #67e8f9 !important;
+  background: radial-gradient(circle at 38% 30%, rgba(14, 148, 178, 0.92), rgba(8, 66, 86, 0.96)) !important;
+  box-shadow: 0 0 14px rgba(103, 232, 249, 0.75) !important;
+}
+
+body.mode-mobile #R button.kc-btn .btn-lbl,
 body.mode-mobile #R button.interact-btn .btn-lbl,
 body.mode-mobile #R button.dash-btn .btn-lbl,
 body.mode-mobile #R button.mount-btn .btn-lbl {

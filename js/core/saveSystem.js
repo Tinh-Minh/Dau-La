@@ -38,6 +38,8 @@ export function buildSavePayload(G) {
       activeMountId: P.activeMountId || 'wind_wolf',
       mounted: !!P.mounted,
       mountExp: P.mountExp || 0,
+      khinhCong: P.khinhCong ?? 100,
+      khinhCongMax: P.khinhCongMax ?? 100,
       ownedFurnaces: Array.isArray(P.ownedFurnaces) && P.ownedFurnaces.length ? P.ownedFurnaces : ['furnace_bronze'],
       furnaceId: P.furnaceId || 'furnace_bronze',
       alchemyTalent: P.alchemyTalent || null,
@@ -184,6 +186,10 @@ export function migrateLoadedData(data) {
       data.P.y = safeShore.y;
     }
   }
+  if (data.P.khinhCong == null || !Number.isFinite(data.P.khinhCong)) data.P.khinhCong = 100;
+  if (data.P.khinhCongMax == null || !Number.isFinite(data.P.khinhCongMax)) data.P.khinhCongMax = 100;
+  data.P.khinhCongActive = false;
+  data.P.khinhCongAlt = 0;
   data.v = 20;
   return data;
 }

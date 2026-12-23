@@ -65,6 +65,7 @@ import { syncSkillButtons, getMinimapRect, getMobileHudHitRects } from '../rende
 import { openWorldMapModal } from '../render/worldMap.js';
 import { initUIManager, openLegacyModal, closeAllPages } from './uiManager.js';
 import { openSettingsUI } from '../systems/settingsUI.js';
+import { toggleKhinhCong, updateKhinhCong, canCrossDeepSea, isKhinhCongFlying, enforceDeepSeaShorelineBlock } from '../systems/khinhCong.js';
 
 const $ = (id) => document.getElementById(id);
 const cv = $('c');
@@ -877,8 +878,9 @@ function handleAction(k, extraAim = null) {
     if (G.fishing && G.fishing.active) { pullInWorldFishing(G); return; }
     interact(G);
   }
-  else if (k === 'mount') toggleMount(G);
-  else if (k === 'm') { if (G.P.mounted) { toggleMount(G); if (G.P.mounted) return; } G.P.med = !G.P.med; G.P.absorbing = null; }
+  else if (k === 'mount') { if (G.P.khinhCongActive) toggleKhinhCong(G, false); toggleMount(G); }
+  else if (k === 'khinhcong') toggleKhinhCong(G);
+  else if (k === 'm') { if (G.P.khinhCongActive) { toggleKhinhCong(G); if (G.P.khinhCongActive) return; } if (G.P.mounted) { toggleMount(G); if (G.P.mounted) return; } G.P.med = !G.P.med; G.P.absorbing = null; }
   else if (k === 'u') attemptBreakthrough(G);
   else if (k === 'p') usePotion(G);
   else if (k.startsWith('s')) {
@@ -1044,7 +1046,8 @@ function update(dt) {
   for (let i = 0; i < 7; i++) P.cd[i] = Math.max(0, (P.cd[i] || 0) - dt);
   P.ca -= dt; P.cdash -= dt; P.inv -= dt; P.buff -= dt;
   if (P.mountCombatLock > 0) P.mountCombatLock = Math.max(0, P.mountCombatLock - dt);
-  const flyingNow = !dg && !inCel && !inHs && !inSc && isFlyingMounted(P);
+  updateKhinhCong(G, dt);
+  const flyingNow = !dg && !inCel && !inHs && !inSc && canCrossDeepSea(P);
   const playerRects = inSc ? getSectColliders() : (inHs ? getHomesteadColliders(G) : (inCel ? [] : (dg ? dg.walls : (flyingNow ? OVERWORLD_FLY_COLLIDERS : OVERWORLD_COLLIDERS))));
   const playerProps = (inCel || inHs || inSc || dg || flyingNow) ? null : G.props;
   if (P.atkAnim > 0) P.atkAnim = Math.max(0, P.atkAnim - dt);
@@ -1073,9 +1076,11 @@ function update(dt) {
     P.dt -= dt;
     const steps = 4;
     for (let s = 0; s < steps; s++) {
+      const prevDashX = P.x, prevDashY = P.y;
       P.x += (P.dv.x * dt) / steps;
       P.y += (P.dv.y * dt) / steps;
       resolveEntityCollisions(P, 14, mapW, mapH, playerRects, playerProps);
+      if (!flyingNow) enforceDeepSeaShorelineBlock(G, prevDashX, prevDashY);
     }
   } else if (mv.mag > 0.1) {
     P.med = false;
@@ -1092,7 +1097,10 @@ function update(dt) {
     }
     P.st = Math.min(100, P.st + 24 * dt);
     if (inCel) clampToCelestialGround(P, prevPX, prevPY);
-    else resolveEntityCollisions(P, 14, mapW, mapH, playerRects, playerProps);
+    else {
+      resolveEntityCollisions(P, 14, mapW, mapH, playerRects, playerProps);
+      if (!flyingNow) enforceDeepSeaShorelineBlock(G, prevPX, prevPY);
+    }
 
     if (P.animTimer <= 0) P.animState = 'walk';
     if (!flyingNow) {

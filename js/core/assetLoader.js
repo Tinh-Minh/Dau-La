@@ -11,9 +11,11 @@ const SPRITE_KEYS = [
   'tile_forest', 'tile_water_cave', 'tile_lightning',
   'tile_desert', 'tile_demon', 'tile_snow',
   'tile_immortal', 'tile_abyss', 'tile_divine', 'tile_city_stone',
-  // 6 Four-Frame Walk Cycle Strips (v5)
+  // 6 Four-Frame Walk Cycle Strips (v5) + 2 Main Outfit Walk Strips & 2 Khinh Công Flight Sprites (Nano Banana v1.7)
   'walk_hero_thanh_van', 'walk_hero_linh_dao', 'walk_hero_xich_diem', 'walk_hero_phuong_vu',
   'walk_beast_green_wolf', 'walk_beast_spirit_deer',
+  'walk_outfit_male', 'walk_outfit_female',
+  'khinh_cong_male', 'khinh_cong_female',
   // 14 Ground Clutter, Lakeside Props, Diverse Trees & Mountains (v5)
   'prop_grass_tuft', 'prop_bush_green', 'prop_flowers', 'prop_rock_cluster',
   'prop_fallen_log', 'prop_reeds', 'prop_lotus', 'prop_wood_dock',
@@ -159,6 +161,10 @@ export const WALK_SHEET_MAP = {
   hero_linh_dao: 'walk_hero_linh_dao',
   hero_xich_diem: 'walk_hero_xich_diem',
   hero_phuong_vu: 'walk_hero_phuong_vu',
+  outfit_male_tier0: 'walk_outfit_male',
+  outfit_female_tier0: 'walk_outfit_female',
+  hero_lnt_male: 'walk_outfit_male',
+  hero_lnt_female: 'walk_outfit_female',
   beast_green_wolf: 'walk_beast_green_wolf',
   beast_spirit_deer: 'walk_beast_spirit_deer',
 };
@@ -210,7 +216,7 @@ const CORE_PREFIXES = [
   'bldg_', 'ico_', 'skicon_',
   'bridge_', 'array_', 'vein_',
   'sect_', 'house_tier_', 'portal_',
-  'walk_hero_', 'walk_beast_green_wolf', 'walk_beast_spirit_deer',
+  'walk_hero_', 'walk_outfit_', 'khinh_cong_', 'walk_beast_green_wolf', 'walk_beast_spirit_deer',
 ];
 
 const SECT_ASSET_KEYS = [
@@ -441,6 +447,8 @@ class AssetLoader {
       now = 0,
       phase = 0,
       meditating = false,
+      khinhCong = false,
+      speedScale = 1,
       lungeX = 0,
       lungeY = 0,
       extraRot = 0,
@@ -463,20 +471,21 @@ class AssetLoader {
     let offsetY = -extraLift;
     let rot = extraRot;
 
-    if (meditating) {
-      offsetY += -6 + Math.sin(now * 3.2 + phase) * 4;
-      scaleY = 1 + Math.sin(now * 3.2 + phase) * 0.025;
-      scaleX = 1 - Math.sin(now * 3.2 + phase) * 0.02;
+    if (khinhCong) {
+      // Smooth wind-gliding hover in Khinh Công (no bouncing!)
+      offsetY += Math.sin(now * 4.4 + phase) * 2.6;
+      rot += Math.sin(now * 3.2 + phase) * 0.025;
+    } else if (meditating) {
+      offsetY += -6 + Math.sin(now * 3.0 + phase) * 3.2;
+      scaleY = 1 + Math.sin(now * 3.0 + phase) * 0.02;
     } else if (moving) {
-      const wt = now * 11 + phase;
-      offsetY += -Math.abs(Math.sin(wt)) * 4.5;
-      rot += Math.sin(wt) * 0.065;
-      scaleY = 1 + Math.abs(Math.sin(wt)) * 0.04;
-      scaleX = 1 - Math.abs(Math.sin(wt)) * 0.03;
+      // Natural grounded stride — ZERO cartoonish paper-doll wobble/hopping!
+      const wt = now * (8.5 * Math.max(0.6, Math.min(1.6, speedScale))) + phase;
+      offsetY += -Math.abs(Math.sin(wt)) * 1.3;
     } else {
-      const breath = Math.sin(now * 3 + phase);
-      scaleY = 1 + breath * 0.035;
-      scaleX = 1 - breath * 0.025;
+      const breath = Math.sin(now * 2.8 + phase);
+      scaleY = 1 + breath * 0.018;
+      scaleX = 1 - breath * 0.012;
     }
 
     ctx.save();
@@ -485,13 +494,42 @@ class AssetLoader {
     ctx.scale(flipX ? -scaleX : scaleX, scaleY);
     if (hitFlash) ctx.filter = 'brightness(2.1)';
 
-    if (walkImg) {
-      const frame = moving ? Math.floor((now * 8.5 + phase) % 4) : 0;
-      const fw = walkImg.naturalWidth / 4;
+    if (walkImg && !khinhCong && !meditating && walkImg.naturalWidth >= 4 && walkImg.naturalHeight > 0) {
+      // Pixel-exact 4-frame walk-cycle strip (Frame 0: Left Stride, 1: Passing, 2: Right Stride, 3: Passing)
+      const rate = 7.6 * Math.max(0.65, Math.min(1.65, speedScale));
+      const frame = moving ? (Math.floor(now * rate + phase) % 4) : 1;
+      const fw = Math.floor(walkImg.naturalWidth / 4);
       const fh = walkImg.naturalHeight;
       ctx.drawImage(walkImg, frame * fw, 0, fw, fh, -w / 2, -h, w, h);
-    } else {
+    } else if (staticImg && moving && !khinhCong && !meditating && staticImg.naturalWidth > 8 && staticImg.naturalHeight > 8) {
+      // Single-frame sprite upgrade (higher-tier outfits / NPCs / disciples):
+      // Steady torso (top 74%) + articulated alternating left/right stepping feet (bottom 26%) — NO paper-doll rock!
+      const sw = staticImg.naturalWidth;
+      const sh = staticImg.naturalHeight;
+      const splitRatio = 0.74;
+      const sTopH = Math.floor(sh * splitRatio);
+      const sBotH = sh - sTopH;
+      const dTopH = h * splitRatio;
+      const dBotH = h - dTopH;
+      const halfSw = Math.floor(sw / 2);
+      const halfDw = w / 2;
+      const wt = now * (8.8 * Math.max(0.65, Math.min(1.6, speedScale))) + phase;
+      const leftStrideX = Math.sin(wt) * 3.4;
+      const leftLiftY = Math.max(0, -Math.cos(wt)) * 2.2;
+      const rightStrideX = Math.sin(wt + Math.PI) * 3.4;
+      const rightLiftY = Math.max(0, -Math.cos(wt + Math.PI)) * 2.2;
+
+      // Left leg half
+      ctx.drawImage(staticImg, 0, sTopH, halfSw, sBotH, -w / 2 + leftStrideX, -dBotH - leftLiftY, halfDw, dBotH);
+      // Right leg half
+      ctx.drawImage(staticImg, halfSw, sTopH, sw - halfSw, sBotH, rightStrideX, -dBotH - rightLiftY, w - halfDw, dBotH);
+      // Steady torso + head (slight natural horizontal shift of 0.6px, zero wobble!)
+      ctx.drawImage(staticImg, 0, 0, sw, sTopH + 2, -w / 2, -h, w, dTopH + 1);
+    } else if (staticImg) {
       ctx.drawImage(staticImg, -w / 2, -h, w, h);
+    } else if (walkImg) {
+      const fw = Math.floor(walkImg.naturalWidth / 4);
+      ctx.drawImage(walkImg, fw, 0, fw, walkImg.naturalHeight, -w / 2, -h, w, h);
     }
 
     ctx.restore();
@@ -528,6 +566,8 @@ export function getSpriteDefaultFacing(spriteKey) {
     spriteKey.startsWith('outfit_') ||
     spriteKey.startsWith('hero_') ||
     spriteKey.startsWith('walk_hero_') ||
+    spriteKey.startsWith('walk_outfit_') ||
+    spriteKey.startsWith('khinh_cong_') ||
     spriteKey.startsWith('mount_') ||
     spriteKey.startsWith('anim_mount_') ||
     spriteKey.startsWith('visual_')

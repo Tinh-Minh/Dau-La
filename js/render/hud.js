@@ -516,10 +516,10 @@ function drawMobileHUD(ctx, G, VW, VH, now) {
     }
   }
 
-  // 2. REGION 1: TOP-LEFT PC-STYLE VLTK 2.0 PORTRAIT & HP/MP/XP STATUS PLATE (Scaled cleanly for 16:9 mobile)
+  // 2. REGION 1: TOP-LEFT PC-STYLE VLTK 2.0 PORTRAIT & HP/MP/XP/KHINH CÔNG STATUS PLATE (Scaled cleanly for 16:9 mobile)
   const plateScale = VW <= 720 ? 0.76 : 0.84;
   const pwRaw = 328;
-  const phRaw = 104;
+  const phRaw = 116;
   const need = xpNeed(P.lv);
 
   ctx.save();
@@ -583,6 +583,15 @@ function drawMobileHUD(ctx, G, VW, VH, now) {
   const halfB = Math.floor((bw - 4) / 2);
   drawJxBar(ctx, bx, 71, halfB, 6, P.st, 100, '#66bb6a', '#1b5e20');
   drawJxBar(ctx, bx + halfB + 4, 71, halfB, 6, P.gq == null ? guardMax(P) : P.gq, guardMax(P), '#4dd0e1', '#006064');
+  // Khinh Công Energy Bar (sky-cyan, glows brighter when active!)
+  const kcVal = P.khinhCong == null ? 100 : P.khinhCong;
+  const kcMax = P.khinhCongMax || 100;
+  drawJxBar(
+    ctx, bx, 80, bw, 10, kcVal, kcMax,
+    P.khinhCongActive ? '#67e8f9' : '#26c6da',
+    P.khinhCongActive ? '#0891b2' : '#006064',
+    P.khinhCongActive ? `🌪️ Khinh Công ${Math.floor(kcVal)}%` : `Khinh Công ${Math.floor(kcVal)}%`
+  );
 
   const ringsArr = Array.isArray(P.rings) ? P.rings : [];
   const ringsCount = ringsArr.filter(Boolean).length;
@@ -591,7 +600,7 @@ function drawMobileHUD(ctx, G, VW, VH, now) {
   ctx.fillStyle = '#e9dcc4';
   ctx.font = '700 10px system-ui, sans-serif';
   ctx.textAlign = 'left';
-  ctx.fillText(ellipsizeText(ctx, `ĐH ${computeDaoHanh(P).toLocaleString('vi-VN')} · 💎${P.gold} · HH ${ringsCount}/${maxRings} · ${ci.icon}${ci.timeText}`, bw), bx, 93);
+  ctx.fillText(ellipsizeText(ctx, `ĐH ${computeDaoHanh(P).toLocaleString('vi-VN')} · 💎${P.gold} · HH ${ringsCount}/${maxRings} · ${ci.icon}${ci.timeText}`, bw), bx, 106);
   ctx.restore();
 
   // Active buff pill row + Translucent Quest Card below PC-style Status Plate
@@ -870,7 +879,7 @@ export function drawHUD(ctx, G, VW, VH, now) {
   }
 
   // 2. VLTK 2.0 TOP-LEFT CHARACTER PORTRAIT & STATUS PLATE
-  const px = 10, py = 8, pw = 336, ph = 106;
+  const px = 10, py = 8, pw = 336, ph = 118;
   drawJxPanel(ctx, px, py, pw, ph, 9);
 
   // Portrait Medallion (left side)
@@ -929,13 +938,22 @@ export function drawHUD(ctx, G, VW, VH, now) {
   const halfB = Math.floor((bw - 4) / 2);
   drawJxBar(ctx, bx, py + 72, halfB, 6, P.st, 100, '#66bb6a', '#1b5e20');
   drawJxBar(ctx, bx + halfB + 4, py + 72, halfB, 6, P.gq == null ? guardMax(P) : P.gq, guardMax(P), '#4dd0e1', '#006064');
+  // Khinh Công Energy Bar (PC HUD)
+  const kcVal = P.khinhCong == null ? 100 : P.khinhCong;
+  const kcMax = P.khinhCongMax || 100;
+  drawJxBar(
+    ctx, bx, py + 81, bw, 10, kcVal, kcMax,
+    P.khinhCongActive ? '#67e8f9' : '#26c6da',
+    P.khinhCongActive ? '#0891b2' : '#006064',
+    P.khinhCongActive ? `🌪️ Khinh Công ${Math.floor(kcVal)}% [V]` : `Khinh Công ${Math.floor(kcVal)}% [V]`
+  );
 
   // Currency & Dao Hanh Strip + compact Day/Night Clock pill
   ctx.fillStyle = '#e9dcc4';
   ctx.font = '700 10.5px system-ui, sans-serif';
   ctx.textAlign = 'left';
   const ci = getWorldClockInfo(G.worldClock);
-  ctx.fillText(`ĐH ${computeDaoHanh(P).toLocaleString('vi-VN')} · 💎${P.gold} · 🔮${P.spiritCrystal || 0} · ${ci.icon}N${ci.day} ${ci.timeText}`, bx, py + 95);
+  ctx.fillText(`ĐH ${computeDaoHanh(P).toLocaleString('vi-VN')} · 💎${P.gold} · 🔮${P.spiritCrystal || 0} · ${ci.icon}N${ci.day} ${ci.timeText}`, bx, py + 107);
 
   // 3. ACTIVE BUFF & STATUS PILL ROW (Directly below Portrait Plate)
   let nextTopY = py + ph + 5;
@@ -1147,6 +1165,11 @@ export function syncSkillButtons(G) {
     const lblEl = el.querySelector('.btn-lbl') || el.querySelector('b');
     if (lblEl) lblEl.textContent = P.mounted ? 'Xuống' : 'Cưỡi';
     else if (el.closest('#L')) el.textContent = P.mounted ? 'Xuống thú' : 'Cưỡi';
+  });
+  document.querySelectorAll('[data-k="khinhcong"]').forEach((el) => {
+    el.classList.toggle('kc-on', !!P.khinhCongActive);
+    const lblEl = el.querySelector('.btn-lbl') || el.querySelector('b');
+    if (lblEl) lblEl.textContent = P.khinhCongActive ? 'Hạ' : 'Khinh';
   });
   document.querySelectorAll('[data-k="m"]').forEach((el) => {
     el.classList.toggle('is-active', !!P.med);

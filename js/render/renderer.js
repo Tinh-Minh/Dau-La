@@ -429,17 +429,20 @@ function drawHeldWeapon(ctx, P, sp, now, facingX, anchorX = P.x, anchorY = P.y, 
   const side = facingX < 0 ? -1 : 1;
   const { moving = false, lungeX = 0, lungeY = 0, extraLift = 0, extraRot = 0 } = motion;
 
-  // Exact body bob sync with assets.drawAnimatedEntity so weapon NEVER detaches or floats!
+  // Exact body cadence sync with assets.drawAnimatedEntity (natural stride, no paper-doll bounce!)
   let bobY = 0;
   let walkSwing = 0;
-  if (P.med || P.absorbing) {
-    bobY = -6 + Math.sin(now * 3.2) * 4;
+  if (P.khinhCongActive) {
+    bobY = Math.sin(now * 4.4) * 2.6;
+    walkSwing = -side * 0.28;
+  } else if (P.med || P.absorbing) {
+    bobY = -6 + Math.sin(now * 3.0) * 3.2;
   } else if (moving) {
-    const wt = now * 11;
-    bobY = -Math.abs(Math.sin(wt)) * 4.5;
-    walkSwing = Math.sin(wt) * 0.12;
+    const wt = now * 8.5;
+    bobY = -Math.abs(Math.sin(wt)) * 1.3;
+    walkSwing = Math.sin(wt) * 0.08;
   } else {
-    bobY = Math.sin(now * 3) * 1.1;
+    bobY = Math.sin(now * 2.8) * 0.8;
   }
 
   // Tight palm handAnchor attached directly to the character's hand (NO floating!)
@@ -1625,13 +1628,18 @@ export function renderWorld(ctx, G, VW, VH, now) {
       }
     }
 
-    // Player + Mount (Ground/Flying) + 4-Layer Paperdoll (Hero -> Pants -> Shirt -> Weapon)!
-    const pSprite = getPlayerOutfitSprite(P, G.gender, G.appearance);
+    // Player + Mount (Ground/Flying) + Khinh Công Aerial Flight + Real 4-Frame Stride Animation!
+    const kcActive = !!P.khinhCongActive;
+    const kcAlt = P.khinhCongAlt || 0;
+    const baseOutfitSprite = getPlayerOutfitSprite(P, G.gender, G.appearance);
+    const pSprite = kcActive ? (G.gender === 'female' ? 'khinh_cong_female' : 'khinh_cong_male') : baseOutfitSprite;
     const activeMount = getActiveMount(P);
-    const isFlying = !!(activeMount && activeMount.type === 'flying');
+    const isFlying = !!(activeMount && (activeMount.canFly || activeMount.type === 'flying')) || kcActive;
     const pMoving = !P.med && !P.absorbing && ((G.input && G.input.getMoveVec().mag > 0.1) || P.dt > 0);
     const desiredFacingX = P.facingX || (Math.cos(P.face) < 0 ? -1 : 1);
     const flipX = shouldFlipSprite(pSprite, desiredFacingX);
+    const moveMag = Math.hypot(P.vx || 0, P.vy || 0);
+    const walkSpeedScale = pMoving ? Math.max(0.75, Math.min(1.55, moveMag / 165)) : 1;
     const lungeMag = (P.atkAnim || 0) > 0 ? Math.sin((P.atkAnim / 0.24) * Math.PI) * 11 : 0;
     const lungeX = Math.cos(P.atkAngle || P.face) * lungeMag;
     const lungeY = Math.sin(P.atkAngle || P.face) * lungeMag;
@@ -1683,11 +1691,33 @@ export function renderWorld(ctx, G, VW, VH, now) {
           heroFeetY = sync.riderFeetY;
           heroAnchorY = heroFeetY - 22;
           riderTilt = sync.riderTilt || 0;
+        } else if (kcAlt > 1) {
+          // Khinh Công flight: softened ground/sea shadow below + cyan wind aura ring + elevated cultivator
+          const altRatio = Math.min(1, kcAlt / 28);
+          ctx.save();
+          ctx.globalAlpha = 0.28 - altRatio * 0.10;
+          drawShadow(ctx, P.x, pFeetY, 17 - altRatio * 5, 6.5 - altRatio * 2);
+          ctx.restore();
+          // Swirling Qinggong wind & cloud wisp beneath feet
+          ctx.save();
+          ctx.translate(P.x, pFeetY - kcAlt + 2);
+          ctx.scale(1, 0.38);
+          ctx.rotate(now * 3.6);
+          ctx.strokeStyle = 'rgba(103, 232, 249, 0.65)';
+          ctx.lineWidth = 2.6;
+          ctx.setLineDash([12, 8]);
+          ctx.beginPath();
+          ctx.arc(0, 0, 24 + Math.sin(now * 6) * 2, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+          heroFeetY = pFeetY - kcAlt;
+          heroAnchorY = P.y - kcAlt;
         } else {
           drawShadow(ctx, P.x, pFeetY, P.med || extraLift > 4 ? 14 : 18, 7);
         }
 
-        const heroMoving = !activeMount && pMoving;
+        const heroMoving = !activeMount && !kcActive && pMoving;
 
         // Seamless Pants (Quần) Luminous Foot-Aura (NO pasted pants icon!)
         const eqPants = P.eq && P.eq.pants;
@@ -1711,10 +1741,12 @@ export function renderWorld(ctx, G, VW, VH, now) {
 
         ctx.save();
         ctx.globalAlpha = P.inv > 0 ? 0.62 : 1;
-        // Single unified Full-Body Outfit sprite (seamless armor swap, weapon-free pose)
-        assets.drawAnimatedEntity(ctx, pSprite, heroX, heroFeetY, 64, 64, {
+        // Single unified Full-Body Outfit sprite (4-frame walk strip / articulated leg stride / Khinh Công aerial flight)
+        assets.drawAnimatedEntity(ctx, pSprite, heroX, heroFeetY, kcActive ? 70 : 64, kcActive ? 70 : 64, {
           flipX, moving: heroMoving, now, phase: 0,
           meditating: !!(P.med || P.absorbing),
+          khinhCong: kcActive,
+          speedScale: walkSpeedScale,
           lungeX, lungeY, extraLift, extraRot: extraRot + riderTilt,
           hitFlash: P.inv > 0.18,
           fallbackFn: () => { ctx.fillStyle = sp.c; ctx.beginPath(); ctx.arc(heroX, heroAnchorY, 14, 0, Math.PI * 2); ctx.fill(); },

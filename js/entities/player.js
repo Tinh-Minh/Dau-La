@@ -42,6 +42,10 @@ export function createPlayer(name = 'Tu Sĩ') {
     activeMountId: 'wind_wolf',
     mounted: false,
     mountCombatLock: 0,
+    khinhCong: 100,
+    khinhCongMax: 100,
+    khinhCongActive: false,
+    khinhCongAlt: 0,
     ownedFurnaces: ['furnace_bronze'],
     furnaceId: 'furnace_bronze',
     alchemyTalent: null,
@@ -147,6 +151,9 @@ export function playerMoveSpeed(P) {
   let baseSpd = Math.min(265, Math.round(150 + agi * 1.8 + (P.eqSpd || 0)));
   if (P.pillBuffs && P.pillBuffs.spd) baseSpd = Math.round(baseSpd * P.pillBuffs.spd.mult);
   if (P.pillBuffs && P.pillBuffs.poison > 0) baseSpd = Math.round(baseSpd * 0.90);
+  if (P.khinhCongActive) {
+    return Math.round(baseSpd * 1.62);
+  }
   if (P.mounted && P.activeMountId) {
     const mountDef = getMountById(P.activeMountId);
     const bonus = mountDef ? (mountDef.speedBonus ?? 0.35) : 0.35;

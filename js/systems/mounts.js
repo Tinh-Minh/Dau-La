@@ -1,5 +1,5 @@
 import { ITEM_COLORS, RARITY_NAMES } from '../config/items.js';
-import { isPointInWater } from '../config/worldData.js';
+import { isPointInWater, isPointInAnyWater } from '../config/worldData.js';
 import { pointInRect } from '../core/collision.js';
 import { audio } from '../core/audio.js';
 import { createMountAnimState, stepMountAnim, drawAnimatedMount } from './mountAnimator.js';
@@ -11,6 +11,7 @@ export const MOUNTS = [
     id: 'wind_wolf',
     name: 'Thanh Phong Linh Lang',
     type: 'ground',
+    canFly: false,
     animGroup: 'ground',
     animSheet: 'anim_mount_wind_wolf',
     tier: 1,
@@ -29,6 +30,7 @@ export const MOUNTS = [
     id: 'jade_deer',
     name: 'Bích Ngọc Tiên Lộc',
     type: 'ground',
+    canFly: false,
     animGroup: 'ground',
     animSheet: 'anim_mount_jade_deer',
     tier: 2,
@@ -47,6 +49,7 @@ export const MOUNTS = [
     id: 'flame_lion',
     name: 'Xích Diễm Hỏa Sư',
     type: 'ground',
+    canFly: false,
     animGroup: 'ground',
     animSheet: 'anim_mount_flame_lion',
     tier: 3,
@@ -65,6 +68,7 @@ export const MOUNTS = [
     id: 'thunder_tiger',
     name: 'Lôi Đình Bạch Hổ',
     type: 'ground',
+    canFly: false,
     animGroup: 'ground',
     animSheet: 'anim_mount_thunder_tiger',
     tier: 4,
@@ -83,6 +87,7 @@ export const MOUNTS = [
     id: 'chaos_qilin',
     name: 'Hỗn Nguyên Kỳ Lân',
     type: 'ground',
+    canFly: false,
     animGroup: 'ground',
     animSheet: 'anim_mount_chaos_qilin',
     tier: 5,
@@ -103,6 +108,7 @@ export const MOUNTS = [
     id: 'spirit_crane',
     name: 'Bạch Vũ Tiên Hạc',
     type: 'flying',
+    canFly: true,
     animGroup: 'bird',
     animSheet: 'anim_mount_spirit_crane',
     tier: 2,
@@ -121,6 +127,7 @@ export const MOUNTS = [
     id: 'sky_sword',
     name: 'Thanh Liên Phi Kiếm',
     type: 'flying',
+    canFly: true,
     animGroup: 'sword',
     tier: 3,
     speedBonus: 0.65,
@@ -139,6 +146,7 @@ export const MOUNTS = [
     id: 'ice_phoenix',
     name: 'Băng Tinh Phượng Hoàng',
     type: 'flying',
+    canFly: true,
     animGroup: 'bird',
     animSheet: 'anim_mount_ice_phoenix',
     tier: 4,
@@ -157,6 +165,7 @@ export const MOUNTS = [
     id: 'flame_phoenix',
     name: 'Cửu Thiên Hỏa Phượng',
     type: 'flying',
+    canFly: true,
     animGroup: 'bird',
     animSheet: 'anim_mount_flame_phoenix',
     tier: 4,
@@ -175,6 +184,7 @@ export const MOUNTS = [
     id: 'celestial_dragon',
     name: 'Thái Cổ Kim Long',
     type: 'flying',
+    canFly: true,
     animGroup: 'dragon',
     tier: 5,
     speedBonus: 1.00,
@@ -201,12 +211,12 @@ export function getActiveMount(P) {
 
 export function isFlyingMounted(P) {
   const m = getActiveMount(P);
-  return !!(m && m.type === 'flying');
+  return !!(m && (m.canFly === true || m.type === 'flying'));
 }
 
 export function canLandHere(G, x, y) {
   if (G.dungeon || G.inCelestialRealm || G.inHomestead || G.inSect) return true;
-  if (isPointInWater(x, y, 16)) return false;
+  if (isPointInAnyWater(x, y, 16)) return false;
   for (const r of (G.overworldLandingBlockers || [])) {
     if (pointInRect(x, y, 14, r)) return false;
   }
