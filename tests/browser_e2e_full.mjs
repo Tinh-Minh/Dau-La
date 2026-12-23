@@ -280,15 +280,22 @@ class CdpSession {
   }
 
   async checkVisibleImages() {
-    await sleep(250);
-    return this.eval(`(() => {
-      const imgs = [...document.querySelectorAll('img')].filter((img) => {
-        const r = img.getBoundingClientRect();
-        return r.width > 0 && r.height > 0 && getComputedStyle(img).visibility !== 'hidden';
-      });
-      const broken = imgs.filter((img) => !img.complete || img.naturalWidth === 0).map((i) => i.getAttribute('src'));
-      return { total: imgs.length, broken };
-    })()`);
+    const deadline = Date.now() + 2500;
+    let res = { total: 0, broken: [], pending: 0 };
+    while (true) {
+      await sleep(220);
+      res = await this.eval(`(() => {
+        const imgs = [...document.querySelectorAll('img')].filter((img) => {
+          const r = img.getBoundingClientRect();
+          return r.width > 0 && r.height > 0 && getComputedStyle(img).visibility !== 'hidden';
+        });
+        const pending = imgs.filter((img) => !img.complete).length;
+        const broken = imgs.filter((img) => !img.complete || img.naturalWidth === 0).map((i) => i.getAttribute('src'));
+        return { total: imgs.length, broken, pending };
+      })()`);
+      if (res.pending === 0 || Date.now() >= deadline) break;
+    }
+    return { total: res.total, broken: res.broken };
   }
 
   async checkPopupContrast() {
@@ -1599,12 +1606,13 @@ async function runCluster10(cdp, baseUrl) {
   await cdp.pressKey('Escape', 'Escape');
   notes.push(`PC 1280x720: 12/12 popup (${pcTotalNodes} text nodes) -> 0 lỗi WCAG, 0 ảnh gãy, 0 HUD đè`);
 
-  // Mobile landscape 844x390 Sweep
+  // Mobile landscape 844x390 Sweep (include Cài Đặt / Smart Save & Backup UI)
   await cdp.setViewport(844, 390, true);
   await cdp.eval(`(() => { if (window.G.controlMode !== 'mobile') window.G.toggleControlMode(); return true; })()`);
   await sleep(200);
   let mobTotalNodes = 0;
-  for (const p of pagesToSweep.slice(0, 8)) {
+  const mobPages = [...pagesToSweep.slice(0, 8), pagesToSweep[pagesToSweep.length - 1]];
+  for (const p of mobPages) {
     await cdp.eval(`(() => { ${p.open}; return true; })()`);
     await sleep(220);
     const imgs = await cdp.checkVisibleImages();
@@ -1613,8 +1621,32 @@ async function runCluster10(cdp, baseUrl) {
     assert(wcag.found && wcag.totalFailures === 0, `[Mobile ${p.name}] Lỗi WCAG (${wcag.totalFailures}): ${JSON.stringify(wcag.failures)}`);
     mobTotalNodes += wcag.checked;
   }
+  // Verify Smart Save & 3-Slot Backup UI inside Settings on Mobile
+  const backupCheck = await cdp.eval(`(async () => {
+    const saveBtn = document.getElementById('setSaveNow');
+    const refBtn = document.getElementById('setRefreshBackups');
+    const listEl = document.getElementById('setBackupsList');
+    if (!saveBtn || !refBtn || !listEl) return { ok: false, reason: 'missing smart-save controls in Settings' };
+    saveBtn.click();
+    await new Promise(r => setTimeout(r, 250));
+    refBtn.click();
+    await new Promise(r => setTimeout(r, 250));
+    const askBtn = listEl.querySelector('[data-bk-ask]');
+    let twoStepOk = false;
+    if (askBtn) {
+      askBtn.click();
+      await new Promise(r => setTimeout(r, 150));
+      const confirmBtn = listEl.querySelector('[data-bk-confirm]');
+      const cancelBtn = listEl.querySelector('[data-bk-cancel]');
+      twoStepOk = Boolean(confirmBtn && cancelBtn);
+      if (cancelBtn) cancelBtn.click();
+    }
+    const text = (listEl.textContent || '').trim();
+    return { ok: text.length > 10 && (!askBtn || twoStepOk), hasSlot: Boolean(askBtn), twoStepOk, textSample: text.slice(0, 120) };
+  })()`);
+  assert(backupCheck.ok, `[Smart Save Backup UI] Lỗi giao diện 3 mốc dự phòng: ${JSON.stringify(backupCheck)}`);
   await cdp.pressKey('Escape', 'Escape');
-  notes.push(`Mobile 844x390: 8/8 popup (${mobTotalNodes} text nodes) -> 0 lỗi WCAG, 0 ảnh gãy`);
+  notes.push(`Mobile 844x390: ${mobPages.length}/${mobPages.length} popup (${mobTotalNodes} text nodes) + Smart Save 3-slot Backup UI (slot=${backupCheck.hasSlot}, 2-step=${backupCheck.twoStepOk}) -> 0 lỗi WCAG, 0 ảnh gãy`);
 
   return notes;
 }
