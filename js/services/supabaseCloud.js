@@ -2,7 +2,7 @@
 // Uses ONLY the public Supabase URL & modern publishable key (sb_publishable_...).
 // Never stores or exposes database passwords or secret keys.
 
-import { LocalStorageAuthAdapter, setAuthAdapter } from './authService.js';
+import { LocalStorageAuthAdapter, setAuthAdapter, purgeLegacyAuthStorage, setRamSessionUser } from './authService.js';
 import { LocalStorageSaveAdapter, setSaveAdapter } from './saveRepository.js';
 import { LocalStorageMarketAdapter, setMarketAdapter } from './marketService.js';
 import { LocalStorageChatAdapter, setChatAdapter, ingestIncomingChatMessage } from './chatService.js';
@@ -14,10 +14,9 @@ import { initServerWorldClockSync } from '../core/worldClock.js';
 export const SUPABASE_URL = 'https://iogyrqqdibtstzsltgny.supabase.co';
 export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_hu6lZzwXiOQ8IFvlGyB84g_DrvtFnDy';
 
-const CLOUD_TOKEN_KEY = 'dtdl_cloud_token_v1';
-const CLOUD_TOKEN_OWNER_KEY = 'dtdl_cloud_token_owner_v1';
-const CLOUD_CREDS_CACHE_KEY = 'dtdl_cloud_mig_hint_v1';
-const TAB_SESSION_KEY = 'dtdl_session_v1';
+// STRICT RAM-ONLY AUTH TOKEN STORAGE (Per-tab JS heap only — NEVER persisted to localStorage/sessionStorage/cookies)
+let _ramCloudToken = '';
+let _ramCloudTokenOwner = null;
 
 let _chatBroadcastHook = null;
 export function setChatRealtimeBroadcaster(fn) {
@@ -32,74 +31,19 @@ const cloudState = {
   mode: 'initializing', // 'cloud' | 'local_fallback' | 'guest'
 };
 
-function getTabSessionUserId() {
-  try {
-    const raw = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(TAB_SESSION_KEY) : null;
-    if (!raw) return null;
-    return JSON.parse(raw)?.id || null;
-  } catch {
-    return null;
-  }
-}
-
 function getCloudToken() {
-  try {
-    // 1) Tab-isolated sessionStorage token ALWAYS wins (prevents Tab 2 Nick B from clobbering Tab 1 Nick A)
-    const tabTok = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(CLOUD_TOKEN_KEY) : null;
-    if (tabTok) return tabTok;
-
-    // 2) If this tab already has an active user in sessionStorage, NEVER borrow a token belonging to a different user!
-    const tabUid = getTabSessionUserId();
-    const lsTok = typeof localStorage !== 'undefined' ? localStorage.getItem(CLOUD_TOKEN_KEY) : null;
-    if (!lsTok) return '';
-    const lsOwner = typeof localStorage !== 'undefined' ? localStorage.getItem(CLOUD_TOKEN_OWNER_KEY) : null;
-    if (tabUid && tabUid === 'guest_offline') return '';
-    if (tabUid && lsOwner && lsOwner !== tabUid) return '';
-
-    // Seed this newly opened tab's sessionStorage once so subsequent logins in other tabs cannot touch it
-    try {
-      if (typeof sessionStorage !== 'undefined') {
-        sessionStorage.setItem(CLOUD_TOKEN_KEY, lsTok);
-        if (lsOwner) sessionStorage.setItem(CLOUD_TOKEN_OWNER_KEY, lsOwner);
-      }
-    } catch {}
-    return lsTok;
-  } catch {
-    return '';
-  }
+  return _ramCloudToken || '';
 }
 
-function setCloudToken(token, remember = true, ownerUserId = null) {
-  try {
-    const prevTabOwner = typeof sessionStorage !== 'undefined'
-      ? (sessionStorage.getItem(CLOUD_TOKEN_OWNER_KEY) || getTabSessionUserId())
-      : null;
-
-    if (!token) {
-      if (typeof sessionStorage !== 'undefined') {
-        sessionStorage.removeItem(CLOUD_TOKEN_KEY);
-        sessionStorage.removeItem(CLOUD_TOKEN_OWNER_KEY);
-      }
-      if (typeof localStorage !== 'undefined') {
-        const lsOwner = localStorage.getItem(CLOUD_TOKEN_OWNER_KEY);
-        // Only remove shared localStorage hint if it belongs to THIS tab's account (never log out another nick!)
-        if (!lsOwner || !prevTabOwner || lsOwner === prevTabOwner) {
-          localStorage.removeItem(CLOUD_TOKEN_KEY);
-          localStorage.removeItem(CLOUD_TOKEN_OWNER_KEY);
-        }
-      }
-      return;
-    }
-
-    if (typeof sessionStorage !== 'undefined') {
-      sessionStorage.setItem(CLOUD_TOKEN_KEY, token);
-      if (ownerUserId) sessionStorage.setItem(CLOUD_TOKEN_OWNER_KEY, String(ownerUserId));
-    }
-    if (remember && typeof localStorage !== 'undefined') {
-      localStorage.setItem(CLOUD_TOKEN_KEY, token);
-      if (ownerUserId) localStorage.setItem(CLOUD_TOKEN_OWNER_KEY, String(ownerUserId));
-    }
-  } catch { /* ignore */ }
+function setCloudToken(token, _ignoredRemember = false, ownerUserId = null) {
+  if (!token) {
+    _ramCloudToken = '';
+    _ramCloudTokenOwner = null;
+  } else {
+    _ramCloudToken = String(token);
+    _ramCloudTokenOwner = ownerUserId ? String(ownerUserId) : null;
+  }
+  purgeLegacyAuthStorage();
 }
 
 async function sbFetch(path, { method = 'GET', body = null, timeoutMs = 6500, keepalive = false } = {}) {
@@ -145,20 +89,11 @@ export function getCloudStatus() {
 }
 
 // ============================================================================
-// 1. HYBRID AUTH ADAPTER (Cloud-first + Seamless Local Account Migration)
+// 1. HYBRID AUTH ADAPTER (Cloud-first + RAM-Only Session per Tab)
 // ============================================================================
-function persistLocalSessionMirror(user, remember = true) {
-  const payload = JSON.stringify({
-    id: user.id,
-    username: user.username,
-    displayName: user.displayName,
-    isGuest: !!user.isGuest,
-    isCloud: !!user.isCloud,
-  });
-  try {
-    sessionStorage.setItem('dtdl_session_v1', payload);
-    if (remember) localStorage.setItem('dtdl_session_v1', payload);
-  } catch { /* ignore */ }
+function persistLocalSessionMirror(user) {
+  setRamSessionUser(user);
+  purgeLegacyAuthStorage();
 }
 
 export const HybridSupabaseAuthAdapter = {
@@ -793,6 +728,7 @@ export async function fetchServerWorldClock() {
 }
 
 export function initSupabaseCloud() {
+  purgeLegacyAuthStorage();
   setAuthAdapter(HybridSupabaseAuthAdapter);
   setSaveAdapter(HybridSupabaseSaveAdapter);
   setMarketAdapter(HybridSupabaseMarketAdapter);
