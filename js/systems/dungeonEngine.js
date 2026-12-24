@@ -465,8 +465,15 @@ export function buildDungeon100Floor(dungeonDef, floorNum, instance) {
         break;
       }
     }
-    const mobLv = Math.max(1, floorLv + (isElite ? 3 : 0));
-    const mobHp = Math.round((isElite ? 760 : 260) * (1 + mobLv * 0.14) * (1 + (dungeonDef.tier - 1) * 0.42));
+    const mobLv = Math.max(1, Math.round(Number(floorLv) || 1) + (isElite ? 3 : 0));
+    const tierScale = 1 + (Math.max(1, Number(dungeonDef.tier) || 1) - 1) * 0.42;
+    const mobHp = Math.max(60, Math.round((isElite ? 760 : 260) * (1 + mobLv * 0.14) * tierScale));
+    const mobAtk = Math.max(8, Math.round((isElite ? 22 : 12) + mobLv * (isElite ? 1.85 : 1.15) * tierScale));
+    const mobDef = Math.max(1, Math.round((isElite ? 5 : 2) + mobLv * 0.28));
+    const mobSpd = isElite ? 82 : 70;
+    const mobExp = Math.max(12, Math.round((isElite ? 65 : 22) * (1 + mobLv * 0.12)));
+    const mobGold = Math.max(4, Math.round(mobExp * 0.35));
+    const mobRadius = isElite ? 22 : 16;
     enemies.push({
       id: `${dungeonDef.id}_f${floorNum}_m${i}`,
       t: 'wolf',
@@ -475,12 +482,29 @@ export function buildDungeon100Floor(dungeonDef, floorNum, instance) {
       y: my,
       homeX: mx,
       homeY: my,
-      r: isElite ? 22 : 16,
+      r: mobRadius,
+      radius: mobRadius,
       lv: mobLv,
+      level: mobLv,
       hp: mobHp,
       mhp: mobHp,
-      sp: isElite ? 82 : 70,
-      xp: Math.round((isElite ? 65 : 22) * (1 + mobLv * 0.12)),
+      maxHp: mobHp,
+      atk: mobAtk,
+      def: mobDef,
+      defense: mobDef,
+      ar: Math.max(0, Math.floor(mobDef * 0.5)),
+      ae: 0,
+      sp: mobSpd,
+      spd: mobSpd,
+      crit: isElite ? 12 : 5,
+      res: Math.min(45, Math.round(mobLv * 0.25)),
+      elemRes: Math.min(35, Math.round(dungeonDef.tier * 4)),
+      xp: mobExp,
+      exp: mobExp,
+      gold: mobGold,
+      gq: Math.max(0, Math.round(mobLv * (isElite ? 5 : 2))),
+      gt: 0,
+      guardFlash: 0,
       elite: isElite,
       boss: false,
       hostile: true,
@@ -519,10 +543,17 @@ export function buildDungeon100Floor(dungeonDef, floorNum, instance) {
     specialSkills = fb.specialSkill ? [fb.specialSkill] : [];
   }
 
+  const safeBossLv = Math.max(1, Math.round(Number(bossDef.lv) || (floorLv + 5)));
+  const safeBossHp = Number.isFinite(bossHp) && bossHp > 0 ? Math.round(bossHp) : Math.max(1200, safeBossLv * 420);
+  const safeBossAtk = Math.max(24, Math.round(30 + safeBossLv * 2.6 * (1 + (dungeonDef.tier - 1) * 0.35)));
+  const safeBossDef = Math.max(4, Math.round(8 + safeBossLv * 0.45));
+  const safeBossExp = Math.max(120, Math.round(safeBossLv * 45 * (isFinalFloor ? 2.2 : 1.0)));
+  const safeBossGold = Math.max(40, Math.round(safeBossExp * 0.45));
+
   const boss = spawnDungeonBoss({
     bossId: bossDef.id,
     name: bossDef.name,
-    lv: bossDef.lv || floorLv + 5,
+    lv: safeBossLv,
     sprite: bossDef.sprite,
     age: dungeonDef.tier * 20000,
     hpMult: 1.0,
@@ -530,8 +561,30 @@ export function buildDungeon100Floor(dungeonDef, floorNum, instance) {
     x: bossPos.x,
     y: bossPos.y,
   });
-  boss.hp = bossHp;
-  boss.mhp = bossHp;
+  boss.lv = safeBossLv;
+  boss.level = safeBossLv;
+  boss.hp = safeBossHp;
+  boss.mhp = safeBossHp;
+  boss.maxHp = safeBossHp;
+  boss.atk = safeBossAtk;
+  boss.def = safeBossDef;
+  boss.defense = safeBossDef;
+  boss.ar = Math.max(0, Math.floor(safeBossDef * 0.5));
+  boss.ae = 0;
+  boss.sp = Number.isFinite(boss.sp) && boss.sp > 0 ? boss.sp : 92;
+  boss.spd = boss.sp;
+  boss.crit = isFinalFloor ? 20 : 14;
+  boss.res = Math.min(55, Math.round(safeBossLv * 0.35));
+  boss.elemRes = Math.min(45, Math.round(dungeonDef.tier * 6));
+  boss.xp = safeBossExp;
+  boss.exp = safeBossExp;
+  boss.gold = safeBossGold;
+  boss.r = Number.isFinite(boss.r) && boss.r > 0 ? boss.r : 28;
+  boss.radius = boss.r;
+  boss.gq = Math.max(0, Math.round(safeBossLv * 8));
+  boss.gt = 0;
+  boss.guardFlash = 0;
+  boss.dead = 0;
   boss.homeX = bossPos.x;
   boss.homeY = bossPos.y;
   boss.inDungeon = true;
@@ -600,9 +653,9 @@ export function recordDungeonContribution(G, { userId, playerName, damageDealt =
     rec = { user_id: uid, player_name: playerName || G.P?.name || 'Tu Sĩ', damage_dealt: 0, damage_tanked: 0, healing_done: 0 };
     dg.contributions.set(uid, rec);
   }
-  rec.damage_dealt += Math.max(0, Math.round(damageDealt));
-  rec.damage_tanked += Math.max(0, Math.round(damageTanked));
-  rec.healing_done += Math.max(0, Math.round(healingDone));
+  rec.damage_dealt += Number.isFinite(Number(damageDealt)) ? Math.max(0, Math.round(Number(damageDealt))) : 0;
+  rec.damage_tanked += Number.isFinite(Number(damageTanked)) ? Math.max(0, Math.round(Number(damageTanked))) : 0;
+  rec.healing_done += Number.isFinite(Number(healingDone)) ? Math.max(0, Math.round(Number(healingDone))) : 0;
   if (isKillShot) dg.killerUserId = uid;
 }
 

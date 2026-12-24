@@ -48,14 +48,19 @@ export function drawFX(ctx, FX, cam, VW, VH, zoom = 1) {
     } else if (f.k === 'sig_particle') {
       drawSignatureParticle(ctx, f, a);
     } else if (f.k === 't') {
+      const txtStr = f.txt == null ? '' : String(f.txt);
+      if (!txtStr || /\bNaN\b/.test(txtStr) || txtStr === '-0') {
+        ctx.restore();
+        continue;
+      }
       ctx.fillStyle = f.c;
       ctx.font = '700 14px system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.strokeStyle = 'rgba(0,0,0,0.78)';
       ctx.lineWidth = 3;
       const py = f.y - prog * 28;
-      ctx.strokeText(f.txt, f.x, py);
-      ctx.fillText(f.txt, f.x, py);
+      ctx.strokeText(txtStr, f.x, py);
+      ctx.fillText(txtStr, f.x, py);
     } else if (f.k === 'r') {
       ctx.strokeStyle = f.c;
       ctx.lineWidth = 4;

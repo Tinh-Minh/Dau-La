@@ -13,37 +13,66 @@ import { damageEquippedDurability } from './forging.js';
 import { tryDamageRemotePlayers } from '../services/realtimeMultiplayer.js';
 import { tryDamageSectGates, enforceOpenWorldSectBarrier } from './openWorldSect.js';
 
+export function safeNum(val, fallback = 0) {
+  const n = Number(val);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+export function sanitizeDamage(raw, minDmg = 1) {
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return Math.max(1, Math.round(minDmg));
+  return Math.max(minDmg, Math.round(n));
+}
+
 export function mitigate(dmg, atkLv, target) {
-  const mult = Math.max(0.12, Math.min(3.0, Math.pow(1.13, atkLv - (target.lv || 1))));
-  const attrDef = target.attrs ? Math.floor((target.attrs.con || 5) * 0.35) : 0;
-  const def = (target.ar || 0) + (target.ae || 0) + attrDef;
-  return Math.max(1, Math.round((dmg * mult) / (1 + def * 0.14 + (target.lv || 1) * 0.02)));
+  const baseDmg = safeNum(dmg, 1);
+  if (baseDmg <= 0) return 1;
+  const aLv = Math.max(1, safeNum(atkLv, 1));
+  const tLv = Math.max(1, safeNum(target?.lv ?? target?.level, 1));
+  const mult = Math.max(0.12, Math.min(3.0, Math.pow(1.13, aLv - tLv)));
+  const attrDef = target && target.attrs ? Math.floor(safeNum(target.attrs.con, 5) * 0.35) : 0;
+  const rawDef = Math.max(0, safeNum(target?.ar, 0) + safeNum(target?.ae, 0) + safeNum(target?.def ?? target?.defense, 0) + attrDef);
+  const armorBreakFactor = (target && safeNum(target.armorBreak, 0) > 0) ? 0.65 : 1.0;
+  const def = rawDef * armorBreakFactor;
+  const denom = Math.max(0.25, 1 + def * 0.14 + tLv * 0.02);
+  return sanitizeDamage((baseDmg * mult) / denom, 1);
 }
 
 export function absorbGuard(target, dmg) {
-  if (target.gq == null) target.gq = guardMax(target);
+  const safeDmg = sanitizeDamage(dmg, 0);
+  if (!target) return safeDmg;
+  const gMax = Math.max(0, safeNum(guardMax(target), 0));
+  if (target.gq == null || !Number.isFinite(target.gq)) target.gq = gMax;
+  target.gq = Math.max(0, Math.min(gMax, target.gq));
   target.gt = 3;
-  const absorbed = Math.min(target.gq, dmg);
-  target.gq -= absorbed;
+  const absorbed = Math.min(target.gq, safeDmg);
+  target.gq = Math.max(0, target.gq - absorbed);
   if (absorbed > 0) target.guardFlash = 1.2;
-  if (dmg > 0 && target.eq && Math.random() < 0.15) damageEquippedDurability(target, 1);
-  return dmg - absorbed;
+  if (safeDmg > 0 && target.eq && Math.random() < 0.15) damageEquippedDurability(target, 1);
+  const rem = safeDmg - absorbed;
+  return Number.isFinite(rem) ? Math.max(0, Math.round(rem)) : Math.max(0, safeDmg);
 }
 
 export function regenGuard(target, dt) {
-  if (target.guardFlash > 0) target.guardFlash = Math.max(0, target.guardFlash - dt);
-  if (target.gt > 0) target.gt -= dt;
+  if (!target) return;
+  const safeDt = Math.max(0, safeNum(dt, 0));
+  if (target.guardFlash > 0) target.guardFlash = Math.max(0, safeNum(target.guardFlash, 0) - safeDt);
+  if (safeNum(target.gt, 0) > 0) target.gt = safeNum(target.gt, 0) - safeDt;
   else {
-    const mx = guardMax(target);
-    target.gq = Math.min(mx, (target.gq == null ? mx : target.gq) + (5 + (target.lv || 1)) * dt);
+    const mx = Math.max(0, safeNum(guardMax(target), 0));
+    const cur = (target.gq == null || !Number.isFinite(target.gq)) ? mx : target.gq;
+    target.gq = Math.min(mx, cur + (5 + Math.max(1, safeNum(target.lv ?? target.level, 1))) * safeDt);
   }
 }
 
 export function rollPlayerCrit(P, dmg) {
-  const st = getDetailedStats(P);
-  const isCrit = Math.random() * 100 < st.critChance;
+  const baseDmg = sanitizeDamage(dmg, 1);
+  const st = P ? getDetailedStats(P) : { critChance: 5, critDmg: 150 };
+  const critChance = safeNum(st?.critChance, 5);
+  const critDmg = Math.max(100, safeNum(st?.critDmg, 150));
+  const isCrit = Math.random() * 100 < critChance;
   return {
-    dmg: isCrit ? Math.round(dmg * (st.critDmg / 100)) : dmg,
+    dmg: isCrit ? sanitizeDamage(baseDmg * (critDmg / 100), 1) : baseDmg,
     isCrit,
   };
 }
@@ -336,7 +365,8 @@ export function castSkill(G, i, aimOverride = null) {
 
   const aim = resolveAimTarget(G, skillRange, aimOverride);
   const a = aim.angle;
-  const A = playerSkillAtk(P);
+  const A = Math.max(1, safeNum(playerSkillAtk(P), 20));
+  const skillPower = Math.max(0.5, safeNum(s.d ?? s.dmgMult, 1.5));
   const sig = skillFaction && skillFaction.visualSignature;
   const c = (ring && TIER_COLORS[ring.tier]) || (sig && sig.primaryColor) || '#ffd54a';
   P.face = a;
@@ -416,8 +446,8 @@ export function castSkill(G, i, aimOverride = null) {
     endY = P.y;
     P.inv = Math.max(P.inv || 0, 0.35);
     if (!G.inHomestead && !G.inSect) {
-      tryDamageRemotePlayers(G, (startX + endX) * 0.5, (startY + endY) * 0.5, Math.max(80, dashDist * 0.65), A * (s.d || 1.6) * pMult, true);
-      tryDamageSectGates(G, (startX + endX) * 0.5, (startY + endY) * 0.5, Math.max(80, dashDist * 0.65), A * (s.d || 1.6) * pMult);
+      tryDamageRemotePlayers(G, (startX + endX) * 0.5, (startY + endY) * 0.5, Math.max(80, dashDist * 0.65), A * skillPower * pMult, true);
+      tryDamageSectGates(G, (startX + endX) * 0.5, (startY + endY) * 0.5, Math.max(80, dashDist * 0.65), A * skillPower * pMult);
     }
     for (const e of E) {
       if (e.dead) continue;
@@ -428,7 +458,7 @@ export function castSkill(G, i, aimOverride = null) {
       const px = startX + tProj * vx;
       const py = startY + tProj * vy;
       if (Math.hypot(e.x - px, e.y - py) < (s.width || 48) + e.r) {
-        const { dmg, isCrit } = rollPlayerCrit(P, A * (s.d || 1.6) * pMult);
+        const { dmg, isCrit } = rollPlayerCrit(P, A * skillPower * pMult);
         G.hurtEnemy(e, dmg, false, isCrit);
         applyWorldManualEffect(e, dmg);
         if (s.s) e.slow = Math.max(e.slow || 0, s.s);
@@ -440,7 +470,7 @@ export function castSkill(G, i, aimOverride = null) {
   // 1. HEAL SKILLS
   if (s.t === 'heal') {
     audio.playHeal();
-    const heal = Math.round((s.d + P.lv * 7 + (P.attrs ? P.attrs.spi * 3 : 0)) * (branch.hMult || 1) * Math.max(1, (ring ? ringPowerMult(ring) : 1) * 0.7));
+    const heal = Math.max(5, Math.round((safeNum(s.d, 25) + safeNum(P.lv, 1) * 7 + (P.attrs ? safeNum(P.attrs.spi, 5) * 3 : 0)) * safeNum(branch.hMult, 1) * Math.max(1, (ring ? safeNum(ringPowerMult(ring), 1) : 1) * 0.7)));
     P.hp = Math.min(P.mhp, P.hp + heal);
     FX.push({ k: 't', x: P.x, y: P.y - 26, txt: `+${heal}`, c: '#69f0ae', life: 0.95, m: 0.95 });
 
@@ -486,7 +516,7 @@ export function castSkill(G, i, aimOverride = null) {
     const skCx = P.x + Math.cos(a) * Math.min(skillRange * 0.5, 110);
     const skCy = P.y + Math.sin(a) * Math.min(skillRange * 0.5, 110);
     const skRad = Math.max(96, skillRange * 0.7);
-    const skDmg = A * (s.d || 1.5) * pMult;
+    const skDmg = sanitizeDamage(A * skillPower * pMult, 1);
     tryDamageRemotePlayers(G, skCx, skCy, skRad, skDmg, true);
     tryDamageSectGates(G, skCx, skCy, skRad, skDmg);
   }
@@ -524,7 +554,7 @@ export function castSkill(G, i, aimOverride = null) {
         hit = g < (s.width || 1.35) * 0.65;
       }
       if (hit) {
-        const { dmg, isCrit } = rollPlayerCrit(P, A * s.d * pMult);
+        const { dmg, isCrit } = rollPlayerCrit(P, A * skillPower * pMult);
         const dealt = G.hurtEnemy(e, dmg, false, isCrit);
         totalDealt += dealt;
         applyWorldManualEffect(e, dealt);
@@ -549,7 +579,7 @@ export function castSkill(G, i, aimOverride = null) {
     const life = Math.max(0.5, skillRange / spd);
     for (let k = 0; k < cnt; k++) {
       const off = cnt > 1 ? (k - 0.5) * 0.14 : 0;
-      const { dmg, isCrit } = rollPlayerCrit(P, A * s.d * pMult);
+      const { dmg, isCrit } = rollPlayerCrit(P, A * skillPower * pMult);
       G.shoot(P.x + Math.cos(a) * 18, P.y + Math.sin(a) * 18, a + off, spd, dmg, 'p', '#ff5722', branch.bigBolt ? 16 : 13, P.lv, 0, {
         trail: 'phoenix',
         explode: branch.bigBolt ? 96 : 74,
@@ -564,7 +594,7 @@ export function castSkill(G, i, aimOverride = null) {
     const life = Math.max(0.55, skillRange / spd);
     for (let k = 0; k < cnt; k++) {
       const spread = i === 3 ? 0.11 : (cnt > 5 ? 0.16 : 0.2);
-      const { dmg, isCrit } = rollPlayerCrit(P, A * s.d * pMult);
+      const { dmg, isCrit } = rollPlayerCrit(P, A * skillPower * pMult);
       G.shoot(P.x + Math.cos(a) * 14, P.y + Math.sin(a) * 14, a + (k - (cnt - 1) / 2) * spread, spd, dmg, 'p', '#ffab40', i === 3 ? 11 : 8, P.lv, branch.slow || 0, {
         trail: i === 3 ? 'phoenix' : 'feather',
         explode: i === 3 ? 54 : 36,

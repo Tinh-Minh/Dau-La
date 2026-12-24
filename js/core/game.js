@@ -345,7 +345,9 @@ G.syncCompanions = () => {
 };
 
 G.shoot = (x, y, a, v, d, own, c, r = 6, lv = 1, slow = 0, extra = {}) => {
-  G.B.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, d, own, c, r, lv, slow, life: 1.5, ...extra });
+  const safeDmg = Number.isFinite(Number(d)) ? Math.max(1, Math.round(Number(d))) : 1;
+  const safeLv = Number.isFinite(Number(lv)) ? Math.max(1, Math.round(Number(lv))) : 1;
+  G.B.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, d: safeDmg, own, c, r, lv: safeLv, slow, life: 1.5, ...extra });
 };
 
 G.onEnemyKilled = (e) => {
@@ -427,10 +429,23 @@ G.clearCrimeAndAggro = () => {
 
 G.hurtEnemy = (e, rawDmg, fromComp = false, isCrit = false) => {
   // 100% spatial isolation: peaceful private maps (Gia Viên / Sơn Môn) NEVER damage overworld entities or trigger Guards!
-  if (G.inHomestead || G.inSect) return 0;
-  const atkLv = fromComp ? Math.max(1, G.P.lv - 1) : G.P.lv;
-  const d = absorbGuard(e, mitigate(rawDmg, atkLv, e));
-  e.hp -= d; e.hit = 0.14;
+  if (!e || e.dead || G.inHomestead || G.inSect) return 0;
+  // Self-heal any corrupted monster HP immediately so no mob can ever become NaN-immortal
+  if (!Number.isFinite(e.mhp) || e.mhp <= 0) {
+    e.mhp = Number.isFinite(e.maxHp) && e.maxHp > 0 ? Math.round(e.maxHp) : 100;
+  }
+  if (!Number.isFinite(e.hp)) {
+    e.hp = 0;
+    if (!e.dead) G.onEnemyKilled(e);
+    return 1;
+  }
+  const atkLv = fromComp ? Math.max(1, (G.P?.lv || 1) - 1) : (G.P?.lv || 1);
+  const mit = mitigate(rawDmg, atkLv, e);
+  const afterGuard = absorbGuard(e, mit);
+  const d = Number.isFinite(afterGuard) ? Math.max(1, Math.round(afterGuard)) : 1;
+  const nextHp = e.hp - d;
+  e.hp = Number.isFinite(nextHp) ? Math.max(0, nextHp) : 0;
+  e.hit = 0.14;
   if (G.dungeon && G.dungeon.isDungeon100 && !fromComp) {
     recordDungeonContribution(G, { userId: G.user?.id || 'local_self', playerName: G.P?.name, damageDealt: d, isKillShot: e.hp <= 0 && !!e.isFinalBoss });
   }
@@ -442,14 +457,16 @@ G.hurtEnemy = (e, rawDmg, fromComp = false, isCrit = false) => {
   }
   G.FX.push({ k: 't', x: e.x, y: e.y - 20, txt: isCrit ? `💥${d}!` : `${d}`, c: isCrit ? '#ffd54a' : '#fff', life: isCrit ? 0.9 : 0.7, m: isCrit ? 0.9 : 0.7 });
 
-  if (e.hp <= 0 && !e.dead) {
-    G.onEnemyKilled(e);
+  if (!Number.isFinite(e.hp) || e.hp <= 0) {
+    e.hp = 0;
+    if (!e.dead) G.onEnemyKilled(e);
   }
   return d;
 };
 
 G.hurtPlayer = (rawDmg, atkLv, ignoreTrib = false) => {
   const { P } = G;
+  if (!P) return;
   if (P.inv > 0 && !ignoreTrib) return;
   if (!ignoreTrib) {
     const st = getDetailedStats(P);
@@ -458,11 +475,22 @@ G.hurtPlayer = (rawDmg, atkLv, ignoreTrib = false) => {
       return;
     }
   }
-  let d = absorbGuard(P, mitigate(rawDmg, atkLv || P.lv, P));
+  const mit = mitigate(rawDmg, atkLv || P.lv || 1, P);
+  let d = absorbGuard(P, mit);
+  if (!Number.isFinite(d)) d = 1;
+  if (d <= 0) {
+    // Fully absorbed by Hộ Thể Linh Khí — show clean shield block text, NEVER "-0"!
+    if (!ignoreTrib) P.inv = 0.16;
+    audio.playHit();
+    G.FX.push({ k: 't', x: P.x, y: P.y - 22, txt: '🛡 Hộ Thể!', c: '#80deea', life: 0.65, m: 0.65 });
+    return;
+  }
   if (P.pillBuffs && P.pillBuffs.def && P.pillBuffs.def.pct > 0 && P.pillBuffs.def.t > 0) {
     d = Math.max(1, Math.round(d * (1 - Math.min(0.65, P.pillBuffs.def.pct))));
   }
-  P.hp -= d;
+  d = Number.isFinite(d) ? Math.max(1, Math.round(d)) : 1;
+  const nextHp = (Number.isFinite(P.hp) ? P.hp : (P.mhp || 100)) - d;
+  P.hp = Number.isFinite(nextHp) ? nextHp : 0;
   if (!ignoreTrib) P.inv = 0.28;
   P.med = false;
   if (P.absorbing) {
@@ -1687,6 +1715,22 @@ function update(dt) {
   const freezeOverworldEntities = inHs || inSc;
   if (!freezeOverworldEntities) for (const e of G.E) {
     if (e.dead) continue;
+    if (!Number.isFinite(e.hp) || e.hp <= 0) {
+      e.hp = 0;
+      G.onEnemyKilled(e);
+      continue;
+    }
+    if (e.armorBreak > 0) e.armorBreak = Math.max(0, e.armorBreak - dt);
+    if (e.bleedTimer > 0) {
+      e.bleedTimer = Math.max(0, e.bleedTimer - dt);
+      e._bleedAcc = (e._bleedAcc || 0) + dt;
+      if (e._bleedAcc >= 1.0) {
+        e._bleedAcc = 0;
+        const bDmg = Number.isFinite(Number(e.bleedDmg)) ? Math.max(1, Math.round(Number(e.bleedDmg))) : 1;
+        G.hurtEnemy(e, bDmg, true, false);
+        if (e.dead) continue;
+      }
+    }
     if (e.rooted > 0) e.rooted = Math.max(0, e.rooted - dt);
     const dxP = P.x - e.x;
     const dyP = P.y - e.y;
