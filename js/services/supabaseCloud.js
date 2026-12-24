@@ -11,6 +11,7 @@ import { setAntiCheatReporter } from './antiCheat.js';
 import { setSmartSaveRpcTransport } from '../core/smartSaveManager.js';
 import { initServerWorldClockSync } from '../core/worldClock.js';
 import { setOpenWorldSectTransport } from '../systems/openWorldSect.js';
+import { setDungeon100Transport } from '../systems/dungeonPortalScheduler.js';
 
 export const SUPABASE_URL = 'https://iogyrqqdibtstzsltgny.supabase.co';
 export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_hu6lZzwXiOQ8IFvlGyB84g_DrvtFnDy';
@@ -21,6 +22,7 @@ let _ramCloudTokenOwner = null;
 
 let _chatBroadcastHook = null;
 let _openWorldSectsSchemaReady = false;
+let _dungeons100SchemaReady = false;
 export function setChatRealtimeBroadcaster(fn) {
   _chatBroadcastHook = typeof fn === 'function' ? fn : null;
 }
@@ -619,6 +621,10 @@ export async function pullCloudWorldRegistryIntoLocal() {
         _openWorldSectsSchemaReady = true;
         continue;
       }
+      if (r.category === 'system_schema' && r.item_id === 'dungeons_100') {
+        _dungeons100SchemaReady = true;
+        continue;
+      }
       if (r.category === 'divine_lock' && r.unlock_at) {
         local.divineLocks[r.item_id] = {
           itemId: r.item_id,
@@ -818,6 +824,50 @@ export function initSupabaseCloud() {
       return sbFetch('/rest/v1/rpc/rpc_sect_resolve_capture', {
         method: 'POST',
         body: { p_sect_id: sectId, p_choice: choice, p_token: token },
+      });
+    },
+  });
+  setDungeon100Transport({
+    async fetchOpenInstances() {
+      if (!_dungeons100SchemaReady) return [];
+      return sbFetch('/rest/v1/dungeon_instances?select=*&status=in.(open_recruiting,closed_running)&order=opened_at.desc&limit=100', { timeoutMs: 5500 });
+    },
+    async syncOrOpenAndEnter(def) {
+      if (!_dungeons100SchemaReady) return null;
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'NO_TOKEN', error: 'Chưa đăng nhập.' };
+      const opened = await sbFetch('/rest/v1/rpc/rpc_dungeon_sync_or_open_portal', {
+        method: 'POST',
+        body: { p_dungeon_id: def.id, p_tier: def.tier, p_max_floors: def.floors, p_dungeon_name: def.name, p_token: token },
+      });
+      if (!opened || !opened.ok || !opened.instance?.id) return opened;
+      return sbFetch('/rest/v1/rpc/rpc_dungeon_enter_portal', {
+        method: 'POST',
+        body: { p_instance_id: opened.instance.id, p_token: token },
+      });
+    },
+    async advanceFloor(instanceId, floorCleared) {
+      if (!_dungeons100SchemaReady) return null;
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'NO_TOKEN' };
+      return sbFetch('/rest/v1/rpc/rpc_dungeon_advance_floor', {
+        method: 'POST',
+        body: { p_instance_id: instanceId, p_floor_cleared: floorCleared, p_token: token },
+      });
+    },
+    async submitAndClaim(instanceId, contributions, killerUserId, bossMaxHp) {
+      if (!_dungeons100SchemaReady) return null;
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'NO_TOKEN' };
+      return sbFetch('/rest/v1/rpc/rpc_dungeon_submit_and_claim_reward', {
+        method: 'POST',
+        body: {
+          p_instance_id: instanceId,
+          p_contributions: contributions,
+          p_killer_user_id: killerUserId,
+          p_boss_max_hp: bossMaxHp,
+          p_token: token,
+        },
       });
     },
   });

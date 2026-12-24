@@ -1,19 +1,19 @@
 {
-  "version": "1.8.7",
-  "build": "202612241820",
+  "version": "1.8.8",
+  "build": "202612241930",
   "channel": "stable",
-  "shellCache": "dtdl-shell-v16",
-  "runtimeCache": "dtdl-runtime-v10",
+  "shellCache": "dtdl-shell-v17",
+  "runtimeCache": "dtdl-runtime-v11",
   "minShellVersion": 1,
-  "notes": "Bản cập nhật v1.8.7 (Đại Tu Nghệ Thuật Thế Giới): Xóa sổ đường thẳng cứng bằng 54 tuyến đường cong Catmull-Rom 5 lớp, 16 cây cầu gỗ/ngọc/băng khớp góc đường 100% kèm trụ cọc bọt nước/lờ cá/thuyền gỗ, 20 dãy núi cao giật cấp + 5 thác nước đổ ra sông 4 tầng bờ đá rêu, 293 cụm Diorama có hồn + 101 sinh vật cảnh nền (chó vàng, gà, bướm, chim, khói bếp, lửa trại) & 16 sprite PNG mới.",
+  "notes": "Bản cập nhật v1.8.8 (Hệ Thống 100 Bí Cảnh Mở Cổng 15 Phút, Boss Riêng & Khiên Chống Cheat Chuẩn Server): Khai mở trọn bộ 100 Bí Cảnh chia 5 bậc (30/15/20/25/40 người) đồng bộ giờ server 15 phút (đủ người hoặc hết 15 phút lập tức đóng cổng), thông báo toàn server, 100 Boss Cuối độc bản + Boss Tầng với vòng Telegraph 1.5–2.0s, cơ chế chia thưởng công bằng (DPS + 25% Tank + 35% Heal, chống AFK <1%, chống KS <3%, chống đúp rương, khóa Cấp Thần đúng 5% ở Bậc 4–5) và Migration 007 bảo mật Supabase RLS/RPC.",
   "changelog": [
-    "Hệ thống Đường Cong Hữu Cơ 5 lớp (js/world/roadAndBridgeSystem.js): 54 tuyến đường Catmull-Rom Spline bám chính xác cửa Thành Trì -> Ngã Ba Làng -> Đầu Cầu -> Bến Thuyền -> Cổng Bí Cảnh (sai số <= 4px), có mép cỏ gợn tự nhiên, lề đất tối, lõi đá lát mòn chuyển dần sang đường đất có vết bánh xe, sỏi và cột mốc chỉ đường đèn lồng",
-    "16 Cây Cầu Khớp Góc Đường 100% (|bridgeAngle - roadTangentAngle| < 0.01 rad): ván gỗ có độ lệch sáng tối tự nhiên, mố cầu đá nối khít đường, trụ cọc cắm nước có bóng rung & vòng bọt trắng, lan can buộc dây thừng, đèn đầu cầu, lờ tre bắt cá, thuyền gỗ neo bờ và đá rêu lau sậy",
-    "Địa lý từ cao xuống thấp (js/world/mountainAndWaterSystem.js): 20 dãy núi cao giật cấp trên đủ 10 lục địa kèm sương mù đỉnh núi, đình hóng gió trên vách, va chạm vách núi (Khinh Công/Thú Bay vượt được đỉnh) cùng 5 thác nước đổ từ khe đá núi xuống sông uốn lượn 4 tầng bờ đá phủ rêu & cá bơi dưới nước",
-    "293 Cụm Cảnh Quan Diorama Có Hồn & 101 Sinh Vật Cảnh Nền (js/world/dioramaClusters.js): cụm làng đầy đủ nhà gỗ mái ngói + mái hiên xếp củi + vườn rau hàng rào tre + cây Đào/Đa đại thụ rụng cánh hoa + giếng cổ + chó vàng/gà mổ thóc/bướm/chim/khói bếp; cụm bến thuyền xóm chài; rừng rậm đa tầng, trại sơn tặc có lửa trại, cổng đá phế tích rêu phong, bản tuyết nhà gỗ phủ tuyết",
-    "16 Sprite PNG mới chuẩn Top-Down 3/4 tách nền alpha sạch 4/4 góc (11 Nano Banana + 5 pixel-art thủ công) + cơ chế bóng đổ theo giờ mặt trời & tự mờ tán cây/mái nhà khi nhân vật đi phía sau (Y-Sorting chuẩn, giữ mượt 60 FPS với Chunk Baking + Spatial Hash Grid)"
+    "100 Bí Cảnh độc bản chia 5 bậc rõ ràng (js/data/dungeons100.js): Bậc 1 Phàm Vực (30 người, 8–10 tầng, Lv 10–35), Bậc 2 Linh Vực (15 người, 10–12 tầng, Lv 36–65), Bậc 3 Huyền Vực (20 người, 12–14 tầng, Lv 66–95), Bậc 4 Địa Vực (25 người, 15–17 tầng, Lv 96–130), Bậc 5 Thần Vực Max (40 người, 18–20 tầng, Lv 131–180) — 0 trùng ID/tên/Boss",
+    "Cổng Mở 15 Phút Đồng Bộ Giờ Server & Thông Báo Toàn Server (js/systems/dungeonPortalScheduler.js): mọi người chơi thấy chung đồng hồ đếm ngược 15:00 và sĩ số; cổng tự đóng tức thì khi đủ người (closed_reason='full') hoặc hết 15 phút (closed_reason='timeout_15m'), tự phát Banner toàn server + Chat Hệ Thống",
+    "Động cơ Bí Cảnh đa khoang rộng lớn 3200×1800..5200×2600 (js/systems/dungeonEngine.js): 40–120 quái + 6–15 tinh anh + Boss Tầng ở mọi tầng 1..(N-1) + 100 Boss Cuối độc bản có 1–2 chiêu đặc biệt với vòng cảnh báo Telegraph 1.5–2.0s, tối đa 3 lượt hồi sinh -> Hồn Ma Khán Giả, chế độ Lite Raid (>8 người) và BXH Cống Hiến Top 10 trực tiếp",
+    "Khiên chống cheat & chia thưởng chuẩn Server (database/migration_007_dungeons_100_server_auth.sql): 4 bảng RLS 100% + REVOKE ghi trực tiếp + 4 RPC SECURITY DEFINER (khóa FOR UPDATE, chống nhảy tầng/quay lại farm, chống AFK <1%, chống KS <3%, chống đúp rương Top 1 Trảm Thủ, chống hack 1-hit/fake DPS ghi cheat_flags, chống nhận đúp thưởng PRIMARY KEY(instance_id, user_id), khóa Cấp Thần đúng 5% ở Bậc 4–5)",
+    "Sảnh 100 Bí Cảnh & Màn Hình Mở Rương Tông Vàng Kem WCAG AAA (js/systems/dungeonUI.js) + 5 sprite PNG tách nền sạch (portal_dungeon_open, portal_dungeon_closed, chest_reward_divine, chest_reward_elite, chest_reward_basic)"
   ],
-  "updatedAt": "2026-12-24T18:20:00+07:00",
+  "updatedAt": "2026-12-24T19:30:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",
