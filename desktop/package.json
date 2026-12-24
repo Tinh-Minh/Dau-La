@@ -1,7 +1,7 @@
 {
   "name": "dau-tu-dai-luc-desktop",
-  "version": "1.3.0",
-  "description": "Đấu Tu Đại Lục — Standalone Windows PC App (Electron + Auto-Updater)",
+  "version": "2.0.0",
+  "description": "Đấu Tu Đại Lục — Pure Remote-URL Thin Shell for Windows PC (Electron)",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
@@ -14,7 +14,8 @@
       "main.js",
       "preload.js",
       "offline.html",
-      "www/**/*"
+      "live-release.json",
+      "icon.png"
     ],
     "publish": [
       {
@@ -31,7 +32,7 @@
         }
       ],
       "artifactName": "dau-tu-dai-luc-windows.exe",
-      "icon": "www/assets/icons/icon-512.png"
+      "icon": "icon.png"
     },
     "nsis": {
       "oneClick": true,
@@ -39,9 +40,6 @@
       "allowToChangeInstallationDirectory": false,
       "artifactName": "dau-tu-dai-luc-windows.exe"
     }
-  },
-  "dependencies": {
-    "electron-updater": "^6.3.9"
   },
   "devDependencies": {
     "electron": "^33.2.0",

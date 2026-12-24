@@ -14,7 +14,7 @@
   }
   .card {
     max-width: 480px; width: 100%; padding: 26px 24px; text-align: center;
-    background: #FFFDF4; border: 2px solid #A88032; border-radius: 4px;
+    background: #FFFDF4; border: 2px solid #A88032; border-radius: 6px;
     box-shadow: 0 12px 30px rgba(59, 30, 6, 0.24);
   }
   h1 {
@@ -24,11 +24,8 @@
   p { margin: 0 0 18px; font-size: 14px; line-height: 1.55; color: #4D391F; }
   .actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
   button {
-    padding: 9px 20px; font-size: 14px; font-weight: 700; border-radius: 4px; cursor: pointer;
+    padding: 10px 24px; font-size: 14px; font-weight: 700; border-radius: 5px; cursor: pointer;
     border: 1.5px solid #5C2E06; background: #8A4B0E; color: #FFFFFF;
-  }
-  button.sec {
-    background: #FFF9DC; border-color: #8F6B29; color: #1D1409;
   }
 </style>
 </head>
@@ -38,16 +35,12 @@
     <p>Không thể tải Đấu Tu Đại Lục từ máy chủ trực tuyến. Kiểm tra lại đường truyền Internet rồi bấm <b>Thử lại</b>.</p>
     <div class="actions">
       <button type="button" id="retryBtn">🔄 Thử lại</button>
-      <button type="button" class="sec" id="localBtn">💻 Mở bản cục bộ</button>
     </div>
   </div>
   <script>
     document.getElementById('retryBtn').addEventListener('click', () => {
-      if (window.__DTDL_SHELL__?.retryLaunch) window.__DTDL_SHELL__.retryLaunch(false);
-      else location.reload();
-    });
-    document.getElementById('localBtn').addEventListener('click', () => {
-      if (window.__DTDL_SHELL__?.retryLaunch) window.__DTDL_SHELL__.retryLaunch(true);
+      if (window.__DTDL_SHELL__?.retryLaunch) window.__DTDL_SHELL__.retryLaunch();
+      else location.replace('https://dau-tu-dai-luc.pages.dev/game.html');
     });
   </script>
 </body>

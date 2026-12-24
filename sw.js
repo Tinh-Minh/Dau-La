@@ -1,29 +1,12 @@
-// Service Worker for Đấu Tu Đại Lục (2-Tier OTA Hot-Update + Streaming-Friendly Sprite Cache)
-// - Tier 1 (code updates): swaps SHELL_CACHE while PRESERVING RUNTIME_CACHE (911 PNG sprites) to save 4G data.
-// - version.json & config/live-release.json ALWAYS bypass cache (no-store) for instant OTA detection.
-// - HTML/JS/CSS use network-first; streamed sprites use cache-first.
+// Service Worker for Đấu Tu Đại Lục (Pure Network-First Code + Immutable Sprite Cache)
+// - HTML / JS / CSS / JSON are ALWAYS fetched Network-First (cache: 'no-cache' / 'no-store') so any
+//   Cloudflare Pages deploy takes effect IMMEDIATELY upon opening the Web / APK / EXE thin shell!
+// - Only static sprite images under /assets/sprites/* use Cache-First in RUNTIME_CACHE to save 4G data.
 
-const SHELL_CACHE = 'dtdl-shell-v20';
+const SHELL_CACHE = 'dtdl-shell-v21';
 const RUNTIME_CACHE = 'dtdl-runtime-v12';
-const SHELL_FILES = [
-  './',
-  './index.html',
-  './game.html',
-  './manifest.json',
-  './css/style.css',
-  './css/mobile-ui.css',
-  './css/ui-pages.css',
-  './css/hud-jx2.css',
-  './assets/icons/icon-192.png',
-  './assets/icons/icon-512.png',
-];
 
-self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(SHELL_CACHE)
-      .then((cache) => cache.addAll(SHELL_FILES))
-      .catch(() => {})
-  );
+self.addEventListener('install', () => {
   self.skipWaiting();
 });
 
@@ -32,7 +15,7 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((keys) =>
       Promise.all(
         keys
-          .filter((k) => k !== SHELL_CACHE && k !== RUNTIME_CACHE)
+          .filter((k) => k !== RUNTIME_CACHE)
           .map((k) => caches.delete(k))
       )
     ).then(() => self.clients.claim())
@@ -74,17 +57,18 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // NEVER cache version.json or live-release.json so OTA updater always sees newest release immediately
+  // 1. Metadata & Service Worker: strictly no-store
   if (
     url.pathname.endsWith('/version.json') ||
     url.pathname.endsWith('version.json') ||
-    url.pathname.endsWith('/live-release.json')
+    url.pathname.endsWith('/live-release.json') ||
+    url.pathname.endsWith('/sw.js')
   ) {
     event.respondWith(fetch(req, { cache: 'no-store' }));
     return;
   }
 
-  // Streamed sprites: cache-first to save mobile 4G data & keep map transitions instant
+  // 2. Static sprites (/assets/sprites/*): Cache-First to save mobile 4G data & keep maps smooth
   if (url.pathname.includes('/assets/sprites/')) {
     event.respondWith(
       caches.open(RUNTIME_CACHE).then((cache) =>
@@ -100,16 +84,23 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // App shell (HTML / JS / CSS): network-first so OTA updates arrive reliably
-  event.respondWith(
-    fetch(req)
-      .then((res) => {
-        if (res && res.status === 200) {
-          const copy = res.clone();
-          caches.open(SHELL_CACHE).then((cache) => cache.put(req, copy)).catch(() => {});
-        }
-        return res;
-      })
-      .catch(() => caches.match(req).then((cached) => cached || caches.match('./game.html') || caches.match('./index.html')))
-  );
+  // 3. All HTML navigations, JS modules, and CSS stylesheets: pure Network-First (ZERO stale code caching!)
+  const isCodeOrHtml =
+    req.mode === 'navigate' ||
+    url.pathname === '/' ||
+    url.pathname.endsWith('.html') ||
+    url.pathname.endsWith('.js') ||
+    url.pathname.endsWith('.mjs') ||
+    url.pathname.endsWith('.css');
+
+  if (isCodeOrHtml) {
+    event.respondWith(
+      fetch(req, { cache: 'no-cache' })
+        .catch(() => caches.match(req))
+    );
+    return;
+  }
+
+  // 4. Other static assets (icons, audio, manifest): Network-First with cache fallback
+  event.respondWith(fetch(req).catch(() => caches.match(req)));
 });

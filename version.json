@@ -1,18 +1,19 @@
 {
-  "version": "1.8.11",
-  "build": "202612242125",
+  "version": "2.0.0",
+  "build": "202612250210",
   "channel": "stable",
-  "shellCache": "dtdl-shell-v20",
+  "shellVersion": 2,
+  "shellCache": "dtdl-shell-v21",
   "runtimeCache": "dtdl-runtime-v12",
-  "minShellVersion": 1,
-  "notes": "Bản cập nhật v1.8.11 (Chấm Dứt 100% Spam Thông Báo Bí Cảnh & Phân Tách Chat Phiên Chơi / Tin Nhắn Cá Nhân 1-1 Vĩnh Viễn): Gom toàn bộ Bí Cảnh đang mở thành duy nhất 1 Banner tổng hợp mỗi đợt (có nút ✕ đóng ngay, tự ẩn sau 6s, khóa chống lặp tuyệt đối 0 spam world_chat_messages); Kênh Thế Giới / Mua Bán / Hệ Thống tự làm sạch 100% khi đăng nhập lại / F5 (chỉ nhận tin từ mốc sessionLoginAt trở đi, 0 localStorage); Bổ sung hoàn chỉnh kênh Tin Nhắn Cá Nhân 1-1 (A ↔ B) có chấm đỏ chưa đọc, giao diện Vàng Kem WCAG AAA, gửi/nhận tức thì Realtime Broadcast và lưu giữ vĩnh viễn trên Supabase Cloud (kèm Migration 009 public.private_messages).",
+  "minShellVersion": 2,
+  "notes": "Bản phát hành v2.0.0 (Kiến Trúc Vỏ Trình Duyệt Thuần Thin Shell v2 — 100% Nối Thẳng Live URL Cloudflare Pages): Android APK & Windows EXE hoàn toàn không đóng gói code/ảnh game cục bộ bên trong (chỉ còn vỏ kết nối + màn hình mất mạng); toàn bộ HTML/JS/CSS chuyển sang Network-First + no-store/must-revalidate giúp mọi bản cập nhật trên Cloudflare Pages có hiệu lực tức thì ngay khi mở app mà không cần tải lại APK/EXE.",
   "changelog": [
-    "Chấm dứt 100% spam Thông Báo Bí Cảnh (js/systems/dungeonPortalScheduler.js, js/render/renderer.js, js/core/game.js): gom toàn bộ Bí Cảnh đang mở thành đúng 1 Banner tổng hợp duy nhất mỗi đợt 15 phút ('🌀 Bí Cảnh Đang Mở: [Tên A (Bậc X)], [Tên B (Bậc Y)] (+Z bí cảnh khác) — Bấm để xem chi tiết'), khóa chống lặp theo đợt (_announcedOpenWaveKey + _notifiedInstanceIds) không bao giờ hiện lại khi poll/Realtime UPDATE/chuyển map, có nút ✕ đóng tức thì, tự ẩn êm sau 6 giây và chấm dứt spam dòng vào world_chat_messages",
-    "Kênh công khai & hệ thống chỉ sống theo phiên chơi hiện tại (js/services/chatService.js, js/services/supabaseCloud.js): mỗi lần đăng nhập / F5 / đăng xuất ghi nhận mốc sessionLoginAt = getSyncedWorldNowMs(), dọn sạch bộ nhớ RAM + xóa sạch key localStorage cũ (dtdl_chat_v1), chỉ truy vấn & hiển thị tin tạo từ mốc sessionLoginAt trở đi (created_at >= sessionLoginAt) — tuyệt đối không xóa dữ liệu DB của người chơi khác",
-    "Hệ thống Tin Nhắn Cá Nhân 1-1 (A ↔ B) lưu giữ vĩnh viễn (js/services/privateChatService.js, js/systems/chatUI.js, js/services/realtimeMultiplayer.js, game.html): thêm tab 'Riêng' (có chấm đỏ #chatDmDot báo tin chưa đọc) ở Mini-Chat và tab '💌 Cá Nhân' ở Chat Toàn Trang (bấm thẳng tên người chơi trong Chat Thế Giới / Bạn Bè / Gần Đây hoặc nhập ID), giao nhận tức thì <200ms qua Realtime Broadcast ('private_dm') và lưu giữ 100% qua F5/đăng xuất trên Supabase Cloud",
-    "SQL Migration 009 (database/migration_009_private_messages_and_wave_dedup.sql): tạo bảng public.private_messages (RLS deny-all + REVOKE ALL chống người lạ đọc lén), chỉ mục cặp (LEAST, GREATEST, created_at DESC), 4 RPC SECURITY DEFINER (rpc_private_chat_send/list_threads/get_history/mark_read) và bảng dungeon_announce_waves chống spam nhiều client"
+    "Khóa cấu hình config/live-release.json sang mode: 'remote-url-only', fallbackLocal: false, shellVersion: 2 nối thẳng lên https://dau-tu-dai-luc.pages.dev/game.html",
+    "Android APK Thin Shell v2 (mobile/ & .github/workflows/build-apk.yml): xóa sạch game.html, js/, css/, assets/, dist/ khỏi ruột APK (www/ chỉ còn index.html redirect + offline-error.html + config/live-release.json); Capacitor server.url + ShellHardeningHelper.java nạp thẳng URL live, xóa 100% fallback cục bộ, giữ khóa zoom và __DTDL_SHELL__ = { platform: 'android', shellVersion: 2, mode: 'thin-shell' }",
+    "Windows EXE Thin Shell v2 (desktop/ & .github/workflows/build-exe.yml): desktop/package.json chỉ đóng gói main.js, preload.js, offline.html, live-release.json, icon.png (0 file game cục bộ); main.js luôn loadURL(liveGameUrl) kèm ép no-cache cho HTML/JS/CSS nhưng giữ cache /assets/sprites/*, xóa 100% loadFile(game.html), khóa zoom & DevTools bản release",
+    "Nâng cấp _headers, sw.js, otaUpdater.js & autoUpdater.js sang Network-First thuần cho HTML/JS/CSS và no-store/must-revalidate trên Cloudflare Pages; gỡ bỏ hoàn toàn popup bắt cập nhật phiên bản/tải lại APK-EXE khi mở app"
   ],
-  "updatedAt": "2026-12-24T21:25:00+07:00",
+  "updatedAt": "2026-12-25T02:10:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",

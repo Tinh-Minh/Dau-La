@@ -1,12 +1,11 @@
 {
+  "mode": "remote-url-only",
   "liveGameUrl": "https://dau-tu-dai-luc.pages.dev/game.html",
   "allowedOrigins": [
     "https://dau-tu-dai-luc.pages.dev",
-    "https://tinh-minh.github.io",
-    "http://localhost:8080",
-    "http://127.0.0.1:8080"
+    "https://challenges.cloudflare.com"
   ],
-  "fallbackLocal": true,
-  "shellVersion": 1,
-  "notes": "Domain production Cloudflare Pages chính thức cho Đấu Tu Đại Lục — đồng bộ Web, Android APK và Windows EXE."
+  "fallbackLocal": false,
+  "shellVersion": 2,
+  "notes": "Vỏ trình duyệt thuần 100% Remote URL (Thin Shell v2) — nối thẳng lên Cloudflare Pages, tuyệt đối không chứa bản game cục bộ."
 }

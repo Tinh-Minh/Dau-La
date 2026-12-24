@@ -150,7 +150,7 @@ async function run() {
     // Verify UI & sw/version cache sync
     const swSrc = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
     const ver = JSON.parse(fs.readFileSync(path.join(ROOT, 'version.json'), 'utf8'));
-    assert.ok(/^1\.8\.\d+$/.test(ver.version), `Expected 1.8.x version, got ${ver.version}`);
+    assert.ok(/^(1\.8\.\d+|[2-9]\.\d+\.\d+)$/.test(ver.version), `Expected >= 1.8.x semver version, got ${ver.version}`);
     assert.ok(swSrc.includes(`const SHELL_CACHE = '${ver.shellCache}'`), 'sw.js SHELL_CACHE must match version.json');
     assert.ok(swSrc.includes(`const RUNTIME_CACHE = '${ver.runtimeCache}'`), 'sw.js RUNTIME_CACHE must match version.json');
 
