@@ -3,7 +3,7 @@
 // - When cleared, the portal CLOSES & DISAPPEARS from world & map.
 // - After a random cooldown (3–6 minutes), it RESPAWNS at a new random valid position inside its region!
 
-import { PORTALS, REGIONS, getBlockingCityRect, isPointInWater, isPointInDeepSea } from '../config/worldData.js';
+import { PORTALS, REGIONS, getBlockingCityRect, isPointInWater, isSafeInteriorLand, snapToSafeInteriorLand } from '../config/worldData.js';
 
 export const PORTAL_RESPAWN_MIN_SEC = 180; // 3 minutes
 export const PORTAL_RESPAWN_MAX_SEC = 360; // 6 minutes
@@ -43,14 +43,14 @@ export function getPortalCoords(G, portalDef) {
 
 export function pickRandomPortalSpot(regionId, rng = Math.random) {
   const r = REGIONS[Math.max(0, Math.min(REGIONS.length - 1, regionId || 0))] || REGIONS[0];
-  for (let tries = 0; tries < 40; tries++) {
+  for (let tries = 0; tries < 48; tries++) {
     const x = r.x + 800 + Math.round(rng() * Math.max(1000, r.w - 1600));
     const y = r.y + 800 + Math.round(rng() * Math.max(1000, r.h - 1600));
     if (getBlockingCityRect(x, y, 420)) continue;
-    if (isPointInWater(x, y, 90) || isPointInDeepSea(x, y, 220)) continue;
+    if (!isSafeInteriorLand(x, y, 420) || isPointInWater(x, y, 90)) continue;
     return { x, y };
   }
-  return { x: r.x + 3200, y: r.y + 2400 };
+  return snapToSafeInteriorLand(r.id, r.safeCenterX + 1400, r.safeCenterY + 900, 480, 450, 90);
 }
 
 export function closeAndSchedulePortalRespawn(G, portalId, nowMs = Date.now(), rng = Math.random) {

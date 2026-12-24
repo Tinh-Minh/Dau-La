@@ -2,7 +2,7 @@
 // Uses deterministic seeding + proximity streaming so FPS stays silky-smooth (60–90 FPS)
 // with zero startup freeze!
 
-import { REGIONS, getRegionAt, getBlockingCityRect, isPointInWater, isPointInDeepSea } from '../config/worldData.js';
+import { REGIONS, getRegionAt, getBlockingCityRect, isPointInWater, isPointInDeepSea, isSafeInteriorLand, snapToSafeInteriorLand } from '../config/worldData.js';
 import { spawnBeast } from '../entities/enemy.js';
 
 export const CAMPS_PER_REGION = 48; // 45–50 monster camps per map!
@@ -38,11 +38,16 @@ function buildAllCamps() {
       for (let gx = 0; gx < cols; gx++) {
         let cx = r.x + 900 + gx * cellW + Math.round((0.18 + rng() * 0.64) * cellW);
         let cy = r.y + 900 + gy * cellH + Math.round((0.18 + rng() * 0.64) * cellH);
-        // Push away from city walls, inland water & deep sea
-        for (let t = 0; t < 16; t++) {
-          if (!getBlockingCityRect(cx, cy, 620) && !isPointInWater(cx, cy, 100) && !isPointInDeepSea(cx, cy, 240)) break;
-          cx = r.x + 900 + Math.round(rng() * (r.w - 1800));
-          cy = r.y + 900 + Math.round(rng() * (r.h - 1800));
+        // Push strictly inside organic continent dry interior land (0% sea/bay spawns!)
+        for (let t = 0; t < 24; t++) {
+          if (!getBlockingCityRect(cx, cy, 620) && isSafeInteriorLand(cx, cy, 360) && !isPointInWater(cx, cy, 100)) break;
+          cx = r.x + 900 + Math.round(rng() * Math.max(1000, r.w - 1800));
+          cy = r.y + 900 + Math.round(rng() * Math.max(1000, r.h - 1800));
+        }
+        if (getBlockingCityRect(cx, cy, 620) || !isSafeInteriorLand(cx, cy, 360) || isPointInWater(cx, cy, 100)) {
+          const snapped = snapToSafeInteriorLand(r.id, cx, cy, 420, 620, 100);
+          cx = snapped.x;
+          cy = snapped.y;
         }
         const isEliteCamp = idx % 6 === 5;
         camps.push({

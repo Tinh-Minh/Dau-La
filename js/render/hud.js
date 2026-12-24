@@ -5,7 +5,7 @@ import { WW, WH, MAX_LV, realmLabel, xpNeed } from '../config/constants.js';
 import { SECT_W, SECT_H, SECT_LOCS, SECT_POND, SECT_BRIDGES, HOMESTEAD_W, HOMESTEAD_H, HS_LOCS } from './privateMaps.js';
 import { CELESTIAL_W, CELESTIAL_H, CELESTIAL_ISLANDS } from '../systems/celestialRealm.js';
 import { MAIN_QUESTS } from '../config/quests.js';
-import { NPCS, REGIONS, WATERS, ROADS, PORTALS } from '../config/worldData.js';
+import { NPCS, REGIONS, SEA_ISLETS, WATERS, ROADS, PORTALS } from '../config/worldData.js';
 import { getVisibleRemotePlayers } from '../services/realtimeMultiplayer.js';
 import { guardMax, computeDaoHanh } from '../entities/player.js';
 import { getQuestObjective } from '../systems/story.js';
@@ -324,16 +324,33 @@ function drawPlayerRadarMinimap(ctx, G, innerX, innerY, innerW, innerH, now, obj
       }
     }
 
+    // Stepping-Stone & Coastal Islets on Radar Minimap
+    for (const isl of (SEA_ISLETS || [])) {
+      if (isl.cx + isl.rx < vLeft || isl.cx - isl.rx > vRight || isl.cy + isl.ry < vTop || isl.cy - isl.ry > vBottom) continue;
+      ctx.fillStyle = '#ead496';
+      ctx.strokeStyle = 'rgba(72, 206, 228, 0.72)';
+      ctx.lineWidth = Math.max(1.5, 45 * scale);
+      ctx.beginPath();
+      ctx.ellipse(toX(isl.cx), toY(isl.cy), Math.max(2.6, isl.rx * scale), Math.max(2.6, isl.ry * scale), 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
     ctx.fillStyle = '#1b8ab3';
     for (const w of (WATERS || [])) {
       if (w.x + w.w < vLeft || w.x > vRight || w.y + w.h < vTop || w.y > vBottom) continue;
       ctx.fillRect(toX(w.x), toY(w.y), Math.max(1.5, w.w * scale), Math.max(1.5, w.h * scale));
     }
 
-    ctx.fillStyle = 'rgba(214, 188, 138, 0.72)';
+    ctx.strokeStyle = 'rgba(214, 188, 138, 0.72)';
+    ctx.lineWidth = Math.max(1.4, 54 * scale);
+    ctx.lineCap = 'round';
     for (const rd of (ROADS || [])) {
-      if (rd.x + rd.w < vLeft || rd.x > vRight || rd.y + rd.h < vTop || rd.y > vBottom) continue;
-      ctx.fillRect(toX(rd.x), toY(rd.y), Math.max(1.5, rd.w * scale), Math.max(1.5, rd.h * scale));
+      if (Math.max(rd.x1, rd.x2) < vLeft || Math.min(rd.x1, rd.x2) > vRight || Math.max(rd.y1, rd.y2) < vTop || Math.min(rd.y1, rd.y2) > vBottom) continue;
+      ctx.beginPath();
+      ctx.moveTo(toX(rd.x1), toY(rd.y1));
+      ctx.lineTo(toX(rd.x2), toY(rd.y2));
+      ctx.stroke();
     }
 
     for (const r of REGIONS) {

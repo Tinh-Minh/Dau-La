@@ -9,7 +9,7 @@ import { notifyHiddenQuestEnemyKilled } from '../systems/hiddenQuests.js';
 import { getAllOverworldNpcs } from '../entities/npc.js';
 import { WW, WH, realmLabel } from '../config/constants.js';
 import { SOULS, APPEARANCES } from '../config/souls.js';
-import { REGIONS, BUILDINGS, CITY_WALLS, CHASM_RECTS, BRIDGE_RAILS, WATER_RECTS, LINH_MACH, ML, generateOverworldProps, getRegionAt, inCity, zoneName } from '../config/worldData.js';
+import { REGIONS, BUILDINGS, CITY_WALLS, CHASM_RECTS, BRIDGE_RAILS, WATER_RECTS, LINH_MACH, ML, generateOverworldProps, getRegionAt, inCity, zoneName, snapToSafeInteriorLand } from '../config/worldData.js';
 import { assets, getClassHeroSprite, getClassWeaponSprite, getPlayerOutfitSprite, getPlayerWeaponSprite } from './assetLoader.js';
 import {
   MAX_CHARACTER_SLOTS,
@@ -516,7 +516,10 @@ function spawnInitialWorld() {
   G.E.push(spawnBossHacY());
   for (let k = 0; k < 22; k++) {
     const r = k < 12 ? REGIONS[0] : REGIONS[1];
-    G.H.push({ x: r.x + 1700 + Math.random() * 1800, y: r.y + 300 + Math.random() * 2000, t: 0 });
+    const prefX = k < 12 ? (1800 + ((k * 379) % 2400)) : (r.safeCenterX - 1800 + ((k * 431) % 3600));
+    const prefY = k < 12 ? (420 + ((k * 293) % 2000)) : (r.safeCenterY - 1400 + ((k * 317) % 2800));
+    const hPos = snapToSafeInteriorLand(r.id, prefX, prefY, 320, 260, 70);
+    G.H.push({ x: hPos.x, y: hPos.y, t: 0 });
   }
   // GTA VI-style streaming: only populate & load sprites for current region + predicted neighbors
   initMapStreamer(G);

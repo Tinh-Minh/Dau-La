@@ -1,5 +1,5 @@
 import { WW, WH } from '../config/constants.js';
-import { REGIONS, BRIDGES, SEA_ISLETS, WATERS, PORTALS } from '../config/worldData.js';
+import { REGIONS, BRIDGES, SEA_ISLETS, SEA_LANE_PATHS, WATERS, PORTALS } from '../config/worldData.js';
 import { isPortalClosed, getPortalCoords, getPortalRemainingSec } from '../systems/portalManager.js';
 import { getRegionMonsterCamps } from '../systems/monsterCamps.js';
 import {
@@ -45,17 +45,40 @@ function drawContinentMap(wcv, G) {
   const tx = (x) => pad + x * sx;
   const ty = (y) => pad + y * sy;
 
-  // Genshin-style Great Ocean backdrop on Full World Map
-  const seaGrad = ctx.createLinearGradient(0, 0, W, H);
-  seaGrad.addColorStop(0, '#0a3a61');
-  seaGrad.addColorStop(0.5, '#0f517d');
-  seaGrad.addColorStop(1, '#093456');
+  // Vast Real-Scale Great Ocean backdrop with subtle nautical cartography lines (NO rectangular grid!)
+  const seaGrad = ctx.createRadialGradient(W * 0.5, H * 0.48, 40, W * 0.5, H * 0.5, W * 0.68);
+  seaGrad.addColorStop(0, '#0f5584');
+  seaGrad.addColorStop(0.55, '#0b3f69');
+  seaGrad.addColorStop(1, '#072a49');
   ctx.fillStyle = seaGrad;
   ctx.fillRect(0, 0, W, H);
 
+  // Subtle nautical rhumb lines & ocean latitude waves
+  ctx.save();
+  ctx.strokeStyle = 'rgba(130, 214, 240, 0.08)';
+  ctx.lineWidth = 1;
+  for (let y = 52; y < H; y += 64) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(W, y);
+    ctx.stroke();
+  }
+  // Faint Khinh Công Stepping-Stone Sea-Lane Guides across the Great Ocean
+  ctx.strokeStyle = 'rgba(148, 232, 248, 0.24)';
+  ctx.lineWidth = 1.25;
+  ctx.setLineDash([4, 5]);
+  for (const lane of (SEA_LANE_PATHS || [])) {
+    if (!lane.points || lane.points.length < 2) continue;
+    ctx.beginPath();
+    lane.points.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(tx(pt[0]), ty(pt[1])) : ctx.lineTo(tx(pt[0]), ty(pt[1]))));
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  ctx.restore();
+
   const streamedSet = new Set((G.getStreamStats && G.getStreamStats().loadedRegions) || []);
 
-  // 10 Organic Continents surrounded by turquoise shallows & golden sandy beaches
+  // 10 Unique Organic Continents surrounded by turquoise shallows & golden sandy beaches
   for (const r of REGIONS) {
     const rx = tx(r.x);
     const ry = ty(r.y);
@@ -72,11 +95,11 @@ function drawContinentMap(wcv, G) {
       r.landPoly.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(tx(pt[0]), ty(pt[1])) : ctx.lineTo(tx(pt[0]), ty(pt[1]))));
       ctx.closePath();
       ctx.lineJoin = 'round';
-      ctx.strokeStyle = 'rgba(72, 206, 228, 0.55)';
+      ctx.strokeStyle = 'rgba(54, 198, 224, 0.48)';
       ctx.lineWidth = 7;
       ctx.stroke();
       ctx.strokeStyle = '#ecd495';
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 2.6;
       ctx.stroke();
       ctx.fillStyle = grad;
       ctx.fill();
@@ -86,16 +109,18 @@ function drawContinentMap(wcv, G) {
       ctx.fillRect(rx, ry, rw, rh);
     }
 
-    // Subtle procedural mountain peaks & contour lines so regions look like a real continent
+    // Subtle procedural mountain peaks centered near continent interior heartland
     ctx.save();
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
-    for (let m = 0; m < 3; m++) {
-      const mx = rx + rw * (0.28 + m * 0.24);
-      const my = ry + rh * (0.48 + ((r.id + m) % 2) * 0.14);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.09)';
+    const lcx = tx(r.safeCenterX || (r.x + r.w * 0.5));
+    const lcy = ty(r.safeCenterY || (r.y + r.h * 0.5));
+    for (let m = -1; m <= 1; m++) {
+      const mx = lcx + m * 18;
+      const my = lcy + (m === 0 ? -8 : 6);
       ctx.beginPath();
-      ctx.moveTo(mx - 16, my + 10);
-      ctx.lineTo(mx, my - 11);
-      ctx.lineTo(mx + 16, my + 10);
+      ctx.moveTo(mx - 11, my + 7);
+      ctx.lineTo(mx, my - 8);
+      ctx.lineTo(mx + 11, my + 7);
       ctx.closePath();
       ctx.fill();
     }
@@ -113,35 +138,28 @@ function drawContinentMap(wcv, G) {
       ctx.restore();
     }
 
-    // City box + road line out of city
+    // City badge inside dry interior heartland
     const c = r.cityRect;
     const unlocked = (G.unlockedCities || [0]).includes(r.id);
     const cx = tx(c.x);
     const cy = ty(c.y);
-    const cw = c.w * sx;
-    const ch = c.h * sy;
+    const cw = Math.max(8, c.w * sx);
+    const ch = Math.max(8, c.h * sy);
 
-    ctx.strokeStyle = 'rgba(218, 192, 142, 0.36)';
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.moveTo(cx + cw, cy + ch * 0.5);
-    ctx.lineTo(rx + rw * 0.85, ry + rh * 0.52);
-    ctx.stroke();
-
-    ctx.fillStyle = unlocked ? 'rgba(77, 208, 225, 0.44)' : 'rgba(255, 255, 255, 0.16)';
+    ctx.fillStyle = unlocked ? 'rgba(77, 208, 225, 0.58)' : 'rgba(255, 255, 255, 0.24)';
     ctx.fillRect(cx, cy, cw, ch);
-    ctx.strokeStyle = unlocked ? '#4dd0e1' : '#d4c49c';
-    ctx.lineWidth = 1.8;
+    ctx.strokeStyle = unlocked ? '#4dd0e1' : '#e5d4a0';
+    ctx.lineWidth = 1.6;
     ctx.strokeRect(cx, cy, cw, ch);
   }
 
-  // Archipelago Satellite Islets
+  // Stepping-Stone Transfer Islets & Coastal Reefs across the Great Ocean
   for (const isl of (SEA_ISLETS || [])) {
-    ctx.fillStyle = '#ead496';
-    ctx.strokeStyle = 'rgba(72, 206, 228, 0.6)';
-    ctx.lineWidth = 1.4;
+    ctx.fillStyle = isl.isSteppingStone ? '#f2dc9b' : '#d8c48a';
+    ctx.strokeStyle = isl.isSteppingStone ? 'rgba(92, 224, 242, 0.72)' : 'rgba(72, 206, 228, 0.45)';
+    ctx.lineWidth = 1.2;
     ctx.beginPath();
-    ctx.ellipse(tx(isl.cx), ty(isl.cy), Math.max(2.5, isl.rx * sx), Math.max(2.5, isl.ry * sy), 0, 0, Math.PI * 2);
+    ctx.ellipse(tx(isl.cx), ty(isl.cy), Math.max(2.1, isl.rx * sx), Math.max(2.1, isl.ry * sy), 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
   }
@@ -200,43 +218,32 @@ function drawContinentMap(wcv, G) {
     ctx.stroke();
   }
 
-  // Labels drawn AFTER terrain/water/portals with clean pill backdrop so text NEVER clips or collides
+  // Labels anchored directly at each organic continent's interior heartland (never overlapping!)
   for (const r of REGIONS) {
-    const rx = tx(r.x);
-    const ry = ty(r.y);
-    const rw = r.w * sx;
-    const rh = r.h * sy;
+    const lcx = tx(r.labelX || (r.x + r.w / 2));
+    const lcy = ty(r.labelY || (r.y + r.h / 2));
     const unlocked = (G.unlockedCities || [0]).includes(r.id);
+    const maxPillW = Math.max(108, Math.min(168, r.w * sx + 22));
 
     drawLabelPill(
       ctx,
       r.name,
-      rx + rw / 2,
-      ry + 17,
-      'rgba(10, 14, 28, 0.86)',
+      lcx,
+      lcy - 22,
+      'rgba(10, 14, 28, 0.88)',
       '#fff4d2',
-      '700 12px system-ui, sans-serif',
-      rw - 10,
-    );
-    drawLabelPill(
-      ctx,
-      r.rec,
-      rx + rw / 2,
-      ry + 37,
-      'rgba(18, 22, 38, 0.76)',
-      '#cbd5e1',
-      '600 10px system-ui, sans-serif',
-      rw - 14,
+      '700 11.5px system-ui, sans-serif',
+      maxPillW,
     );
     drawLabelPill(
       ctx,
       `${unlocked ? '✦ ' : '🔒 '}${r.city}`,
-      rx + rw / 2,
-      ry + rh - 18,
-      unlocked ? 'rgba(12, 46, 58, 0.88)' : 'rgba(26, 22, 36, 0.84)',
+      lcx,
+      lcy + 22,
+      unlocked ? 'rgba(12, 46, 58, 0.90)' : 'rgba(26, 22, 36, 0.86)',
       unlocked ? '#80f0ff' : '#fde68a',
-      '700 11px system-ui, sans-serif',
-      rw - 10,
+      '700 10.5px system-ui, sans-serif',
+      maxPillW,
     );
   }
 
@@ -655,7 +662,9 @@ export function openWorldMapModal(G, initialRealmTab = null) {
               const wy = ((cy - pad) / (wcv.height - pad * 2)) * WH;
               for (const r of REGIONS) {
                 const c = r.cityRect;
-                if (wx >= c.x - 240 && wx <= c.x + c.w + 240 && wy >= c.y - 240 && wy <= c.y + c.h + 240) {
+                const nearCity = wx >= c.x - 1200 && wx <= c.x + c.w + 1200 && wy >= c.y - 1200 && wy <= c.y + c.h + 1200;
+                const nearLabel = Math.hypot(wx - (r.labelX || c.x), wy - (r.labelY || c.y)) < 4500;
+                if (nearCity || nearLabel) {
                   if ((G.unlockedCities || [0]).includes(r.id)) {
                     audio.playUI();
                     closeAllPages(G);
