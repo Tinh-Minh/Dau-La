@@ -1,19 +1,19 @@
 {
-  "version": "2.2.0",
-  "build": "202612250435",
+  "version": "2.2.1",
+  "build": "202612250510",
   "channel": "stable",
   "shellVersion": 2,
-  "shellCache": "dtdl-shell-v24",
+  "shellCache": "dtdl-shell-v25",
   "runtimeCache": "dtdl-runtime-v12",
   "minShellVersion": 2,
-  "notes": "Bản cập nhật v2.2.0 (Khiên Chống NaN/Quái Bất Tử 100 Bí Cảnh + Lưu/Khôi Phục 100% Trạng Thái Runtime Off->Online + Xóa Sổ Đệ Tử Ma Khi Mất Sơn Môn + Hệ Thống Đệ Tử Thân Truyền 4 Điều Kiện): Chuẩn hóa 100% chỉ số hữu hạn cho toàn bộ quái/Boss 100 Bí Cảnh và bọc khiên chống NaN/-0 trong lõi chiến đấu; đóng gói và khôi phục trọn vẹn playerRuntimeState (Tự Train, Zoom, Thú cưỡi, Khinh Công, Ô nhanh, Buff đan) ngay trước khung hình đầu tiên sau F5; tách bạch Con Cái độc lập với Sơn Môn, thanh trừng sạch đệ tử cũ khi giải tán/mất phái và chỉ cho phép Đệ Tử Thân Truyền (đạt đủ 4 điều kiện truyền Y Bát) hoặc Con Cái đi theo chiến đấu.",
+  "notes": "Bản cập nhật v2.2.1 (Khóa Cứng 1 Tài Khoản / 1 Thiết Bị — Đá Phiên Cũ Tức Thì < 1 Giây Chuẩn Ngọc Rồng Online): Áp dụng Migration 010 trên Supabase Live tạo bảng nguồn sự thật public.user_active_sessions (RLS deny-all) cùng RPC rpc_verify_active_session, ép claim_game_session luôn sinh UUID mới bằng gen_random_uuid() và siết chặt kiểm tra session_token trên smart_save_player/restore_save_backup/rpc_market_buy_listing_safe (0 nhánh bypass NULL); phía Client đẩy tín hiệu đá tức thì qua kênh Realtime riêng session_lock:<user_id> (< 0.7 giây), dự phòng Web Worker Heartbeat 5 giây, lớp chặn SESSION_REPLACED toàn cục và khóa cứng màn hình máy bị đá (chỉ 1 nút Về Màn Hình Đăng Nhập).",
   "changelog": [
-    "Khiên Chống NaN / -0 & Chuẩn Hóa 100% Quái/Boss 100 Bí Cảnh (js/systems/combat.js, js/entities/player.js, js/systems/dungeonEngine.js, js/core/game.js, js/systems/skillTeaching.js, js/render/vfx.js, js/render/renderer.js): chuẩn hóa đủ 21 trường số hữu hạn cho mọi quái/Boss tầng Bí Cảnh, thêm safeNum/sanitizeDamage chống chia 0 & ép kết liễu ngay khi HP <= 0 hoặc hỏng số, chặn tuyệt đối chữ NaN/-0 trên floating text",
-    "Lưu & Khôi Phục 100% Trạng Thái Runtime Off -> Online (js/core/saveSystem.js, js/core/game.js, js/systems/companionTrain.js, js/systems/mounts.js, js/systems/khinhCong.js, js/systems/settingsUI.js, js/systems/shopBag.js): đóng gói playerRuntimeState (chế độ Đệ Tử Tự Train/Bảo vệ/Theo sát/Nghỉ, activeFollowingIds, thú cưỡi, Khinh Công, ngồi thiền, Camera Zoom, UI Scale, ô dùng nhanh, buff đan), tự lưu ngầm debounce 1.5s và khôi phục 100% cả state lẫn nút active trên HUD trước khung hình đầu tiên",
-    "Thanh Trừng 100% Đệ Tử Ma & Tách Bạch Con Cái Độc Lập (js/systems/discipleMastery.js, js/systems/sectSystem.js, js/systems/openWorldSect.js, js/systems/familySystem.js): gán sect.id duy nhất khi lập phái, bổ sung nút Giải Tán Sơn Môn 2 bước an toàn, gọi purgeAllSectDisciplesOnSectLost trên mọi nhánh giải tán/bị chiếm/bị phá (giữ nguyên 100% Con Cái) và chạy Self-Healing sanitizeFollowingCompanionsOnLoad mỗi lần đăng nhập",
-    "Hệ Thống Đệ Tử Thân Truyền 4 Điều Kiện & Khóa Đi Theo (js/systems/discipleMastery.js, js/systems/sectSystem.js, js/systems/companionTrain.js): Ngoại Môn & Nội Môn ở trong Sơn Môn, chỉ ★ Thân Truyền (đủ 4 điều kiện: Nội Môn + Phẩm ≥ Linh Phẩm & Cấp ≥ ngưỡng + Trung thành ≥ 80/100 + Cống hiến ≥ 1.000 & 5.000 LT, theo hạn mức 2/3/5 theo cấp phái) hoặc Con Cái mới được đi theo; giao diện Vàng Kem WCAG AAA hiển thị rõ checklist 4/4"
+    "Khóa Cứng Phiên Duy Nhất Trên PostgreSQL Supabase (database/migration_010_strict_single_device_session.sql — đã chạy trực tiếp lên DB Live): tạo bảng public.user_active_sessions bật RLS deny-all 100%, nâng cấp claim_game_session luôn sinh gen_random_uuid() mới đồng bộ 2 bảng, tạo RPC rpc_verify_active_session và khóa chặt smart_save_player, restore_save_backup, rpc_market_buy_listing_safe (cấm tuyệt đối bypass NULL)",
+    "Đá Phiên Cũ Tức Thì < 1 Giây (js/services/realtimeMultiplayer.js, js/services/supabaseCloud.js, js/core/smartSaveManager.js, js/core/game.js): đăng ký kênh Realtime riêng theo tài khoản session_lock:<user_id> phát SESSION_CLAIMED ngay khi thiết bị mới đăng nhập để thiết bị cũ gọi rpc_verify_active_session chống giả mạo và đá tức thì trong ~650ms; kết hợp Web Worker Heartbeat dự phòng mỗi 5 giây (không bị trình duyệt đóng băng khi ẩn tab) và bộ chặn SESSION_REPLACED toàn cục ở sbFetch",
+    "Khóa Cứng Màn Hình Máy Bị Đá forceKickSessionReplaced (js/core/smartSaveManager.js, js/core/game.js, js/core/input.js): đặt cờ window.__DTDL_SESSION_KICKED__ & gamePausedForSessionKick, đóng băng toàn bộ vòng update/WASD/chuột/cảm ứng/ESC, ngắt ngay smartSaveManager + Web Worker + Realtime + xóa token RAM, hiển thị hộp thoại Vàng Kem WCAG AAA không thể tắt kèm duy nhất 1 nút Về Màn Hình Đăng Nhập",
+    "Cô lập tuyệt đối giữa nhiều tài khoản: kiểm chứng thật 2 BrowserContext tách biệt hoàn toàn trên Chrome cho cả 2 kịch bản (cùng Nick A bị đá trong 649ms; 2 Nick A & B chơi song song 15 giây ổn định 0 đá nhầm)"
   ],
-  "updatedAt": "2026-12-25T04:35:00+07:00",
+  "updatedAt": "2026-12-25T05:10:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",

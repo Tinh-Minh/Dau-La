@@ -34,8 +34,8 @@ import { bindInput } from './input.js';
 import { resolveEntityCollisions, pointInRect } from './collision.js';
 import { hasSave, saveGameState, loadGameState, saveRawAccountPayload, clearSave } from './saveSystem.js';
 import { authService, purgeLegacyAuthStorage } from '../services/authService.js';
-import { initSupabaseCloud, getCloudStatus } from '../services/supabaseCloud.js';
-import { initRealtimeMultiplayer, updateRealtimeMultiplayer, stopRealtimeMultiplayer, getSelfPlayerId } from '../services/realtimeMultiplayer.js';
+import { initSupabaseCloud, getCloudStatus, setGlobalSessionReplacedHandler } from '../services/supabaseCloud.js';
+import { initRealtimeMultiplayer, updateRealtimeMultiplayer, stopRealtimeMultiplayer, getSelfPlayerId, setSessionLockHandlers, announceSessionClaimed } from '../services/realtimeMultiplayer.js';
 import { grantTeleportGrace } from '../services/antiCheat.js';
 initSupabaseCloud();
 import { openProfile } from '../systems/profileUI.js';
@@ -99,6 +99,8 @@ import {
   syncOnReconnect,
   setSmartSaveUiHandlers,
   resetSmartSaveState,
+  forceKickSessionReplaced,
+  handleIncomingSessionClaimedPush,
   SESSION_HEARTBEAT_MS,
 } from './smartSaveManager.js';
 import { purgeLegacyLocalSaves } from '../services/saveRepository.js';
@@ -268,6 +270,8 @@ G.forceReturnToLogin = async () => {
   G.pause = 0;
   G.networkFrozen = false;
   G.networkFreezeReason = null;
+  G.gamePausedForSessionKick = false;
+  if (typeof window !== 'undefined') window.__DTDL_SESSION_KICKED__ = false;
   G.D = null;
   closeAllPages(G);
   showAuthScreen('login');
@@ -654,15 +658,16 @@ function startNewGame(soulIdx, gender, charName, targetSlot = null) {
   ]);
   claimPendingMarketPayouts(G, true);
   arenaService.registerPlayerSnapshot({ userId: G.user.id, displayName: G.P.name, P: G.P, soulIdx: G.soulIdx, soulName: G.sp.n, sprite: getClassHeroSprite(G.sp.id, G.gender) });
-  // 100% Online NRO: claim server session & persist newly created character directly to Supabase DB (ZERO localStorage!)
+  // 100% Online NRO: claim server session, push Realtime SESSION_CLAIMED to kick old device in <1s & persist to Supabase DB
+  initRealtimeMultiplayer(G);
   claimCloudSessionForUser(G.user).then((claim) => {
     if (!claim || !claim.ok) {
       triggerOfflineDisconnectFreeze(G, claim?.error || 'Không thể kết nối máy chủ Đấu Tu Đại Lục.');
       return;
     }
+    announceSessionClaimed(G.user.id, claim.sessionToken);
     saveNowMilestone(G, 'new_character');
   });
-  initRealtimeMultiplayer(G);
 }
 
 function applyLoadedSaveData(data, forcedSlot = null) {
@@ -761,13 +766,32 @@ function applyLoadedSaveData(data, forcedSlot = null) {
   ov.classList.remove('bag-mode', 'xianxia-modal');
 }
 
+setGlobalSessionReplacedHandler((msg) => {
+  if (G && G.P) forceKickSessionReplaced(G, msg);
+});
+
+setSessionLockHandlers({
+  onSessionClaimed: (incomingToken) => {
+    if (G && G.P) handleIncomingSessionClaimedPush(G, incomingToken);
+  },
+  onSessionHeartbeat: (gRef) => {
+    if (gRef && gRef.P && !gRef.networkFrozen && !gRef.gamePausedForSessionKick) {
+      verifyAndResyncSession(gRef);
+    }
+  },
+});
+
 setSmartSaveUiHandlers({
+  onSessionClaimedSuccess: (uid, newSessionToken) => {
+    announceSessionClaimed(uid, newSessionToken);
+  },
   onApplyPayload: (_g, payload) => {
     applyLoadedSaveData(payload, G.activeSlot);
   },
   onFreezeGameplay: (_g, reason) => {
     G.networkFrozen = true;
     G.networkFreezeReason = reason;
+    if (reason === 'session_replaced') G.gamePausedForSessionKick = true;
     G.pause = 1;
     stopRealtimeMultiplayer();
     if (reason === 'session_replaced') {
@@ -778,6 +802,7 @@ setSmartSaveUiHandlers({
   onUnfreezeGameplay: () => {
     G.networkFrozen = false;
     G.networkFreezeReason = null;
+    G.gamePausedForSessionKick = false;
     G.pause = 0;
     if (G.P && G.user && !G.user.isGuest) {
       initRealtimeMultiplayer(G);
@@ -813,6 +838,9 @@ async function continueSavedGame(slotIdx = null) {
     G.say(`Chào mừng ${G.P.name} (Slot ${(G.activeSlot ?? 0) + 1}) trở lại Đại Lục! (${G.sp.n} · ${realmLabel(G.P.lv)})`, 3.5);
   }
   initRealtimeMultiplayer(G);
+  if (claim && claim.sessionToken) {
+    announceSessionClaimed(G.user.id, claim.sessionToken);
+  }
 }
 
 let creatorGender = 'male';
@@ -1298,7 +1326,7 @@ function showTitleMenu(targetSlot = null) {
 let rawAimInput = { active: false };
 
 function handleAction(k, extraAim = null) {
-  if (G.networkFrozen) return; // Pha 3: Hard freeze ALL player inputs when disconnected or kicked!
+  if (G.networkFrozen || G.gamePausedForSessionKick || (typeof window !== 'undefined' && window.__DTDL_SESSION_KICKED__)) return; // Hard freeze ALL player inputs when disconnected or kicked!
   if (['profile', 'mountsUI', 'wmap', 'qlog', 'dungeons100', 'stall', 'market', 'arena', 'homestead', 'fish', 'sect', 'family', 'martialArts', 'b', 'settings', 'ctrlMode'].includes(k)) {
     const mmd = document.getElementById('mobileMoreDrawer');
     if (mmd) mmd.hidden = true;
@@ -1526,7 +1554,7 @@ function syncAimAndMouse(dt = 0.016) {
 }
 
 function update(dt) {
-  if (!G.P || G.D || G.pause || G.networkFrozen) return;
+  if (!G.P || G.D || G.pause || G.networkFrozen || G.gamePausedForSessionKick || (typeof window !== 'undefined' && window.__DTDL_SESSION_KICKED__)) return;
   syncAimAndMouse(dt);
   const { P, input, dungeon: dg } = G;
   updateMapStreamer(G, dt);
