@@ -1,5 +1,7 @@
 import { saveRepository } from '../services/saveRepository.js';
 import { migrateEquipment, migrateItem } from '../config/items.js';
+import { getFactionByIndex } from '../config/factions.js';
+import { sanitizeCrossFactionSkills } from '../systems/skillLoadout.js';
 import { isPointInDeepSea, isPointInWater, findNearestSafeShore } from '../config/worldData.js';
 import { sanitizeEntityName } from './sanitize.js';
 import { MAX_CHARACTER_SLOTS, clampSlotIndex, extractAccountSlots, mergeActiveSlotIntoPayload, stripNestedSlots } from './characterSlots.js';
@@ -210,6 +212,11 @@ function migrateSingleSaveData(data) {
   if (!Array.isArray(data.P.friends)) data.P.friends = [];
   if (!Array.isArray(data.P.equippedSkills) || data.P.equippedSkills.length < 7) {
     data.P.equippedSkills = [...(data.P.equippedSkills || []), null, null, null, null, null, null, null].slice(0, 7);
+  }
+  // Safe migration: strip any legacy cross-faction exclusive skills & refund Linh Thạch cleanly
+  const charFac = getFactionByIndex(data.soulIdx || 0);
+  if (charFac && Array.isArray(data.P.learnedSkills) && data.P.learnedSkills.length > 0) {
+    sanitizeCrossFactionSkills(data.P, charFac);
   }
   if (!Array.isArray(data.P.rings) || data.P.rings.length < 7) {
     data.P.rings = [...(data.P.rings || []), null, null, null, null, null, null, null].slice(0, 7);

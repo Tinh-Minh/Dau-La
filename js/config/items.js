@@ -50,6 +50,48 @@ export const SLOT_ICONS = {
 export const ITEM_COLORS = ['#3B3328', '#146630', '#104B8C', '#6A1E9C', '#B34700', '#A31616'];
 export const RARITY_NAMES = ['Phàm Phẩm', 'Linh Phẩm', 'Huyền Phẩm', 'Địa Phẩm', 'Thiên Phẩm', 'Thần Phẩm'];
 
+// Canonical 7 Weapon Types (100% matching js/config/basicAttackProfiles.js groups!)
+export const WEAPON_TYPES = ['sword', 'blade', 'spear', 'fist', 'bow_dart', 'fan_music', 'staff_orb'];
+export const WEAPON_TYPE_META = {
+  sword: { key: 'sword', label: 'Kiếm', icon: 'wpn_lam_ngan', visualId: 'visual_wpn_1' },
+  blade: { key: 'blade', label: 'Đao / Chùy', icon: 'wpn_hao_thien', visualId: 'visual_wpn_3' },
+  spear: { key: 'spear', label: 'Thương / Kích', icon: 'weapon_longtoc', visualId: 'visual_wpn_4' },
+  fist: { key: 'fist', label: 'Quyền / Trảo', icon: 'weapon_kimcuong', visualId: 'visual_wpn_0' },
+  bow_dart: { key: 'bow_dart', label: 'Cung / Ám Khí', icon: 'weapon_vandoc', visualId: 'visual_wpn_2' },
+  fan_music: { key: 'fan_music', label: 'Quạt / Cầm', icon: 'weapon_thanhphong', visualId: 'visual_wpn_2' },
+  staff_orb: { key: 'staff_orb', label: 'Pháp Trượng', icon: 'wpn_phuong_hoang', visualId: 'visual_wpn_5' },
+};
+
+const WEAPON_NAMES_BY_TYPE = {
+  sword: ['Thanh Thiết Kiếm', 'Hàn Băng Linh Kiếm', 'Lưu Quang Cổ Kiếm', 'Long Văn Thần Kiếm', 'Thái Cực Tiên Kiếm', 'Tru Tiên Hỗn Nguyên Kiếm'],
+  blade: ['Thiết Huyết Đao', 'Hàn Thiết Chiến Đao', 'Liệt Diễm Đại Chùy', 'Phá Quân Huyết Đao', 'Hạo Thiên Trọng Chùy', 'Trảm Thiên Ma Đao'],
+  spear: ['Hồng Anh Trường Thương', 'Huyền Thiết Chiến Kích', 'Bạch Long Thương', 'Phượng Hỏa Chiến Kích', 'Lôi Đình Long Thương', 'Hỗn Nguyên Thần Kích'],
+  fist: ['Thiết Bì Thủ Sáo', 'Huyền Thiết Quyền Sáo', 'Kim Cương Hộ Thủ', 'Long Trảo Chiến Thủ', 'Phá Thiên Thần Quyền', 'Bất Diệt Thánh Thủ'],
+  bow_dart: ['Liệp Ưng Mộc Cung', 'Hàn Thiết Nỏ Liên Châu', 'Độc Long Phi Châm', 'Lạc Nhật Thần Cung', 'Thiên Cơ Cơ Quan Nỏ', 'Xạ Nhật Hỗn Nguyên Cung'],
+  fan_music: ['Thanh Trúc Phiến', 'Lưu Phong Linh Phiến', 'Ngọc Tiêu Cổ Cầm', 'Bạch Vũ Tiên Phiến', 'Thiên Âm Phượng Cầm', 'Càn Khôn Thần Phiến'],
+  staff_orb: ['Thanh Mộc Pháp Trượng', 'Tụ Linh Bảo Châu', 'Huyền Băng Pháp Trượng', 'Cửu Tiêu Lôi Trượng', 'Phượng Hoàng Thần Trượng', 'Hỗn Nguyên Đạo Trượng'],
+};
+
+export function inferWeaponTypeFromItem(it) {
+  if (!it) return null;
+  if (it.weaponType && WEAPON_TYPE_META[it.weaponType]) return it.weaponType;
+  const nm = String(it.n || it.name || '').toLowerCase();
+  if (/kiếm|kiem/.test(nm)) return 'sword';
+  if (/đao|dao|chùy|chuy|búa|bua/.test(nm)) return 'blade';
+  if (/thương|thuong|kích|kich|giáo|giao/.test(nm)) return 'spear';
+  if (/quyền|quyen|trảo|trao|thủ sáo|thu sao|hộ thủ|chưởng|chuong/.test(nm)) return 'fist';
+  if (/cung|nỏ|no\b|châm|cham|tiễn|tien|ám khí|am khi/.test(nm)) return 'bow_dart';
+  if (/quạt|quat|phiến|phien|cầm|cam|sáo|sao|tiêu|tieu|bút|but/.test(nm)) return 'fan_music';
+  if (/trượng|truong|châu|chau|phù|phu|đỉnh|dinh|pháp khí|thần binh/.test(nm)) return 'staff_orb';
+  return 'sword';
+}
+
+export function getEquippedWeaponType(P) {
+  const w = P && P.eq ? (P.eq.weapon || P.eq.w) : null;
+  if (!w) return null;
+  return inferWeaponTypeFromItem(w);
+}
+
 export const ATTR_LABELS = {
   str: 'Sức Mạnh',
   spi: 'Linh Lực',
@@ -157,11 +199,21 @@ function buildStatsAndReqs(slot, tier) {
   return { stats, reqLv, reqStats };
 }
 
-export function makeItem(tier, forcedSlot = null) {
+export function makeItem(tier, forcedSlot = null, forcedWeaponType = null) {
   const t = Math.max(0, Math.min(5, tier | 0));
   const s = normalizeSlot(forcedSlot || EQUIP_SLOTS[rI(EQUIP_SLOTS.length)]);
-  const names = SLOT_NAMES[s] || SLOT_NAMES.weapon;
-  const n = names[Math.min(names.length - 1, t)];
+  let weaponType = null;
+  let n;
+  if (s === 'weapon') {
+    weaponType = (forcedWeaponType && WEAPON_TYPE_META[forcedWeaponType])
+      ? forcedWeaponType
+      : WEAPON_TYPES[rI(WEAPON_TYPES.length)];
+    const typeNames = WEAPON_NAMES_BY_TYPE[weaponType] || SLOT_NAMES.weapon;
+    n = typeNames[Math.min(typeNames.length - 1, t)];
+  } else {
+    const names = SLOT_NAMES[s] || SLOT_NAMES.weapon;
+    n = names[Math.min(names.length - 1, t)];
+  }
   const { stats, reqLv, reqStats } = buildStatsAndReqs(s, t);
   let visualId = null;
   let icon = SLOT_ICONS[s] || 'ico_talisman';
@@ -169,7 +221,10 @@ export function makeItem(tier, forcedSlot = null) {
   let auraColor = null;
   if (s === 'armor') { outfitTier = t + 1; icon = 'ico_armor'; }
   else if (s === 'pants') { auraColor = ITEM_COLORS[t]; icon = 'ico_boots'; }
-  else if (s === 'weapon') { visualId = `visual_wpn_${t}`; icon = visualId; }
+  else if (s === 'weapon') {
+    visualId = `visual_wpn_${t}`;
+    icon = (WEAPON_TYPE_META[weaponType] && WEAPON_TYPE_META[weaponType].icon) || visualId;
+  }
   return {
     id: `it_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
     n,
@@ -178,6 +233,7 @@ export function makeItem(tier, forcedSlot = null) {
     v: t + 1,
     icon,
     visualId,
+    weaponType,
     outfitTier,
     auraColor,
     stack: 1,
@@ -416,7 +472,10 @@ export function migrateItem(raw) {
     const t = Math.max(0, Math.min(5, raw.t || 0));
     if (raw.s === 'armor') { raw.visualId = null; raw.outfitTier = t + 1; raw.icon = 'ico_armor'; }
     if (raw.s === 'pants') { raw.visualId = null; raw.auraColor = ITEM_COLORS[t]; raw.icon = 'ico_boots'; }
-    if (raw.s === 'weapon' && !raw.visualId) { raw.visualId = `visual_wpn_${t}`; raw.icon = raw.visualId; }
+    if (raw.s === 'weapon') {
+      if (!raw.weaponType) raw.weaponType = inferWeaponTypeFromItem(raw);
+      if (!raw.visualId) { raw.visualId = `visual_wpn_${t}`; raw.icon = raw.visualId; }
+    }
     return raw;
   }
   if (raw.kind === 'crafted_pill' || raw.isCraftedPill) {

@@ -1,5 +1,6 @@
 import { getRootBonePenalties } from '../systems/rootBoneSystem.js';
 import { rollDivineManualDrop } from '../config/divineManuals50.js';
+import { grantRandomWorldManualDrop } from '../systems/manualDropPool.js';
 import { rollPillRecipeDrop } from '../config/pillRecipes100.js';
 import { rollDivineFurnaceDiscovery } from '../config/furnaces.js';
 import { chatService } from '../services/chatService.js';
@@ -346,6 +347,7 @@ G.onEnemyKilled = (e) => {
   notifyHiddenQuestEnemyKilled(G, e);
   const actLabel = e.boss ? 'Hạ Boss' : 'Đánh Quái';
   rollDivineManualDrop(G, actLabel);
+  grantRandomWorldManualDrop(G, actLabel, e.boss ? 0.55 : e.elite ? 0.28 : 0.05);
   rollPillRecipeDrop(G, actLabel);
   rollDivineFurnaceDiscovery(G, actLabel);
 
@@ -704,7 +706,13 @@ async function continueSavedGame(slotIdx = null) {
   }
   if (!data) return;
   applyLoadedSaveData(data, slotIdx);
-  G.say(`Chào mừng ${G.P.name} (Slot ${(G.activeSlot ?? 0) + 1}) trở lại Đại Lục! (${G.sp.n} · ${realmLabel(G.P.lv)})`, 3.5);
+  G.refreshSkillButtons?.();
+  if (G.P && G.P._crossFactionCleanupNotice) {
+    G.say(G.P._crossFactionCleanupNotice, 6);
+    delete G.P._crossFactionCleanupNotice;
+  } else {
+    G.say(`Chào mừng ${G.P.name} (Slot ${(G.activeSlot ?? 0) + 1}) trở lại Đại Lục! (${G.sp.n} · ${realmLabel(G.P.lv)})`, 3.5);
+  }
   initRealtimeMultiplayer(G);
 }
 

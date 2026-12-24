@@ -2,6 +2,7 @@ import { spawnBeast, spawnBossCoMo, spawnHallGuard, spawnFinalBoss, spawnDungeon
 import { makeItem, makeMaterial, addItemToBag } from '../config/items.js';
 import { audio } from '../core/audio.js';
 import { rollDivineManualDrop } from '../config/divineManuals50.js';
+import { grantRandomWorldManualDrop } from './manualDropPool.js';
 import { rollPillRecipeDrop } from '../config/pillRecipes100.js';
 import { rollDivineFurnaceDiscovery } from '../config/furnaces.js';
 
@@ -263,6 +264,7 @@ export function updateDungeon(G, dt) {
       G.checkQuestProgress('chest');
       const dgLabel = dg.name || 'Phó Bản Ẩn';
       rollDivineManualDrop(G, dgLabel);
+      grantRandomWorldManualDrop(G, dgLabel, 0.45);
       rollPillRecipeDrop(G, dgLabel);
       rollDivineFurnaceDiscovery(G, dgLabel);
     }

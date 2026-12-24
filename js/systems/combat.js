@@ -1,5 +1,5 @@
 import { getRootBonePenalties } from './rootBoneSystem.js';
-import { getEquippedSkill } from './skillLoadout.js';
+import { getEquippedSkill, isFactionExclusiveSkill, checkSkillWeaponRequirement, resolveSkillDef } from './skillLoadout.js';
 import { FACTION_BY_ID } from '../config/factions.js';
 import { getBasicAttackProfile } from '../config/basicAttackProfiles.js';
 import { spawnFactionSkillAnimation } from '../render/skillAnimations.js';
@@ -285,23 +285,44 @@ export function playerAttack(G, aimOverride = null) {
 export function castSkill(G, i, aimOverride = null) {
   const { P, sp, FX } = G;
   const E = getCombatEnemies(G);
-  if (!P || P.absorbing) return;
+  if (!P || P.absorbing) return { ok: false, code: 'BUSY' };
   if (!Array.isArray(P.cd) || P.cd.length < 7) P.cd = [0, 0, 0, 0, 0, 0, 0];
   if (!Array.isArray(P.rings) || P.rings.length < 7) {
     P.rings = [...(P.rings || []), null, null, null, null, null, null, null].slice(0, 7);
   }
+  // Inspect raw slot before ensureSkillLoadout self-heals so tampered cross-faction skills return explicit CROSS_FACTION_FORBIDDEN
+  const rawSlotId = Array.isArray(P.equippedSkills) ? P.equippedSkills[i] : null;
+  if (rawSlotId && isFactionExclusiveSkill(rawSlotId)) {
+    const rawDef = resolveSkillDef(P, rawSlotId);
+    if (rawDef && sp && rawDef.factionId !== sp.id) {
+      P.equippedSkills[i] = null;
+      G.say(`🔒 [${rawDef.n}] là Võ Học Bản Môn của phái khác — không thể thi triển!`, 2.8);
+      return { ok: false, code: 'CROSS_FACTION_FORBIDDEN' };
+    }
+  }
   const s = getEquippedSkill(P, sp, i);
   if (!s) {
     G.say('Ô kỹ năng này chưa được trang bị! Bấm K (Võ Học) để gắn chiêu.', 2.5);
-    return;
+    return { ok: false, code: 'EMPTY_SLOT' };
+  }
+  // HARD LAW 1: Class-exclusive Võ Học Bản Môn can NEVER be cast by another class!
+  if (isFactionExclusiveSkill(s) && sp && s.factionId !== sp.id) {
+    G.say(`🔒 [${s.n}] là Võ Học Bản Môn của phái khác — không thể thi triển!`, 2.8);
+    return { ok: false, code: 'CROSS_FACTION_FORBIDDEN' };
+  }
+  // HARD LAW 2: World Manuals with weaponType can ONLY be cast while equipping the matching weapon!
+  const wChk = checkSkillWeaponRequirement(P, s);
+  if (!wChk.ok) {
+    G.say(`🔒 ${wChk.reason}`, 3.0);
+    return { ok: false, code: 'WRONG_WEAPON', requiredWeapon: wChk.requiredType, reason: wChk.reason };
   }
   const ring = P.rings[i];
-  if ((P.cd[i] || 0) > 0) return;
+  if ((P.cd[i] || 0) > 0) return { ok: false, code: 'COOLDOWN' };
   if (P.mp < (s.c || 0)) {
     G.say('Không đủ Nội Năng để thi triển chiêu này!', 1.8);
-    return;
+    return { ok: false, code: 'NO_MP' };
   }
-  if (!dismountForCombat(G)) return;
+  if (!dismountForCombat(G)) return { ok: false, code: 'DISMOUNT_BLOCKED' };
 
   const skillFaction = (s.factionId && FACTION_BY_ID[s.factionId]) || sp;
   const branch = ring ? ((s.branches || []).find((b) => b.id === ring.branchId) || {}) : {};
@@ -341,6 +362,30 @@ export function castSkill(G, i, aimOverride = null) {
 
   // Spawn signature multi-layer faction & skill-role animation
   spawnFactionSkillAnimation(G, skillFaction, s, aim, i);
+
+  // Signature Divine World Manual VFX Burst on Canvas (15 new Cấp Thần manuals!)
+  if (s.isWorldManual && (s.rarity === 'divine' || s.isDivineManual)) {
+    FX.push({ k: 'r', x: P.x, y: P.y, r: Math.max(130, (s.aoeRadius || 160)), c: '#ffd700', life: 0.65, m: 0.65 });
+    FX.push({ k: 'r', x: aim.x, y: aim.y, r: Math.max(110, (s.aoeRadius || 140) * 0.8), c: '#ff2e63', life: 0.55, m: 0.55 });
+    G.shake = Math.max(G.shake || 0, 0.28);
+  }
+
+  // World Manual special status effects helper (stun, bleed, armor_break, lifesteal, slow)
+  const applyWorldManualEffect = (enemy, dealtDmg) => {
+    if (!s.effect || !enemy) return;
+    if (s.effect === 'stun') enemy.slow = Math.max(enemy.slow || 0, 1.4);
+    else if (s.effect === 'slow') enemy.slow = Math.max(enemy.slow || 0, 2.5);
+    else if (s.effect === 'bleed') {
+      enemy.bleedDmg = Math.max(enemy.bleedDmg || 0, Math.round(dealtDmg * 0.14));
+      enemy.bleedTimer = Math.max(enemy.bleedTimer || 0, 3.0);
+    } else if (s.effect === 'armor_break') {
+      enemy.armorBreak = Math.max(enemy.armorBreak || 0, 4.0);
+    } else if (s.effect === 'lifesteal' && dealtDmg > 0) {
+      const healAmt = Math.max(2, Math.round(dealtDmg * 0.18));
+      P.hp = Math.min(P.mhp, P.hp + healAmt);
+      FX.push({ k: 't', x: P.x, y: P.y - 24, txt: `+${healAmt}`, c: '#69f0ae', life: 0.7, m: 0.7 });
+    }
+  };
 
   // 0. DASH / BLINK STRIKE SKILLS (role === 'dash' or t === 'dash')
   if (s.t === 'dash') {
@@ -385,10 +430,11 @@ export function castSkill(G, i, aimOverride = null) {
       if (Math.hypot(e.x - px, e.y - py) < (s.width || 48) + e.r) {
         const { dmg, isCrit } = rollPlayerCrit(P, A * (s.d || 1.6) * pMult);
         G.hurtEnemy(e, dmg, false, isCrit);
+        applyWorldManualEffect(e, dmg);
         if (s.s) e.slow = Math.max(e.slow || 0, s.s);
       }
     }
-    return;
+    return { ok: true, skill: s };
   }
 
   // 1. HEAL SKILLS
@@ -418,7 +464,7 @@ export function castSkill(G, i, aimOverride = null) {
         }
       }
     }
-    return;
+    return { ok: true, skill: s };
   }
 
   // 2. BUFF SKILLS
@@ -430,7 +476,7 @@ export function castSkill(G, i, aimOverride = null) {
     FX.push({ k: 'rage_pillar', x: P.x, y: P.y, r: 95, life: 0.85, m: 0.85 });
     if (branch.fullGuard) { P.gq = guardMax(P); P.guardFlash = 1.2; }
     if (branch.selfHealPct) P.hp = Math.min(P.mhp, P.hp + Math.round(P.mhp * branch.selfHealPct));
-    return;
+    return { ok: true, skill: s };
   }
 
   audio.playSkill();
@@ -481,6 +527,7 @@ export function castSkill(G, i, aimOverride = null) {
         const { dmg, isCrit } = rollPlayerCrit(P, A * s.d * pMult);
         const dealt = G.hurtEnemy(e, dmg, false, isCrit);
         totalDealt += dealt;
+        applyWorldManualEffect(e, dealt);
         const slowDur = branch.slow || s.s || 0;
         if (slowDur) e.slow = Math.max(e.slow || 0, slowDur);
         if (sp.id === 'lamnganthao' && (i === 0 || i === 3)) {
@@ -526,6 +573,7 @@ export function castSkill(G, i, aimOverride = null) {
       });
     }
   }
+  return { ok: true, skill: s };
 }
 
 export function playerDash(G) {

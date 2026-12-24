@@ -1,6 +1,7 @@
 import { openPage, closeAllPages, showToast } from '../core/uiManager.js';
 import { rollNpcQuestReward } from '../config/manuals300.js';
 import { rollDivineManualDrop } from '../config/divineManuals50.js';
+import { grantRandomWorldManualDrop } from './manualDropPool.js';
 import { rollPillRecipeDrop } from '../config/pillRecipes100.js';
 import { rollDivineFurnaceDiscovery } from '../config/furnaces.js';
 import { SECT_OVERWORLD_GATE, SECT_LOCS, enterSectMap, interactSectMap, openSectModal } from './sectSystem.js';
@@ -521,6 +522,7 @@ export function grantNpcQuestBonusReward(G, areaLv = 1, rng = Math.random) {
     addItemToBag(P, makeItem(r.tier || 0, 'weapon'));
   }
   const divDrop = rollDivineManualDrop(G, 'Nhiệm Vụ NPC', rng);
+  grantRandomWorldManualDrop(G, 'Nhiệm Vụ NPC', 0.35, rng);
   const recDrop = rollPillRecipeDrop(G, 'Nhiệm Vụ NPC', rng);
   const furDrop = rollDivineFurnaceDiscovery(G, 'Nhiệm Vụ NPC', rng);
   return { reward: r, divineDrop: divDrop, recipeDrop: recDrop, furnaceDrop: furDrop };

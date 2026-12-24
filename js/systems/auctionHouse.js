@@ -2,6 +2,7 @@
 // Periodic rare lots with live NPC bidders, equipment pawning with buyback, loans with due dates & debt penalties.
 
 import { makeItem, makeMaterial, getMarketPrice, addItemToBag, canAddItemToBag, syncFurnaceOwnershipOnReceive, ITEM_COLORS } from '../config/items.js';
+import { grantRandomWorldManualDrop } from './manualDropPool.js';
 import { findAnyFurnaceHolder, detachFurnaceOwnership } from './companionAlchemy.js';
 import { getWorldClockInfo } from './worldClock.js';
 import { ensureEconomyState } from './economyEngine.js';
@@ -111,6 +112,7 @@ export function placeAuctionBid(G, lotId, rng = Math.random) {
     }
     P.gold -= lot.currentBid;
     lot.settled = true;
+    grantRandomWorldManualDrop(G, 'Đấu Giá Tụ Bảo Các', 0.35, rng);
     spreadRumor(P, `${P.name || 'Tu Sĩ'} đã vung ${lot.currentBid} LT thắng đấu giá [${lot.item.n}] tại Tụ Bảo Các!`, 'legend', { merchant: 12 }, G.worldClock);
     audio.playPickup();
     G.autoSave();

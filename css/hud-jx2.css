@@ -170,6 +170,13 @@
   box-shadow: 0 0 10px rgba(105, 240, 174, 0.45) !important;
 }
 
+#pcHotbar button.sk-weapon-locked,
+#skills button.sk-weapon-locked {
+  border-color: #ef4444 !important;
+  filter: grayscale(0.42) brightness(0.78);
+  box-shadow: 0 0 8px rgba(239, 68, 68, 0.55) inset !important;
+}
+
 /* Divider visual gap between combat skills (s6) and utility actions (martialArts) */
 #pcHotbar button[data-k="martialArts"] {
   margin-left: 6px;
