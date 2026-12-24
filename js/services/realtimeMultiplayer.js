@@ -19,13 +19,16 @@ import {
 } from './antiCheat.js';
 import { moderateChatMessage } from './chatModeration.js';
 import {
+  setSectRealtimeHooks,
   ingestRealtimeSectChange,
   handleIncomingSectSiegeAlert,
   isInsideHostileSiegeTerritory,
   onRemotePlayerKilledInSiege,
 } from '../systems/openWorldSect.js';
 
-const REALTIME_WS_URL = `${SUPABASE_URL.replace(/^https:/, 'wss:').replace(/^http:/, 'ws:')}/realtime/v1/websocket?apikey=${encodeURIComponent(SUPABASE_PUBLISHABLE_KEY)}&vsn=1.0.0`;
+function getRealtimeWsUrl() {
+  return `${SUPABASE_URL.replace(/^https:/, 'wss:').replace(/^http:/, 'ws:')}/realtime/v1/websocket?apikey=${encodeURIComponent(SUPABASE_PUBLISHABLE_KEY)}&vsn=1.0.0`;
+}
 const CHANNEL_TOPIC = 'realtime:dtdl_world';
 const SYNC_INTERVAL_MS = 100; // 10 Hz smooth real-time broadcast
 const IDLE_HEARTBEAT_POS_MS = 2200;
@@ -185,6 +188,10 @@ export function broadcastChatMessage(msg) {
 }
 
 setChatRealtimeBroadcaster(broadcastChatMessage);
+setSectRealtimeHooks({
+  broadcast: broadcastGameEvent,
+  getSelfId: getSelfPlayerId,
+});
 
 function handleIncomingPostgresChat(G, payload) {
   const rec = payload?.data?.record || payload?.record || null;
@@ -593,7 +600,7 @@ function connectSocket(G) {
   if (ws && (ws.readyState === 0 || ws.readyState === 1)) return;
 
   try {
-    ws = new WebSocket(REALTIME_WS_URL);
+    ws = new WebSocket(getRealtimeWsUrl());
   } catch (err) {
     realtimeState.lastError = String(err);
     scheduleReconnect(G);

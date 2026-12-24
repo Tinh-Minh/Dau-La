@@ -207,7 +207,7 @@ await test('5. Upgrade Territory Walls, Gate Repair & Outdoor Buildings with Lin
 await test('6. Siege 5-Min (300s) Capture & Hard Law: No-Sect can occupy/destroy; Already-Has-Sect can ONLY destroy!', async () => {
   const sect = getAllOpenWorldSects()[0];
   // Expire 15-min newbie shield so siege can commence
-  const t0 = Date.now() + 20 * 60 * 1000;
+  const t0 = Date.now();
   sect.shield_until = new Date(t0 - 10000).toISOString();
 
   const gAttackerNoSect = makeMockG('usr_solo_attacker', 'Tán Tu Chiến Thần', sect.center_x, sect.center_y, 2000, false);

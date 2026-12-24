@@ -37,7 +37,21 @@ import { assets } from '../core/assetLoader.js';
 import { audio } from '../core/audio.js';
 import { openPage, closeAllPages, showToast } from '../core/uiManager.js';
 import { escapeHtml, sanitizeEntityName } from '../core/sanitize.js';
-import { broadcastGameEvent, getSelfPlayerId } from '../services/realtimeMultiplayer.js';
+
+let _broadcastHook = null;
+let _getSelfIdHook = null;
+export function setSectRealtimeHooks({ broadcast, getSelfId } = {}) {
+  if (typeof broadcast === 'function') _broadcastHook = broadcast;
+  if (typeof getSelfId === 'function') _getSelfIdHook = getSelfId;
+}
+function broadcastGameEvent(evt, payload) {
+  return _broadcastHook ? _broadcastHook(evt, payload) : false;
+}
+function getSelfPlayerId(G) {
+  if (G?.user?.id) return String(G.user.id);
+  if (_getSelfIdHook) return _getSelfIdHook(G);
+  return G?._guestRtId ? String(G._guestRtId) : '';
+}
 
 export const SECT_CLAIM_GOLD_COST = 1000;
 export const SECT_DEFAULT_RADIUS = 620;
@@ -51,6 +65,7 @@ export const SECT_SHIELD_MS = 15 * 60 * 1000; // 15-min newbie shield
 let _transport = null;
 const _sectsById = new Map(); // id -> normalized sect row
 let _lastFetchAt = 0;
+let _migration006BackoffUntil = 0;
 let _fetchInFlight = false;
 let _lastBarrierToastAt = 0;
 let _lastAlertBroadcastAt = 0;
@@ -379,7 +394,7 @@ export function syncLocalPlayerSectOwnership(G, opts = {}) {
 export async function refreshOpenWorldSects(G, force = false) {
   if (!_transport || typeof _transport.fetchAllSects !== 'function') return getAllOpenWorldSects();
   const now = Date.now();
-  if (!force && (_fetchInFlight || now - _lastFetchAt < 12000)) return getAllOpenWorldSects();
+  if (!force && (_fetchInFlight || now < _migration006BackoffUntil || now - _lastFetchAt < 25000)) return getAllOpenWorldSects();
   _fetchInFlight = true;
   try {
     const rows = await _transport.fetchAllSects();
@@ -389,12 +404,16 @@ export async function refreshOpenWorldSects(G, force = false) {
         const norm = normalizeSectRow(r);
         if (norm) _sectsById.set(norm.id, norm);
       }
-      _lastFetchAt = Date.now();
+      _migration006BackoffUntil = 0;
       syncLocalPlayerSectOwnership(G);
     }
-  } catch {
-    // Graceful silence if Migration 006 not applied yet
+  } catch (err) {
+    if (err && err.status === 404) {
+      // Migration 006 not applied in Supabase Dashboard yet — back off cleanly for 5 min (zero spam!)
+      _migration006BackoffUntil = Date.now() + 5 * 60 * 1000;
+    }
   } finally {
+    _lastFetchAt = Date.now();
     _fetchInFlight = false;
   }
   return getAllOpenWorldSects();
@@ -798,10 +817,10 @@ function sendSiegeEmergencyAlert(G, sect, message) {
   });
 }
 
-export function tryDamageSectGates(G, originX, originY, hitRadius, rawDmg) {
+export function tryDamageSectGates(G, originX, originY, hitRadius, rawDmg, explicitNowMs = null) {
   if (!G || !G.P || G.dungeon || G.inCelestialRealm || G.inHomestead || G.inSect) return 0;
   const selfId = getSelfPlayerId(G);
-  const nowMs = getSyncedWorldNowMs();
+  const nowMs = explicitNowMs != null ? explicitNowMs : getSyncedWorldNowMs();
   let hitCount = 0;
 
   for (const sect of _sectsById.values()) {
