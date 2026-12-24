@@ -27,3 +27,4 @@ GRANT EXECUTE ON FUNCTION public.get_world_clock() TO anon, authenticated;
 
 COMMENT ON FUNCTION public.get_world_clock() IS
   'Read-only server epoch timestamp (ms) and deterministic world_seed for 100% unified world time/weather/events across all players.';
+

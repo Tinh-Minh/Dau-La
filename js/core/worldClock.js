@@ -460,3 +460,4 @@ export function getNpcScheduleActivity(npcName = '', clock = null) {
   if (lower.includes('lôi đài')) return { text: 'Đang quan sát tỷ thí trên Lôi Đài', icon: '⚔️' };
   return { text: 'Đang sinh hoạt & giao thương ban ngày', icon: '🏮' };
 }
+
