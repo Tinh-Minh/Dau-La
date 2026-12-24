@@ -2,7 +2,7 @@
 // Uses deterministic seeding + proximity streaming so FPS stays silky-smooth (60–90 FPS)
 // with zero startup freeze!
 
-import { REGIONS, getRegionAt, getBlockingCityRect, isPointInWater, isPointInDeepSea, isSafeInteriorLand, snapToSafeInteriorLand } from '../config/worldData.js';
+import { REGIONS, getRegionAt, getSubBiomeAt, getRegionSubBiomes, getBlockingCityRect, isPointInWater, isPointInDeepSea, isSafeInteriorLand, snapToSafeInteriorLand } from '../config/worldData.js';
 import { spawnBeast } from '../entities/enemy.js';
 
 export const CAMPS_PER_REGION = 48; // 45–50 monster camps per map!
@@ -33,11 +33,20 @@ function buildAllCamps() {
     const cellW = Math.floor((r.w - 1800) / cols);
     const cellH = Math.floor((r.h - 1800) / rows);
 
+    const dangerousSubs = getRegionSubBiomes(r.id).filter((sb) => sb.dangerTier >= 3);
     let idx = 0;
     for (let gy = 0; gy < rows; gy++) {
       for (let gx = 0; gx < cols; gx++) {
         let cx = r.x + 900 + gx * cellW + Math.round((0.18 + rng() * 0.64) * cellW);
         let cy = r.y + 900 + gy * cellH + Math.round((0.18 + rng() * 0.64) * cellH);
+        // Concentrate extra dangerous Elite camps inside Dark Forests, Toxic Swamps & Ancient Battlefields!
+        if (dangerousSubs.length > 0 && idx % 6 === 5) {
+          const dSub = dangerousSubs[Math.floor(idx / 6) % dangerousSubs.length];
+          const ang = rng() * Math.PI * 2;
+          const rad = (0.18 + rng() * 0.62) * Math.min(dSub.rx, dSub.ry);
+          cx = Math.round(dSub.cx + Math.cos(ang) * rad);
+          cy = Math.round(dSub.cy + Math.sin(ang) * rad);
+        }
         // Push strictly inside organic continent dry interior land (0% sea/bay spawns!)
         for (let t = 0; t < 24; t++) {
           if (!getBlockingCityRect(cx, cy, 620) && isSafeInteriorLand(cx, cy, 360) && !isPointInWater(cx, cy, 100)) break;
@@ -49,16 +58,28 @@ function buildAllCamps() {
           cx = snapped.x;
           cy = snapped.y;
         }
-        const isEliteCamp = idx % 6 === 5;
+        const sub = getSubBiomeAt(cx, cy);
+        const dangerTier = sub ? sub.dangerTier : (idx % 6 === 5 ? 3 : 2);
+        const isEliteCamp = dangerTier >= 3 ? (idx % 3 === 0 || idx % 6 === 5) : (idx % 6 === 5);
+        const targetCount = dangerTier >= 3
+          ? (isEliteCamp ? 6 : 5)
+          : dangerTier === 1
+            ? (2 + Math.floor(rng() * 2))
+            : (3 + Math.floor(rng() * 3));
         camps.push({
           id: `camp_${r.id}_${idx}`,
           regionId: r.id,
+          subBiomeId: sub ? sub.id : null,
+          subBiomeName: sub ? sub.name : r.name,
+          dangerTier,
           x: cx,
           y: cy,
-          radius: isEliteCamp ? 360 : 280,
-          targetCount: isEliteCamp ? 5 : (3 + Math.floor(rng() * 3)),
+          radius: isEliteCamp ? 380 : 280,
+          targetCount,
           isEliteCamp,
-          label: isEliteCamp ? `Bãi Tinh Anh #${idx + 1}` : `Bãi Yêu Thú #${idx + 1}`,
+          label: isEliteCamp
+            ? `Bãi Hung Thú Tinh Anh (${sub ? sub.name : r.name})`
+            : `Bãi Yêu Thú (${sub ? sub.name : r.name})`,
           nextRespawnAt: 0,
         });
         idx++;

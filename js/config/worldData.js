@@ -777,7 +777,7 @@ export function snapToSafeInteriorLand(regionId, prefX, prefY, minInset = 420, a
       if (cx >= c.x - avoidCityPad && cx <= c.x + c.w + avoidCityPad &&
           cy >= c.y - avoidCityPad && cy <= c.y + c.h + avoidCityPad) return false;
     }
-    if (avoidWaterPad > 0 && WATERS.length > 0 && isPointInWater(cx, cy, avoidWaterPad)) return false;
+    if (avoidWaterPad > 0 && (WATERS.length > 0 || RIVERS.length > 0) && isPointInWater(cx, cy, avoidWaterPad)) return false;
     return true;
   };
   if (isOk(prefX, prefY)) return { x: Math.round(prefX), y: Math.round(prefY) };
@@ -846,6 +846,8 @@ export const zoneName = (x, y) => {
   }
   const r = getRegionAt(x, y);
   if (getSeaZoneAt(x, y) === 'beach' || getSeaZoneAt(x, y) === 'shallow') return `Bãi Biển ${r.name}`;
+  const sb = getSubBiomeAt(x, y);
+  if (sb && sb.name) return `${sb.name} (${r.name})`;
   return r.name;
 };
 
@@ -853,6 +855,301 @@ export const zoneName = (x, y) => {
 export const BRIDGES = [];
 export const CHASM_RECTS = [];
 export const BRIDGE_RAILS = [];
+
+// ============================================================================
+// UPGRADE 1: NESTED SUB-BIOMES (32 Deterministic Micro-Ecosystems across 10 Continents)
+// ============================================================================
+const SUB_BIOME_PALETTES = {
+  village_terrace: { tint: 'rgba(182, 168, 92, 0.24)', mapTint: '#8da456', pattern: 'terrace' },
+  flower_hill: { tint: 'rgba(244, 152, 186, 0.22)', mapTint: '#7db86c', pattern: 'flower' },
+  river_valley: { tint: 'rgba(64, 166, 138, 0.20)', mapTint: '#4d9676', pattern: 'lush' },
+  dark_forest: { tint: 'rgba(18, 42, 34, 0.42)', mapTint: '#1f3a2c', pattern: 'canopy' },
+  bamboo_grove: { tint: 'rgba(72, 148, 84, 0.24)', mapTint: '#4f8c56', pattern: 'bamboo' },
+  toxic_swamp: { tint: 'rgba(84, 54, 108, 0.38)', mapTint: '#443554', pattern: 'swamp' },
+  spirit_spring: { tint: 'rgba(68, 212, 224, 0.22)', mapTint: '#369ca8', pattern: 'spirit' },
+  crystal_forest: { tint: 'rgba(116, 86, 224, 0.26)', mapTint: '#4e428c', pattern: 'crystal' },
+  thunder_plains: { tint: 'rgba(66, 72, 142, 0.30)', mapTint: '#3a3b6e', pattern: 'thunder' },
+  scorching_dunes: { tint: 'rgba(232, 148, 56, 0.26)', mapTint: '#d69c4a', pattern: 'dunes' },
+  desert_oasis: { tint: 'rgba(72, 168, 102, 0.34)', mapTint: '#529c68', pattern: 'lush' },
+  lava_rift: { tint: 'rgba(196, 46, 28, 0.34)', mapTint: '#7a2420', pattern: 'lava' },
+  frozen_tundra: { tint: 'rgba(198, 232, 250, 0.28)', mapTint: '#9ac6de', pattern: 'snow' },
+  frozen_lake: { tint: 'rgba(136, 212, 246, 0.34)', mapTint: '#79bcdb', pattern: 'ice' },
+  snow_village: { tint: 'rgba(232, 222, 198, 0.26)', mapTint: '#b9cad4', pattern: 'terrace' },
+  ancient_battlefield: { tint: 'rgba(92, 68, 64, 0.34)', mapTint: '#523e3a', pattern: 'ruin' },
+  supernatural_sanctuary: { tint: 'rgba(164, 114, 248, 0.26)', mapTint: '#6b47a8', pattern: 'spirit' },
+};
+
+const RAW_SUB_BIOMES = [
+  // Region 0 — Thảo Nguyên (4 distinct ecosystems: Terraced Village, Flower Hill, River Valley, Dangerous Dark Forest!)
+  { id: 'r0_village_terrace', regionId: 0, kind: 'village_terrace', name: 'Làng Thanh Khê & Ruộng Bậc Thang', dangerTier: 1, abs: true, ox: 2650, oy: 2950, rx: 2450, ry: 2150 },
+  { id: 'r0_flower_hill', regionId: 0, kind: 'flower_hill', name: 'Đồi Hoa Linh Điệp', dangerTier: 1, abs: true, ox: 6400, oy: 2700, rx: 3100, ry: 2550 },
+  { id: 'r0_river_valley', regionId: 0, kind: 'river_valley', name: 'Thung Lũng Bích Khê', dangerTier: 1, abs: true, ox: 8200, oy: 8400, rx: 3300, ry: 2700 },
+  { id: 'r0_dark_forest', regionId: 0, kind: 'dark_forest', name: 'Rừng Rậm Hắc Lâm', dangerTier: 3, ox: 4200, oy: 2600, rx: 4700, ry: 3900 },
+
+  // Region 1 — Rừng Tai Ương
+  { id: 'r1_toxic_swamp', regionId: 1, kind: 'toxic_swamp', name: 'Đầm Lầy Độc Chướng', dangerTier: 3, ox: -3400, oy: 4200, rx: 4200, ry: 3600 },
+  { id: 'r1_dark_forest', regionId: 1, kind: 'dark_forest', name: 'Rừng Cổ Thụ U Tịch', dangerTier: 3, ox: 3200, oy: -3800, rx: 4300, ry: 3700 },
+  { id: 'r1_bamboo_grove', regionId: 1, kind: 'bamboo_grove', name: 'Rừng Trúc Thanh U', dangerTier: 1, ox: 2600, oy: 3600, rx: 3400, ry: 3100 },
+
+  // Region 2 — Thủy Động
+  { id: 'r2_spirit_spring', regionId: 2, kind: 'spirit_spring', name: 'Hồ Linh Tuyền Bích Ngọc', dangerTier: 1, ox: -4200, oy: -2200, rx: 3600, ry: 2900 },
+  { id: 'r2_lotus_marsh', regionId: 2, kind: 'river_valley', name: 'Đầm Sen Cổ Thủy', dangerTier: 2, ox: 3900, oy: -2400, rx: 3700, ry: 2900 },
+  { id: 'r2_crystal_grotto', regionId: 2, kind: 'crystal_forest', name: 'Động Tinh Thể Thủy Lam', dangerTier: 3, ox: 3200, oy: 3100, rx: 3500, ry: 2800 },
+
+  // Region 3 — Lôi Vực
+  { id: 'r3_thunder_plains', regionId: 3, kind: 'thunder_plains', name: 'Bình Nguyên Lôi Tích Điện', dangerTier: 3, ox: -3600, oy: -3200, rx: 4300, ry: 3800 },
+  { id: 'r3_crystal_forest', regionId: 3, kind: 'crystal_forest', name: 'Rừng Tinh Thể Lôi Quang', dangerTier: 3, ox: 3800, oy: -2800, rx: 3800, ry: 3400 },
+  { id: 'r3_ancient_battlefield', regionId: 3, kind: 'ancient_battlefield', name: 'Cổ Chiến Trường Lôi Phạt', dangerTier: 3, ox: 2400, oy: 4100, rx: 3900, ry: 3500 },
+
+  // Region 4 — Thiên Nguyên Vực
+  { id: 'r4_flower_hill', regionId: 4, kind: 'flower_hill', name: 'Đồi Hoa Đào Tiên Cảnh', dangerTier: 1, ox: -4100, oy: -2800, rx: 3900, ry: 3200 },
+  { id: 'r4_bamboo_grove', regionId: 4, kind: 'bamboo_grove', name: 'Rừng Trúc Tụ Linh', dangerTier: 2, ox: 3800, oy: -2600, rx: 3600, ry: 3100 },
+  { id: 'r4_spirit_spring', regionId: 4, kind: 'spirit_spring', name: 'Suối Tiên Thiên Nguyên', dangerTier: 2, ox: -3200, oy: 3600, rx: 3600, ry: 3100 },
+  { id: 'r4_supernatural', regionId: 4, kind: 'supernatural_sanctuary', name: 'Thánh Địa Linh Khí', dangerTier: 3, ox: 3400, oy: 3500, rx: 3900, ry: 3300 },
+
+  // Region 5 — Sa Mạc
+  { id: 'r5_scorching_dunes', regionId: 5, kind: 'scorching_dunes', name: 'Cồn Cát Cháy Rực', dangerTier: 2, ox: -4800, oy: 1800, rx: 4800, ry: 3400 },
+  { id: 'r5_desert_oasis', regionId: 5, kind: 'desert_oasis', name: 'Ốc Đảo Bích Thủy', dangerTier: 1, ox: 2600, oy: 1850, rx: 2800, ry: 2300 },
+  { id: 'r5_ancient_battlefield', regionId: 5, kind: 'ancient_battlefield', name: 'Nghĩa Địa Cổ Long Cát', dangerTier: 3, ox: 4600, oy: -2500, rx: 4100, ry: 3200 },
+
+  // Region 6 — Ma Vực
+  { id: 'r6_lava_rift', regionId: 6, kind: 'lava_rift', name: 'Khe Dung Nham Hỏa Ngục', dangerTier: 3, ox: -2800, oy: -4200, rx: 3900, ry: 3800 },
+  { id: 'r6_toxic_swamp', regionId: 6, kind: 'toxic_swamp', name: 'Đầm Huyết Chướng', dangerTier: 3, ox: 3100, oy: 3600, rx: 3700, ry: 3500 },
+  { id: 'r6_ancient_battlefield', regionId: 6, kind: 'ancient_battlefield', name: 'Cổ Chiến Trường Ma Sát', dangerTier: 3, ox: -2900, oy: 4100, rx: 3900, ry: 3600 },
+
+  // Region 7 — Địa Thâm Uyên
+  { id: 'r7_toxic_swamp', regionId: 7, kind: 'toxic_swamp', name: 'U Cốc Độc Vụ', dangerTier: 3, ox: -3800, oy: 3100, rx: 3900, ry: 3400 },
+  { id: 'r7_crystal_forest', regionId: 7, kind: 'crystal_forest', name: 'Rừng Tinh Thể Hắc Diệu', dangerTier: 3, ox: 3900, oy: -2900, rx: 4100, ry: 3500 },
+  { id: 'r7_ancient_battlefield', regionId: 7, kind: 'ancient_battlefield', name: 'Vực Xương Bất Diệt', dangerTier: 3, ox: 2800, oy: 3700, rx: 3800, ry: 3400 },
+
+  // Region 8 — Băng Vực
+  { id: 'r8_frozen_tundra', regionId: 8, kind: 'frozen_tundra', name: 'Tuyết Sơn Băng Nguyên', dangerTier: 2, ox: -4600, oy: 2200, rx: 4600, ry: 3500 },
+  { id: 'r8_frozen_lake', regionId: 8, kind: 'frozen_lake', name: 'Hồ Băng Ngàn Năm', dangerTier: 3, ox: 3800, oy: 2400, rx: 3800, ry: 3100 },
+  { id: 'r8_snow_village', regionId: 8, kind: 'snow_village', name: 'Làng Tuyết Hộ Lửa', dangerTier: 1, ox: -2800, oy: -2600, rx: 3200, ry: 2700 },
+
+  // Region 9 — Thần Vực Hỗn Nguyên
+  { id: 'r9_supernatural', regionId: 9, kind: 'supernatural_sanctuary', name: 'Thần Lâm Hỗn Nguyên', dangerTier: 3, ox: -3400, oy: -3400, rx: 4100, ry: 3600 },
+  { id: 'r9_crystal_forest', regionId: 9, kind: 'crystal_forest', name: 'Rừng Tinh Thể Huyền Quang', dangerTier: 3, ox: 3600, oy: -3100, rx: 3900, ry: 3500 },
+  { id: 'r9_ancient_battlefield', regionId: 9, kind: 'ancient_battlefield', name: 'Cổ Chiến Trường Thần Ma', dangerTier: 3, ox: 2800, oy: 3800, rx: 4100, ry: 3500 },
+];
+
+export const SUB_BIOMES = [];
+const SUB_BIOMES_BY_REGION = new Map();
+for (const raw of RAW_SUB_BIOMES) {
+  const r = REGIONS[raw.regionId];
+  if (!r) continue;
+  const prefX = raw.abs ? raw.ox : (r.safeCenterX + raw.ox);
+  const prefY = raw.abs ? raw.oy : (r.safeCenterY + raw.oy);
+  // Snap sub-biome center cleanly onto dry interior land without colliding with cities
+  let sx = prefX, sy = prefY;
+  if (evalContinentSignedMargin(r, sx, sy) < 620) {
+    const vx = r.safeCenterX - sx, vy = r.safeCenterY - sy;
+    for (let k = 1; k <= 18; k++) {
+      const tx = sx + vx * (k / 18), ty = sy + vy * (k / 18);
+      if (evalContinentSignedMargin(r, tx, ty) >= 620) { sx = tx; sy = ty; break; }
+    }
+  }
+  const pal = SUB_BIOME_PALETTES[raw.kind] || SUB_BIOME_PALETTES.river_valley;
+  const seed = deterministicWorldHash(raw.regionId, SUB_BIOMES.length + 1, 707, WORLD_SEED) * Math.PI * 2;
+  const sb = {
+    id: raw.id,
+    regionId: raw.regionId,
+    kind: raw.kind,
+    name: raw.name,
+    dangerTier: raw.dangerTier || 1,
+    cx: Math.round(sx),
+    cy: Math.round(sy),
+    rx: raw.rx,
+    ry: raw.ry,
+    seed,
+    tint: pal.tint,
+    mapTint: pal.mapTint,
+    pattern: pal.pattern,
+  };
+  SUB_BIOMES.push(sb);
+  if (!SUB_BIOMES_BY_REGION.has(r.id)) SUB_BIOMES_BY_REGION.set(r.id, []);
+  SUB_BIOMES_BY_REGION.get(r.id).push(sb);
+}
+
+export function getRegionSubBiomes(regionId) {
+  return SUB_BIOMES_BY_REGION.get(regionId) || [];
+}
+
+export function getSubBiomeAt(x, y) {
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+  if (isPointInDeepSea(x, y, 0)) return null;
+  const r = getRegionAt(x, y);
+  if (!r) return null;
+  const list = SUB_BIOMES_BY_REGION.get(r.id);
+  if (!list || !list.length) return null;
+  let best = null;
+  let bestScore = 1.0; // <= 1.0 means inside organic sub-biome boundary
+  for (let i = 0; i < list.length; i++) {
+    const sb = list[i];
+    const dx = x - sb.cx;
+    const dy = y - sb.cy;
+    if (Math.abs(dx) > sb.rx * 1.28 || Math.abs(dy) > sb.ry * 1.28) continue;
+    const ang = Math.atan2(dy, dx);
+    const wob = 1 + 0.14 * Math.sin(ang * 2 + sb.seed) + 0.08 * Math.cos(ang * 3 - sb.seed * 1.3);
+    const ex = sb.rx * wob;
+    const ey = sb.ry * wob;
+    const norm = Math.sqrt((dx * dx) / (ex * ex) + (dy * dy) / (ey * ey));
+    if (norm <= bestScore) {
+      bestScore = norm;
+      best = sb;
+    }
+  }
+  return best;
+}
+
+// ============================================================================
+// UPGRADE 1: INLAND CURVED FRESHWATER RIVERS & WALKABLE WOODEN/JADE BRIDGES
+// ============================================================================
+export const RIVERS = [];
+export const RIVER_BRIDGES = [];
+
+function distPointToSegSq(px, py, ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay;
+  const len2 = dx * dx + dy * dy;
+  let t = len2 > 1e-6 ? ((px - ax) * dx + (py - ay) * dy) / len2 : 0;
+  if (t < 0) t = 0;
+  else if (t > 1) t = 1;
+  const qx = ax + t * dx, qy = ay + t * dy;
+  const ex = px - qx, ey = py - qy;
+  return ex * ex + ey * ey;
+}
+
+function buildInlandRiver(id, regionId, name, rawPts, width, bridgeSprite = 'bridge_wood', kind = 'fresh') {
+  const r = REGIONS[regionId];
+  if (!r || rawPts.length < 2) return null;
+  const pts = [];
+  for (let i = 0; i < rawPts.length; i++) {
+    let [px, py] = rawPts[i];
+    if (evalContinentSignedMargin(r, px, py) < 520) {
+      const vx = r.safeCenterX - px, vy = r.safeCenterY - py;
+      for (let s = 1; s <= 20; s++) {
+        const tx = px + vx * (s / 20), ty = py + vy * (s / 20);
+        if (evalContinentSignedMargin(r, tx, ty) >= 520) { px = tx; py = ty; break; }
+      }
+    }
+    // Keep safely clear of cityRect & starter gates (1620..1820)
+    const c = r.cityRect;
+    if (px >= c.x - 320 && px <= c.x + c.w + 320 && py >= c.y - 320 && py <= c.y + c.h + 320) {
+      px = c.x + c.w + 460;
+      py = Math.max(py, c.y + c.h + 420);
+    }
+    pts.push([Math.round(px), Math.round(py)]);
+  }
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (const [px, py] of pts) {
+    if (px < minX) minX = px;
+    if (px > maxX) maxX = px;
+    if (py < minY) minY = py;
+    if (py > maxY) maxY = py;
+  }
+  const riv = {
+    id, regionId, name, pts, width, kind,
+    color: kind === 'ice' ? '#6ac4e8' : (r.waterColor || '#2498ba'),
+    deepColor: kind === 'ice' ? '#3689b8' : (r.deepWater || '#135b7a'),
+    shallowColor: kind === 'ice' ? '#b8ebff' : (r.shallowWater || '#5cd3d6'),
+    minX: minX - width - 60, maxX: maxX + width + 60,
+    minY: minY - width - 60, maxY: maxY + width + 60,
+  };
+  RIVERS.push(riv);
+
+  // Place 2-3 sturdy walkable bridges squarely across river segments
+  const bridgeSegIdxs = pts.length >= 6 ? [1, Math.floor(pts.length / 2), pts.length - 2] : [Math.floor(pts.length / 2)];
+  for (let bIdx = 0; bIdx < bridgeSegIdxs.length; bIdx++) {
+    const si = Math.max(0, Math.min(pts.length - 2, bridgeSegIdxs[bIdx]));
+    const [ax, ay] = pts[si];
+    const [bx, by] = pts[si + 1];
+    const mx = Math.round((ax + bx) * 0.5);
+    const my = Math.round((ay + by) * 0.5);
+    const riverAngle = Math.atan2(by - ay, bx - ax);
+    const crossAngle = riverAngle + Math.PI / 2;
+    RIVER_BRIDGES.push({
+      id: `bridge_${id}_${bIdx}`,
+      riverId: id,
+      regionId,
+      x: mx,
+      y: my,
+      angle: crossAngle,
+      length: Math.round(width * 2.15 + 56),
+      deckWidth: 112,
+      sprite: bridgeSprite,
+    });
+  }
+  return riv;
+}
+
+// Build winding inland freshwater rivers across lush continents!
+// Region 0 (Thảo Nguyên): Sông Thanh Khê flowing from NE Flower Hill through Village & River Valley toward SE bay!
+buildInlandRiver('riv_r0_thanhkhe', 0, 'Sông Thanh Khê', [
+  [4450, 1450], [4950, 2750], [4150, 4150], [5650, 5650], [7450, 7250], [8850, 9150], [10200, 11400],
+], 86, 'bridge_wood', 'fresh');
+// Region 1 (Rừng Tai Ương): Suối Độc Lâm
+buildInlandRiver('riv_r1_doclam', 1, 'Suối U Lâm', [
+  [REGIONS[1].safeCenterX - 2400, REGIONS[1].safeCenterY - 4800],
+  [REGIONS[1].safeCenterX - 1800, REGIONS[1].safeCenterY - 2200],
+  [REGIONS[1].safeCenterX - 2800, REGIONS[1].safeCenterY + 1200],
+  [REGIONS[1].safeCenterX - 1900, REGIONS[1].safeCenterY + 4200],
+], 82, 'bridge_wood', 'fresh');
+// Region 2 (Thủy Động): Sông Linh Thủy
+buildInlandRiver('riv_r2_linhthuy', 2, 'Sông Linh Thủy', [
+  [REGIONS[2].safeCenterX - 5200, REGIONS[2].safeCenterY - 1200],
+  [REGIONS[2].safeCenterX - 2400, REGIONS[2].safeCenterY - 2100],
+  [REGIONS[2].safeCenterX + 1800, REGIONS[2].safeCenterY - 1900],
+  [REGIONS[2].safeCenterX + 4900, REGIONS[2].safeCenterY - 1100],
+], 94, 'bridge_jade', 'fresh');
+// Region 4 (Thiên Nguyên Vực): Suối Đào Tiên
+buildInlandRiver('riv_r4_daotien', 4, 'Suối Đào Tiên', [
+  [REGIONS[4].safeCenterX - 4200, REGIONS[4].safeCenterY - 3100],
+  [REGIONS[4].safeCenterX - 1900, REGIONS[4].safeCenterY - 1400],
+  [REGIONS[4].safeCenterX + 1600, REGIONS[4].safeCenterY + 1800],
+  [REGIONS[4].safeCenterX + 4200, REGIONS[4].safeCenterY + 3200],
+], 84, 'bridge_jade', 'fresh');
+// Region 8 (Băng Vực): Sông Băng Tuyết
+buildInlandRiver('riv_r8_bangha', 8, 'Hàn Băng Hà', [
+  [REGIONS[8].safeCenterX - 4400, REGIONS[8].safeCenterY - 1800],
+  [REGIONS[8].safeCenterX - 1800, REGIONS[8].safeCenterY + 1400],
+  [REGIONS[8].safeCenterX + 2200, REGIONS[8].safeCenterY + 2100],
+  [REGIONS[8].safeCenterX + 4800, REGIONS[8].safeCenterY + 1200],
+], 82, 'bridge_ice', 'ice');
+
+export function isPointOnRiverBridge(x, y, pad = 16) {
+  for (let i = 0; i < RIVER_BRIDGES.length; i++) {
+    const br = RIVER_BRIDGES[i];
+    const dx = x - br.x;
+    const dy = y - br.y;
+    const maxR = br.length * 0.6 + br.deckWidth * 0.6 + pad;
+    if (Math.abs(dx) > maxR || Math.abs(dy) > maxR) continue;
+    const c = Math.cos(-br.angle);
+    const s = Math.sin(-br.angle);
+    const lx = dx * c - dy * s;
+    const ly = dx * s + dy * c;
+    if (Math.abs(lx) <= br.length * 0.5 + pad && Math.abs(ly) <= br.deckWidth * 0.5 + pad) {
+      return br;
+    }
+  }
+  return null;
+}
+
+export function isPointInRiver(x, y, pad = 0) {
+  if (isPointOnRiverBridge(x, y, 14)) return null;
+  for (let i = 0; i < RIVERS.length; i++) {
+    const riv = RIVERS[i];
+    if (x < riv.minX - pad || x > riv.maxX + pad || y < riv.minY - pad || y > riv.maxY + pad) continue;
+    const halfW = riv.width * 0.5 + pad;
+    const halfW2 = halfW * halfW;
+    const pts = riv.pts;
+    for (let j = 0; j < pts.length - 1; j++) {
+      if (distPointToSegSq(x, y, pts[j][0], pts[j][1], pts[j + 1][0], pts[j + 1][1]) <= halfW2) {
+        return riv;
+      }
+    }
+  }
+  return null;
+}
 
 function buildOrganicLake(cx, cy, rx, ry, seed, r, label, kind, hasDock = false) {
   const pts = [];
@@ -908,7 +1205,7 @@ export function isPointInWater(x, y, pad = 0) {
     const ey = w.ry * wobble + pad;
     if ((dx * dx) / (ex * ex) + (dy * dy) / (ey * ey) <= 1) return w;
   }
-  return null;
+  return isPointInRiver(x, y, pad);
 }
 
 export function isPointInAnyWater(x, y, pad = 0) {
@@ -1108,6 +1405,145 @@ export const BUILDINGS = [
   { id: 'divine_bell', name: 'Hỗn Nguyên Lâu', x: REGIONS[9].cityRect.x + 310, y: REGIONS[9].cityRect.y + 80, w: 165, h: 100, sprite: 'bldg_bell_tower' },
 ];
 
+// ============================================================================
+// UPGRADE 1: WORLD LANDMARKS (Villages, Roadside Inns, Shrines, Watchtowers, Ruins, Bandit Camps, Coastal Piers)
+// Every single landmark strictly validated inside dry land with zero overlap against cities, NPCs, portals, rivers!
+// ============================================================================
+export const WORLD_LANDMARKS = [];
+export const COASTAL_PIERS = [];
+
+const LANDMARK_ARCHETYPES = {
+  village_cottage: { sprite: 'bldg_village_cottage', w: 126, h: 90, label: 'Nhà Dân Thôn Quê' },
+  roadside_inn: { sprite: 'bldg_inn', w: 140, h: 92, label: 'Quán Trọ Ven Đường' },
+  roadside_tea: { sprite: 'bldg_teahouse', w: 132, h: 86, label: 'Trà Quán Lữ Khách' },
+  ancient_shrine: { sprite: 'bldg_ancient_shrine', w: 118, h: 92, label: 'Miếu Cổ Linh Ứng' },
+  watchtower: { sprite: 'bldg_watchtower', w: 104, h: 118, label: 'Tháp Canh Biên Ải' },
+  ancient_ruins: { sprite: 'bldg_ancient_ruins', w: 132, h: 94, label: 'Di Tích Cổ Đổ Nát' },
+  bandit_camp: { sprite: 'bldg_bandit_camp', w: 136, h: 94, label: 'Doanh Trại Sơn Tặc' },
+  pavilion: { sprite: 'bldg_pavilion', w: 124, h: 88, label: 'Đình Nghỉ Ven Sông' },
+};
+
+function canPlaceWorldLandmark(r, cx, cy, w, h) {
+  if (evalContinentSignedMargin(r, cx, cy) < 460) return false;
+  const c = r.cityRect;
+  if (cx >= c.x - 240 && cx <= c.x + c.w + 240 && cy >= c.y - 240 && cy <= c.y + c.h + 240) return false;
+  if (isPointInWater(cx, cy, 130)) return false;
+  if (isPointOnRiverBridge(cx, cy, 150)) return false;
+  if (PORTALS.some((p) => Math.hypot(cx - p.x, cy - p.y) < 250)) return false;
+  if (THUNDER_PILLARS.some((p) => Math.hypot(cx - p.x, cy - p.y) < 220)) return false;
+  if (Math.hypot(cx - ASCENSION_ALTAR.x, cy - ASCENSION_ALTAR.y) < 260) return false;
+  if (Math.hypot(cx - TRIBULATION_GROUND.x, cy - TRIBULATION_GROUND.y) < 260) return false;
+  // Clear of Homestead & Sect overworld entrance gates near Thiên Thành east gate
+  if (r.id === 0 && cx > 1520 && cx < 1920 && cy > 340 && cy < 1040) return false;
+  if (NPCS.some((n) => Math.hypot(cx - n.x, cy - n.y) < 210)) return false;
+  for (let i = 0; i < BUILDINGS.length; i++) {
+    const b = BUILDINGS[i];
+    const bcx = b.x + b.w * 0.5;
+    const bcy = b.y + b.h * 0.5;
+    if (Math.hypot(cx - bcx, cy - bcy) < Math.max(260, (w + b.w) * 0.7)) return false;
+  }
+  return true;
+}
+
+function tryAddWorldLandmark(id, regionId, archKey, prefX, prefY, customName = null) {
+  const r = REGIONS[regionId];
+  const arch = LANDMARK_ARCHETYPES[archKey];
+  if (!r || !arch) return null;
+  let cx = prefX, cy = prefY;
+  if (!canPlaceWorldLandmark(r, cx, cy, arch.w, arch.h)) {
+    let placed = false;
+    for (let k = 1; k <= 24; k++) {
+      const ang = k * 2.399963 + regionId;
+      const rad = 180 + k * 95;
+      const tx = prefX + Math.cos(ang) * rad;
+      const ty = prefY + Math.sin(ang) * rad;
+      if (canPlaceWorldLandmark(r, tx, ty, arch.w, arch.h)) {
+        cx = tx; cy = ty; placed = true; break;
+      }
+    }
+    if (!placed) return null;
+  }
+  const bldg = {
+    id,
+    name: customName || arch.label,
+    x: Math.round(cx - arch.w * 0.5),
+    y: Math.round(cy - arch.h * 0.5),
+    w: arch.w,
+    h: arch.h,
+    sprite: arch.sprite,
+    regionId,
+    isLandmark: true,
+    landmarkKind: archKey,
+  };
+  WORLD_LANDMARKS.push(bldg);
+  BUILDINGS.push(bldg);
+  return bldg;
+}
+
+// 1. Handcrafted starter village cluster & roadside landmarks near Thiên Thành (immediately visible on exploration!)
+tryAddWorldLandmark('lm_r0_vill_1', 0, 'village_cottage', 2380, 2680, 'Nhà Dân Làng Thanh Khê');
+tryAddWorldLandmark('lm_r0_vill_2', 0, 'village_cottage', 2740, 2740, 'Nhà Nông Phú Quý');
+tryAddWorldLandmark('lm_r0_vill_3', 0, 'village_cottage', 2560, 3060, 'Nhà Thợ Mộc Thanh Khê');
+tryAddWorldLandmark('lm_r0_tea_1', 0, 'roadside_tea', 3180, 2480, 'Trà Quán Ven Đường');
+tryAddWorldLandmark('lm_r0_shrine_1', 0, 'ancient_shrine', 5620, 2120, 'Miếu Thổ Địa Đồi Hoa');
+tryAddWorldLandmark('lm_r0_pav_1', 0, 'pavilion', 4620, 3380, 'Đình Vọng Giang Thanh Khê');
+tryAddWorldLandmark('lm_r0_inn_1', 0, 'roadside_inn', 6920, 6820, 'Quán Trọ Bích Khê');
+tryAddWorldLandmark('lm_r0_tower_1', 0, 'watchtower', 10850, 9650, 'Tháp Canh Rìa Hắc Lâm');
+tryAddWorldLandmark('lm_r0_bandit_1', 0, 'bandit_camp', 13200, 11800, 'Trại Sơn Tặc Hắc Lâm');
+tryAddWorldLandmark('lm_r0_ruins_1', 0, 'ancient_ruins', 15100, 13400, 'Phế Tích Cổ Đàn Hắc Lâm');
+
+// 2. Deterministic themed landmark clusters across ALL 10 continents (Villages, Inns, Shrines, Watchtowers, Ruins, Bandit Camps)
+for (const r of REGIONS) {
+  const subs = getRegionSubBiomes(r.id);
+  for (let sIdx = 0; sIdx < subs.length; sIdx++) {
+    const sb = subs[sIdx];
+    const kind = sb.kind;
+    const plan =
+      kind === 'village_terrace' || kind === 'snow_village'
+        ? [['village_cottage', 'Nhà Dân Làng Cổ'], ['village_cottage', 'Nhà Dân Ven Đồi'], ['roadside_inn', 'Quán Trọ Thôn Quê'], ['ancient_shrine', 'Miếu Làng Bình An']]
+        : kind === 'flower_hill' || kind === 'bamboo_grove' || kind === 'spirit_spring' || kind === 'desert_oasis'
+          ? [['pavilion', 'Đình Thưởng Cảnh'], ['ancient_shrine', 'Miếu Cổ Linh Khí'], ['roadside_tea', 'Trà Quán Tiên Đạo']]
+          : kind === 'dark_forest' || kind === 'toxic_swamp'
+            ? [['bandit_camp', 'Trại Sơn Tặc Rừng Sâu'], ['ancient_ruins', 'Di Tích Cổ Đổ Nát'], ['watchtower', 'Tháp Canh Tuần Tra']]
+            : kind === 'ancient_battlefield' || kind === 'lava_rift' || kind === 'thunder_plains'
+              ? [['ancient_ruins', 'Phế Tích Cổ Chiến Trường'], ['watchtower', 'Tháp Canh Chiến Địa'], ['bandit_camp', 'Doanh Trại Tà Tu']]
+              : [['ancient_shrine', 'Miếu Cổ Huyền Quang'], ['ancient_ruins', 'Di Tích Thượng Cổ'], ['watchtower', 'Tháp Canh Biên Ải']];
+
+    for (let k = 0; k < plan.length; k++) {
+      const h1 = deterministicWorldHash(r.id, sIdx * 17 + k, 811, WORLD_SEED);
+      const h2 = deterministicWorldHash(r.id, sIdx * 23 + k, 812, WORLD_SEED);
+      const ang = h1 * Math.PI * 2;
+      const rad = 380 + h2 * Math.min(sb.rx, sb.ry) * 0.56;
+      const px = sb.cx + Math.cos(ang) * rad;
+      const py = sb.cy + Math.sin(ang) * rad;
+      tryAddWorldLandmark(`lm_r${r.id}_s${sIdx}_${k}`, r.id, plan[k][0], px, py, plan[k][1]);
+    }
+  }
+
+  // 3. Coastal Boat Piers (Bến Thuyền Ven Biển) right on sandy beaches (2-3 per continent!)
+  for (let p = 0; p < 3; p++) {
+    const vIdx = Math.floor(deterministicWorldHash(r.id, p, 860, WORLD_SEED) * r.landPoly.length);
+    const vPt = r.landPoly[vIdx];
+    const ix = r.safeCenterX - vPt[0];
+    const iy = r.safeCenterY - vPt[1];
+    const ilen = Math.max(1, Math.hypot(ix, iy));
+    // Place pier right on the warm sandy beach edge (margin ~45px inside shoreline)
+    const px = Math.round(vPt[0] + (ix / ilen) * 48);
+    const py = Math.round(vPt[1] + (iy / ilen) * 48);
+    const m = evalContinentSignedMargin(r, px, py);
+    if (m >= 10 && m <= 165 && !isPointInWater(px, py, 30)) {
+      COASTAL_PIERS.push({
+        id: `pier_r${r.id}_${p}`,
+        regionId: r.id,
+        name: `Bến Thuyền ${r.name}`,
+        x: px,
+        y: py,
+        flipX: ix < 0,
+      });
+    }
+  }
+}
+
 export const CITY_WALLS = [
   { x: 0, y: 0, w: CW, h: 28 },
   { x: 0, y: 0, w: 28, h: CW },
@@ -1122,9 +1558,55 @@ function isBlockedForScenery(x, y, r, padCity = 90) {
   if (x > c.x - padCity && x < c.x + c.w + padCity && y > c.y - padCity && y < c.y + c.h + padCity) return true;
   if (evalContinentSignedMargin(r, x, y) < 320) return true;
   if (isPointInWater(x, y, 56)) return true;
+  if (isPointOnRiverBridge(x, y, 90)) return true;
   if (PORTALS.some((p) => Math.hypot(x - p.x, y - p.y) < 170)) return true;
   if (Math.hypot(x - ASCENSION_ALTAR.x, y - ASCENSION_ALTAR.y) < 190) return true;
+  for (let i = 0; i < WORLD_LANDMARKS.length; i++) {
+    const b = WORLD_LANDMARKS[i];
+    if (b.regionId !== r.id) continue;
+    if (x > b.x - 70 && x < b.x + b.w + 70 && y > b.y - 70 && y < b.y + b.h + 70) return true;
+  }
   return false;
+}
+
+function pickSubBiomeTreeSprite(r, sb, rnd) {
+  if (sb) {
+    switch (sb.kind) {
+      case 'dark_forest': return rnd() < 0.65 ? 'prop_tree_ancient' : 'prop_tree_pine';
+      case 'flower_hill': return rnd() < 0.68 ? 'prop_peach' : 'prop_tree_green';
+      case 'bamboo_grove': return 'prop_tree_bamboo';
+      case 'toxic_swamp': return rnd() < 0.72 ? 'prop_swamp_tree' : 'prop_tree_ancient';
+      case 'crystal_forest': return rnd() < 0.74 ? 'prop_spirit_crystal' : 'prop_abyss_crystal';
+      case 'supernatural_sanctuary': return rnd() < 0.48 ? 'prop_spirit_crystal' : (rnd() < 0.5 ? 'prop_peach' : 'prop_divine_pillar');
+      case 'scorching_dunes': return rnd() < 0.45 ? 'prop_ancient_bones' : 'prop_cactus';
+      case 'desert_oasis': return 'prop_palm';
+      case 'ancient_battlefield': return rnd() < 0.58 ? 'prop_ancient_bones' : 'prop_bone_totem';
+      case 'frozen_tundra':
+      case 'frozen_lake':
+      case 'snow_village': return rnd() < 0.75 ? 'prop_tree_snow' : 'prop_tree_pine';
+      case 'river_valley':
+      case 'spirit_spring': return rnd() < 0.55 ? 'prop_willow' : 'prop_tree_bamboo';
+      default: break;
+    }
+  }
+  return r.trees[Math.floor(rnd() * r.trees.length)];
+}
+
+function pickSubBiomeClutterSprite(r, sb, rnd) {
+  if (sb) {
+    switch (sb.kind) {
+      case 'flower_hill': return rnd() < 0.76 ? 'prop_flower_meadow' : 'prop_flowers';
+      case 'dark_forest': return rnd() < 0.45 ? 'prop_fallen_log' : (rnd() < 0.5 ? 'prop_bush_green' : 'prop_moss_rock');
+      case 'toxic_swamp': return rnd() < 0.62 ? 'prop_reeds' : 'prop_moss_rock';
+      case 'crystal_forest':
+      case 'supernatural_sanctuary': return rnd() < 0.52 ? 'prop_spirit_crystal' : 'prop_flowers';
+      case 'ancient_battlefield':
+      case 'scorching_dunes': return rnd() < 0.55 ? 'prop_ancient_bones' : 'prop_rock_cluster';
+      case 'village_terrace': return rnd() < 0.5 ? 'prop_flower_meadow' : 'prop_grass_tuft';
+      default: break;
+    }
+  }
+  return r.clutter[Math.floor(rnd() * r.clutter.length)];
 }
 
 export function generateOverworldProps() {
@@ -1194,20 +1676,21 @@ export function generateOverworldProps() {
       }
     }
 
-    // 2. Natural Clustered Groves of Diverse Trees
-    const groveCount = r.id === 0 || r.id === 1 ? 26 : 18;
+    // 2. Natural Clustered Groves of Diverse Trees (Sub-Biome-Aware!)
+    const groveCount = r.id === 0 || r.id === 1 ? 34 : 24;
     for (let g = 0; g < groveCount; g++) {
       let gx = r.x + 240 + rnd() * Math.max(600, r.w - 480);
       let gy = r.y + 240 + rnd() * Math.max(600, r.h - 480);
       if (isBlockedForScenery(gx, gy, r, 120)) continue;
+      const gSub = getSubBiomeAt(gx, gy);
 
-      const treesInGrove = 2 + Math.floor(rnd() * 3);
+      const treesInGrove = (gSub && gSub.kind === 'dark_forest') ? (4 + Math.floor(rnd() * 3)) : (2 + Math.floor(rnd() * 3));
       for (let t = 0; t < treesInGrove; t++) {
-        const tx = gx + (rnd() - 0.5) * 190;
-        const ty = gy + (rnd() - 0.5) * 150;
+        const tx = gx + (rnd() - 0.5) * 210;
+        const ty = gy + (rnd() - 0.5) * 165;
         if (isBlockedForScenery(tx, ty, r, 95)) continue;
-        const sc = 0.85 + rnd() * 0.4;
-        const tSprite = r.trees[Math.floor(rnd() * r.trees.length)];
+        const sc = (gSub && gSub.kind === 'dark_forest') ? (1.02 + rnd() * 0.42) : (0.85 + rnd() * 0.4);
+        const tSprite = pickSubBiomeTreeSprite(r, gSub, rnd);
         solidProps.push({
           x: tx, y: ty,
           r: Math.round(20 * sc),
@@ -1216,7 +1699,7 @@ export function generateOverworldProps() {
           sprite: tSprite,
           flipX: rnd() < 0.5,
           kind: 'tree',
-          sway: tSprite.includes('tree') || tSprite.includes('bamboo') || tSprite.includes('peach') || tSprite.includes('palm'),
+          sway: tSprite.includes('tree') || tSprite.includes('bamboo') || tSprite.includes('peach') || tSprite.includes('palm') || tSprite.includes('willow'),
           regionId: r.id,
         });
 
@@ -1225,15 +1708,64 @@ export function generateOverworldProps() {
           const cx = tx + (rnd() - 0.5) * 95;
           const cy = ty + 8 + (rnd() - 0.5) * 58;
           if (isPointInWater(cx, cy, 24) || evalContinentSignedMargin(r, cx, cy) < 220) continue;
-          const cs = r.clutter[Math.floor(rnd() * r.clutter.length)];
+          const cs = pickSubBiomeClutterSprite(r, gSub, rnd);
           const cScale = 0.8 + rnd() * 0.4;
           groundDetails.push({
             x: cx, y: cy,
-            drawW: Math.round(46 * cScale),
-            drawH: Math.round(42 * cScale),
+            drawW: Math.round(48 * cScale),
+            drawH: Math.round(44 * cScale),
             sprite: cs,
             flipX: rnd() < 0.5,
-            sway: cs === 'prop_grass_tuft' || cs === 'prop_flowers' || cs === 'prop_bush_green',
+            sway: cs === 'prop_grass_tuft' || cs === 'prop_flowers' || cs === 'prop_flower_meadow' || cs === 'prop_bush_green',
+            regionId: r.id,
+          });
+        }
+      }
+    }
+
+    // 2B. Dedicated Sub-Biome Signature Flora Clusters (Guaranteed lush Flower Hills, Dark Forests, Swamps, Crystal Groves & Bonefields!)
+    const regionSubs = getRegionSubBiomes(r.id);
+    for (const sb of regionSubs) {
+      const clusterN = sb.kind === 'dark_forest' ? 20 : sb.kind === 'flower_hill' ? 22 : 12;
+      for (let k = 0; k < clusterN; k++) {
+        const ang = rnd() * Math.PI * 2;
+        const rad = Math.sqrt(rnd()) * Math.min(sb.rx, sb.ry) * 0.82;
+        const sx = sb.cx + Math.cos(ang) * rad;
+        const sy = sb.cy + Math.sin(ang) * rad;
+        if (isBlockedForScenery(sx, sy, r, 95)) continue;
+        if (sb.kind === 'flower_hill') {
+          for (let f = 0; f < 3; f++) {
+            groundDetails.push({
+              x: sx + (rnd() - 0.5) * 85,
+              y: sy + (rnd() - 0.5) * 65,
+              drawW: Math.round(52 + rnd() * 24),
+              drawH: Math.round(44 + rnd() * 20),
+              sprite: f === 0 ? 'prop_flower_meadow' : 'prop_flowers',
+              flipX: rnd() < 0.5,
+              sway: true,
+              regionId: r.id,
+            });
+          }
+          if (rnd() < 0.42) {
+            solidProps.push({
+              x: sx, y: sy, r: 22, drawW: 118, drawH: 126,
+              sprite: 'prop_peach', flipX: rnd() < 0.5, kind: 'tree', sway: true, regionId: r.id,
+            });
+          }
+        } else {
+          const spKey = pickSubBiomeTreeSprite(r, sb, rnd);
+          const sc = sb.kind === 'dark_forest' ? (1.1 + rnd() * 0.35) : (0.9 + rnd() * 0.35);
+          solidProps.push({
+            x: sx, y: sy, r: Math.round(21 * sc), drawW: Math.round(112 * sc), drawH: Math.round(122 * sc),
+            sprite: spKey, flipX: rnd() < 0.5, kind: 'tree',
+            sway: spKey.includes('tree') || spKey.includes('bamboo') || spKey.includes('peach') || spKey.includes('willow'),
+            regionId: r.id,
+          });
+          const clKey = pickSubBiomeClutterSprite(r, sb, rnd);
+          groundDetails.push({
+            x: sx + (rnd() - 0.5) * 70, y: sy + 18 + (rnd() - 0.5) * 40,
+            drawW: 52, drawH: 46, sprite: clKey, flipX: rnd() < 0.5,
+            sway: clKey.includes('flower') || clKey.includes('reeds') || clKey.includes('grass'),
             regionId: r.id,
           });
         }
@@ -1241,13 +1773,14 @@ export function generateOverworldProps() {
     }
 
     // 3. Meadow Grass & Flower Patches
-    const patchCount = r.id === 0 || r.id === 4 ? 36 : 18;
+    const patchCount = r.id === 0 || r.id === 4 ? 42 : 22;
     for (let p = 0; p < patchCount; p++) {
       const px = r.x + 180 + rnd() * Math.max(400, r.w - 360);
       const py = r.y + 180 + rnd() * Math.max(400, r.h - 360);
       if (isBlockedForScenery(px, py, r, 60)) continue;
+      const pSub = getSubBiomeAt(px, py);
       for (let k = 0; k < 3; k++) {
-        const cs = r.clutter[Math.floor(rnd() * r.clutter.length)];
+        const cs = pickSubBiomeClutterSprite(r, pSub, rnd);
         const sc = 0.75 + rnd() * 0.45;
         groundDetails.push({
           x: px + (rnd() - 0.5) * 76,
@@ -1256,8 +1789,41 @@ export function generateOverworldProps() {
           drawH: Math.round(40 * sc),
           sprite: cs,
           flipX: rnd() < 0.5,
-          sway: cs === 'prop_grass_tuft' || cs === 'prop_flowers' || cs === 'prop_bush_green',
+          sway: cs === 'prop_grass_tuft' || cs === 'prop_flowers' || cs === 'prop_flower_meadow' || cs === 'prop_bush_green',
           regionId: r.id,
+        });
+      }
+    }
+  }
+
+  // 3B. Coastal Boat Piers on sandy beaches & Riverbank Reeds/Willows
+  for (const pier of COASTAL_PIERS) {
+    groundDetails.push({
+      x: pier.x, y: pier.y,
+      drawW: 118, drawH: 90,
+      sprite: 'prop_boat_pier',
+      flipX: !!pier.flipX,
+      sway: false,
+      regionId: pier.regionId,
+    });
+  }
+  for (const riv of RIVERS) {
+    for (let i = 0; i < riv.pts.length - 1; i++) {
+      const [ax, ay] = riv.pts[i], [bx, by] = riv.pts[i + 1];
+      const dx = bx - ax, dy = by - ay;
+      const len = Math.max(1, Math.hypot(dx, dy));
+      const nx = -dy / len, ny = dx / len;
+      const samples = Math.max(2, Math.floor(len / 520));
+      for (let s = 1; s < samples; s++) {
+        const t = s / samples;
+        const side = (s % 2 === 0) ? 1 : -1;
+        const rx = ax + dx * t + nx * side * (riv.width * 0.72 + 26);
+        const ry = ay + dy * t + ny * side * (riv.width * 0.72 + 26);
+        if (isPointOnRiverBridge(rx, ry, 95) || isPointInWater(rx, ry, 18)) continue;
+        groundDetails.push({
+          x: rx, y: ry, drawW: 54, drawH: 52,
+          sprite: riv.kind === 'ice' ? 'prop_rock_cluster' : 'prop_reeds',
+          flipX: rnd() < 0.5, sway: riv.kind !== 'ice', regionId: riv.regionId,
         });
       }
     }
