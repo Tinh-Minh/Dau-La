@@ -1257,11 +1257,21 @@ async function runCluster7(cdp, baseUrl) {
     const dm = await import('./js/config/divineManuals50.js');
     const items = await import('./js/config/items.js');
     const P = window.G.P;
-    if (!P.sect.applicants || !P.sect.applicants.length) ss.spawnApplicants(P.sect, 3);
+    const dm2 = await import('./js/systems/discipleMastery.js');
+    if (!P.sect.applicants || !P.sect.applicants.length) ss.spawnApplicants(P.sect, 3, Math.random, ['spirit', 'earth', 'heaven']);
     const appId = P.sect.applicants[0].id;
     const recRes = ss.recruitApplicant(P, appId, 'outer');
     const disc = recRes.disciple;
-    const depRes = ss.toggleDeployDisciple(P, disc.id);
+    // Outer disciple MUST be blocked from following before Personal Disciple promotion
+    const depOuterBlocked = ss.toggleDeployDisciple(P, disc.id).ok === false;
+    disc.quality = 'spirit';
+    disc.lv = 32;
+    disc.loyalty = 90;
+    disc.contribution = 1200;
+    P.gold = Math.max(P.gold || 0, 12000);
+    dm2.promoteToInnerDisciple(window.G, disc.id);
+    dm2.promoteToPersonalDisciple(window.G, disc.id);
+    const depRes = depOuterBlocked ? ss.toggleDeployDisciple(P, disc.id) : { ok: false };
     disc.task = 'garden';
     disc.xp = 99999;
     const upRes = ct.upgradeCompanionRealm(window.G, disc);

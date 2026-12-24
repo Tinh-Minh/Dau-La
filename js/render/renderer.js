@@ -1822,12 +1822,14 @@ export function renderWorld(ctx, G, VW, VH, now) {
         },
       });
 
-      const showLabel = e.boss || e.elite || e.hp < e.mhp || distToP < 280;
+      const safeMhp = Number.isFinite(e.mhp) && e.mhp > 0 ? e.mhp : (Number.isFinite(e.maxHp) && e.maxHp > 0 ? e.maxHp : 100);
+      const safeHp = Number.isFinite(e.hp) ? Math.max(0, Math.min(safeMhp, e.hp)) : 0;
+      const showLabel = e.boss || e.elite || safeHp < safeMhp || distToP < 280;
       if (showLabel) {
         labels.push({
           x: e.x, y: feetY - sz - 8, text: e.nm,
           color: e.boss ? '#ffd54a' : e.t === 'hd' ? '#ff8a80' : e.t === 'guard' ? '#ffe082' : e.hostile || e.t === 'rival' ? '#f3c6ff' : '#e0f7fa',
-          hpRatio: e.hp < e.mhp || e.boss || e.elite ? e.hp / e.mhp : null,
+          hpRatio: safeHp < safeMhp || e.boss || e.elite ? Math.max(0, Math.min(1, safeHp / safeMhp)) : null,
           isBoss: !!e.boss,
         });
       }

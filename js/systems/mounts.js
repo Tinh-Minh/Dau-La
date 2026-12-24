@@ -245,6 +245,7 @@ export function toggleMount(G, forceDismount = false) {
     if (!forceDismount) {
       G.say(`Đã xuống thú cưỡi ${cur ? cur.name : ''}.`, 1.8);
       audio.playUI();
+      G.scheduleDebouncedSave?.('mount_toggle', 1500);
     }
     return;
   }
@@ -267,6 +268,7 @@ export function toggleMount(G, forceDismount = false) {
   audio.playSkill();
   G.FX.push({ k: 'r', x: P.x, y: P.y, r: 64, c: m.trailColor, life: 0.45, m: 0.45 });
   G.say(`Triệu hồi ${m.name} (+${Math.round(m.speedBonus * 100)}% tốc độ${m.type === 'flying' ? ' · Bay vượt sông hồ' : ''})!`, 2.8);
+  G.scheduleDebouncedSave?.('mount_toggle', 1500);
 }
 
 export function updateMountTrail(G, dt, moving) {

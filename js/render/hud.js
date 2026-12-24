@@ -1000,7 +1000,7 @@ function drawMobileHUD(ctx, G, VW, VH, now) {
     const clippedTrain = ellipsizeText(ctx, trainSummary, maxTw - 16);
     const tw = Math.min(maxTw, Math.ceil(ctx.measureText(clippedTrain).width) + 18);
     const bxT = Math.round((VW - tw) / 2);
-    const byT = wv ? 92 : 46;
+    const byT = (G.dungeon && G.dungeon.isDungeon100) ? 104 : (wv ? 92 : 46);
     ctx.fillStyle = 'rgba(13, 22, 36, 0.78)';
     ctx.strokeStyle = 'rgba(74, 222, 128, 0.45)';
     ctx.lineWidth = 1;
@@ -1470,7 +1470,7 @@ export function drawHUD(ctx, G, VW, VH, now) {
     ctx.font = '700 11.5px system-ui, sans-serif';
     const tw = Math.min(VW - 24, ctx.measureText(trainSummary).width + 26);
     const bxT = Math.round((VW - tw) / 2);
-    const byT = 62;
+    const byT = (G.dungeon && G.dungeon.isDungeon100) ? 124 : 62;
     drawJxPanel(ctx, bxT, byT, tw, 24, 7);
     ctx.fillStyle = '#a5d6a7';
     ctx.textAlign = 'center';

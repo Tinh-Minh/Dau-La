@@ -4,9 +4,16 @@ import { getMountById } from '../systems/mounts.js';
 import { MAX_LV, ringPowerMult } from '../config/constants.js';
 import { EQUIP_SLOTS, createEmptyEquip, checkItemRequirements, itemPowerScore, getEnhancedItemStats } from '../config/items.js';
 
+function finiteOr(v, fallback = 0) {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : fallback;
+}
+
 export function guardMax(ent) {
-  const conBonus = ent.attrs ? (ent.attrs.con || 5) * 6 : 0;
-  return Math.round(ent.lv * 6 + ((ent.ar || 0) + (ent.ae || 0)) * 12 + (ent.gb || 0) + conBonus);
+  if (!ent) return 6;
+  const lv = Math.max(1, finiteOr(ent.lv ?? ent.level, 1));
+  const conBonus = ent.attrs ? finiteOr(ent.attrs.con, 5) * 6 : 0;
+  return Math.max(0, Math.round(lv * 6 + (finiteOr(ent.ar, 0) + finiteOr(ent.ae, 0)) * 12 + finiteOr(ent.gb, 0) + conBonus));
 }
 
 export function createPlayer(name = 'Tu Sĩ') {
@@ -131,19 +138,25 @@ export function recalcStats(P) {
 }
 
 export function playerAtk(P) {
-  const strBonus = (P.attrs ? P.attrs.str : 5) * 2.4;
-  const realmIdx = Math.max(0, Math.floor((P.lv - 1) / 9));
-  const base = 13 + P.lv * 3.4 + realmIdx * realmIdx * 3.5 + P.wp * 6 + strBonus + (P.we || 0);
-  const pillMult = P.pillBuffs && P.pillBuffs.atk ? P.pillBuffs.atk.mult : 1;
-  return base * (P.buff > 0 ? (P.buffMult || 2.0) : 1) * pillMult * getRootBonePenalties(P).atkMult;
+  if (!P) return 20;
+  const lv = Math.max(1, finiteOr(P.lv, 1));
+  const strBonus = (P.attrs ? finiteOr(P.attrs.str, 5) : 5) * 2.4;
+  const realmIdx = Math.max(0, Math.floor((lv - 1) / 9));
+  const base = 13 + lv * 3.4 + realmIdx * realmIdx * 3.5 + finiteOr(P.wp, 0) * 6 + strBonus + finiteOr(P.we, 0);
+  const pillMult = P.pillBuffs && P.pillBuffs.atk ? finiteOr(P.pillBuffs.atk.mult, 1) : 1;
+  const out = base * (finiteOr(P.buff, 0) > 0 ? finiteOr(P.buffMult, 2.0) : 1) * pillMult * finiteOr(getRootBonePenalties(P)?.atkMult, 1);
+  return Number.isFinite(out) ? Math.max(1, out) : 20;
 }
 
 export function playerSkillAtk(P) {
-  const spiBonus = (P.attrs ? P.attrs.spi : 5) * 2.8;
-  const realmIdx = Math.max(0, Math.floor((P.lv - 1) / 9));
-  const base = 13 + P.lv * 3.6 + realmIdx * realmIdx * 3.8 + P.wp * 6 + spiBonus + (P.skillWe || 0) + (P.we || 0) * 0.55;
-  const pillMult = P.pillBuffs && P.pillBuffs.atk ? P.pillBuffs.atk.mult : 1;
-  return base * (P.buff > 0 ? (P.buffMult || 2.0) : 1) * pillMult * getRootBonePenalties(P).atkMult;
+  if (!P) return 20;
+  const lv = Math.max(1, finiteOr(P.lv, 1));
+  const spiBonus = (P.attrs ? finiteOr(P.attrs.spi, 5) : 5) * 2.8;
+  const realmIdx = Math.max(0, Math.floor((lv - 1) / 9));
+  const base = 13 + lv * 3.6 + realmIdx * realmIdx * 3.8 + finiteOr(P.wp, 0) * 6 + spiBonus + finiteOr(P.skillWe, 0) + finiteOr(P.we, 0) * 0.55;
+  const pillMult = P.pillBuffs && P.pillBuffs.atk ? finiteOr(P.pillBuffs.atk.mult, 1) : 1;
+  const out = base * (finiteOr(P.buff, 0) > 0 ? finiteOr(P.buffMult, 2.0) : 1) * pillMult * finiteOr(getRootBonePenalties(P)?.atkMult, 1);
+  return Number.isFinite(out) ? Math.max(1, out) : 20;
 }
 
 export function playerMoveSpeed(P) {

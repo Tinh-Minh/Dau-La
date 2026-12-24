@@ -1,6 +1,22 @@
 import { openPage, closeAllPages, showToast } from '../core/uiManager.js';
 import { escapeHtml, sanitizeEntityName } from '../core/sanitize.js';
-import { upgradeCompanionRealm, getCompanionRealmUpgradeCost } from './companionTrain.js';
+import { upgradeCompanionRealm, getCompanionRealmUpgradeCost, MAX_DEPLOYED_COMPANIONS, getDeployableUnits } from './companionTrain.js';
+import {
+  DISCIPLE_RANKS,
+  PERSONAL_DISCIPLE_RULES,
+  FOLLOW_LOCK_MSG,
+  generateSectId,
+  getActiveSectId,
+  getDiscipleRankDef,
+  getMaxPersonalDisciples,
+  ensureSectIdentityAndDisciples,
+  canUnitFollowPlayer,
+  canPromoteToInnerDisciple,
+  promoteToInnerDisciple,
+  evaluatePersonalDiscipleEligibility,
+  promoteToPersonalDisciple,
+  purgeAllSectDisciplesOnSectLost,
+} from './discipleMastery.js';
 import { openCompanionAlchemyModal, collectCompanionPillsToBag } from './companionAlchemy.js';
 import { assets } from '../core/assetLoader.js';
 import { audio } from '../core/audio.js';
@@ -9,7 +25,7 @@ import { getMaxSkillsForQuality, gainSkillMastery, openSkillTeachingModal } from
 import { grantTeleportGrace } from '../services/antiCheat.js';
 import { getSelfPlayerId } from '../services/realtimeMultiplayer.js';
 import { SECT_W, SECT_H, SECT_LOCS, getSectColliders, renderSectWorldRich } from '../render/privateMaps.js';
-import { findUserOpenWorldSect, openSectTerritoryBuildModal, openSectClaimPreview, syncLocalPlayerSectOwnership } from './openWorldSect.js';
+import { findUserOpenWorldSect, openSectTerritoryBuildModal, openSectClaimPreview, syncLocalPlayerSectOwnership, dissolveLocalOpenWorldSect } from './openWorldSect.js';
 export { SECT_W, SECT_H, SECT_LOCS, getSectColliders };
 
 // SECT_W (2800) & SECT_H (2000) re-exported from ../render/privateMaps.js
@@ -76,7 +92,9 @@ export function foundSect(P, { name, slogan, color = '#4fc3f7' }) {
   const cost = check.cost || 800;
   if ((P.gold || 0) < cost) return { ok: false, error: `Cần ${cost} Linh Thạch làm quỹ Khai Sơn.` };
   P.gold -= cost;
+  const freshSectId = generateSectId();
   P.sect = {
+    id: freshSectId,
     founded: true,
     name: sanitizeEntityName(name, 'Thanh Vân Môn', 24),
     slogan: sanitizeEntityName(slogan, 'Đạo Tâm Bất Diệt · Kiếm Chỉ Thương Khung', 48),
@@ -92,6 +110,19 @@ export function foundSect(P, { name, slogan, color = '#4fc3f7' }) {
   spawnApplicants(P.sect, 3);
   audio.playLevelUp?.();
   return { ok: true, sect: P.sect };
+}
+
+export async function dissolveSect(G) {
+  if (!G || !G.P) return { ok: false, error: 'Chưa có nhân vật.' };
+  const P = G.P;
+  if (!P.sect || !P.sect.founded) return { ok: false, error: 'Bạn hiện chưa có Sơn Môn để giải tán.' };
+  const oldName = P.sect.name || 'Sơn Môn';
+  await dissolveLocalOpenWorldSect(G).catch(() => {});
+  const purged = purgeAllSectDisciplesOnSectLost(G, 'dissolved');
+  audio.playUI?.();
+  G.say?.(`💥 Đã giải tán Sơn Môn [${oldName}]! Toàn bộ đệ tử môn phái cũ đã rời đi (${purged.keptChildrenCount > 0 ? `giữ nguyên ${purged.keptChildrenCount} Con Cái` : 'không còn đệ tử đi theo'}).`, 5);
+  G.saveNowMilestone?.('sect_dissolved') || G.autoSave?.();
+  return { ok: true, oldName, ...purged };
 }
 
 export function rollDiscipleQuality(rng = Math.random, forcedQuality = null) {
@@ -134,6 +165,7 @@ export function spawnApplicants(sect, count = 3, rng = Math.random, guaranteedQu
 export function recruitApplicant(P, applicantId, role = 'outer') {
   const sect = P && P.sect;
   if (!sect || !sect.founded) return { ok: false, error: 'Chưa lập Sơn Môn.' };
+  const activeSid = ensureSectIdentityAndDisciples(P);
   const maxD = getMaxDisciples(sect.level);
   if (sect.disciples.length >= maxD) {
     return { ok: false, error: `Sơn Môn Cấp ${sect.level} đã đạt tối đa ${maxD} đệ tử! Hãy nâng cấp Đại Điện.` };
@@ -142,19 +174,26 @@ export function recruitApplicant(P, applicantId, role = 'outer') {
   if (idx < 0) return { ok: false, error: 'Ứng viên không còn đứng trước cổng.' };
   const app = sect.applicants.splice(idx, 1)[0];
   const q = getQualityDef(app.quality);
+  const safeRank = role === 'inner' ? 'inner' : 'outer';
+  const baseHp = Math.round(180 + app.lv * 26 * q.trainMult);
   const disciple = {
     id: `disc_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+    sectId: activeSid,
     name: app.name,
     age: app.age,
     quality: app.quality,
     sprite: app.sprite,
     talent: app.talent,
-    role,
+    rank: safeRank,
+    role: safeRank,
+    loyalty: 45,
+    contribution: 0,
     task: 'train',
     lv: app.lv,
     xp: 0,
     atk: Math.round(24 + app.lv * 4 * q.trainMult),
-    hp: Math.round(180 + app.lv * 26 * q.trainMult),
+    hp: baseHp,
+    mhp: baseHp,
     deployed: false,
     learnedSkills: [],
     expeditionEndAt: 0,
@@ -217,13 +256,15 @@ export function processSectShopSales(sect, rng = Math.random) {
 export function rewardDisciple(P, discipleId, goldCost = 30) {
   const sect = P && P.sect;
   if (!sect || !sect.founded) return { ok: false, error: 'Chưa lập Sơn Môn.' };
+  ensureSectIdentityAndDisciples(P);
   const d = sect.disciples.find((x) => x.id === discipleId);
   if (!d) return { ok: false, error: 'Không tìm thấy đệ tử.' };
   if ((P.gold || 0) < goldCost) return { ok: false, error: `Cần ${goldCost} Linh Thạch để khao thưởng đệ tử.` };
   P.gold -= goldCost;
-  d.loyalty = Math.min(100, (d.loyalty ?? 75) + 18);
+  d.loyalty = Math.min(100, (d.loyalty ?? 45) + 18);
+  d.contribution = (d.contribution || 0) + 80;
   d.xp = (d.xp || 0) + 45;
-  return { ok: true, disciple: d, loyalty: d.loyalty };
+  return { ok: true, disciple: d, loyalty: d.loyalty, contribution: d.contribution };
 }
 
 export function upgradeSectLevel(P) {
@@ -240,19 +281,25 @@ export function upgradeSectLevel(P) {
 
 export function toggleDeployDisciple(P, discipleId) {
   const sect = P && P.sect;
-  if (!sect) return { ok: false, error: 'Chưa có Sơn Môn.' };
+  if (!sect || !sect.founded) return { ok: false, error: 'Chưa có Sơn Môn.' };
+  ensureSectIdentityAndDisciples(P);
   const d = sect.disciples.find((x) => x.id === discipleId);
   if (!d) return { ok: false, error: 'Không tìm thấy đệ tử.' };
   if (d.deployed) {
     d.deployed = false;
+    P.activeFollowingIds = getDeployableUnits(P).map((u) => u.id);
     return { ok: true, deployed: false };
   }
-  const activeCount = sect.disciples.filter((x) => x.deployed).length;
-  if (activeCount >= 2) {
-    return { ok: false, error: 'Chỉ có thể dẫn tối đa 2 Đệ Tử Chân Truyền ra ngoài cùng lúc!' };
+  const chk = canUnitFollowPlayer(P, d, 'disciple');
+  if (!chk.ok) {
+    return { ok: false, locked: true, error: chk.reason || FOLLOW_LOCK_MSG };
   }
-  d.role = 'core';
+  const totalActive = getDeployableUnits(P).length;
+  if (totalActive >= MAX_DEPLOYED_COMPANIONS) {
+    return { ok: false, error: `Chỉ có thể dẫn tối đa ${MAX_DEPLOYED_COMPANIONS} đồng hành (Đệ Tử Thân Truyền + Con Cái) ra ngoài cùng lúc!` };
+  }
   d.deployed = true;
+  P.activeFollowingIds = getDeployableUnits(P).map((u) => u.id);
   return { ok: true, deployed: true };
 }
 
@@ -276,19 +323,28 @@ export function updateSectSystem(G, dt) {
   }
 
   // Living disciples simulation & passive growth
+  ensureSectIdentityAndDisciples(P);
   for (let i = 0; i < sect.disciples.length; i++) {
     const d = sect.disciples[i];
     const q = getQualityDef(d.quality);
     const maxLv = d.quality === 'saint' ? 99 : d.quality === 'heaven' ? 81 : d.quality === 'earth' ? 63 : 45;
 
-    // Training XP & skill mastery gain
+    // Training XP, Sect Contribution & skill mastery gain
     const xpRate = (d.task === 'train' ? 14 : 6) * q.trainMult * (1 + (sect.level - 1) * 0.15);
     d.xp = (d.xp || 0) + xpRate * dt;
+    const contribRate = d.task === 'garden' ? 3.2 : d.task === 'guard' ? 2.6 : d.task === 'expedition' ? 3.8 : 2.0;
+    d._contribAcc = (d._contribAcc || 0) + contribRate * q.trainMult * dt;
+    if (d._contribAcc >= 1) {
+      const addC = Math.floor(d._contribAcc);
+      d._contribAcc -= addC;
+      d.contribution = (d.contribution || 0) + addC;
+    }
     while (d.lv < maxLv && d.xp >= d.lv * 45) {
       d.xp -= d.lv * 45;
       d.lv += 1;
       d.atk = Math.round(24 + d.lv * 4.2 * q.trainMult);
       d.hp = Math.round(180 + d.lv * 28 * q.trainMult);
+      d.mhp = d.hp;
     }
 
     // Visual movement & training animation inside Sect map
@@ -335,10 +391,12 @@ export function updateSectSystem(G, dt) {
           depositItemToSectShop(sect, rewardKind, mat.n, 1, rewardKind === 'enhance_stone' ? 35 : 55);
         }
         sect.treasury = (sect.treasury || 0) + Math.round(45 * q.trainMult);
-        G.say(`🗺️ Đệ tử ${d.name} lịch luyện trở về${added ? ' mang nguyên liệu vào túi' : ' nhập kho Cửa Hàng Sơn Môn'} & góp Linh Thạch!`, 3);
+        d.contribution = (d.contribution || 0) + Math.round(120 * q.trainMult);
+        d.loyalty = Math.min(100, (d.loyalty ?? 45) + 4);
+        G.say(`🗺️ Đệ tử ${d.name} lịch luyện trở về${added ? ' mang nguyên liệu vào túi' : ' nhập kho Cửa Hàng Sơn Môn'} (+${Math.round(120 * q.trainMult)} Cống Hiến)!`, 3);
       }
     }
-    if (d.loyalty == null) d.loyalty = 75;
+    if (d.loyalty == null) d.loyalty = 45;
   }
 }
 
@@ -489,10 +547,18 @@ export function openSectModal(G, initialTab = 'overview') {
   }
 
   let tab = initialTab;
+  let confirmDissolve = false;
   const render = () => {
     const sect = P.sect;
+    if (!sect || !sect.founded) {
+      closeAllPages(G);
+      return;
+    }
+    ensureSectIdentityAndDisciples(P);
     ensureSectShopState(sect);
     const maxD = getMaxDisciples(sect.level);
+    const maxPersonal = getMaxPersonalDisciples(sect.level);
+    const personalCount = sect.disciples.filter((x) => x.rank === 'personal').length;
     const tabs = [
       { id: 'overview', icon: '🏯', label: 'Tổng Quan' },
       { id: 'recruit', icon: '🙋', label: 'Chiêu Sinh', badge: (sect.applicants || []).length > 0 ? `${sect.applicants.length}` : '' },
@@ -508,16 +574,20 @@ export function openSectModal(G, initialTab = 'overview') {
         <div class="ui-grid-2-eq">
           <section class="ui-panel">
             <div class="ui-panel-title">⛩️ Thông Tin Tông Môn</div>
-            <div style="font-size:18px;font-weight:800;color:#9A6300">${escapeHtml(sect.name)} — Cấp ${sect.level}/5</div>
-            <div style="font-size:13px;color:#1B5599;font-style:italic;margin:6px 0">"${sect.slogan}"</div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px">
+            <div style="font-size:18px;font-weight:800;color:#7A4E12">${escapeHtml(sect.name)} — Cấp ${sect.level}/5</div>
+            <div style="font-size:13px;color:#1B4D89;font-style:italic;margin:6px 0">"${escapeHtml(sect.slogan)}"</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:10px">
               <div class="ui-city-item" style="flex-direction:column;align-items:flex-start">
-                <span style="font-size:11.5px;color:#524331">Đệ Tử Hiện Tại</span>
-                <b style="font-size:16px;color:#1F1912">${sect.disciples.length} / ${maxD}</b>
+                <span style="font-size:11.5px;color:#524331">Tổng Đệ Tử</span>
+                <b style="font-size:15px;color:#1F1912">${sect.disciples.length} / ${maxD}</b>
+              </div>
+              <div class="ui-city-item" style="flex-direction:column;align-items:flex-start">
+                <span style="font-size:11.5px;color:#524331">★ Thân Truyền</span>
+                <b style="font-size:15px;color:#7A2E05">${personalCount} / ${maxPersonal}</b>
               </div>
               <div class="ui-city-item" style="flex-direction:column;align-items:flex-start">
                 <span style="font-size:11.5px;color:#524331">Quỹ Tông Môn</span>
-                <b style="font-size:16px;color:#9A6300">${Math.floor(sect.treasury || 0).toLocaleString('vi-VN')} LT</b>
+                <b style="font-size:15px;color:#7A4E12">${Math.floor(sect.treasury || 0).toLocaleString('vi-VN')} LT</b>
               </div>
             </div>
             ${myTerritory ? `<div style="margin-top:10px;padding:8px 10px;border-radius:8px;background:#FFFDF4;border:1px solid #C29F52;font-size:12px;color:#3B1E06">
@@ -533,10 +603,19 @@ export function openSectModal(G, initialTab = 'overview') {
                 : '<button type="button" id="sectOpenClaimFlagBtn" class="ui-btn ui-btn-gold" style="max-width:none;width:100%">🚩 Cắm Cờ Chiếm Đất Ngoài Đại Lục</button>'}
               ${sect.level < 5
                 ? `<button type="button" id="sectUpgBtn" class="ui-btn ui-btn-gold" style="max-width:none;width:100%">⬆ Nâng Cấp Đại Điện (${upgCost.toLocaleString('vi-VN')} LT)</button>`
-                : '<div style="color:#9A6300;font-weight:700;padding:8px">✨ Đại Điện đã đạt Cấp Tối Đa (5/5)!</div>'}
+                : '<div style="color:#7A4E12;font-weight:700;padding:8px">✨ Đại Điện đã đạt Cấp Tối Đa (5/5 · Tối đa 5 Đệ Tử Thân Truyền)!</div>'}
               ${!G.inSect
                 ? '<button type="button" id="sectGoBtn" class="ui-btn ui-btn-sec" style="max-width:none;width:100%">⛩️ Dịch Chuyển Về Sơn Môn</button>'
                 : '<button type="button" id="sectExitBtn" class="ui-btn ui-btn-sec" style="max-width:none;width:100%">🚪 Hạ Sơn Trở Về Đại Lục</button>'}
+              ${!confirmDissolve
+                ? '<button type="button" id="sectDissolveAskBtn" class="ui-btn ui-btn-danger" style="max-width:none;width:100%">💥 Giải Tán Sơn Môn</button>'
+                : `<div style="padding:10px 12px;border-radius:10px;background:#FFF4F0;border:1.5px solid #B52A1C;color:#4B150E;font-size:12.5px;display:flex;flex-direction:column;gap:8px">
+                    <div><b>⚠️ Xác nhận giải tán [${escapeHtml(sect.name)}]?</b> Toàn bộ đệ tử môn phái cũ sẽ lập tức bị gỡ khỏi đội hình đi theo (Con Cái vẫn được giữ nguyên).</div>
+                    <div style="display:flex;gap:8px;justify-content:flex-end">
+                      <button type="button" id="sectDissolveCancelBtn" class="ui-btn ui-btn-xs ui-btn-sec">Hủy bỏ</button>
+                      <button type="button" id="sectDissolveConfirmBtn" class="ui-btn ui-btn-xs ui-btn-danger">💥 Xác Nhận Giải Tán</button>
+                    </div>
+                  </div>`}
             </div>
           </section>
         </div>
@@ -606,26 +685,65 @@ export function openSectModal(G, initialTab = 'overview') {
       const rows = sect.disciples.length
         ? sect.disciples.map((d) => {
             const q = getQualityDef(d.quality);
+            const rankDef = getDiscipleRankDef(d.rank);
             const upCost = getCompanionRealmUpgradeCost(d);
-            const loy = d.loyalty ?? 75;
-            const loyCol = loy >= 70 ? '#1e6b3a' : (loy >= 40 ? '#9a6300' : '#a8201a');
+            const loy = d.loyalty ?? 45;
+            const contrib = d.contribution || 0;
+            const loyCol = loy >= 80 ? '#146630' : (loy >= 45 ? '#875000' : '#9B1C1C');
+            const ev = evaluatePersonalDiscipleEligibility(P, d);
+            const innerChk = d.rank === 'outer' ? canPromoteToInnerDisciple(P, d) : null;
             const taskOpts = SECT_TASKS.map((t) => `<option value="${t.id}" ${d.task===t.id?'selected':''}>${t.label}</option>`).join('');
-            return `<div class="ui-city-item" style="border-left:3px solid ${q.color};flex-direction:column;align-items:stretch;gap:8px">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+            const isPersonal = d.rank === 'personal';
+
+            const checklistHtml = !isPersonal ? `
+              <div style="background:#FFFDF4;border:1px solid #C8AA62;border-radius:8px;padding:7px 10px;display:flex;flex-direction:column;gap:4px">
+                <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;font-weight:800;color:#4D3208">
+                  <span>📜 Tiến Độ Phong Đệ Tử Thân Truyền (${ev.metCount}/4 điều kiện)</span>
+                  <span style="color:#7A4E12">Hạn mức phái: ${ev.currentPersonal}/${ev.maxPersonal}</span>
+                </div>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:4px 10px;font-size:11.5px">
+                  ${ev.checks.map((c) => `
+                    <div style="color:${c.ok ? '#146630' : '#7C2D12'};font-weight:${c.ok ? '700' : '600'}">
+                      ${c.ok ? '✅' : '⬜'} ${escapeHtml(c.label)} <span style="color:#524331;font-weight:500">(${escapeHtml(c.detail)})</span>
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+            ` : `<div style="background:#FFF6D6;border:1px solid #B87414;border-radius:8px;padding:5px 10px;font-size:12px;color:#5D2804;font-weight:700">
+              ★ Đã kế thừa Y Bát Tông Chủ — Được phép đồng hành chiến đấu ngoài Đại Lục &amp; trong 100 Bí Cảnh!
+            </div>`;
+
+            return `<div class="ui-city-item" style="border-left:4px solid ${isPersonal ? '#B87414' : q.color};flex-direction:column;align-items:stretch;gap:8px;background:#FFFDF6">
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap">
                 <div>
-                  <div style="font-size:14px;font-weight:800;color:${q.color}">${d.name} [${q.label}] · Lv.${d.lv}</div>
-                  <div style="font-size:12px;color:#524331">EXP: ${Math.floor(d.xp||0)}/${upCost.xpNeed} · Võ công: ${(d.learnedSkills||[]).length}/${getMaxSkillsForQuality(d.quality)} · Trung thành: <b style="color:${loyCol}">${loy}/100</b></div>
+                  <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                    <span style="font-size:14.5px;font-weight:800;color:${q.color}">${escapeHtml(d.name)}</span>
+                    <span style="font-size:11px;font-weight:800;padding:2px 8px;border-radius:999px;background:${rankDef.bg};color:${rankDef.color};border:1px solid ${rankDef.border}">${rankDef.badge}</span>
+                    <span style="font-size:12px;font-weight:700;color:#2E2111">[${q.label}] · Lv.${d.lv}</span>
+                  </div>
+                  <div style="font-size:12px;color:#4D3B24;margin-top:3px">
+                    EXP: <b>${Math.floor(d.xp||0)}/${upCost.xpNeed}</b> · Võ công: <b>${(d.learnedSkills||[]).length}/${getMaxSkillsForQuality(d.quality)}</b> · Trung thành: <b style="color:${loyCol}">${loy}/100</b> · Cống hiến: <b style="color:#104B8C">${contrib.toLocaleString('vi-VN')}</b>
+                  </div>
                 </div>
                 <div style="display:flex;gap:6px;flex-wrap:wrap">
                   <button type="button" class="ui-btn ui-btn-xs ui-btn-sec disc-reward" data-id="${d.id}">🎁 Khao Thưởng (30 LT)</button>
                   <button type="button" class="ui-btn ui-btn-xs ui-btn-gold disc-uprealm" data-id="${d.id}">🌟 Up Cảnh Giới (${upCost.goldCost} LT)</button>
                   <button type="button" class="ui-btn ui-btn-xs ui-btn-jade disc-alchemy" data-id="${d.id}">🔥 Luyện Đan</button>
                   <button type="button" class="ui-btn ui-btn-xs ui-btn-sec disc-teach" data-id="${d.id}">📜 Truyền Công</button>
-                  <button type="button" class="ui-btn ui-btn-xs ${d.deployed ? 'ui-btn-danger' : 'ui-btn-jade'} disc-deploy" data-id="${d.id}">${d.deployed ? 'Thu Hồi' : '⚔️ Xuất Chiến'}</button>
+                  ${d.rank === 'outer'
+                    ? `<button type="button" class="ui-btn ui-btn-xs ui-btn-gold disc-inner" data-id="${d.id}" title="${escapeHtml(innerChk.ok ? 'Thăng bậc Nội Môn (300 LT)' : innerChk.reason)}">⬆ Lên Nội Môn (${PERSONAL_DISCIPLE_RULES.innerPromoteGoldCost} LT)</button>`
+                    : ''}
+                  ${!isPersonal
+                    ? `<button type="button" class="ui-btn ui-btn-xs ${ev.ok ? 'ui-btn-gold' : 'ui-btn-sec'} disc-promote-personal" data-id="${d.id}" ${ev.ok ? '' : 'data-locked="1"'} title="${escapeHtml(ev.ok ? 'Truyền Y Bát — Phong Đệ Tử Thân Truyền (5.000 LT)' : ev.error)}">⚡ Phong Thân Truyền</button>`
+                    : ''}
+                  ${isPersonal
+                    ? `<button type="button" class="ui-btn ui-btn-xs ${d.deployed ? 'ui-btn-danger' : 'ui-btn-jade'} disc-deploy" data-id="${d.id}">${d.deployed ? '↩ Thu Hồi' : '⚔️ Cho Đi Theo'}</button>`
+                    : `<button type="button" class="ui-btn ui-btn-xs ui-btn-sec disc-deploy-locked" data-id="${d.id}" title="${escapeHtml(FOLLOW_LOCK_MSG)}" style="opacity:0.72">🔒 Chỉ Thân Truyền</button>`}
                 </div>
               </div>
+              ${checklistHtml}
               <div style="display:flex;align-items:center;gap:8px">
-                <span style="font-size:12px;color:#524331">Phân công:</span>
+                <span style="font-size:12px;color:#4D3B24;font-weight:700">Phân công trong Sơn Môn:</span>
                 <select class="ui-select disc-task" data-id="${d.id}" style="flex:1">${taskOpts}</select>
               </div>
             </div>`;
@@ -633,8 +751,11 @@ export function openSectModal(G, initialTab = 'overview') {
         : '<div class="ui-inspector-empty">Chưa có đệ tử nào. Hãy sang tab Chiêu Sinh để thu nhận!</div>';
       bodyHtml = `
         <section class="ui-panel" style="height:100%">
-          <div class="ui-panel-title">⚔️ Danh Sách Đệ Tử (${sect.disciples.length}/${maxD})</div>
-          <div class="ui-scroll" style="display:flex;flex-direction:column;gap:8px">${rows}</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px">
+            <div class="ui-panel-title" style="margin:0;border:none;padding:0">⚔️ Danh Sách Đệ Tử (${sect.disciples.length}/${maxD})</div>
+            <div style="font-size:12px;font-weight:700;color:#7A2E05;background:#FDE8B0;border:1px solid #B87414;padding:3px 10px;border-radius:999px">★ Đệ Tử Thân Truyền: ${personalCount}/${maxPersonal} · Chỉ Thân Truyền &amp; Con Cái mới được đi theo!</div>
+          </div>
+          <div class="ui-scroll" style="display:flex;flex-direction:column;gap:10px">${rows}</div>
         </section>
       `;
     }
@@ -677,11 +798,28 @@ export function openSectModal(G, initialTab = 'overview') {
           closeAllPages(G);
           openSectClaimPreview(G);
         };
+        const dissolveAskBtn = pageEl.querySelector('#sectDissolveAskBtn');
+        if (dissolveAskBtn) dissolveAskBtn.onclick = () => { confirmDissolve = true; render(); };
+        const dissolveCancelBtn = pageEl.querySelector('#sectDissolveCancelBtn');
+        if (dissolveCancelBtn) dissolveCancelBtn.onclick = () => { confirmDissolve = false; render(); };
+        const dissolveConfirmBtn = pageEl.querySelector('#sectDissolveConfirmBtn');
+        if (dissolveConfirmBtn) dissolveConfirmBtn.onclick = async () => {
+          dissolveConfirmBtn.disabled = true;
+          const res = await dissolveSect(G);
+          if (res.ok) {
+            showToast(`💥 Đã giải tán Sơn Môn [${res.oldName}]! Đệ tử cũ đã rời đi hoàn toàn.`, 'info', 4500);
+            closeAllPages(G);
+          } else {
+            showToast(`⚠ ${res.error}`, 'error');
+            confirmDissolve = false;
+            render();
+          }
+        };
         const upgBtn = pageEl.querySelector('#sectUpgBtn');
         if (upgBtn) upgBtn.onclick = () => {
           const r = upgradeSectLevel(P);
-          showToast(r.ok ? `🏯 Nâng cấp Sơn Môn lên Cấp ${r.level} (Tối đa ${r.maxDisciples} đệ tử)!` : r.error, r.ok ? 'success' : 'error');
-          G.autoSave(); render();
+          showToast(r.ok ? `🏯 Nâng cấp Sơn Môn lên Cấp ${r.level} (Tối đa ${r.maxDisciples} đệ tử · ${getMaxPersonalDisciples(r.level)} Thân Truyền)!` : r.error, r.ok ? 'success' : 'error');
+          G.scheduleDebouncedSave?.('sect_upgrade', 1500) || G.autoSave(); render();
         };
         const recBtn = pageEl.querySelector('#sectRecruitNow');
         if (recBtn) recBtn.onclick = () => {
@@ -691,9 +829,9 @@ export function openSectModal(G, initialTab = 'overview') {
         };
         pageEl.querySelectorAll('.app-acc').forEach((b) => {
           b.onclick = () => {
-            const r = recruitApplicant(P, b.dataset.id, 'inner');
-            showToast(r.ok ? `🎉 Đã thu nhận ${r.disciple.name} vào Sơn Môn!` : r.error, r.ok ? 'success' : 'error');
-            G.autoSave(); render();
+            const r = recruitApplicant(P, b.dataset.id, 'outer');
+            showToast(r.ok ? `🎉 Đã thu nhận ${r.disciple.name} làm Đệ Tử Ngoại Môn!` : r.error, r.ok ? 'success' : 'error');
+            G.scheduleDebouncedSave?.('sect_recruit', 1500) || G.autoSave(); render();
           };
         });
         pageEl.querySelectorAll('.app-rej').forEach((b) => {
@@ -712,8 +850,22 @@ export function openSectModal(G, initialTab = 'overview') {
         pageEl.querySelectorAll('.disc-reward').forEach((b) => {
           b.onclick = () => {
             const r = rewardDisciple(P, b.dataset.id, 30);
-            showToast(r.ok ? `🎁 Đã khao thưởng ${r.disciple.name} (Trung thành: ${r.loyalty}/100, +45 EXP)!` : r.error, r.ok ? 'success' : 'error');
-            G.autoSave(); render();
+            showToast(r.ok ? `🎁 Đã khao thưởng ${r.disciple.name} (Trung thành: ${r.loyalty}/100, +80 Cống Hiến, +45 EXP)!` : r.error, r.ok ? 'success' : 'error');
+            G.scheduleDebouncedSave?.('disciple_reward', 1500) || G.autoSave(); render();
+          };
+        });
+        pageEl.querySelectorAll('.disc-inner').forEach((b) => {
+          b.onclick = () => {
+            const r = promoteToInnerDisciple(G, b.dataset.id);
+            showToast(r.ok ? `⬆ ${r.disciple.name} đã thăng bậc lên Đệ Tử Nội Môn!` : r.error, r.ok ? 'success' : 'error', 3600);
+            render();
+          };
+        });
+        pageEl.querySelectorAll('.disc-promote-personal').forEach((b) => {
+          b.onclick = () => {
+            const r = promoteToPersonalDisciple(G, b.dataset.id);
+            showToast(r.ok ? `★ Đã truyền Y Bát — ${r.disciple.name} trở thành Đệ Tử Thân Truyền (${r.currentPersonal}/${r.maxPersonal})!` : r.error, r.ok ? 'success' : 'error', 4200);
+            render();
           };
         });
         pageEl.querySelectorAll('.disc-uprealm').forEach((b) => {
@@ -737,11 +889,18 @@ export function openSectModal(G, initialTab = 'overview') {
             if (d) openSkillTeachingModal(G, d, 'Truyền Công Đệ Tử', () => openSectModal(G, 'disciples'), 'Quay lại Đệ Tử');
           };
         });
+        pageEl.querySelectorAll('.disc-deploy-locked').forEach((b) => {
+          b.onclick = () => {
+            showToast(`🔒 ${FOLLOW_LOCK_MSG}`, 'info', 4000);
+          };
+        });
         pageEl.querySelectorAll('.disc-deploy').forEach((b) => {
           b.onclick = () => {
             const r = toggleDeployDisciple(P, b.dataset.id);
-            showToast(r.ok ? (r.deployed ? '⚔️ Đệ tử đã theo bạn xuất chiến!' : 'Đã thu hồi đệ tử về Sơn Môn.') : r.error, r.ok ? 'success' : 'error');
-            G.autoSave(); render();
+            showToast(r.ok ? (r.deployed ? '⚔️ Đệ Tử Thân Truyền đã theo bạn ra ngoài lịch luyện!' : '↩ Đã thu hồi đệ tử về Sơn Môn.') : r.error, r.ok ? 'success' : 'error');
+            G.syncCompanions?.();
+            G.scheduleDebouncedSave?.('disciple_deploy', 1500) || G.autoSave();
+            render();
           };
         });
         pageEl.querySelectorAll('.disc-task').forEach((sel) => {

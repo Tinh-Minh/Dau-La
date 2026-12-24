@@ -56,7 +56,8 @@ import { startFishingMiniGame, updateInWorldFishing, pullInWorldFishing, openRod
 import { bindQuickUseBar, syncQuickUseBar, triggerQuickSlot } from '../systems/quickUse.js';
 import { arenaService } from '../services/arenaService.js';
 import { createCompanion, updateCompanions } from '../entities/companion.js';
-import { updateCompanionAutoTrain, setCompanionMode, syncActiveTrainRetinue } from '../systems/companionTrain.js';
+import { updateCompanionAutoTrain, setCompanionMode, syncActiveTrainRetinue, syncCompanionCommandBarUI } from '../systems/companionTrain.js';
+import { sanitizeFollowingCompanionsOnLoad } from '../systems/discipleMastery.js';
 import { tickCompanionAlchemyJobs } from '../systems/companionAlchemy.js';
 import { SECT_W, SECT_H, getSectColliders, openSectModal, updateSectSystem } from '../systems/sectSystem.js';
 import { openFamilyModal } from '../systems/familySystem.js';
@@ -279,10 +280,14 @@ G.logoutAccount = async () => {
   await G.forceReturnToLogin();
 };
 
-function setTargetZoom(z) {
-  G.cam.targetZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, z));
+function setTargetZoom(z, opts = {}) {
+  const safeZ = Number.isFinite(Number(z)) ? Number(z) : 1.0;
+  G.cam.targetZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, safeZ));
   if (zoomLbl) {
     zoomLbl.textContent = G.cam.targetZoom < 0.25 ? `${G.cam.targetZoom.toFixed(2)}×` : `${G.cam.targetZoom.toFixed(1)}×`;
+  }
+  if (!opts.skipSave && G.P && !G.networkFrozen) {
+    G.scheduleDebouncedSave?.('camera_zoom', 1500);
   }
 }
 
@@ -345,7 +350,9 @@ G.syncCompanions = () => {
 };
 
 G.shoot = (x, y, a, v, d, own, c, r = 6, lv = 1, slow = 0, extra = {}) => {
-  G.B.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, d, own, c, r, lv, slow, life: 1.5, ...extra });
+  const safeDmg = Number.isFinite(Number(d)) ? Math.max(1, Math.round(Number(d))) : 1;
+  const safeLv = Number.isFinite(Number(lv)) ? Math.max(1, Math.round(Number(lv))) : 1;
+  G.B.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, d: safeDmg, own, c, r, lv: safeLv, slow, life: 1.5, ...extra });
 };
 
 G.onEnemyKilled = (e) => {
@@ -427,10 +434,23 @@ G.clearCrimeAndAggro = () => {
 
 G.hurtEnemy = (e, rawDmg, fromComp = false, isCrit = false) => {
   // 100% spatial isolation: peaceful private maps (Gia Viên / Sơn Môn) NEVER damage overworld entities or trigger Guards!
-  if (G.inHomestead || G.inSect) return 0;
-  const atkLv = fromComp ? Math.max(1, G.P.lv - 1) : G.P.lv;
-  const d = absorbGuard(e, mitigate(rawDmg, atkLv, e));
-  e.hp -= d; e.hit = 0.14;
+  if (!e || e.dead || G.inHomestead || G.inSect) return 0;
+  // Self-heal any corrupted monster HP immediately so no mob can ever become NaN-immortal
+  if (!Number.isFinite(e.mhp) || e.mhp <= 0) {
+    e.mhp = Number.isFinite(e.maxHp) && e.maxHp > 0 ? Math.round(e.maxHp) : 100;
+  }
+  if (!Number.isFinite(e.hp)) {
+    e.hp = 0;
+    if (!e.dead) G.onEnemyKilled(e);
+    return 1;
+  }
+  const atkLv = fromComp ? Math.max(1, (G.P?.lv || 1) - 1) : (G.P?.lv || 1);
+  const mit = mitigate(rawDmg, atkLv, e);
+  const afterGuard = absorbGuard(e, mit);
+  const d = Number.isFinite(afterGuard) ? Math.max(1, Math.round(afterGuard)) : 1;
+  const nextHp = e.hp - d;
+  e.hp = Number.isFinite(nextHp) ? Math.max(0, nextHp) : 0;
+  e.hit = 0.14;
   if (G.dungeon && G.dungeon.isDungeon100 && !fromComp) {
     recordDungeonContribution(G, { userId: G.user?.id || 'local_self', playerName: G.P?.name, damageDealt: d, isKillShot: e.hp <= 0 && !!e.isFinalBoss });
   }
@@ -442,14 +462,16 @@ G.hurtEnemy = (e, rawDmg, fromComp = false, isCrit = false) => {
   }
   G.FX.push({ k: 't', x: e.x, y: e.y - 20, txt: isCrit ? `💥${d}!` : `${d}`, c: isCrit ? '#ffd54a' : '#fff', life: isCrit ? 0.9 : 0.7, m: isCrit ? 0.9 : 0.7 });
 
-  if (e.hp <= 0 && !e.dead) {
-    G.onEnemyKilled(e);
+  if (!Number.isFinite(e.hp) || e.hp <= 0) {
+    e.hp = 0;
+    if (!e.dead) G.onEnemyKilled(e);
   }
   return d;
 };
 
 G.hurtPlayer = (rawDmg, atkLv, ignoreTrib = false) => {
   const { P } = G;
+  if (!P) return;
   if (P.inv > 0 && !ignoreTrib) return;
   if (!ignoreTrib) {
     const st = getDetailedStats(P);
@@ -458,11 +480,22 @@ G.hurtPlayer = (rawDmg, atkLv, ignoreTrib = false) => {
       return;
     }
   }
-  let d = absorbGuard(P, mitigate(rawDmg, atkLv || P.lv, P));
+  const mit = mitigate(rawDmg, atkLv || P.lv || 1, P);
+  let d = absorbGuard(P, mit);
+  if (!Number.isFinite(d)) d = 1;
+  if (d <= 0) {
+    // Fully absorbed by Hộ Thể Linh Khí — show clean shield block text, NEVER "-0"!
+    if (!ignoreTrib) P.inv = 0.16;
+    audio.playHit();
+    G.FX.push({ k: 't', x: P.x, y: P.y - 22, txt: '🛡 Hộ Thể!', c: '#80deea', life: 0.65, m: 0.65 });
+    return;
+  }
   if (P.pillBuffs && P.pillBuffs.def && P.pillBuffs.def.pct > 0 && P.pillBuffs.def.t > 0) {
     d = Math.max(1, Math.round(d * (1 - Math.min(0.65, P.pillBuffs.def.pct))));
   }
-  P.hp -= d;
+  d = Number.isFinite(d) ? Math.max(1, Math.round(d)) : 1;
+  const nextHp = (Number.isFinite(P.hp) ? P.hp : (P.mhp || 100)) - d;
+  P.hp = Number.isFinite(nextHp) ? nextHp : 0;
   if (!ignoreTrib) P.inv = 0.28;
   P.med = false;
   if (P.absorbing) {
@@ -596,7 +629,9 @@ function startNewGame(soulIdx, gender, charName, targetSlot = null) {
   G.P.bag.push(makeMaterial('beast_core', 1));
 
   G.cam.cx = G.P.x; G.cam.cy = G.P.y;
-  setTargetZoom(1.0);
+  setTargetZoom(1.0, { skipSave: true });
+  G.cam.zoom = 1.0;
+  syncCompanionCommandBarUI(G);
   G.qi = 0; G.qs = 0; G.pr = 0; G.done = 0;
   G.spared = 0; G.hdDead = 0; G.hdn = 0; G.hdt = 0;
   G.wanted = 0; G.wasSafe = true; G.unlockedCities = [0];
@@ -647,15 +682,52 @@ function applyLoadedSaveData(data, forcedSlot = null) {
   G.appearance = G.appearanceIdx >= 0 ? (APPEARANCES[G.appearanceIdx] || null) : null;
   G.P = createPlayer(sanitizeEntityName(slotData.P.name || (G.user ? G.user.displayName : 'Tu Sĩ'), 'Tu Sĩ', 36));
   Object.assign(G.P, slotData.P);
+  const rt = (slotData.playerRuntimeState && typeof slotData.playerRuntimeState === 'object') ? slotData.playerRuntimeState : null;
+  if (rt) {
+    if (rt.companionMode) G.P.companionMode = rt.companionMode;
+    if (Array.isArray(rt.activeFollowingIds)) G.P.activeFollowingIds = [...rt.activeFollowingIds];
+    if (typeof rt.isMounted === 'boolean') G.P.mounted = rt.isMounted;
+    if (rt.activeMountId) G.P.activeMountId = rt.activeMountId;
+    if (typeof rt.khinhCongActive === 'boolean') {
+      G.P.khinhCongActive = rt.khinhCongActive;
+      G.P.khinhCongAlt = rt.khinhCongActive ? 28 : 0;
+    }
+    if (Number.isFinite(Number(rt.khinhCong))) G.P.khinhCong = Number(rt.khinhCong);
+    if (typeof rt.meditating === 'boolean') G.P.med = rt.meditating;
+    if (typeof rt.autoCombat === 'boolean') G.P.autoCombat = rt.autoCombat;
+    if (Array.isArray(rt.quickSlots) && rt.quickSlots.length === 4) G.P.quickSlots = [...rt.quickSlots];
+    if (Array.isArray(rt.equippedSkills) && rt.equippedSkills.length === 7) G.P.equippedSkills = [...rt.equippedSkills];
+    if (Number.isFinite(Number(rt.pot))) G.P.pot = Math.max(0, Math.round(Number(rt.pot)));
+    if (rt.pillBuffsRemaining && typeof rt.pillBuffsRemaining === 'object') {
+      G.P.pillBuffs = G.P.pillBuffs || {};
+      for (const [bk, bv] of Object.entries(rt.pillBuffsRemaining)) {
+        if (bv && Number(bv.remainingMs) > 0) {
+          G.P.pillBuffs[bk] = { ...bv, t: Number(bv.remainingMs) / 1000 };
+        }
+      }
+    }
+    if (Number.isFinite(Number(rt.uiScale))) {
+      applyUiScale(Number(rt.uiScale));
+    }
+    if (rt.hudFlags && typeof rt.hudFlags === 'object') {
+      G.compactAllyFx = !!rt.hudFlags.compactAllyFx;
+      G.pkMode = rt.hudFlags.pkMode || 'peace';
+    }
+  }
   ensureSkillLoadout(G.P, G.sp);
   recalcStats(G.P);
+  if (rt && Number.isFinite(Number(rt.hp))) G.P.hp = Math.max(1, Math.min(G.P.mhp, Math.round(Number(rt.hp))));
+  if (rt && Number.isFinite(Number(rt.mp))) G.P.mp = Math.max(0, Math.min(G.P.mmp, Math.round(Number(rt.mp))));
   G.cam.cx = G.P.x; G.cam.cy = G.P.y;
-  setTargetZoom(1.0);
+  const restoredZoom = (rt && Number.isFinite(Number(rt.cameraZoom))) ? Number(rt.cameraZoom) : 1.0;
+  setTargetZoom(restoredZoom, { skipSave: true });
+  G.cam.zoom = G.cam.targetZoom;
   G.qi = slotData.qi ?? 0; G.qs = slotData.qs ?? 0; G.pr = slotData.pr ?? 0; G.done = slotData.done ?? 0;
   G.spared = slotData.spared ?? 0; G.hdDead = slotData.hdDead ?? 0; G.hdn = slotData.hdn ?? 0;
   G.compTNUnlocked = !!slotData.compTNUnlocked;
   G.compHDUnlocked = !!slotData.compHDUnlocked;
-  G.compMode = slotData.compMode || 'follow';
+  G.compMode = G.P.companionMode || slotData.compMode || 'follow';
+  G.P.companionMode = G.compMode;
   G.sideActive = slotData.sideActive || [];
   G.sideDone = slotData.sideDone || [];
   G.dungeonsCleared = slotData.dungeonsCleared || {}; G.hiddenDungeonsCleared = slotData.hiddenDungeonsCleared || {}; G.thunderPillarsLit = Array.isArray(slotData.thunderPillarsLit) ? slotData.thunderPillarsLit : []; G.portalStates = (slotData.portalStates && typeof slotData.portalStates === 'object') ? slotData.portalStates : {}; ensurePortalStates(G); G.inCelestialRealm = false; G.inHomestead = false;
@@ -673,12 +745,18 @@ function applyLoadedSaveData(data, forcedSlot = null) {
   G.tribulation = createTribulationState();
   G.stall = createStallState();
   G.arena = createArenaState();
-  G.fishing = null; G.activeDuel = null; G.pendingNpcInteract = null; G.pkMode = 'peace'; G.partyMembers = [];
+  G.fishing = null; G.activeDuel = null; G.pendingNpcInteract = null;
+  if (!rt?.hudFlags?.pkMode) G.pkMode = 'peace';
+  G.partyMembers = [];
+  // Self-Healing Validation BEFORE first gameplay frame: strip any ghost/non-personal disciples while keeping valid Personal Disciples & Children!
+  sanitizeFollowingCompanionsOnLoad(G);
   spawnInitialWorld();
   resetPublicChatSession();
   resetDungeonBannerSession();
   privateChatService.hydrateOnLogin(G).catch(() => {});
   G.syncCompanions();
+  syncCompanionCommandBarUI(G);
+  syncQuickUseBar(G, true);
   ov.hidden = true;
   ov.classList.remove('bag-mode', 'xianxia-modal');
 }
@@ -1271,7 +1349,13 @@ function handleAction(k, extraAim = null) {
   }
   else if (k === 'mount') { if (G.P.khinhCongActive) toggleKhinhCong(G, false); toggleMount(G); }
   else if (k === 'khinhcong') toggleKhinhCong(G);
-  else if (k === 'm') { if (G.P.khinhCongActive) { toggleKhinhCong(G); if (G.P.khinhCongActive) return; } if (G.P.mounted) { toggleMount(G); if (G.P.mounted) return; } G.P.med = !G.P.med; G.P.absorbing = null; }
+  else if (k === 'm') {
+    if (G.P.khinhCongActive) { toggleKhinhCong(G); if (G.P.khinhCongActive) return; }
+    if (G.P.mounted) { toggleMount(G); if (G.P.mounted) return; }
+    G.P.med = !G.P.med;
+    G.P.absorbing = null;
+    G.scheduleDebouncedSave?.('meditation_toggle', 1500);
+  }
   else if (k === 'u') attemptBreakthrough(G);
   else if (k === 'p') usePotion(G);
   else if (k.startsWith('s')) {
@@ -1687,6 +1771,22 @@ function update(dt) {
   const freezeOverworldEntities = inHs || inSc;
   if (!freezeOverworldEntities) for (const e of G.E) {
     if (e.dead) continue;
+    if (!Number.isFinite(e.hp) || e.hp <= 0) {
+      e.hp = 0;
+      G.onEnemyKilled(e);
+      continue;
+    }
+    if (e.armorBreak > 0) e.armorBreak = Math.max(0, e.armorBreak - dt);
+    if (e.bleedTimer > 0) {
+      e.bleedTimer = Math.max(0, e.bleedTimer - dt);
+      e._bleedAcc = (e._bleedAcc || 0) + dt;
+      if (e._bleedAcc >= 1.0) {
+        e._bleedAcc = 0;
+        const bDmg = Number.isFinite(Number(e.bleedDmg)) ? Math.max(1, Math.round(Number(e.bleedDmg))) : 1;
+        G.hurtEnemy(e, bDmg, true, false);
+        if (e.dead) continue;
+      }
+    }
     if (e.rooted > 0) e.rooted = Math.max(0, e.rooted - dt);
     const dxP = P.x - e.x;
     const dyP = P.y - e.y;

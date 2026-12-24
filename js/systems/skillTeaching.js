@@ -135,9 +135,15 @@ export function gainSkillMastery(unit, skillId, xp = 12) {
 // Execute a learned skill in REAL combat with distinct VFX!
 export function castLearnedSkillInCombat(G, fighter, target, skill) {
   if (!G || !fighter || !skill) return false;
-  const mastery = getMasteryTier(skill.masteryXp || 0);
-  const baseAtk = Math.max(18, (fighter.atk || (18 + (fighter.lv || 10) * 3.5)));
-  const dmg = Math.round(baseAtk * (skill.dmgMult || 1.6) * mastery.mult);
+  const mastery = getMasteryTier(Number(skill.masteryXp) || 0);
+  const fLv = Number.isFinite(Number(fighter.lv)) ? Math.max(1, Number(fighter.lv)) : 10;
+  const rawAtk = Number(fighter.atk);
+  const baseAtk = Math.max(18, Number.isFinite(rawAtk) && rawAtk > 0 ? rawAtk : (18 + fLv * 3.5));
+  const rawMult = Number(skill.dmgMult ?? skill.d);
+  const dmgMult = Number.isFinite(rawMult) && rawMult > 0 ? rawMult : 1.6;
+  const mMult = Number.isFinite(Number(mastery?.mult)) ? Number(mastery.mult) : 1.0;
+  const rawDmg = Math.round(baseAtk * dmgMult * mMult);
+  const dmg = Number.isFinite(rawDmg) ? Math.max(1, rawDmg) : 18;
   const col = skill.color || '#ffd54f';
 
   if (skill.type === 'heal') {
