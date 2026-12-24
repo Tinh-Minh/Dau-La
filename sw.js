@@ -3,8 +3,8 @@
 // - version.json & config/live-release.json ALWAYS bypass cache (no-store) for instant OTA detection.
 // - HTML/JS/CSS use network-first; streamed sprites use cache-first.
 
-const SHELL_CACHE = 'dtdl-shell-v17';
-const RUNTIME_CACHE = 'dtdl-runtime-v11';
+const SHELL_CACHE = 'dtdl-shell-v18';
+const RUNTIME_CACHE = 'dtdl-runtime-v12';
 const SHELL_FILES = [
   './',
   './index.html',

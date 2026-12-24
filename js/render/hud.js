@@ -7,7 +7,7 @@ import { CELESTIAL_W, CELESTIAL_H, CELESTIAL_ISLANDS } from '../systems/celestia
 import { MAIN_QUESTS } from '../config/quests.js';
 import { NPCS, REGIONS, SEA_ISLETS, WATERS, RIVERS, RIVER_BRIDGES, ROADS, PORTALS } from '../config/worldData.js';
 import { getActiveEnvState } from '../systems/biomeWeather.js';
-import { getAllOpenWorldSects, isSectShieldActive } from '../systems/openWorldSect.js';
+import { getAllOpenWorldSects, isSectShieldActive, getSectBounds } from '../systems/openWorldSect.js';
 import { getVisibleRemotePlayers } from '../services/realtimeMultiplayer.js';
 import { guardMax, computeDaoHanh } from '../entities/player.js';
 import { getQuestObjective } from '../systems/story.js';
@@ -397,23 +397,24 @@ function drawPlayerRadarMinimap(ctx, G, innerX, innerY, innerW, innerH, now, obj
       ctx.fill();
     }
 
-    // Upgrade 2: Open-World Sect Territories on Radar Minimap (flashing swords if under siege!)
+    // 4-Tier Open-World Sect Compound on Radar Minimap (rectangular terraced footprint + flashing swords if under siege!)
     for (const s of getAllOpenWorldSects()) {
-      if (s.center_x + s.radius < vLeft || s.center_x - s.radius > vRight || s.center_y + s.radius < vTop || s.center_y - s.radius > vBottom) continue;
-      const sx = toX(s.center_x), sy = toY(s.center_y), sr = Math.max(4, s.radius * scale);
+      const b = getSectBounds(s);
+      if (b.right < vLeft || b.left > vRight || b.bottom < vTop || b.top > vBottom) continue;
+      const rx = toX(b.left), ry = toY(b.top);
+      const rw = Math.max(8, b.w * scale), rh = Math.max(10, b.h * scale);
+      const sx = toX(s.center_x), sy = toY(s.center_y);
       const underSiege = !!(s.capturer_user_id || s.gate_hp < s.gate_max_hp || s.siege_vulnerable);
       ctx.save();
-      ctx.fillStyle = underSiege ? 'rgba(239, 68, 68, 0.28)' : 'rgba(245, 196, 81, 0.24)';
+      ctx.fillStyle = underSiege ? 'rgba(239, 68, 68, 0.30)' : 'rgba(245, 196, 81, 0.28)';
       ctx.strokeStyle = underSiege && Math.sin(now * 8) > 0 ? '#ef4444' : '#f5c451';
       ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.arc(sx, sy, sr, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
+      ctx.fillRect(rx, ry, rw, rh);
+      ctx.strokeRect(rx, ry, rw, rh);
       ctx.fillStyle = underSiege ? '#ff5252' : '#fde047';
       ctx.font = '800 8px system-ui, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(underSiege ? '⚔' : '🚩', sx, sy + 3);
+      ctx.fillText(underSiege ? '⚔' : '🏯', sx, sy + 3);
       ctx.restore();
     }
 

@@ -167,6 +167,9 @@ const SPRITE_KEYS = [
   'prop_mountain_pavilion', 'prop_snow_cabin', 'ambient_yellow_dog', 'ambient_chicken_flock',
   // 100 Timed-Portal Dungeons & 3-Tier Reward Chests (v1.8.8 — 5 PNGs)
   'portal_dungeon_open', 'portal_dungeon_closed', 'chest_reward_divine', 'chest_reward_elite', 'chest_reward_basic',
+  // 4-Tier Open-World Sect Compound Architecture (v1.8.9 — 6 PNGs)
+  'sect_grand_gate', 'sect_disciple_dorm', 'sect_elder_pavilion',
+  'sect_master_palace', 'sect_library_pavilion', 'sect_stone_stairs',
 ];
 
 export const WALK_SHEET_MAP = {
@@ -308,6 +311,8 @@ const CORE_EXACT = new Set([
   'prop_fish_trap', 'prop_mossy_bank_rock', 'prop_mountain_cliff_tier', 'prop_ruin_stone_arch',
   'prop_mountain_pavilion', 'prop_snow_cabin', 'ambient_yellow_dog', 'ambient_chicken_flock',
   'portal_dungeon_open', 'portal_dungeon_closed', 'chest_reward_divine', 'chest_reward_elite', 'chest_reward_basic',
+  'sect_grand_gate', 'sect_disciple_dorm', 'sect_elder_pavilion',
+  'sect_master_palace', 'sect_library_pavilion', 'sect_stone_stairs',
   'beast_green_wolf', 'beast_spirit_deer', 'beast_silver_wolf_king',
   'boss_como',
 ]);

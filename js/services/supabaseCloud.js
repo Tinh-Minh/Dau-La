@@ -759,9 +759,21 @@ export function initSupabaseCloud() {
     }).catch(() => {});
   });
   setOpenWorldSectTransport({
+    isSchemaReady: () => _openWorldSectsSchemaReady,
     async fetchAllSects() {
-      if (!_openWorldSectsSchemaReady) return [];
+      // CRITICAL ANTI-VANISH FIX: return null (NOT []) when schema marker is not yet ready so client NEVER wipes local/cached sects!
+      if (!_openWorldSectsSchemaReady) return null;
       return sbFetch('/rest/v1/open_world_sects?select=*&order=created_at.asc&limit=100', { timeoutMs: 5500 });
+    },
+    async getMySectStatus() {
+      if (!_openWorldSectsSchemaReady) return null;
+      const token = getCloudToken();
+      if (!token) return null;
+      return sbFetch('/rest/v1/rpc/rpc_sect_get_my_status', {
+        method: 'POST',
+        timeoutMs: 5500,
+        body: { p_token: token },
+      });
     },
     async claimLand({ sectName, zoneId, centerX, centerY, radius }) {
       if (!_openWorldSectsSchemaReady) return null;
@@ -770,6 +782,24 @@ export function initSupabaseCloud() {
       return sbFetch('/rest/v1/rpc/rpc_sect_claim_land', {
         method: 'POST',
         body: { p_sect_name: sectName, p_zone_id: zoneId, p_center_x: centerX, p_center_y: centerY, p_radius: radius, p_token: token },
+      });
+    },
+    async assignRole({ sectId, targetUserId, role }) {
+      if (!_openWorldSectsSchemaReady) return null;
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'NO_TOKEN', error: 'Chưa đăng nhập.' };
+      return sbFetch('/rest/v1/rpc/rpc_sect_assign_role', {
+        method: 'POST',
+        body: { p_sect_id: sectId, p_target_user_id: targetUserId, p_role: role, p_token: token },
+      });
+    },
+    async setAssembly({ sectId, open }) {
+      if (!_openWorldSectsSchemaReady) return null;
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'NO_TOKEN', error: 'Chưa đăng nhập.' };
+      return sbFetch('/rest/v1/rpc/rpc_sect_set_assembly', {
+        method: 'POST',
+        body: { p_sect_id: sectId, p_open: !!open, p_token: token },
       });
     },
     async upgradeTerritory({ sectId, upgradeType }) {
