@@ -289,6 +289,7 @@ export function bindInput(cv, getSize, handlers) {
       return;
     }
 
+    if (typeof window !== 'undefined' && window.__DTDL_SESSION_KICKED__) return;
     if (handlers.onCanvasTap && handlers.onCanvasTap(q)) return;
 
     // PC Mode: Left-click on canvas fires normal attack toward mouse cursor!
@@ -339,6 +340,9 @@ export function bindInput(cv, getSize, handlers) {
     },
     getMouseScreen: () => mouse,
     getMoveVec: () => {
+      if (typeof window !== 'undefined' && window.__DTDL_SESSION_KICKED__) {
+        return { dx: 0, dy: 0, mag: 0 };
+      }
       let dx = (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0);
       let dy = (keys.s || keys.arrowdown ? 1 : 0) - (keys.w || keys.arrowup ? 1 : 0);
       if (joy) { dx = joy.x; dy = joy.y; }

@@ -17,18 +17,29 @@ import { setDungeon100Transport } from '../systems/dungeonPortalScheduler.js';
 export const SUPABASE_URL = 'https://iogyrqqdibtstzsltgny.supabase.co';
 export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_hu6lZzwXiOQ8IFvlGyB84g_DrvtFnDy';
 
-// STRICT RAM-ONLY AUTH TOKEN STORAGE (Per-tab JS heap only — NEVER persisted to localStorage/sessionStorage/cookies)
+// STRICT RAM-ONLY AUTH & SESSION TOKEN STORAGE (Per-tab JS heap only — NEVER persisted to localStorage/sessionStorage/cookies)
 let _ramCloudToken = '';
 let _ramCloudTokenOwner = null;
+let _ramActiveSessionToken = '';
+let _globalSessionReplacedHandler = null;
 
 let _chatBroadcastHook = null;
 let _openWorldSectsSchemaReady = false;
 let _dungeons100SchemaReady = false;
 let _privateMessagesSchemaReady = false;
 let _worldClockSchemaReady = false;
-let _sessionCheckSchemaReady = false;
+let _sessionCheckSchemaReady = true; // Migration 010 live on Supabase
 export function setChatRealtimeBroadcaster(fn) {
   _chatBroadcastHook = typeof fn === 'function' ? fn : null;
+}
+export function setGlobalSessionReplacedHandler(fn) {
+  _globalSessionReplacedHandler = typeof fn === 'function' ? fn : null;
+}
+export function getActiveSessionToken() {
+  return _ramActiveSessionToken || '';
+}
+export function setActiveSessionToken(token) {
+  _ramActiveSessionToken = token ? String(token) : '';
 }
 
 const cloudState = {
@@ -47,6 +58,7 @@ function setCloudToken(token, _ignoredRemember = false, ownerUserId = null) {
   if (!token) {
     _ramCloudToken = '';
     _ramCloudTokenOwner = null;
+    _ramActiveSessionToken = '';
   } else {
     _ramCloudToken = String(token);
     _ramCloudTokenOwner = ownerUserId ? String(ownerUserId) : null;
@@ -78,7 +90,20 @@ async function sbFetch(path, { method = 'GET', body = null, timeoutMs = 6500, ke
     const text = await res.text();
     cloudState.connected = true;
     cloudState.lastError = null;
-    return text ? JSON.parse(text) : null;
+    const parsed = text ? JSON.parse(text) : null;
+    // LAYER 3 — Global API Session Interceptor: ANY RPC returning SESSION_REPLACED immediately triggers hard kick!
+    if (
+      parsed &&
+      typeof parsed === 'object' &&
+      !Array.isArray(parsed) &&
+      (parsed.error === 'SESSION_REPLACED' || parsed.code === 'SESSION_REPLACED') &&
+      _globalSessionReplacedHandler
+    ) {
+      try {
+        _globalSessionReplacedHandler(parsed.message || 'Tài khoản đã được đăng nhập ở thiết bị khác');
+      } catch { /* ignore */ }
+    }
+    return parsed;
   } catch (err) {
     cloudState.lastError = String(err?.message || err);
     throw err;
@@ -342,6 +367,7 @@ export const HybridSupabaseMarketAdapter = {
             body: {
               p_token: token,
               p_listing_id: payload.listingId,
+              p_session_token: getActiveSessionToken() || null,
             },
           });
           if (safeRes) return safeRes;
@@ -639,7 +665,7 @@ export async function pullCloudWorldRegistryIntoLocal() {
         _worldClockSchemaReady = true;
         continue;
       }
-      if (r.category === 'system_schema' && r.item_id === 'nro_session_check') {
+      if (r.category === 'system_schema' && (r.item_id === 'nro_session_check' || r.item_id === 'strict_single_device')) {
         _sessionCheckSchemaReady = true;
         continue;
       }
@@ -708,41 +734,33 @@ export function initSupabaseCloud() {
     async claimSession(deviceInfo = '') {
       const token = getCloudToken();
       if (!token) return { ok: false, code: 'NO_TOKEN' };
-      return sbFetch('/rest/v1/rpc/claim_game_session', {
+      const res = await sbFetch('/rest/v1/rpc/claim_game_session', {
         method: 'POST',
         body: { p_device_info: deviceInfo, p_token: token },
       });
+      if (res && res.ok && res.session_token) {
+        setActiveSessionToken(res.session_token);
+      }
+      return res;
     },
     async checkSession(sessionToken) {
       const token = getCloudToken();
-      if (!token) return { ok: false, valid: false, code: 'UNAUTHORIZED' };
-      const runFallbackCheck = async () => {
-        const loadRes = await sbFetch('/rest/v1/rpc/rpc_load_game', {
-          method: 'POST',
-          timeoutMs: 5000,
-          body: { p_token: token },
-        });
-        if (loadRes && loadRes.ok) {
-          return { ok: true, valid: true, payload: loadRes.payload || null, fallbackCheck: true };
-        }
-        return { ok: false, valid: false, code: 'UNAUTHORIZED' };
-      };
-      if (!_sessionCheckSchemaReady) {
-        return runFallbackCheck();
+      if (!token) return { ok: false, valid: false, code: 'UNAUTHORIZED', error: 'SESSION_REPLACED' };
+      if (!sessionToken) return { ok: false, valid: false, code: 'SESSION_REPLACED', error: 'SESSION_REPLACED', message: 'Tài khoản đã được đăng nhập ở thiết bị khác' };
+      const res = await sbFetch('/rest/v1/rpc/rpc_verify_active_session', {
+        method: 'POST',
+        timeoutMs: 5000,
+        body: { p_token: token, p_session_token: sessionToken },
+      });
+      if (res && res.ok && (res.status === 'ACTIVE' || res.valid === true)) {
+        return {
+          ok: true,
+          valid: true,
+          status: 'ACTIVE',
+          save_revision: res.save_revision,
+        };
       }
-      try {
-        return await sbFetch('/rest/v1/rpc/check_game_session', {
-          method: 'POST',
-          timeoutMs: 5000,
-          body: { p_session_token: sessionToken, p_token: token },
-        });
-      } catch (err) {
-        if (err && err.status === 404) {
-          _sessionCheckSchemaReady = false;
-          return runFallbackCheck();
-        }
-        throw err;
-      }
+      return res || { ok: false, valid: false, code: 'SESSION_REPLACED', error: 'SESSION_REPLACED', message: 'Tài khoản đã được đăng nhập ở thiết bị khác' };
     },
     async smartSave({ sessionToken, expectedRevision, isMilestone, milestoneReason, payload, keepalive = false }) {
       const token = getCloudToken();

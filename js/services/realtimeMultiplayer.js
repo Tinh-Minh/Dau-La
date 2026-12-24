@@ -36,11 +36,19 @@ const IDLE_HEARTBEAT_POS_MS = 2200;
 const STALE_PLAYER_MS = 22000;
 const PHX_HEARTBEAT_MS = 20000;
 const BG_WORKER_TICK_MS = 2000;
+const SESSION_WORKER_VERIFY_MS = 5000; // 5-second backup single-device verification heartbeat inside Web Worker
 
 let ws = null;
 let joinRef = 1;
 let msgRef = 1;
 let joined = false;
+let sessionLockTopic = null;
+let sessionLockJoined = false;
+let sessionLockJoinRef = 0;
+let _pendingSessionClaim = null; // { userId, newSessionToken }
+let _onSessionClaimedHandler = null;
+let _onSessionHeartbeatHandler = null;
+let lastSessionVerifyAt = 0;
 let hbTimer = null;
 let bgWorker = null;
 let bgWorkerUrl = null;
@@ -58,11 +66,77 @@ const _pendingDmBroadcasts = [];
 export const realtimeState = {
   connected: false,
   joined: false,
+  sessionLockJoined: false,
+  sessionLockChannel: null,
   onlineCount: 1,
   lastError: null,
   channel: CHANNEL_TOPIC,
   workerHeartbeatActive: false,
 };
+
+export function setSessionLockHandlers({ onSessionClaimed, onSessionHeartbeat } = {}) {
+  if (typeof onSessionClaimed === 'function') _onSessionClaimedHandler = onSessionClaimed;
+  if (typeof onSessionHeartbeat === 'function') _onSessionHeartbeatHandler = onSessionHeartbeat;
+}
+
+function getSessionLockTopicForUser(userId) {
+  if (!userId) return null;
+  const clean = String(userId).trim();
+  if (!clean || clean === 'guest_offline' || clean.startsWith('guest_')) return null;
+  return `realtime:session_lock:${clean}`;
+}
+
+function flushPendingSessionClaim() {
+  if (!_pendingSessionClaim || !ws || ws.readyState !== 1) return false;
+  const targetTopic = getSessionLockTopicForUser(_pendingSessionClaim.userId);
+  if (!targetTopic || sessionLockTopic !== targetTopic || !sessionLockJoined) return false;
+  const payload = _pendingSessionClaim;
+  _pendingSessionClaim = null;
+  return sendFrame(sessionLockTopic, 'broadcast', {
+    type: 'broadcast',
+    event: 'SESSION_CLAIMED',
+    payload: {
+      user_id: String(payload.userId),
+      new_session_token: String(payload.newSessionToken),
+      ts: Date.now(),
+    },
+  });
+}
+
+function joinSessionLockChannel(userId) {
+  const topic = getSessionLockTopicForUser(userId);
+  if (!topic || !ws || ws.readyState !== 1) return false;
+  if (sessionLockTopic === topic && sessionLockJoined) {
+    flushPendingSessionClaim();
+    return true;
+  }
+  sessionLockTopic = topic;
+  sessionLockJoined = false;
+  realtimeState.sessionLockJoined = false;
+  realtimeState.sessionLockChannel = topic;
+  sessionLockJoinRef = ++joinRef;
+  return sendFrame(topic, 'phx_join', {
+    config: {
+      broadcast: { ack: false, self: false },
+    },
+  }, nextRef(), sessionLockJoinRef);
+}
+
+export function announceSessionClaimed(userId, newSessionToken) {
+  if (!userId || !newSessionToken) return false;
+  _pendingSessionClaim = { userId: String(userId), newSessionToken: String(newSessionToken) };
+  if (ws && ws.readyState === 1) {
+    const targetTopic = getSessionLockTopicForUser(userId);
+    if (sessionLockTopic === targetTopic && sessionLockJoined) {
+      return flushPendingSessionClaim();
+    }
+    return joinSessionLockChannel(userId);
+  }
+  if (activeG && !manuallyClosed) {
+    connectSocket(activeG);
+  }
+  return true;
+}
 
 function getSelfId(G) {
   if (G?.user?.id) return String(G.user.id);
@@ -564,7 +638,20 @@ export function findRemotePlayerAt(G, wx, wy, hitR = 32) {
 }
 
 function runBackgroundHeartbeatTick() {
+  if (manuallyClosed) return;
+  if (typeof window !== 'undefined' && window.__DTDL_SESSION_KICKED__) {
+    stopBackgroundHeartbeatWorker();
+    return;
+  }
   bgTickCount += 1;
+  const now = Date.now();
+  // 0) LAYER 2 — Guaranteed 5-second Single-Device Session Verification inside Web Worker (immune to tab throttling!)
+  if (activeG && activeG.P && !activeG.networkFrozen && _onSessionHeartbeatHandler) {
+    if (now - lastSessionVerifyAt >= SESSION_WORKER_VERIFY_MS) {
+      lastSessionVerifyAt = now;
+      try { _onSessionHeartbeatHandler(activeG); } catch { /* ignore */ }
+    }
+  }
   // 1) Reconnect automatically if WebSocket dropped while backgrounded
   if (!manuallyClosed && (!ws || ws.readyState === 3)) {
     if (activeG) connectSocket(activeG);
@@ -576,7 +663,6 @@ function runBackgroundHeartbeatTick() {
   }
   // 3) Send player position presence heartbeat every 2s EVEN WHEN TAB IS HIDDEN (defeats rAF freeze!)
   if (joined && activeG && activeG.P) {
-    const now = Date.now();
     if (now - lastBroadcastAt >= IDLE_HEARTBEAT_POS_MS - 250) {
       const snap = buildSelfSnapshot(activeG);
       if (snap) {
@@ -657,12 +743,24 @@ function connectSocket(G) {
       },
     }, nextRef(), joinRef);
 
+    // LAYER 1 — Subscribe to private per-account session lock channel: realtime:session_lock:<user_id>
+    const lockUid = _pendingSessionClaim?.userId || (activeG?.user?.id || G?.user?.id);
+    if (lockUid) {
+      joinSessionLockChannel(lockUid);
+    }
+
     startBackgroundHeartbeatWorker();
   };
 
   ws.onmessage = (ev) => {
     try {
       const msg = JSON.parse(ev.data);
+      if (msg.event === 'phx_reply' && sessionLockTopic && msg.topic === sessionLockTopic && msg.payload?.status === 'ok') {
+        sessionLockJoined = true;
+        realtimeState.sessionLockJoined = true;
+        flushPendingSessionClaim();
+        return;
+      }
       if (msg.event === 'phx_reply' && msg.topic === CHANNEL_TOPIC && msg.payload?.status === 'ok') {
         joined = true;
         realtimeState.joined = true;
@@ -676,6 +774,16 @@ function connectSocket(G) {
         while (_pendingDmBroadcasts.length > 0) {
           const pending = _pendingDmBroadcasts.shift();
           broadcastGameEvent('private_dm', pending);
+        }
+        return;
+      }
+      if (msg.event === 'broadcast' && sessionLockTopic && msg.topic === sessionLockTopic && msg.payload) {
+        const subEvt = msg.payload.event;
+        const subData = msg.payload.payload || {};
+        if (subEvt === 'SESSION_CLAIMED' && subData.new_session_token && _onSessionClaimedHandler) {
+          try {
+            _onSessionClaimedHandler(subData.new_session_token, subData);
+          } catch { /* ignore */ }
         }
         return;
       }
@@ -703,7 +811,9 @@ function connectSocket(G) {
   ws.onclose = () => {
     realtimeState.connected = false;
     realtimeState.joined = false;
+    realtimeState.sessionLockJoined = false;
     joined = false;
+    sessionLockJoined = false;
     if (!manuallyClosed) scheduleReconnect(G);
   };
 }
@@ -754,8 +864,13 @@ export function stopRealtimeMultiplayer() {
     ws = null;
   }
   joined = false;
+  sessionLockJoined = false;
+  sessionLockTopic = null;
+  _pendingSessionClaim = null;
   realtimeState.connected = false;
   realtimeState.joined = false;
+  realtimeState.sessionLockJoined = false;
+  realtimeState.sessionLockChannel = null;
 }
 
 export function updateRealtimeMultiplayer(G, dt) {

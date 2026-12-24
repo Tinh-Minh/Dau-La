@@ -15,9 +15,12 @@ import { escapeHtml } from './sanitize.js';
 
 export const PERIODIC_CLOUD_SAVE_MS = 50_000; // Beat 1: 50s periodic silent sync (45–60s NRO spec)
 export const STAT_DEBOUNCE_MS = 2_000;        // Beat 2: 2s burst debounce for stat/skill changes
-export const SESSION_HEARTBEAT_MS = 25_000;   // Periodic online session validity check
+export const SESSION_HEARTBEAT_MS = 5_000;    // Layer 2: 5s backup single-device session verification
 export const MAX_BACKUP_SLOTS = 3;            // Server-side admin rotating backup slots (hidden from player UI)
 export const MAX_RECONNECT_ATTEMPTS = 5;
+
+let _kickKeyBlocker = null;
+let _verifyInFlight = false;
 
 const state = {
   userId: null,
@@ -53,6 +56,7 @@ const state = {
 let rpcTransport = null; // Injected by supabaseCloud.js (or unit tests)
 let uiHandlers = {
   onSessionReplaced: null,
+  onSessionClaimedSuccess: null,
   onDisconnected: null,
   onReconnected: null,
   onFreezeGameplay: null,
@@ -60,6 +64,10 @@ let uiHandlers = {
   onApplyPayload: null,
   onReturnToLogin: null,
 };
+
+export function getActiveSessionToken() {
+  return state.sessionToken || '';
+}
 
 export function setSmartSaveRpcTransport(transport) {
   rpcTransport = transport;
@@ -77,6 +85,12 @@ export function syncKnownServerRevision(rev) {
 }
 
 export function clearDisconnectOverlays() {
+  if (typeof window !== 'undefined' && _kickKeyBlocker) {
+    window.removeEventListener('keydown', _kickKeyBlocker, true);
+    window.removeEventListener('keyup', _kickKeyBlocker, true);
+    window.removeEventListener('keypress', _kickKeyBlocker, true);
+    _kickKeyBlocker = null;
+  }
   if (typeof document === 'undefined') return;
   const d1 = document.getElementById('nroDisconnectOverlay');
   if (d1) d1.remove();
@@ -87,6 +101,8 @@ export function clearDisconnectOverlays() {
 export function resetSmartSaveState() {
   if (state.debounceTimer) { clearTimeout(state.debounceTimer); state.debounceTimer = null; }
   if (state.reconnectTimer) { clearTimeout(state.reconnectTimer); state.reconnectTimer = null; }
+  _verifyInFlight = false;
+  if (typeof window !== 'undefined') window.__DTDL_SESSION_KICKED__ = false;
   state.userId = null;
   state.isCloudUser = false;
   state.sessionToken = null;
@@ -160,6 +176,7 @@ export async function claimCloudSessionForUser(user, deviceInfo = '') {
   state.retryAfterUntil = 0;
   state.consecutiveErrors = 0;
   state.lastError = null;
+  if (typeof window !== 'undefined') window.__DTDL_SESSION_KICKED__ = false;
   clearDisconnectOverlays();
 
   const dev = deviceInfo || (typeof navigator !== 'undefined' ? (navigator.userAgent || '').slice(0, 96) : 'node');
@@ -170,9 +187,13 @@ export async function claimCloudSessionForUser(user, deviceInfo = '') {
       state.saveRevision = Number(res.save_revision ?? 1);
       state.lastCloudSaveAt = res.last_cloud_save_at ? new Date(res.last_cloud_save_at).getTime() : 0;
       state.syncStatus = 'cloud_synced';
+      if (uiHandlers.onSessionClaimedSuccess) {
+        try { uiHandlers.onSessionClaimedSuccess(user.id, state.sessionToken); } catch { /* ignore */ }
+      }
       return {
         ok: true,
         mode: 'cloud',
+        userId: user.id,
         sessionToken: state.sessionToken,
         saveRevision: state.saveRevision,
         payload: res.payload || null,
@@ -281,11 +302,11 @@ async function executeSingleCloudSave(G, { isMilestone = false, reason = 'period
       return { ok: true, saveRevision: state.saveRevision, backedUp: !!res.backed_up };
     }
 
-    const code = res?.code || 'CLOUD_ERROR';
+    const code = res?.code || res?.error || 'CLOUD_ERROR';
 
     // PHA 3: Instant NRO Kick on SESSION_REPLACED / UNAUTHORIZED (Hard-freeze + force Login!)
-    if (code === 'SESSION_REPLACED' || code === 'UNAUTHORIZED') {
-      triggerSessionReplacedKick(G, res?.error);
+    if (code === 'SESSION_REPLACED' || res?.error === 'SESSION_REPLACED' || code === 'UNAUTHORIZED') {
+      forceKickSessionReplaced(G, res?.message || res?.error);
       return { ok: false, code: 'SESSION_REPLACED' };
     }
 
@@ -457,10 +478,20 @@ export function flushOnLeaveSave(G) {
   return saveNowMilestone(G, 'tab_hide', { keepalive: true });
 }
 
-// Beat 3 Return + Heartbeat: verify session_token & resync latest save_revision smoothly
-export async function verifyAndResyncSession(G) {
+// Layer 1 Instant Push Verification: when Realtime channel `session_lock:<user_id>` receives
+// a different `new_session_token`, verify immediately against PostgreSQL `rpc_verify_active_session`
+// (anti-spoof!) so Device 1 is kicked in < 1 second without ever trusting an unverified broadcast.
+export async function handleIncomingSessionClaimedPush(G, incomingSessionToken) {
+  if (!G || !G.P || state.sessionLocked || !state.sessionToken || !incomingSessionToken) return { skipped: true };
+  if (String(incomingSessionToken) === String(state.sessionToken)) return { skipped: true, self: true };
+  return verifyAndResyncSession(G, { bypassInFlight: true });
+}
+
+// Beat 3 Return + 5s Web Worker Heartbeat + Realtime Push Server Check
+export async function verifyAndResyncSession(G, opts = {}) {
   if (!G || !G.P || !G.user || G.user.isGuest) return { skipped: true };
   if (!state.isCloudUser || !rpcTransport || !state.sessionToken || state.sessionLocked) return { skipped: true };
+  if (_verifyInFlight && !opts.bypassInFlight) return { skipped: true, inFlight: true };
 
   const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
   if (!isOnline) {
@@ -473,19 +504,20 @@ export async function verifyAndResyncSession(G) {
     return { ok: true, skipped: true };
   }
 
+  _verifyInFlight = true;
   try {
     const res = await rpcTransport.checkSession(state.sessionToken);
-    if (res && (res.code === 'SESSION_REPLACED' || res.code === 'UNAUTHORIZED')) {
-      triggerSessionReplacedKick(G, res.error);
-      return { ok: false, code: 'SESSION_REPLACED' };
+    if (res && (res.error === 'SESSION_REPLACED' || res.code === 'SESSION_REPLACED' || res.code === 'UNAUTHORIZED')) {
+      forceKickSessionReplaced(G, res.message || res.error);
+      return { ok: false, code: 'SESSION_REPLACED', error: 'SESSION_REPLACED' };
     }
-    if (res && res.ok && res.valid) {
+    if (res && res.ok && (res.valid || res.status === 'ACTIVE')) {
       state.consecutiveErrors = 0;
       if (Number.isFinite(Number(res.save_revision))) {
         state.saveRevision = Math.max(state.saveRevision, Number(res.save_revision));
       }
       state.keepalivePendingResync = false;
-      return { ok: true, valid: true, saveRevision: state.saveRevision, payload: res.payload || null };
+      return { ok: true, valid: true, status: 'ACTIVE', saveRevision: state.saveRevision, payload: res.payload || null };
     }
     return { ok: false, code: res?.code || 'CHECK_FAILED' };
   } catch {
@@ -494,6 +526,8 @@ export async function verifyAndResyncSession(G) {
       triggerOfflineDisconnectFreeze(G, 'Mất kết nối tới máy chủ — Vui lòng kiểm tra đường truyền mạng');
     }
     return { ok: false, code: 'NETWORK_ERROR' };
+  } finally {
+    _verifyInFlight = false;
   }
 }
 
@@ -515,7 +549,7 @@ function mountBlockingNroModal(id, title, bodyHtml, actionsHtml, onBind) {
   el.className = 'ui-page-backdrop';
   el.setAttribute('role', 'alertdialog');
   el.setAttribute('aria-modal', 'true');
-  el.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(20,14,6,0.72);display:flex;align-items:center;justify-content:center;padding:16px;';
+  el.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(20,14,6,0.78);display:flex;align-items:center;justify-content:center;padding:16px;';
   el.innerHTML = `
     <div class="ui-suboverlay-card" style="max-width:460px;width:94%;padding:22px 24px;border:2px solid #A88032;border-radius:10px;background:linear-gradient(135deg,#FFFCE0 0%,#FFF7BC 50%,#FFFDF4 100%);box-shadow:0 16px 40px rgba(20,12,4,0.55);color:#1D1409;">
       <div style="font-family:'Times New Roman',Georgia,serif;font-size:19px;font-weight:800;color:#7C1D12;margin-bottom:10px">${title}</div>
@@ -523,27 +557,56 @@ function mountBlockingNroModal(id, title, bodyHtml, actionsHtml, onBind) {
       <div id="${id}_actions" style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap">${actionsHtml}</div>
     </div>
   `;
-  // Block click-through to canvas/UI completely (non-dismissible!)
+  // Block ALL click/pointer/touch events from reaching canvas or game HUD (non-dismissible!)
   el.addEventListener('pointerdown', (e) => e.stopPropagation());
+  el.addEventListener('pointerup', (e) => e.stopPropagation());
+  el.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
   el.addEventListener('click', (e) => e.stopPropagation());
   document.body.appendChild(el);
   if (onBind) onBind(el, el.querySelector(`#${id}_actions`), el.querySelector(`#${id}_body`));
   return el;
 }
 
-export function triggerSessionReplacedKick(G, customMsg = null) {
+export function forceKickSessionReplaced(G, customMsg = null) {
+  const alreadyMounted = state.sessionLocked && typeof document !== 'undefined' && !!document.getElementById('nroDisconnectOverlay');
   state.sessionLocked = true;
   state.disconnected = false;
   state.pendingSave = false;
+  state.dirty = false;
+  state.sessionToken = null;
   state.syncStatus = 'session_replaced';
   if (state.debounceTimer) { clearTimeout(state.debounceTimer); state.debounceTimer = null; }
   if (state.reconnectTimer) { clearTimeout(state.reconnectTimer); state.reconnectTimer = null; }
 
-  // Freeze gameplay immediately & wipe RAM session
+  if (typeof window !== 'undefined') {
+    window.__DTDL_SESSION_KICKED__ = true;
+    // Capture-phase keyboard lockdown: blocks ESC, WASD, attacks, skills & all hotkeys!
+    if (!_kickKeyBlocker) {
+      _kickKeyBlocker = (ev) => {
+        if (!window.__DTDL_SESSION_KICKED__) return;
+        const target = ev.target;
+        const isLoginBtn = target && target.id === 'nroKickToLoginBtn';
+        if (isLoginBtn && (ev.key === 'Enter' || ev.key === ' ')) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
+      };
+      window.addEventListener('keydown', _kickKeyBlocker, true);
+      window.addEventListener('keyup', _kickKeyBlocker, true);
+      window.addEventListener('keypress', _kickKeyBlocker, true);
+    }
+  }
+
+  // Freeze gameplay immediately, clear live input keys & wipe RAM auth/session
   if (G) {
+    G.gamePausedForSessionKick = true;
     G.networkFrozen = true;
     G.networkFreezeReason = 'session_replaced';
     G.pause = 1;
+    if (G.input) {
+      for (const k of Object.keys(G.input.keys || {})) G.input.keys[k] = 0;
+      for (const k of Object.keys(G.input.btn || {})) G.input.btn[k] = 0;
+    }
   }
   if (uiHandlers.onFreezeGameplay) uiHandlers.onFreezeGameplay(G, 'session_replaced');
   if (uiHandlers.onSessionReplaced) {
@@ -556,17 +619,22 @@ export function triggerSessionReplacedKick(G, customMsg = null) {
     if (off) off.remove();
   }
 
-  const msg = customMsg || 'Tài khoản đã được đăng nhập ở nơi khác. Phiên hiện tại đã bị ngắt kết nối.';
+  if (alreadyMounted) return;
+
+  const defaultBody = 'Tài khoản này vừa được đăng nhập trên một thiết bị khác. Phiên hiện tại đã bị ngắt kết nối ngay lập tức để bảo vệ dữ liệu nhân vật.';
+  const bodyText = (customMsg && customMsg !== 'SESSION_REPLACED' && customMsg.length >= 70) ? customMsg : defaultBody;
   mountBlockingNroModal(
     'nroDisconnectOverlay',
-    '🔒 Phiên Đăng Nhập Đã Bị Ngắt Kết Nối',
-    escapeHtml(msg),
-    `<button type="button" id="nroKickToLoginBtn" class="ui-btn ui-btn-gold" style="font-weight:800">🚪 Về Màn Hình Đăng Nhập</button>`,
+    '⚠️ Tài Khoản Đã Đăng Nhập Ở Thiết Bị Khác',
+    escapeHtml(bodyText),
+    `<button type="button" id="nroKickToLoginBtn" class="ui-btn ui-btn-gold" style="font-weight:800">Về Màn Hình Đăng Nhập</button>`,
     (el, actions) => {
       const btn = actions.querySelector('#nroKickToLoginBtn');
       if (btn) {
         btn.onclick = () => {
           el.remove();
+          clearDisconnectOverlays();
+          if (typeof window !== 'undefined') window.__DTDL_SESSION_KICKED__ = false;
           if (uiHandlers.onReturnToLogin) uiHandlers.onReturnToLogin(G);
           else if (G?.forceReturnToLogin) G.forceReturnToLogin();
           else if (typeof location !== 'undefined') location.reload();
@@ -576,9 +644,12 @@ export function triggerSessionReplacedKick(G, customMsg = null) {
   );
 }
 
-// Compatibility alias
+// Compatibility aliases
+export function triggerSessionReplacedKick(G, customMsg = null) {
+  return forceKickSessionReplaced(G, customMsg);
+}
 export function showSessionReplacedOverlay(G, msg = null) {
-  return triggerSessionReplacedKick(G, msg);
+  return forceKickSessionReplaced(G, msg);
 }
 
 export function triggerOfflineDisconnectFreeze(G, detail = 'Mất kết nối tới máy chủ — Vui lòng kiểm tra đường truyền mạng') {
