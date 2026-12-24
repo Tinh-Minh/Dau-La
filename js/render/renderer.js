@@ -17,6 +17,11 @@ import {
   RIVER_BRIDGES,
   SUB_BIOMES,
   ROADS,
+  MOUNTAIN_RANGES,
+  WATERFALLS,
+  AMBIENT_CREATURES,
+  SMOKE_EMITTERS,
+  CAMPFIRES,
   NPCS,
   PORTALS,
   BUILDINGS,
@@ -25,6 +30,9 @@ import {
   ASCENSION_ALTAR,
   getRegionAt,
 } from '../config/worldData.js';
+import { drawOrganicRoadInChunk, drawDetailedRiverBridge } from '../world/roadAndBridgeSystem.js';
+import { drawNaturalRiverInChunk, drawLiveWaterfallsAndRiverLife } from '../world/mountainAndWaterSystem.js';
+import { drawAmbientWorldLife } from '../world/dioramaClusters.js';
 import { drawWorldClimateEffects, drawScreenClimateOverlay } from '../systems/biomeWeather.js';
 import { renderOpenWorldSects } from '../systems/openWorldSect.js';
 import { TRIB_RADIUS } from '../systems/tribulation.js';
@@ -317,76 +325,11 @@ function getChunk(cx, cy) {
       g.restore();
     }
 
-    // Layer 2C: Baked Winding Inland Freshwater Rivers & Walkable Bridges
+    // Layer 2C: Baked 4-Layer Winding Inland Freshwater Rivers (Mossy stone banks + shallow shelf + deep channel)
     for (let ri = 0; ri < (RIVERS || []).length; ri++) {
       const riv = RIVERS[ri];
       if (riv.regionId !== r.id) continue;
-      if (riv.maxX + 80 < wx || riv.minX - 80 > wx + CHUNK_SIZE || riv.maxY + 80 < wy || riv.minY - 80 > wy + CHUNK_SIZE) continue;
-      g.save();
-      g.lineCap = 'round';
-      g.lineJoin = 'round';
-      const traceRiver = () => {
-        g.beginPath();
-        for (let k = 0; k < riv.pts.length; k++) {
-          const rx = riv.pts[k][0] - wx;
-          const ry = riv.pts[k][1] - wy;
-          if (k === 0) g.moveTo(rx, ry);
-          else g.lineTo(rx, ry);
-        }
-      };
-      // Earthy riverbank rim
-      traceRiver();
-      g.strokeStyle = riv.kind === 'ice' ? 'rgba(218, 242, 255, 0.72)' : 'rgba(116, 98, 68, 0.52)';
-      g.lineWidth = riv.width + 26;
-      g.stroke();
-      // Shallow water edge
-      traceRiver();
-      g.strokeStyle = riv.shallowColor || '#5cd3d6';
-      g.lineWidth = riv.width + 6;
-      g.stroke();
-      // Deep flowing center channel
-      traceRiver();
-      g.strokeStyle = riv.deepColor || '#135b7a';
-      g.lineWidth = Math.max(18, riv.width * 0.56);
-      g.stroke();
-      // Flowing highlight ripples
-      traceRiver();
-      g.strokeStyle = 'rgba(235, 252, 255, 0.28)';
-      g.lineWidth = 3;
-      g.setLineDash([16, 22]);
-      g.stroke();
-      g.setLineDash([]);
-      g.restore();
-    }
-
-    // Walkable River Bridges spanning over inland rivers
-    for (let bi = 0; bi < (RIVER_BRIDGES || []).length; bi++) {
-      const br = RIVER_BRIDGES[bi];
-      if (br.regionId !== r.id) continue;
-      if (br.x + br.length < wx || br.x - br.length > wx + CHUNK_SIZE || br.y + br.length < wy || br.y - br.length > wy + CHUNK_SIZE) continue;
-      g.save();
-      g.translate(br.x - wx, br.y - wy);
-      g.rotate(br.angle);
-      const hl = br.length * 0.5;
-      const hw = br.deckWidth * 0.5;
-      // Bridge shadow on river
-      g.fillStyle = 'rgba(0, 0, 0, 0.28)';
-      g.fillRect(-hl + 4, -hw + 6, br.length, br.deckWidth);
-      // Deck timber/jade planks
-      const isJade = br.sprite === 'bridge_jade';
-      const isIce = br.sprite === 'bridge_ice';
-      g.fillStyle = isJade ? '#8ec5be' : isIce ? '#bfe4f7' : '#a87544';
-      g.fillRect(-hl, -hw, br.length, br.deckWidth);
-      g.strokeStyle = isJade ? '#4f857e' : isIce ? '#6fa8c9' : '#6b4522';
-      g.lineWidth = 2;
-      for (let px = -hl + 12; px < hl; px += 14) {
-        g.beginPath(); g.moveTo(px, -hw); g.lineTo(px, hw); g.stroke();
-      }
-      // Side railings
-      g.fillStyle = isJade ? '#d7f3ef' : isIce ? '#e8f7ff' : '#7a4d26';
-      g.fillRect(-hl, -hw - 5, br.length, 8);
-      g.fillRect(-hl, hw - 3, br.length, 8);
-      g.restore();
+      drawNaturalRiverInChunk(g, riv, wx, wy, CHUNK_SIZE);
     }
 
     // Layer 3: Golden Sandy Beach Rim along interior coast (Genshin Impact warm sunlit sand!)
@@ -416,36 +359,9 @@ function getChunk(cx, cy) {
 
     const roadImg = assets.getImage('tile_road_cobble');
     const roadPattern = roadImg ? g.createPattern(roadImg, 'repeat') : null;
-    g.lineCap = 'round';
     for (const rd of ROADS) {
-      if (Math.min(rd.x1, rd.x2) - 52 > wx + CHUNK_SIZE || Math.max(rd.x1, rd.x2) + 52 < wx) continue;
-      if (Math.min(rd.y1, rd.y2) - 52 > wy + CHUNK_SIZE || Math.max(rd.y1, rd.y2) + 52 < wy) continue;
-
-      g.strokeStyle = 'rgba(72, 58, 38, 0.35)';
-      g.lineWidth = 74;
-      g.beginPath();
-      g.moveTo(rd.x1 - wx, rd.y1 - wy);
-      g.lineTo(rd.x2 - wx, rd.y2 - wy);
-      g.stroke();
-
-      g.save();
-      if (roadPattern) {
-        g.translate(-wx, -wy);
-        g.strokeStyle = roadPattern;
-        g.lineWidth = 58;
-        g.beginPath();
-        g.moveTo(rd.x1, rd.y1);
-        g.lineTo(rd.x2, rd.y2);
-        g.stroke();
-      } else {
-        g.strokeStyle = rd.c;
-        g.lineWidth = 58;
-        g.beginPath();
-        g.moveTo(rd.x1 - wx, rd.y1 - wy);
-        g.lineTo(rd.x2 - wx, rd.y2 - wy);
-        g.stroke();
-      }
-      g.restore();
+      if (rd.regionId !== r.id) continue;
+      drawOrganicRoadInChunk(g, rd, wx, wy, CHUNK_SIZE, roadPattern);
     }
 
     const ct = r.cityRect;
@@ -1263,10 +1179,20 @@ export function renderWorld(ctx, G, VW, VH, now) {
         ctx.fillRect(r.cityRect.x, r.cityRect.y, r.cityRect.w, r.cityRect.h);
       }
       ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
       for (const rd of ROADS) {
-        ctx.strokeStyle = rd.c;
+        ctx.strokeStyle = rd.c || rd.color || '#b8a98a';
         ctx.lineWidth = 60;
-        ctx.beginPath(); ctx.moveTo(rd.x1, rd.y1); ctx.lineTo(rd.x2, rd.y2); ctx.stroke();
+        ctx.beginPath();
+        if (rd.points && rd.points.length >= 2) {
+          for (let i = 0; i < rd.points.length; i += 2) {
+            if (i === 0) ctx.moveTo(rd.points[i].x, rd.points[i].y);
+            else ctx.lineTo(rd.points[i].x, rd.points[i].y);
+          }
+        } else {
+          ctx.moveTo(rd.x1, rd.y1); ctx.lineTo(rd.x2, rd.y2);
+        }
+        ctx.stroke();
       }
     }
 
@@ -1366,17 +1292,30 @@ export function renderWorld(ctx, G, VW, VH, now) {
       ctx.restore();
     }
 
-    // 4. Natural 4-Layer Organic Lakes & Rivers
+    // 4. Natural 4-Layer Organic Lakes, Animated River Currents/Fish, Waterfalls & Angle-Matched Bridges
     for (const w of WATERS) {
       if (w.x + w.w < vLeft || w.x > vRight || w.y + w.h < vTop || w.y > vBottom) continue;
       drawNaturalWater(ctx, w, now, panoramic);
     }
 
     if (!panoramic) {
-      // On-water decorations
+      const bridgeLanternAlpha = getWorldClockInfo(G.worldClock).lanternAlpha || 0;
+      drawLiveWaterfallsAndRiverLife(
+        ctx,
+        { rivers: RIVERS, waterfalls: WATERFALLS, mountainRanges: MOUNTAIN_RANGES },
+        vLeft, vRight, vTop, vBottom, now
+      );
+      for (let bi = 0; bi < (RIVER_BRIDGES || []).length; bi++) {
+        const br = RIVER_BRIDGES[bi];
+        if (br.x + br.length < vLeft - 80 || br.x - br.length > vRight + 80 ||
+            br.y + br.length < vTop - 80 || br.y - br.length > vBottom + 80) continue;
+        drawDetailedRiverBridge(ctx, br, now, bridgeLanternAlpha);
+      }
+
+      // On-water decorations (lotus pads, docks, moored bobbing wooden boats, bamboo fish traps)
       for (const d of (G.groundDetails || [])) {
-        if (!d.onWater || d.x < vLeft || d.x > vRight || d.y < vTop || d.y > vBottom) continue;
-        const bob = d.sprite === 'prop_lotus' ? Math.sin(now * 2 + d.x) * 2 : 0;
+        if (!d.onWater || d.x < vLeft - 80 || d.x > vRight + 80 || d.y < vTop - 80 || d.y > vBottom + 80) continue;
+        const bob = (d.sprite === 'prop_lotus' || d.bobbing) ? Math.sin(now * 2.1 + d.x * 0.02) * 2.4 : 0;
         assets.drawSprite(ctx, d.sprite, d.x, d.y + bob, d.drawW, d.drawH, d.flipX);
       }
 
@@ -1540,10 +1479,13 @@ export function renderWorld(ctx, G, VW, VH, now) {
 
       for (const b of BUILDINGS) {
         if (b.x + b.w < vLeft - 80 || b.x > vRight + 80 || b.y + b.h < vTop - 80 || b.y > vBottom + 80) continue;
+        const playerBehindRoof = P && P.y < b.y + b.h - 4 && P.y > b.y - 36 && P.x > b.x - 14 && P.x < b.x + b.w + 14;
         renderQueue.push({
           y: b.y + b.h,
           draw: () => {
             drawShadow(ctx, b.x + b.w / 2, b.y + b.h - 2, b.w * 0.55, 16);
+            ctx.save();
+            if (playerBehindRoof) ctx.globalAlpha = 0.60;
             assets.drawSprite(ctx, b.sprite, b.x + b.w / 2, b.y + b.h / 2 - 6, b.w + 24, b.h + 44, false, () => {
               ctx.save();
               ctx.strokeStyle = 'rgba(255, 224, 178, 0.45)';
@@ -1551,6 +1493,7 @@ export function renderWorld(ctx, G, VW, VH, now) {
               ctx.strokeRect(b.x, b.y, b.w, b.h);
               ctx.restore();
             });
+            ctx.restore();
             ctx.save();
             ctx.font = '700 12px system-ui, sans-serif';
             ctx.textAlign = 'center';
@@ -1603,24 +1546,26 @@ export function renderWorld(ctx, G, VW, VH, now) {
         ctx.restore();
       }
 
-      const clockLanternAlpha = getWorldClockInfo(G.worldClock).lanternAlpha || 0;
+      const clockInfoNow = getWorldClockInfo(G.worldClock);
+      const clockLanternAlpha = clockInfoNow.lanternAlpha || 0;
+      const sunShiftX = Math.max(-14, Math.min(14, ((clockInfoNow.hour || 12) - 12) * 1.45));
       const visibleDetails = querySpatialGrid(G.groundDetails, false, vLeft, vRight, vTop, vBottom);
       for (const d of visibleDetails) {
-        if (d.onWater || d.x < vLeft || d.x > vRight || d.y < vTop || d.y > vBottom) continue;
+        if (d.onWater || d.x < vLeft - 60 || d.x > vRight + 60 || d.y < vTop - 60 || d.y > vBottom + 60) continue;
         renderQueue.push({
           y: d.y,
           draw: () => {
             const sway = d.sway ? Math.sin(now * 2.4 + d.x * 0.02 + d.y * 0.015) * 0.09 : 0;
             assets.drawSwayingSprite(ctx, d.sprite, d.x, d.y + 4, d.drawW, d.drawH, d.flipX, sway);
-            if (clockLanternAlpha > 0.04 && d.sprite === 'prop_stone_lantern') {
+            if (clockLanternAlpha > 0.04 && (d.sprite === 'prop_stone_lantern' || d.sprite === 'prop_road_signpost')) {
               ctx.save();
               const pulse = 0.88 + 0.12 * Math.sin(now * 4 + d.x);
-              const gRad = ctx.createRadialGradient(d.x, d.y - 14, 4, d.x, d.y - 14, 68 * pulse);
-              gRad.addColorStop(0, `rgba(255, 224, 130, ${(0.52 * clockLanternAlpha).toFixed(3)})`);
+              const gRad = ctx.createRadialGradient(d.x, d.y - 16, 4, d.x, d.y - 16, 72 * pulse);
+              gRad.addColorStop(0, `rgba(255, 224, 130, ${(0.54 * clockLanternAlpha).toFixed(3)})`);
               gRad.addColorStop(1, 'rgba(255, 170, 60, 0)');
               ctx.fillStyle = gRad;
               ctx.beginPath();
-              ctx.arc(d.x, d.y - 14, 68 * pulse, 0, Math.PI * 2);
+              ctx.arc(d.x, d.y - 16, 72 * pulse, 0, Math.PI * 2);
               ctx.fill();
               ctx.restore();
             }
@@ -1628,20 +1573,60 @@ export function renderWorld(ctx, G, VW, VH, now) {
         });
       }
 
+      // Living Ambient World Life (trotting village dogs, pecking chickens, butterflies, gliding birds, chimney smoke & campfires)
+      drawAmbientWorldLife(
+        ctx,
+        assets,
+        { ambientCreatures: AMBIENT_CREATURES, smokeEmitters: SMOKE_EMITTERS, campfires: CAMPFIRES },
+        vLeft, vRight, vTop, vBottom, now, renderQueue
+      );
+
       const visibleProps = querySpatialGrid(G.props, true, vLeft, vRight, vTop, vBottom);
       for (const t of visibleProps) {
-        if (t.x < vLeft - 100 || t.x > vRight + 100 || t.y < vTop - 100 || t.y > vBottom + 100) continue;
+        if (t.x < vLeft - 180 || t.x > vRight + 180 || t.y < vTop - 180 || t.y > vBottom + 180) continue;
         const w = t.drawW || 96;
         const h = t.drawH || 104;
-        const baseY = t.y + (t.kind === 'mountain' ? 28 : 18);
+        const baseY = t.y + (t.kind === 'mountain' ? 32 : t.kind === 'giant_tree' ? 24 : 18);
+        const playerBehindCanopy = P && (t.canFadeCanopy || t.kind === 'tree' || t.kind === 'giant_tree') &&
+          P.y < baseY - 2 && P.y > baseY - h * 0.86 && Math.abs(P.x - t.x) < w * 0.44;
         renderQueue.push({
           y: baseY,
           draw: () => {
-            drawShadow(ctx, t.x, baseY, w * (t.kind === 'mountain' ? 0.46 : 0.36), t.kind === 'mountain' ? 20 : 11);
-            const sway = t.sway ? Math.sin(now * 1.9 + t.x * 0.012 + t.y * 0.01) * 0.045 : 0;
+            drawShadow(ctx, t.x + sunShiftX * (t.kind === 'mountain' ? 1.2 : 0.7), baseY, w * (t.kind === 'mountain' ? 0.48 : 0.38), t.kind === 'mountain' ? 22 : 12);
+            const sway = t.sway ? Math.sin(now * 1.9 + t.x * 0.012 + t.y * 0.01) * 0.042 : 0;
+            ctx.save();
+            if (playerBehindCanopy) ctx.globalAlpha = 0.52;
             assets.drawSwayingSprite(ctx, t.sprite, t.x, baseY + 4, w, h, !!t.flipX, sway, () => {
               ctx.fillStyle = '#2a4a2e'; ctx.beginPath(); ctx.arc(t.x, t.y, t.r, 0, Math.PI * 2); ctx.fill();
             });
+            ctx.restore();
+            // Gentle drifting pink peach blossoms beneath Giant Peach Trees!
+            if (t.petalDrop) {
+              ctx.save();
+              ctx.fillStyle = 'rgba(255, 178, 206, 0.78)';
+              for (let k = 0; k < 4; k++) {
+                const ph = ((now * 0.35 + k * 0.25 + t.x * 0.01) % 1);
+                const px = t.x + Math.sin(now * 1.8 + k * 2.4 + t.x) * (w * 0.34);
+                const py = (baseY - h * 0.65) + ph * (h * 0.68);
+                ctx.beginPath();
+                ctx.ellipse(px, py, 3.2, 2.0, ph * 4, 0, Math.PI * 2);
+                ctx.fill();
+              }
+              ctx.restore();
+            }
+            if (t.label) {
+              ctx.save();
+              ctx.font = '700 11px system-ui, sans-serif';
+              ctx.textAlign = 'center';
+              const ltw = Math.ceil(ctx.measureText(t.label).width);
+              ctx.fillStyle = 'rgba(18, 12, 8, 0.72)';
+              ctx.beginPath();
+              ctx.roundRect(t.x - ltw / 2 - 6, baseY - h - 10, ltw + 12, 16, 4);
+              ctx.fill();
+              ctx.fillStyle = '#ffe6be';
+              ctx.fillText(t.label, t.x, baseY - h + 2);
+              ctx.restore();
+            }
           },
         });
       }

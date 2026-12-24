@@ -1,5 +1,8 @@
 import { COLS, ROWS, ZONE_W, ZONE_H, MIN_CONTINENT_LAND_AREA, SEA_CHANNEL_W, WORLD_W, WORLD_H, CW } from './constants.js';
 import { WORLD_SEED, deterministicWorldHash } from '../core/worldClock.js';
+import { buildWorldRoadAndBridgeNetwork } from '../world/roadAndBridgeSystem.js';
+import { buildMountainsAndWaterfalls, smoothRiverPolyline } from '../world/mountainAndWaterSystem.js';
+import { buildDioramaClusters, minDistToRoads } from '../world/dioramaClusters.js';
 
 export const ML = 'Mộc Lão';
 export const TN = 'Tiểu Nguyệt';
@@ -1047,8 +1050,15 @@ function buildInlandRiver(id, regionId, name, rawPts, width, bridgeSprite = 'bri
     if (py < minY) minY = py;
     if (py > maxY) maxY = py;
   }
+  const sampledPts = smoothRiverPolyline(pts);
+  for (const [px, py] of sampledPts) {
+    if (px < minX) minX = px;
+    if (px > maxX) maxX = px;
+    if (py < minY) minY = py;
+    if (py > maxY) maxY = py;
+  }
   const riv = {
-    id, regionId, name, pts, width, kind,
+    id, regionId, name, pts, sampledPts, width, kind,
     color: kind === 'ice' ? '#6ac4e8' : (r.waterColor || '#2498ba'),
     deepColor: kind === 'ice' ? '#3689b8' : (r.deepWater || '#135b7a'),
     shallowColor: kind === 'ice' ? '#b8ebff' : (r.shallowWater || '#5cd3d6'),
@@ -1056,29 +1066,6 @@ function buildInlandRiver(id, regionId, name, rawPts, width, bridgeSprite = 'bri
     minY: minY - width - 60, maxY: maxY + width + 60,
   };
   RIVERS.push(riv);
-
-  // Place 2-3 sturdy walkable bridges squarely across river segments
-  const bridgeSegIdxs = pts.length >= 6 ? [1, Math.floor(pts.length / 2), pts.length - 2] : [Math.floor(pts.length / 2)];
-  for (let bIdx = 0; bIdx < bridgeSegIdxs.length; bIdx++) {
-    const si = Math.max(0, Math.min(pts.length - 2, bridgeSegIdxs[bIdx]));
-    const [ax, ay] = pts[si];
-    const [bx, by] = pts[si + 1];
-    const mx = Math.round((ax + bx) * 0.5);
-    const my = Math.round((ay + by) * 0.5);
-    const riverAngle = Math.atan2(by - ay, bx - ax);
-    const crossAngle = riverAngle + Math.PI / 2;
-    RIVER_BRIDGES.push({
-      id: `bridge_${id}_${bIdx}`,
-      riverId: id,
-      regionId,
-      x: mx,
-      y: my,
-      angle: crossAngle,
-      length: Math.round(width * 2.15 + 56),
-      deckWidth: 112,
-      sprite: bridgeSprite,
-    });
-  }
   return riv;
 }
 
@@ -1141,7 +1128,7 @@ export function isPointInRiver(x, y, pad = 0) {
     if (x < riv.minX - pad || x > riv.maxX + pad || y < riv.minY - pad || y > riv.maxY + pad) continue;
     const halfW = riv.width * 0.5 + pad;
     const halfW2 = halfW * halfW;
-    const pts = riv.pts;
+    const pts = riv.sampledPts || riv.pts;
     for (let j = 0; j < pts.length - 1; j++) {
       if (distPointToSegSq(x, y, pts[j][0], pts[j][1], pts[j + 1][0], pts[j + 1][1]) <= halfW2) {
         return riv;
@@ -1270,24 +1257,8 @@ export const WATER_RECTS = WATERS.map((w) => ({
   waterRef: w,
 }));
 
-// Scenic inland roads radiating from each city toward coastal harbors (strictly inside dry land!)
+// Organic Spline Roads & 100% Angle-Matched Bridges (populated right after landmarks & mountains are initialized)
 export const ROADS = [];
-for (const r of REGIONS) {
-  const cx = r.tp.x, cy = r.tp.y;
-  const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-  for (const [dx, dy] of dirs) {
-    let endX = cx, endY = cy;
-    for (let step = 400; step <= 11500; step += 400) {
-      const tx = cx + dx * step;
-      const ty = cy + dy * step;
-      if (evalContinentSignedMargin(r, tx, ty) < 280) break;
-      endX = tx; endY = ty;
-    }
-    if (Math.hypot(endX - cx, endY - cy) >= 900) {
-      ROADS.push({ x1: Math.round(cx), y1: Math.round(cy), x2: Math.round(endX), y2: Math.round(endY), c: r.road });
-    }
-  }
-}
 
 // Fixed NPCs across Thiên Thành & Regional Cities (100% inside city dry zones!)
 export const NPCS = [
@@ -1544,6 +1515,69 @@ for (const r of REGIONS) {
   }
 }
 
+// ============================================================================
+// WORLD CRAFT OVERHAUL (v1.8.7): TERRACED MOUNTAINS, WATERFALLS, ORGANIC SPLINE ROADS,
+// 100% ANGLE-MATCHED BRIDGES & HAND-CRAFTED LIVING DIORAMA CLUSTERS!
+// ============================================================================
+const _evalRegionMargin = (rid, x, y) => {
+  const reg = REGIONS[rid];
+  return reg ? evalContinentSignedMargin(reg, x, y) : -1e9;
+};
+
+const _mountainBundle = buildMountainsAndWaterfalls({
+  regions: REGIONS,
+  rivers: RIVERS,
+  evalMargin: _evalRegionMargin,
+  snapLand: snapToSafeInteriorLand,
+});
+export const MOUNTAIN_RANGES = _mountainBundle.mountainRanges;
+export const WATERFALLS = _mountainBundle.waterfalls;
+export const CLIFF_COLLIDERS = _mountainBundle.cliffColliders;
+
+export function isPointBlockedByMountain(x, y, pad = 12) {
+  for (let i = 0; i < CLIFF_COLLIDERS.length; i++) {
+    const c = CLIFF_COLLIDERS[i];
+    const rr = c.r + pad;
+    const dx = x - c.x, dy = y - c.y;
+    if (dx * dx + dy * dy <= rr * rr) return c;
+  }
+  return null;
+}
+
+const _roadBridgeBundle = buildWorldRoadAndBridgeNetwork({
+  regions: REGIONS,
+  rivers: RIVERS,
+  lakes: WATERS,
+  portals: PORTALS,
+  landmarks: WORLD_LANDMARKS,
+  coastalPiers: COASTAL_PIERS,
+  subBiomes: SUB_BIOMES,
+  mountains: MOUNTAIN_RANGES,
+  evalMargin: _evalRegionMargin,
+});
+ROADS.push(..._roadBridgeBundle.roads);
+RIVER_BRIDGES.push(..._roadBridgeBundle.bridges);
+const _ROADSIDE_PROPS = _roadBridgeBundle.roadsideProps;
+
+const _dioramaBundle = buildDioramaClusters({
+  regions: REGIONS,
+  roads: ROADS,
+  rivers: RIVERS,
+  bridges: RIVER_BRIDGES,
+  subBiomes: SUB_BIOMES,
+  landmarks: WORLD_LANDMARKS,
+  coastalPiers: COASTAL_PIERS,
+  portals: PORTALS,
+  evalMargin: _evalRegionMargin,
+  isInWater: isPointInWater,
+  isOnBridge: isPointOnRiverBridge,
+  cliffColliders: CLIFF_COLLIDERS,
+});
+export const DIORAMA_CLUSTERS = _dioramaBundle.clusters;
+export const AMBIENT_CREATURES = _dioramaBundle.ambientCreatures;
+export const SMOKE_EMITTERS = _dioramaBundle.smokeEmitters;
+export const CAMPFIRES = _dioramaBundle.campfires;
+
 export const CITY_WALLS = [
   { x: 0, y: 0, w: CW, h: 28 },
   { x: 0, y: 0, w: 28, h: CW },
@@ -1558,13 +1592,15 @@ function isBlockedForScenery(x, y, r, padCity = 90) {
   if (x > c.x - padCity && x < c.x + c.w + padCity && y > c.y - padCity && y < c.y + c.h + padCity) return true;
   if (evalContinentSignedMargin(r, x, y) < 320) return true;
   if (isPointInWater(x, y, 56)) return true;
-  if (isPointOnRiverBridge(x, y, 90)) return true;
+  if (isPointOnRiverBridge(x, y, 110)) return true;
+  if (isPointBlockedByMountain(x, y, 95)) return true;
+  if (minDistToRoads(x, y, ROADS, r.id) < 86) return true;
   if (PORTALS.some((p) => Math.hypot(x - p.x, y - p.y) < 170)) return true;
   if (Math.hypot(x - ASCENSION_ALTAR.x, y - ASCENSION_ALTAR.y) < 190) return true;
   for (let i = 0; i < WORLD_LANDMARKS.length; i++) {
     const b = WORLD_LANDMARKS[i];
     if (b.regionId !== r.id) continue;
-    if (x > b.x - 70 && x < b.x + b.w + 70 && y > b.y - 70 && y < b.y + b.h + 70) return true;
+    if (x > b.x - 140 && x < b.x + b.w + 140 && y > b.y - 120 && y < b.y + b.h + 140) return true;
   }
   return false;
 }
@@ -1612,8 +1648,9 @@ function pickSubBiomeClutterSprite(r, sb, rnd) {
 export function generateOverworldProps() {
   let sd = 41;
   const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
-  const solidProps = [];
-  const groundDetails = [];
+  // Start with our handcrafted Terraced Mountain Ranges, Diorama Clusters & Roadside Landmarks!
+  const solidProps = [..._mountainBundle.mountainProps, ..._dioramaBundle.dioramaProps];
+  const groundDetails = [..._mountainBundle.mountainDetails, ..._ROADSIDE_PROPS, ..._dioramaBundle.dioramaDetails];
 
   const cityOrnaments = [
     { x: 520, y: 220, w: 40, h: 56, sprite: 'prop_stone_lantern' },

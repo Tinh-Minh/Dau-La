@@ -1,19 +1,19 @@
 {
-  "version": "1.8.6",
-  "build": "202612241715",
+  "version": "1.8.7",
+  "build": "202612241820",
   "channel": "stable",
-  "shellCache": "dtdl-shell-v15",
-  "runtimeCache": "dtdl-runtime-v9",
+  "shellCache": "dtdl-shell-v16",
+  "runtimeCache": "dtdl-runtime-v10",
   "minShellVersion": 1,
-  "notes": "Bản cập nhật v1.8.6 (Đợt Nâng Cấp 3): Khóa Học Chéo Võ Học Bản Môn 23 Phái, Ràng Buộc Công Pháp Theo 7 Loại Vũ Khí & 300 Bộ Công Pháp Giang Hồ Mới (177 Thường 59% · 45 Hiếm 15% · 39 Cao 13% · 24 Sử Thi 8% · 15 Thần 5%) rơi rải rác toàn bản đồ.",
+  "notes": "Bản cập nhật v1.8.7 (Đại Tu Nghệ Thuật Thế Giới): Xóa sổ đường thẳng cứng bằng 54 tuyến đường cong Catmull-Rom 5 lớp, 16 cây cầu gỗ/ngọc/băng khớp góc đường 100% kèm trụ cọc bọt nước/lờ cá/thuyền gỗ, 20 dãy núi cao giật cấp + 5 thác nước đổ ra sông 4 tầng bờ đá rêu, 293 cụm Diorama có hồn + 101 sinh vật cảnh nền (chó vàng, gà, bướm, chim, khói bếp, lửa trại) & 16 sprite PNG mới.",
   "changelog": [
-    "Hệ 1 — Võ Học Bản Môn (Độc Quyền 23 Phái): khóa cứng 100% học chéo giữa các Class/Phái ở cả UI (tab 23 Phái chỉ xem tham khảo, ẩn sạch nút Học trái phái), logic learnSkill/equipSkillToSlot lẫn tầng thi triển combat.js; tự động migrate an toàn save cũ (gỡ kỹ năng trái phái + hoàn trả 150 Linh Thạch/kỹ năng)",
-    "Hệ 2 — Ràng Buộc Vũ Khí Cho 100% Công Pháp Giang Hồ (650 bộ gồm 300 bộ mới + 300 bộ cũ + 50 Thần Thánh): mỗi công pháp gắn 1 trong 7 loại vũ khí chuẩn (Kiếm, Đao/Chùy, Thương/Kích, Quyền/Trảo, Cung/Ám Khí, Quạt/Cầm, Pháp Trượng); thi triển sai/thiếu vũ khí bị chặn tại combat.js kèm thông báo rõ & khóa đỏ 🔒 trên nút chiêu PC + Mobile HUD, mở khóa tức thì khi đổi đúng vũ khí",
-    "Kho 300 Bộ Công Pháp Giang Hồ Mới (js/data/worldManuals300.js): chuẩn xác 177 Cấp Thường (59%) · 45 Cấp Hiếm (15%) · 39 Cấp Cao (13%) · 24 Cấp Sử Thi (8%) · 15 Cấp Thần (5%), phân bổ ngẫu nhiên có trọng số trên đủ 7 loại vũ khí, chỉ số & hiệu ứng (Choáng, Chảy Máu, Phá Giáp, Hút Máu, VFX Thần Thánh) phân tầng rõ nét",
-    "Hệ thống Drop Toàn Bản Đồ (js/systems/manualDropPool.js): tích hợp xác suất rơi chuẩn 59/15/13/8/5% vào Đánh Quái Tinh Anh/Boss, Bí Cảnh/Rương Báu, Nhiệm Vụ NPC, Nghề An Nhàn & Đấu Giá Tụ Bảo Các; rớt Cấp Thần phát thông báo toàn server",
-    "Đại tu giao diện Võ Học (js/systems/skillLoadout.js) nền vàng kem WCAG AAA với 3 tab rành mạch (Võ Học Bản Môn / Công Pháp Giang Hồ kèm bộ lọc Phẩm + Vũ Khí + 'Chỉ hiện dùng được' / Bách Khoa 23 Phái)"
+    "Hệ thống Đường Cong Hữu Cơ 5 lớp (js/world/roadAndBridgeSystem.js): 54 tuyến đường Catmull-Rom Spline bám chính xác cửa Thành Trì -> Ngã Ba Làng -> Đầu Cầu -> Bến Thuyền -> Cổng Bí Cảnh (sai số <= 4px), có mép cỏ gợn tự nhiên, lề đất tối, lõi đá lát mòn chuyển dần sang đường đất có vết bánh xe, sỏi và cột mốc chỉ đường đèn lồng",
+    "16 Cây Cầu Khớp Góc Đường 100% (|bridgeAngle - roadTangentAngle| < 0.01 rad): ván gỗ có độ lệch sáng tối tự nhiên, mố cầu đá nối khít đường, trụ cọc cắm nước có bóng rung & vòng bọt trắng, lan can buộc dây thừng, đèn đầu cầu, lờ tre bắt cá, thuyền gỗ neo bờ và đá rêu lau sậy",
+    "Địa lý từ cao xuống thấp (js/world/mountainAndWaterSystem.js): 20 dãy núi cao giật cấp trên đủ 10 lục địa kèm sương mù đỉnh núi, đình hóng gió trên vách, va chạm vách núi (Khinh Công/Thú Bay vượt được đỉnh) cùng 5 thác nước đổ từ khe đá núi xuống sông uốn lượn 4 tầng bờ đá phủ rêu & cá bơi dưới nước",
+    "293 Cụm Cảnh Quan Diorama Có Hồn & 101 Sinh Vật Cảnh Nền (js/world/dioramaClusters.js): cụm làng đầy đủ nhà gỗ mái ngói + mái hiên xếp củi + vườn rau hàng rào tre + cây Đào/Đa đại thụ rụng cánh hoa + giếng cổ + chó vàng/gà mổ thóc/bướm/chim/khói bếp; cụm bến thuyền xóm chài; rừng rậm đa tầng, trại sơn tặc có lửa trại, cổng đá phế tích rêu phong, bản tuyết nhà gỗ phủ tuyết",
+    "16 Sprite PNG mới chuẩn Top-Down 3/4 tách nền alpha sạch 4/4 góc (11 Nano Banana + 5 pixel-art thủ công) + cơ chế bóng đổ theo giờ mặt trời & tự mờ tán cây/mái nhà khi nhân vật đi phía sau (Y-Sorting chuẩn, giữ mượt 60 FPS với Chunk Baking + Spatial Hash Grid)"
   ],
-  "updatedAt": "2026-12-24T17:15:00+07:00",
+  "updatedAt": "2026-12-24T18:20:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",

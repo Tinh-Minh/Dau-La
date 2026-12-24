@@ -160,6 +160,11 @@ const SPRITE_KEYS = [
   // Upgrade 2 (v1.8.5): Open-World Sect Territories & Siege Warfare Sprites
   'sect_claim_flag', 'sect_wall_segment', 'sect_main_gate', 'sect_main_gate_broken',
   'sect_hall', 'sect_alchemy_pavilion', 'sect_watchtower',
+  // World Craft Overhaul (v1.8.7): Giant Flora, Diorama Village Props, Boats, Traps, Cliffs & Ambient Life (16 PNGs)
+  'prop_peach_giant', 'prop_banyan_giant', 'prop_snow_pine_giant', 'prop_firewood_shed',
+  'prop_veggie_garden', 'prop_village_well', 'prop_road_signpost', 'prop_wooden_boat',
+  'prop_fish_trap', 'prop_mossy_bank_rock', 'prop_mountain_cliff_tier', 'prop_ruin_stone_arch',
+  'prop_mountain_pavilion', 'prop_snow_cabin', 'ambient_yellow_dog', 'ambient_chicken_flock',
 ];
 
 export const WALK_SHEET_MAP = {
@@ -242,7 +247,7 @@ const CORE_PREFIXES = [
   'guard_', 'wander_', 'evil_',
   'bldg_', 'ico_', 'skicon_',
   'bridge_', 'array_', 'vein_',
-  'sect_', 'house_tier_', 'portal_',
+  'sect_', 'house_tier_', 'portal_', 'ambient_',
   'walk_hero_', 'walk_outfit_', 'khinh_cong_', 'walk_beast_green_wolf', 'walk_beast_spirit_deer',
 ];
 
@@ -296,6 +301,10 @@ const CORE_EXACT = new Set([
   'prop_tree_green', 'prop_tree_ancient', 'prop_tree_pine', 'prop_tree_bamboo',
   'prop_grass_tuft', 'prop_bush_green', 'prop_flowers', 'prop_rock_cluster',
   'prop_boat_pier', 'prop_flower_meadow', 'prop_swamp_tree', 'prop_spirit_crystal', 'prop_ancient_bones',
+  'prop_peach_giant', 'prop_banyan_giant', 'prop_snow_pine_giant', 'prop_firewood_shed',
+  'prop_veggie_garden', 'prop_village_well', 'prop_road_signpost', 'prop_wooden_boat',
+  'prop_fish_trap', 'prop_mossy_bank_rock', 'prop_mountain_cliff_tier', 'prop_ruin_stone_arch',
+  'prop_mountain_pavilion', 'prop_snow_cabin', 'ambient_yellow_dog', 'ambient_chicken_flock',
   'beast_green_wolf', 'beast_spirit_deer', 'beast_silver_wolf_king',
   'boss_como',
 ]);
