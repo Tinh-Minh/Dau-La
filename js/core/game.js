@@ -82,7 +82,7 @@ import { initUIManager, openLegacyModal, closeAllPages } from './uiManager.js';
 import { openSettingsUI } from '../systems/settingsUI.js';
 import { toggleKhinhCong, updateKhinhCong, canCrossDeepSea, isKhinhCongFlying, enforceDeepSeaShorelineBlock } from '../systems/khinhCong.js';
 import { updateBiomeWeather } from '../systems/biomeWeather.js';
-import { updateOpenWorldSects, enforceOpenWorldSectBarrier, tryInteractOpenWorldSect } from '../systems/openWorldSect.js';
+import { updateOpenWorldSects, enforceOpenWorldSectBarrier, tryInteractOpenWorldSect, hydratePlayerSectFromSave } from '../systems/openWorldSect.js';
 import {
   claimCloudSessionForUser,
   saveLocalSmart,
@@ -657,6 +657,7 @@ function applyLoadedSaveData(data, forcedSlot = null) {
   if (slotData.P.homestead) G.P.homestead = slotData.P.homestead;
   if (slotData.P.lifeSkills) G.P.lifeSkills = slotData.P.lifeSkills;
   if (slotData.P.sect) G.P.sect = slotData.P.sect;
+  hydratePlayerSectFromSave(G);
   if (slotData.P.family) G.P.family = slotData.P.family;
   G.inSect = false; G.retinue = [];
   G.unlockedCities = Array.isArray(slotData.unlockedCities) ? slotData.unlockedCities : [0];
