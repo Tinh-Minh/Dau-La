@@ -557,3 +557,17 @@
   - Nung trực tiếp Sub-Biome, Ruộng Bậc Thang, Đồi Hoa, Tán Rừng Rậm, Sông & Cầu vào chunk cache `512×512` + bổ sung lưới không gian `1024px` (`querySpatialGrid`) cho 3.486 vật thể cảnh quan giữ mượt 60 FPS.
   - Bổ sung **Huy Hiệu Môi Trường tông Vàng Kem WCAG AAA** trên cả HUD PC & Mobile (rê chuột trên PC / chạm trên Mobile để xem chi tiết).
 - **Kiểm chứng:** `100%` `node --check` (`110` file, `0` lỗi), `13/13` bộ Node test (gồm `tests/upgrade1_biomes_weather.test.mjs`), `browser_e2e_full.mjs` (`10/10` cụm PC & Mobile WCAG), `browser_2tab_sync_auth_map.test.mjs` trên Local & Cloudflare Pages Live (`v1.8.4`, `dtdl-shell-v13`, `dtdl-runtime-v8`).
+
+
+---
+
+## Cập nhật v1.8.5 — Đợt Nâng Cấp 2: Sơn Môn Lộ Thiên Ngoài Đại Lục & Công Thành Chiến 5 Phút (2026-12-24)
+- **Pha 1 (CSDL & 7 RPC Server-Authoritative — `database/migration_006_openworld_sect_territories.sql`):**
+  - Bảng `public.open_world_sects` (`leader_user_id text NOT NULL UNIQUE`, `member_ids text[]`, `center_x/y`, `radius`, `gate_angle`, `level`, `wall_level`, `gate_hp/gate_max_hp`, `buildings jsonb`, `shield_until`, `siege_vulnerable`, `capturer_user_id/name/has_sect`, `capture_started_at`).
+  - Bật RLS (chỉ `SELECT` công khai, `REVOKE` toàn bộ `INSERT/UPDATE/DELETE` trực tiếp) và đưa vào publication `supabase_realtime` (`REPLICA IDENTITY FULL`).
+  - 7 RPC `SECURITY DEFINER` (`rpc_sect_claim_land`, `rpc_sect_upgrade_territory`, `rpc_sect_damage_gate`, `rpc_sect_report_defender_wiped`, `rpc_sect_start_capture`, `rpc_sect_cancel_capture`, `rpc_sect_resolve_capture`) định danh qua `app_private.resolve_actor_user_id(p_token)`, khóa dòng `FOR UPDATE`, kiểm đúng **300 giây** đồng hồ server, khóa cứng luật **người đã có Sơn Môn chỉ được chọn `destroy`** (cấm tuyệt đối `occupy`), và xóa sạch `P.sect` trong `game_saves` của chủ cũ + toàn bộ thành viên cũ khi bị chiếm hoặc phá hủy.
+- **Pha 2 & Pha 3 (Vật Phẩm Cờ, 7 Sprite Mới, Tường Rào Chặn Bay & Công Thành 5 Phút):**
+  - Thêm `sect_claim_flag` (*Lá Cờ Chiếm Đất*, `500 LT` tại Tụ Bảo Các, bấm Sử dụng bật vòng xem trước Xanh/Đỏ kiểm chồng lấn Thành/NPC/Biển Sâu/Sơn Môn khác cách `< r1+r2+300px` & cắm cờ với `1.000 LT`).
+  - 7 sprite PNG mới tách nền sạch `4/4` góc `alpha = 0` đăng ký vào `SPRITE_KEYS` (`sect_claim_flag`, `sect_wall_segment`, `sect_main_gate`, `sect_main_gate_broken`, `sect_hall`, `sect_alchemy_pavilion`, `sect_watchtower`).
+  - Xây dựng `js/systems/openWorldSect.js` nối vào `supabaseCloud.js`, `realtimeMultiplayer.js`, `combat.js`, `game.js`, `renderer.js`, `hud.js`, `worldMap.js`, `sectSystem.js`, `shopBag.js`: tường rào khép kín chặn 100% đi bộ, lướt, thú đất, Khinh Công & Linh Thú Bay vượt tường (chỉ qua 1 Cổng Chính), đánh vỡ cổng bắn báo động đỏ HUD/Chat phe Thủ, đứng tâm cờ đủ 5 phút (300s) bật hộp thoại định đoạt Vàng Kem WCAG AAA, hiển thị lãnh địa & kiếm chéo công thành trên Bản Đồ Lớn & Minimap Radar.
+- **Kiểm chứng:** `112/112` file `node --check` (`0` lỗi), `14/14` bộ Node test (gồm `tests/upgrade2_openworld_sect_war.test.mjs` `6/6`), `browser_e2e_full.mjs` (`10/10` cụm PC & Mobile WCAG), `browser_2tab_sync_auth_map.test.mjs` trên Local & Cloudflare Pages Live (`v1.8.5`, `dtdl-shell-v14`, `dtdl-runtime-v9`).

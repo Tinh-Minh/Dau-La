@@ -12,6 +12,7 @@ import { audio } from '../core/audio.js';
 import { openPage, closeAllPages, getCharacterNavTabs, handleCharacterNavTab } from '../core/uiManager.js';
 import { SECT_W, SECT_H, SECT_LOCS, SECT_STREAM_POINTS, SECT_POND, SECT_BRIDGES, HOMESTEAD_W, HOMESTEAD_H, HS_LOCS } from './privateMaps.js';
 import { enterSectMap, exitSectMap } from '../systems/sectSystem.js';
+import { getAllOpenWorldSects, isSectShieldActive } from '../systems/openWorldSect.js';
 import { enterHomestead, exitHomestead } from '../systems/homestead.js';
 
 function drawLabelPill(ctx, text, cx, cy, bg = 'rgba(8, 12, 24, 0.82)', fg = '#ffffff', font = '700 13px system-ui, sans-serif', maxW = 178) {
@@ -245,6 +246,34 @@ function drawContinentMap(wcv, G) {
     ctx.arc(vx, vy, 6.5, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+  }
+
+  // Upgrade 2: Open-World Sect Territories on Full World Map (with crossed swords if under siege!)
+  for (const s of getAllOpenWorldSects()) {
+    const sxP = tx(s.center_x);
+    const syP = ty(s.center_y);
+    const radP = Math.max(7, s.radius * sx);
+    const underSiege = !!(s.capturer_user_id || s.gate_hp < s.gate_max_hp || s.siege_vulnerable);
+    const shielded = isSectShieldActive(s);
+    ctx.save();
+    ctx.fillStyle = underSiege ? 'rgba(239, 68, 68, 0.34)' : shielded ? 'rgba(56, 189, 248, 0.28)' : 'rgba(245, 196, 81, 0.32)';
+    ctx.strokeStyle = underSiege ? '#ef4444' : shielded ? '#38bdf8' : '#fde047';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(sxP, syP, radP, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    drawLabelPill(
+      ctx,
+      `${underSiege ? '⚔️ ' : '🚩 '}${s.sect_name}`,
+      sxP,
+      syP - radP - 10,
+      underSiege ? 'rgba(124, 29, 18, 0.92)' : 'rgba(18, 12, 8, 0.88)',
+      underSiege ? '#fef08a' : '#ffe39c',
+      '700 10.5px system-ui, sans-serif',
+      150,
+    );
+    ctx.restore();
   }
 
   // Labels anchored directly at each organic continent's interior heartland (never overlapping!)

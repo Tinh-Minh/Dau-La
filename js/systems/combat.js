@@ -11,6 +11,7 @@ import { audio } from '../core/audio.js';
 import { isFlyingMounted, canLandHere } from './mounts.js';
 import { damageEquippedDurability } from './forging.js';
 import { tryDamageRemotePlayers } from '../services/realtimeMultiplayer.js';
+import { tryDamageSectGates, enforceOpenWorldSectBarrier } from './openWorldSect.js';
 
 export function mitigate(dmg, atkLv, target) {
   const mult = Math.max(0.12, Math.min(3.0, Math.pow(1.13, atkLv - (target.lv || 1))));
@@ -165,9 +166,13 @@ export function playerAttack(G, aimOverride = null) {
   const handOx = P.x + Math.cos(a) * 20;
   const handOy = P.y + Math.sin(a) * 20;
 
-  // Real-time PK / Duel check against online players (never in peaceful private maps)
+  // Real-time PK / Duel check against online players & Open-World Sect Main Gates (never in peaceful private maps)
   if (!G.inHomestead && !G.inSect) {
-    tryDamageRemotePlayers(G, P.x + Math.cos(a) * Math.min(basicRange * 0.5, 90), P.y + Math.sin(a) * Math.min(basicRange * 0.5, 90), Math.max(68, basicRange * 0.6), rawA, false);
+    const atkCx = P.x + Math.cos(a) * Math.min(basicRange * 0.5, 90);
+    const atkCy = P.y + Math.sin(a) * Math.min(basicRange * 0.5, 90);
+    const atkRad = Math.max(68, basicRange * 0.6);
+    tryDamageRemotePlayers(G, atkCx, atkCy, atkRad, rawA, false);
+    tryDamageSectGates(G, atkCx, atkCy, atkRad, rawA);
   }
 
   // Ranged basic attacks — distinct shape, color, trail & launch VFX per faction (NO shared orange fireball)
@@ -358,11 +363,16 @@ export function castSkill(G, i, aimOverride = null) {
       endX = candX;
       endY = candY;
     }
+    const prevDashX = P.x, prevDashY = P.y;
     P.x = endX;
     P.y = endY;
+    enforceOpenWorldSectBarrier(G, prevDashX, prevDashY);
+    endX = P.x;
+    endY = P.y;
     P.inv = Math.max(P.inv || 0, 0.35);
     if (!G.inHomestead && !G.inSect) {
       tryDamageRemotePlayers(G, (startX + endX) * 0.5, (startY + endY) * 0.5, Math.max(80, dashDist * 0.65), A * (s.d || 1.6) * pMult, true);
+      tryDamageSectGates(G, (startX + endX) * 0.5, (startY + endY) * 0.5, Math.max(80, dashDist * 0.65), A * (s.d || 1.6) * pMult);
     }
     for (const e of E) {
       if (e.dead) continue;
@@ -427,14 +437,12 @@ export function castSkill(G, i, aimOverride = null) {
 
   // Real-time PK / Duel offensive skill damage check (never fires on heal/buff skills or peaceful private maps!)
   if (!G.inHomestead && !G.inSect) {
-    tryDamageRemotePlayers(
-      G,
-      P.x + Math.cos(a) * Math.min(skillRange * 0.5, 110),
-      P.y + Math.sin(a) * Math.min(skillRange * 0.5, 110),
-      Math.max(96, skillRange * 0.7),
-      A * (s.d || 1.5) * pMult,
-      true
-    );
+    const skCx = P.x + Math.cos(a) * Math.min(skillRange * 0.5, 110);
+    const skCy = P.y + Math.sin(a) * Math.min(skillRange * 0.5, 110);
+    const skRad = Math.max(96, skillRange * 0.7);
+    const skDmg = A * (s.d || 1.5) * pMult;
+    tryDamageRemotePlayers(G, skCx, skCy, skRad, skDmg, true);
+    tryDamageSectGates(G, skCx, skCy, skRad, skDmg);
   }
 
   // 3. AOE / TARGETED CIRCLE / CONE SKILLS

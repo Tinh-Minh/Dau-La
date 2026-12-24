@@ -1,19 +1,19 @@
 {
-  "version": "1.8.4",
-  "build": "202612241600",
+  "version": "1.8.5",
+  "build": "202612241630",
   "channel": "stable",
-  "shellCache": "dtdl-shell-v13",
-  "runtimeCache": "dtdl-runtime-v8",
+  "shellCache": "dtdl-shell-v14",
+  "runtimeCache": "dtdl-runtime-v9",
   "minShellVersion": 1,
-  "notes": "Bản cập nhật v1.8.4 (Đợt Nâng Cấp 1): Hệ Sinh Thái Đa Tầng (32 Tiểu Khu trên 10 Lục Địa), 5 Sông Nội Địa & 7 Cầu Qua Sông, 108 Công Trình Thế Giới + 28 Bến Thuyền Ven Biển, 10 Sprite Kiến Trúc & Địa Cảnh Mới, Hệ Thống Khí Hậu & Hiệu Ứng Môi Trường Đồng Bộ 100% Toàn Thế Giới (Sấm Sét cảnh báo 1.5s + Tê liệt 0.8s, Nắng Nóng/Ảo Ảnh, Băng Giá làm chậm, Độc Chướng Đầm Lầy, Linh Khí Đồi Hoa) & Huy Hiệu Môi Trường Vàng Kem WCAG AAA trên PC & Mobile.",
+  "notes": "Bản cập nhật v1.8.5 (Đợt Nâng Cấp 2): Sơn Môn Lộ Thiên Ngoài Đại Lục & Công Thành Chiến 5 Phút — SQL Migration 006 (bảng open_world_sects, RLS + Realtime + 7 RPC Server-Authoritative), Vật phẩm Lá Cờ Chiếm Đất (mua tại Tụ Bảo Các, xem trước vùng cắm cờ, kiểm tra không chồng lấn), Tường Rào Hộ Sơn Trận chặn 100% đi bộ & bay vượt rào (chỉ đi qua 1 Cổng Chính), Xây dựng/Nâng cấp địa phận bằng Linh Thạch, Công phá Cổng Chính có cảnh báo khẩn cấp màu đỏ & Chiếm Cờ 300 giây (khóa cứng luật người đã có Sơn Môn chỉ được Phá Hủy Cờ).",
   "changelog": [
-    "32 Tiểu Hệ Sinh Thái (Sub-Biomes) lồng bên trong 10 Lục Địa sinh tất định theo WORLD_SEED (Làng Thanh Khê & Ruộng Bậc Thang, Đồi Hoa Linh Điệp, Thung Lũng Bích Khê, Rừng Rậm Hắc Lâm, Đầm Lầy Độc Chướng, Rừng Trúc, Hồ Linh Tuyền, Rừng Tinh Thể, Bình Nguyên Lôi Tích Điện, Cồn Cát Cháy Rực, Ốc Đảo, Khe Dung Nham, Tuyết Sơn, Hồ Băng, Cổ Chiến Trường, Thánh Địa Linh Khí)",
-    "5 hệ thống sông suối nội địa uốn lượn cùng 7 cây cầu gỗ/ngọc/băng đi bộ qua được an toàn; 108 công trình thế giới (nhà dân, quán trọ, trà quán, miếu cổ, tháp canh, di tích đổ nát, doanh trại sơn tặc) và 28 bến thuyền ven biển không chồng lấn; 10 sprite PNG tách nền sạch",
-    "Phân tầng độ nguy hiểm 480 bãi quái (48 bãi/lục địa) khớp với Tiểu Khu (quái tinh anh tập trung trong Rừng Rậm Hắc Lâm, Đầm Lầy, Cổ Chiến Trường)",
-    "Hệ thống Khí Hậu & Hiệu Ứng Môi Trường đồng bộ 100% theo đồng hồ server (Sét đánh thật với vòng cảnh báo 1.5s gây sát thương Lôi + tê liệt 0.8s, Nắng Nóng/Ảo Ảnh +35% hao Khinh Công & -28% hồi MP, Băng Giá -17%..-24% tốc chạy, Độc Chướng Đầm Lầy rút nhẹ HP, Linh Khí Đồi Hoa/Thánh Địa +22%..+35% hồi MP & Tu Luyện)",
-    "Tối ưu 60 FPS bằng nung Sub-Biome/Sông/Cầu thẳng vào chunk 512x512 & lưới không gian 1024px cho 3.486 vật thể cảnh quan; Huy Hiệu Môi Trường tông Vàng Kem WCAG AAA trên HUD PC & Mobile"
+    "SQL Migration 006 (database/migration_006_openworld_sect_territories.sql): bảng public.open_world_sects bật RLS public SELECT / chặn ghi trực tiếp, thêm vào supabase_realtime, cùng 7 RPC SECURITY DEFINER (rpc_sect_claim_land, rpc_sect_upgrade_territory, rpc_sect_damage_gate, rpc_sect_report_defender_wiped, rpc_sect_start_capture, rpc_sect_cancel_capture, rpc_sect_resolve_capture) xác thực đủ 300s trên đồng hồ server & khóa luật cứng 1 người tối đa 1 Sơn Môn",
+    "Vật phẩm Lá Cờ Chiếm Đất (sect_claim_flag, bán 500 LT tại Tụ Bảo Các): dùng ngoài Đại Lục bật vòng xem trước khoanh vùng (Xanh = hợp lệ, Đỏ = vướng Thành/NPC/Biển Sâu/Sơn Môn khác cách < r1+r2+300px) & cắm cờ khai sơn (+1.000 LT, Khiên bảo hộ 15 phút)",
+    "Tường Rào Hộ Sơn Trận khép kín bao quanh địa phận chặn tuyệt đối cả đi bộ, thú đất, Khinh Công & Linh Thú Bay vượt rào — lối vào duy nhất tại Cổng Chính (thành viên tự do, người ngoài phải đánh vỡ HP Cổng)",
+    "7 Sprite PNG mới tách nền sạch (sect_claim_flag, sect_wall_segment, sect_main_gate, sect_main_gate_broken, sect_hall, sect_alchemy_pavilion, sect_watchtower) + Bảng Xây Dựng Địa Phận Lộ Thiên bằng Linh Thạch",
+    "Công Thành Chiến 5 phút (300s): báo động đỏ HUD/Chat cho phe Thủ khi cổng bị đánh, mở khóa chiếm cờ khi Bang Chủ chết hoặc phe Thủ không còn ai sống sót, hộp thoại định đoạt chuẩn WCAG AAA (chưa có Sơn Môn: Chiếm Đóng / Xóa Bỏ; đã có Sơn Môn: chỉ hiện nút Xóa Bỏ Tông Môn; chủ cũ mất sạch Sơn Môn về trạng thái ban đầu)"
   ],
-  "updatedAt": "2026-12-24T16:00:00+07:00",
+  "updatedAt": "2026-12-24T16:30:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",

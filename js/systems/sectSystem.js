@@ -9,6 +9,7 @@ import { getMaxSkillsForQuality, gainSkillMastery, openSkillTeachingModal } from
 import { grantTeleportGrace } from '../services/antiCheat.js';
 import { getSelfPlayerId } from '../services/realtimeMultiplayer.js';
 import { SECT_W, SECT_H, SECT_LOCS, getSectColliders, renderSectWorldRich } from '../render/privateMaps.js';
+import { findUserOpenWorldSect, openSectTerritoryBuildModal, openSectClaimPreview, syncLocalPlayerSectOwnership } from './openWorldSect.js';
 export { SECT_W, SECT_H, SECT_LOCS, getSectColliders };
 
 // SECT_W (2800) & SECT_H (2000) re-exported from ../render/privateMaps.js
@@ -434,14 +435,15 @@ export function openSectModal(G, initialTab = 'overview') {
   const P = G.P;
   if (!P) return;
   assets.prefetchSectAssets?.();
+  syncLocalPlayerSectOwnership(G, { silent: true });
 
   if (!P.sect || !P.sect.founded) {
     const check = canFoundSect(P);
     const bodyHtml = `
       <section class="ui-panel" style="max-width:640px;margin:0 auto">
-        <div class="ui-panel-title">⛩️ Khai Sơn Lập Phái Trên Đỉnh Linh Sơn</div>
+        <div class="ui-panel-title">⛩️ Khai Sơn Lập Phái & Cắm Cờ Chiếm Đất Lộ Thiên</div>
         <div style="font-size:13px;color:#524331;line-height:1.5;margin-bottom:10px">
-          Tự đặt tên Tông Môn, chiêu mộ đệ tử từ Phàm Phẩm đến Thánh Phẩm, xây dựng công trình, truyền dạy võ công và mở Đan Phòng đệ tử!
+          Tự đặt tên Tông Môn, chiêu mộ đệ tử từ Phàm Phẩm đến Thánh Phẩm, hoặc mua <b>🚩 Lá Cờ Chiếm Đất (500 LT tại Tụ Bảo Các)</b> để khoanh vùng dựng tường rào Sơn Môn lộ thiên ngay ngoài Đại Lục!
         </div>
         <div style="font-size:13px;font-weight:700;color:${check.ok ? '#146630' : '#A31616'};margin-bottom:12px">
           ${check.ok ? '✅ Đủ điều kiện Khai Sơn! (Phí lập phái: 800 Linh Thạch)' : `⚠️ ${check.reason}`}
@@ -450,14 +452,17 @@ export function openSectModal(G, initialTab = 'overview') {
           <input id="sectNameInp" class="ui-input" type="text" value="Thanh Vân Môn" maxlength="24" placeholder="Tên Sơn Môn...">
           <input id="sectSloganInp" class="ui-input" type="text" value="Đạo Tâm Bất Diệt · Kiếm Chỉ Thương Khung" maxlength="48" placeholder="Khẩu hiệu Sơn Môn...">
         </div>
-        <button type="button" id="foundSectBtn" class="ui-btn ui-btn-gold" style="width:100%;max-width:none">⛩️ Khai Sơn Lập Phái (800 LT)</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" id="foundSectBtn" class="ui-btn ui-btn-gold" style="flex:1;max-width:none">⛩️ Khai Sơn Đỉnh Linh Sơn (800 LT)</button>
+          <button type="button" id="claimFlagGuideBtn" class="ui-btn ui-btn-jade" style="flex:1;max-width:none">🚩 Cắm Cờ Chiếm Đất Lộ Thiên</button>
+        </div>
       </section>
     `;
     openPage(G, {
       id: 'sect_found',
       icon: '⛩️',
       title: 'Khai Sơn Lập Phái',
-      subtitle: 'Lập tông môn tự chủ — chiêu mộ đệ tử thiên tài',
+      subtitle: 'Lập tông môn tự chủ — cắm cờ chiếm đất ngoài Đại Lục',
       theme: 'ink',
       bodyHtml,
       footerRightHtml: `<button type="button" class="ui-btn ui-btn-sec" data-page-close="1">Đóng (ESC)</button>`,
@@ -472,6 +477,11 @@ export function openSectModal(G, initialTab = 'overview') {
           showToast(`🎉 Khai Sơn Thành Công: ${res.sect.name}!`, 'success', 4000);
           G.autoSave();
           openSectModal(G, 'overview');
+        };
+        const flagBtn = pageEl.querySelector('#claimFlagGuideBtn');
+        if (flagBtn) flagBtn.onclick = () => {
+          closeAllPages(G);
+          openSectClaimPreview(G);
         };
       },
     });
@@ -493,6 +503,7 @@ export function openSectModal(G, initialTab = 'overview') {
     let bodyHtml = '';
     if (tab === 'overview') {
       const upgCost = sect.level * 1200;
+      const myTerritory = findUserOpenWorldSect(getSelfPlayerId(G));
       bodyHtml = `
         <div class="ui-grid-2-eq">
           <section class="ui-panel">
@@ -509,11 +520,17 @@ export function openSectModal(G, initialTab = 'overview') {
                 <b style="font-size:16px;color:#9A6300">${Math.floor(sect.treasury || 0).toLocaleString('vi-VN')} LT</b>
               </div>
             </div>
+            ${myTerritory ? `<div style="margin-top:10px;padding:8px 10px;border-radius:8px;background:#FFFDF4;border:1px solid #C29F52;font-size:12px;color:#3B1E06">
+              🚩 <b>Địa Phận Lộ Thiên:</b> Tọa độ (${Math.round(myTerritory.center_x)}, ${Math.round(myTerritory.center_y)}) · Cổng ${myTerritory.gate_hp}/${myTerritory.gate_max_hp} HP · Tường Cấp ${myTerritory.wall_level}/5
+            </div>` : ''}
           </section>
           <section class="ui-panel">
             <div class="ui-panel-title">⚙️ Điều Hành Sơn Môn</div>
             <div style="display:flex;flex-direction:column;gap:10px">
               <button type="button" id="sectClaimTreasury" class="ui-btn ui-btn-jade" style="max-width:none;width:100%">💰 Rút Quỹ Sơn Môn (${Math.floor(sect.treasury || 0)} LT)</button>
+              ${myTerritory
+                ? '<button type="button" id="sectTerritoryBuildBtn" class="ui-btn ui-btn-gold" style="max-width:none;width:100%">🏗️ Xây Dựng & Nâng Cấp Địa Phận Lộ Thiên</button>'
+                : '<button type="button" id="sectOpenClaimFlagBtn" class="ui-btn ui-btn-gold" style="max-width:none;width:100%">🚩 Cắm Cờ Chiếm Đất Ngoài Đại Lục</button>'}
               ${sect.level < 5
                 ? `<button type="button" id="sectUpgBtn" class="ui-btn ui-btn-gold" style="max-width:none;width:100%">⬆ Nâng Cấp Đại Điện (${upgCost.toLocaleString('vi-VN')} LT)</button>`
                 : '<div style="color:#9A6300;font-weight:700;padding:8px">✨ Đại Điện đã đạt Cấp Tối Đa (5/5)!</div>'}
@@ -649,6 +666,16 @@ export function openSectModal(G, initialTab = 'overview') {
         if (claimBtn) claimBtn.onclick = () => {
           const g = Math.floor(sect.treasury || 0);
           if (g > 0) { P.gold += g; sect.treasury = 0; showToast(`💰 Đã rút +${g} Linh Thạch từ Quỹ Sơn Môn!`, 'success'); G.autoSave(); render(); }
+        };
+        const terrBuildBtn = pageEl.querySelector('#sectTerritoryBuildBtn');
+        if (terrBuildBtn) terrBuildBtn.onclick = () => {
+          const mt = findUserOpenWorldSect(getSelfPlayerId(G));
+          if (mt) openSectTerritoryBuildModal(G, mt.id);
+        };
+        const claimFlagBtn = pageEl.querySelector('#sectOpenClaimFlagBtn');
+        if (claimFlagBtn) claimFlagBtn.onclick = () => {
+          closeAllPages(G);
+          openSectClaimPreview(G);
         };
         const upgBtn = pageEl.querySelector('#sectUpgBtn');
         if (upgBtn) upgBtn.onclick = () => {

@@ -18,8 +18,17 @@ import {
   grantTeleportGrace,
 } from './antiCheat.js';
 import { moderateChatMessage } from './chatModeration.js';
+import {
+  setSectRealtimeHooks,
+  ingestRealtimeSectChange,
+  handleIncomingSectSiegeAlert,
+  isInsideHostileSiegeTerritory,
+  onRemotePlayerKilledInSiege,
+} from '../systems/openWorldSect.js';
 
-const REALTIME_WS_URL = `${SUPABASE_URL.replace(/^https:/, 'wss:').replace(/^http:/, 'ws:')}/realtime/v1/websocket?apikey=${encodeURIComponent(SUPABASE_PUBLISHABLE_KEY)}&vsn=1.0.0`;
+function getRealtimeWsUrl() {
+  return `${SUPABASE_URL.replace(/^https:/, 'wss:').replace(/^http:/, 'ws:')}/realtime/v1/websocket?apikey=${encodeURIComponent(SUPABASE_PUBLISHABLE_KEY)}&vsn=1.0.0`;
+}
 const CHANNEL_TOPIC = 'realtime:dtdl_world';
 const SYNC_INTERVAL_MS = 100; // 10 Hz smooth real-time broadcast
 const IDLE_HEARTBEAT_POS_MS = 2200;
@@ -179,6 +188,10 @@ export function broadcastChatMessage(msg) {
 }
 
 setChatRealtimeBroadcaster(broadcastChatMessage);
+setSectRealtimeHooks({
+  broadcast: broadcastGameEvent,
+  getSelfId: getSelfPlayerId,
+});
 
 function handleIncomingPostgresChat(G, payload) {
   const rec = payload?.data?.record || payload?.record || null;
@@ -346,14 +359,15 @@ function handleIncomingBroadcast(G, evt, payload) {
     case 'pk_hit': {
       if (payload.toId !== selfId) return;
       const inDuelWithAttacker = G.activeDuel && G.activeDuel.targetId === senderId;
-      if (!inDuelWithAttacker && (G.isSafe?.() || inCity(G.P.x, G.P.y))) return;
+      const inSectSiege = isInsideHostileSiegeTerritory(G, G.P.x, G.P.y);
+      if (!inDuelWithAttacker && !inSectSiege && (G.isSafe?.() || inCity(G.P.x, G.P.y))) return;
 
       const attackerRp = G.remotePlayers.get(senderId);
       const hitCheck = validateIncomingPkHit({
         payload,
         attackerRp,
         defenderP: G.P,
-        inDuelWithAttacker,
+        inDuelWithAttacker: inDuelWithAttacker || inSectSiege,
       });
       if (!hitCheck.ok) return;
 
@@ -403,8 +417,19 @@ function handleIncomingBroadcast(G, evt, payload) {
         G.activeDuel = null;
         G.say(`🏆 Bạn đã CHIẾN THẮNG trận Tỉ Thí với ${sanitizePlayerDisplay(payload.fromName)}!`, 5);
       } else {
+        onRemotePlayerKilledInSiege(G, senderId);
         G.say(`⚔️ Bạn đã đánh bại ${sanitizePlayerDisplay(payload.fromName)}!`, 4.5);
       }
+      break;
+    }
+
+    case 'sect_state_sync': {
+      ingestRealtimeSectChange(G, payload);
+      break;
+    }
+
+    case 'sect_siege_alert': {
+      handleIncomingSectSiegeAlert(G, payload);
       break;
     }
 
@@ -460,7 +485,8 @@ export function tryDamageRemotePlayers(G, originX, originY, radius, rawDmg, isSk
     if (Math.hypot(rp.x - originX, rp.y - originY) > radius) continue;
 
     const isDuelTarget = G.activeDuel && G.activeDuel.targetId === rp.id;
-    const isRedPkAllowed = G.pkMode === 'pk' && !G.isSafe?.() && !rp.safe;
+    const inSectSiege = isInsideHostileSiegeTerritory(G, rp.x, rp.y);
+    const isRedPkAllowed = (G.pkMode === 'pk' || inSectSiege) && !G.isSafe?.() && !rp.safe;
     if (!isDuelTarget && !isRedPkAllowed) continue;
 
     const finalDmg = Math.max(5, Math.round(rawDmg * (isSkill ? 0.9 : 0.7)));
@@ -574,7 +600,7 @@ function connectSocket(G) {
   if (ws && (ws.readyState === 0 || ws.readyState === 1)) return;
 
   try {
-    ws = new WebSocket(REALTIME_WS_URL);
+    ws = new WebSocket(getRealtimeWsUrl());
   } catch (err) {
     realtimeState.lastError = String(err);
     scheduleReconnect(G);
@@ -592,6 +618,7 @@ function connectSocket(G) {
         presence: { key: getSelfId(G) },
         postgres_changes: [
           { event: 'INSERT', schema: 'public', table: 'world_chat_messages' },
+          { event: '*', schema: 'public', table: 'open_world_sects' },
         ],
       },
     }, nextRef(), joinRef);
@@ -615,7 +642,12 @@ function connectSocket(G) {
         return;
       }
       if (msg.event === 'postgres_changes' && msg.payload) {
-        handleIncomingPostgresChat(activeG || G, msg.payload);
+        const tbl = msg.payload?.data?.table || msg.payload?.table || '';
+        if (tbl === 'open_world_sects') {
+          ingestRealtimeSectChange(activeG || G, msg.payload);
+        } else {
+          handleIncomingPostgresChat(activeG || G, msg.payload);
+        }
         return;
       }
       if (msg.event === 'broadcast' && msg.payload) {

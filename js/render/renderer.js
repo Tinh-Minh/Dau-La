@@ -26,6 +26,7 @@ import {
   getRegionAt,
 } from '../config/worldData.js';
 import { drawWorldClimateEffects, drawScreenClimateOverlay } from '../systems/biomeWeather.js';
+import { renderOpenWorldSects } from '../systems/openWorldSect.js';
 import { TRIB_RADIUS } from '../systems/tribulation.js';
 import { renderCelestialRealm } from '../systems/celestialRealm.js';
 import { MARKET_ZONE_THIEN_THANH } from '../systems/stallSystem.js';
@@ -1479,6 +1480,9 @@ export function renderWorld(ctx, G, VW, VH, now) {
 
       // Grand Lôi Đài Tỉ Thí & Live Spectator Fighters
       renderArenaStageAndFighters(ctx, G, vLeft, vRight, vTop, vBottom, now);
+
+      // Upgrade 2: Open-World Sect Territories (Perimeter Walls, Main Gate, Buildings, Flag & 5-Min Siege Ring)
+      renderOpenWorldSects(ctx, G, vLeft, vRight, vTop, vBottom, now, renderQueue);
 
       // Player Active Market Stall & Visiting NPCs with Speech Bubbles
       if (G.stall && G.stall.active) {

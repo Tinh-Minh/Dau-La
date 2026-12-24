@@ -7,6 +7,7 @@ import { CELESTIAL_W, CELESTIAL_H, CELESTIAL_ISLANDS } from '../systems/celestia
 import { MAIN_QUESTS } from '../config/quests.js';
 import { NPCS, REGIONS, SEA_ISLETS, WATERS, RIVERS, RIVER_BRIDGES, ROADS, PORTALS } from '../config/worldData.js';
 import { getActiveEnvState } from '../systems/biomeWeather.js';
+import { getAllOpenWorldSects, isSectShieldActive } from '../systems/openWorldSect.js';
 import { getVisibleRemotePlayers } from '../services/realtimeMultiplayer.js';
 import { guardMax, computeDaoHanh } from '../entities/player.js';
 import { getQuestObjective } from '../systems/story.js';
@@ -396,6 +397,26 @@ function drawPlayerRadarMinimap(ctx, G, innerX, innerY, innerW, innerH, now, obj
       ctx.fill();
     }
 
+    // Upgrade 2: Open-World Sect Territories on Radar Minimap (flashing swords if under siege!)
+    for (const s of getAllOpenWorldSects()) {
+      if (s.center_x + s.radius < vLeft || s.center_x - s.radius > vRight || s.center_y + s.radius < vTop || s.center_y - s.radius > vBottom) continue;
+      const sx = toX(s.center_x), sy = toY(s.center_y), sr = Math.max(4, s.radius * scale);
+      const underSiege = !!(s.capturer_user_id || s.gate_hp < s.gate_max_hp || s.siege_vulnerable);
+      ctx.save();
+      ctx.fillStyle = underSiege ? 'rgba(239, 68, 68, 0.28)' : 'rgba(245, 196, 81, 0.24)';
+      ctx.strokeStyle = underSiege && Math.sin(now * 8) > 0 ? '#ef4444' : '#f5c451';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = underSiege ? '#ff5252' : '#fde047';
+      ctx.font = '800 8px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(underSiege ? '⚔' : '🚩', sx, sy + 3);
+      ctx.restore();
+    }
+
     for (const v of (G.wildVeins || [])) {
       if (v.x < vLeft || v.x > vRight || v.y < vTop || v.y > vBottom) continue;
       ctx.fillStyle = v.owner === 'player' ? '#4ADE80' : (Math.sin(now * 6) > 0 ? '#FB923C' : '#F5C451');
@@ -760,7 +781,22 @@ function drawMobileHUD(ctx, G, VW, VH, now) {
   // Region 4 bottom-center HP bar intentionally removed on Mobile:
   // Status bars are now in Top-Left PC-style plate; #worldChat occupies Bottom-Center cleanly!
 
-  // 5. Safe Banners (Wild Spirit Vein & Auto-Train)
+  // 5. Safe Banners (Red Sect Siege Emergency Alert, Wild Spirit Vein & Auto-Train)
+  if (G._sectEmergencyAlert && G._sectEmergencyAlert.untilMs > Date.now()) {
+    const abw = Math.min(VW - 120, 380);
+    const abx = Math.round((VW - abw) / 2);
+    const aby = 8;
+    ctx.save();
+    ctx.fillStyle = 'rgba(153, 27, 27, 0.94)';
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.roundRect(abx, aby, abw, 28, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fef08a';
+    ctx.font = '800 10.5px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(ellipsizeText(ctx, G._sectEmergencyAlert.text, abw - 16), VW / 2, aby + 18);
+    ctx.restore();
+  }
   const wv = getPlayerWildVein(G);
   if (wv) {
     const vbw = Math.min(220, Math.max(150, VW - 380));
@@ -1130,7 +1166,22 @@ export function drawHUD(ctx, G, VW, VH, now) {
     G._envPillRect = null;
   }
 
-  // 5. Wild Spirit Vein contest HUD banner when standing inside one
+  // 5. Red Sect Siege Emergency Alert & Wild Spirit Vein contest HUD banner
+  if (G._sectEmergencyAlert && G._sectEmergencyAlert.untilMs > Date.now()) {
+    const abw = Math.min(VW - 180, 520);
+    const abx = Math.round((VW - abw) / 2);
+    const aby = 64;
+    ctx.save();
+    ctx.fillStyle = 'rgba(153, 27, 27, 0.94)';
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.roundRect(abx, aby, abw, 32, 8); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fef08a';
+    ctx.font = '800 12px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(ellipsizeText(ctx, G._sectEmergencyAlert.text, abw - 20), VW / 2, aby + 20);
+    ctx.restore();
+  }
   const wv = getPlayerWildVein(G);
   if (wv) {
     const vbw = 258;
