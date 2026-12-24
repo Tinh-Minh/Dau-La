@@ -81,7 +81,7 @@ export function openDungeon100Lobby(G, initialFilter = null) {
     }).join('');
 
     const cardsHtml = filtered.length
-      ? filtered.slice(0, 50).map(({ d, st }) => {
+      ? filtered.map(({ d, st }) => {
           const isOpen = st.isOpen;
           const portalImg = isOpen ? 'portal_dungeon_open' : 'portal_dungeon_closed';
           const statusBadge = isOpen
@@ -148,7 +148,7 @@ export function openDungeon100Lobby(G, initialFilter = null) {
       title: '🌀 Sảnh 100 Bí Cảnh — Cổng Mở 15 Phút',
       subtitle: `Đồng bộ giờ Server · 5 Bậc (30/15/20/25/40 người) · Hiện có ${openCount} cổng đang mở`,
       bodyHtml,
-      onBind(root) {
+      onMount(root) {
         const inp = root.querySelector('#d100SearchInp');
         if (inp) {
           inp.addEventListener('input', () => {
@@ -260,7 +260,7 @@ export function openDungeon100RewardModal(G, settlement, dungeonDef) {
         ? '<span style="color:#146630;font-weight:700">Top 4–10</span>'
         : r.reward_tier === 'top_11_40'
           ? '<span style="color:#104B8C;font-weight:700">Tham Chiến</span>'
-          : '<span style="color:#786140;font-weight:700">AFK (0 quà)</span>';
+          : '<span style="color:#5C4728;font-weight:700">AFK (0 quà)</span>';
     return `<tr style="border-bottom:1px solid #E2CE94">
       <td style="padding:5px 6px;font-weight:800;color:#3B1E06">#${r.rank}</td>
       <td style="padding:5px 6px;color:#1D1409;font-weight:700">${escapeHtml(r.player_name)}</td>
@@ -308,7 +308,7 @@ export function openDungeon100RewardModal(G, settlement, dungeonDef) {
     title: `🏆 Tổng Kết — ${dungeonDef ? dungeonDef.name : 'Bí Cảnh'}`,
     subtitle: 'Kết quả & roll rương xác thực chuẩn server (chống đúp rương, chống AFK & chống KS)',
     bodyHtml,
-    onBind(root) {
+    onMount(root) {
       root.querySelector('#d100ExitBtn')?.addEventListener('click', () => {
         closeAllPages(G);
         G.exitDungeon?.(false);
