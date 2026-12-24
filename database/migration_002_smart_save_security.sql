@@ -274,6 +274,7 @@ END;
 $$;
 
 -- Derive acting user_id strictly from verified auth.uid() OR server-side app_private.account_sessions
+-- Matches live schema: app_private.account_sessions(token_hash TEXT PRIMARY KEY, user_id TEXT, expires_at TIMESTAMPTZ)
 -- NEVER accepts a raw user_id from client input!
 CREATE OR REPLACE FUNCTION app_private.resolve_actor_user_id(
   p_token text DEFAULT NULL
@@ -281,10 +282,11 @@ CREATE OR REPLACE FUNCTION app_private.resolve_actor_user_id(
 RETURNS text
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, app_private
+SET search_path = public, app_private, extensions
 AS $$
 DECLARE
-  v_uid text;
+  v_uid  text;
+  v_hash text;
 BEGIN
   -- 1) Prefer verified Supabase Auth JWT auth.uid() when present
   BEGIN
@@ -296,13 +298,14 @@ BEGIN
     RETURN v_uid;
   END IF;
 
-  -- 2) Fallback: verify custom session token strictly against app_private.account_sessions
-  IF p_token IS NOT NULL AND length(btrim(p_token)) >= 8
+  -- 2) Fallback: verify custom session token strictly against app_private.account_sessions.token_hash (SHA-256)
+  IF p_token IS NOT NULL AND length(btrim(p_token)) >= 16
      AND to_regclass('app_private.account_sessions') IS NOT NULL THEN
+    v_hash := encode(extensions.digest(p_token, 'sha256'), 'hex');
     SELECT s.user_id::text
       INTO v_uid
       FROM app_private.account_sessions s
-     WHERE s.token = p_token
+     WHERE s.token_hash = v_hash
        AND (s.expires_at IS NULL OR s.expires_at > now())
      LIMIT 1;
     IF v_uid IS NOT NULL THEN
@@ -592,12 +595,18 @@ BEGIN
     v_did_backup := true;
   END IF;
 
-  -- 7) Commit new revision atomically
+  -- 7) Commit new revision atomically (syncing summary metadata columns too)
   v_new_rev    := v_row.save_revision + 1;
   v_schema_ver := GREATEST(1, COALESCE(NULLIF(v_clean_payload->>'v', '')::integer, 20));
 
   UPDATE public.game_saves
-     SET save_payload       = v_clean_payload,
+     SET character_name     = v_clean_name,
+         soul_idx           = COALESCE(NULLIF(v_new_p->>'soulIdx', '')::integer, soul_idx),
+         level              = v_new_lv,
+         gold               = v_new_gold,
+         spirit_crystal     = v_new_crystal,
+         save_version       = v_schema_ver,
+         save_payload       = v_clean_payload,
          save_revision      = v_new_rev,
          schema_version     = v_schema_ver,
          last_cloud_save_at = now(),
@@ -716,7 +725,12 @@ BEGIN
   v_new_rev := v_row.save_revision + 1;
 
   UPDATE public.game_saves
-     SET save_payload       = v_backup.payload,
+     SET character_name     = COALESCE(NULLIF(public.sanitize_game_text(v_backup.payload->'P'->>'name', 40), ''), character_name),
+         level              = GREATEST(1, COALESCE(NULLIF(v_backup.payload->'P'->>'lv', '')::integer, level)),
+         gold               = GREATEST(0, COALESCE(NULLIF(v_backup.payload->'P'->>'gold', '')::bigint, gold)),
+         spirit_crystal     = GREATEST(0, COALESCE(NULLIF(v_backup.payload->'P'->>'spiritCrystal', '')::bigint, spirit_crystal)),
+         save_version       = v_backup.schema_version,
+         save_payload       = v_backup.payload,
          save_revision      = v_new_rev,
          schema_version     = v_backup.schema_version,
          last_cloud_save_at = now(),
@@ -751,8 +765,12 @@ DECLARE
   v_buyer_uid   text;
   v_seller_uid  text;
   v_price       bigint;
+  v_fee         bigint;
+  v_net         bigint;
   v_item        jsonb;
+  v_item_name   text;
   v_seller_name text;
+  v_buyer_name  text;
   v_buyer_row   public.game_saves%ROWTYPE;
   v_buyer_gold  bigint;
   v_buyer_bag   jsonb;
@@ -770,8 +788,8 @@ BEGIN
   END IF;
 
   -- Lock listing row first so double-clicks / parallel buyers cannot buy the same item twice
-  SELECT seller_user_id, seller_name, price_gold, item_json
-    INTO v_seller_uid, v_seller_name, v_price, v_item
+  SELECT seller_user_id, seller_name, price_gold, item_name, item_json
+    INTO v_seller_uid, v_seller_name, v_price, v_item_name, v_item
     FROM public.market_listings
    WHERE id = p_listing_id AND status = 'active'
      FOR UPDATE;
@@ -802,6 +820,7 @@ BEGIN
 
   v_buyer_gold := COALESCE(NULLIF(v_buyer_row.save_payload->'P'->>'gold', '')::bigint, 0);
   v_buyer_bag  := COALESCE(v_buyer_row.save_payload->'P'->'bag', '[]'::jsonb);
+  v_buyer_name := COALESCE(NULLIF(public.sanitize_game_text(v_buyer_row.save_payload->'P'->>'name', 40), ''), 'Tu Sĩ');
 
   IF v_buyer_gold < v_price THEN
     RETURN jsonb_build_object('ok', false, 'code', 'INSUFFICIENT_FUNDS', 'error', 'Không đủ Linh Thạch!');
@@ -813,15 +832,19 @@ BEGIN
 
   v_new_gold := v_buyer_gold - v_price;
   v_new_bag  := CASE WHEN jsonb_typeof(v_buyer_bag) = 'array' THEN v_buyer_bag || jsonb_build_array(v_item) ELSE jsonb_build_array(v_item) END;
+  v_fee      := floor(v_price * 0.05)::bigint;
+  v_net      := GREATEST(1, v_price - v_fee);
 
   UPDATE public.market_listings
      SET status        = 'sold',
          buyer_user_id = v_buyer_uid,
+         buyer_name    = v_buyer_name,
          sold_at       = now()
    WHERE id = p_listing_id;
 
   UPDATE public.game_saves
-     SET save_payload = jsonb_set(
+     SET gold = v_new_gold,
+         save_payload = jsonb_set(
            jsonb_set(save_payload, '{P,gold}', to_jsonb(v_new_gold), true),
            '{P,bag}', v_new_bag, true
          ),
@@ -831,9 +854,8 @@ BEGIN
    WHERE user_id = v_buyer_uid;
 
   IF to_regclass('public.market_payouts') IS NOT NULL THEN
-    INSERT INTO public.market_payouts (seller_user_id, listing_id, amount_gold, created_at)
-    VALUES (v_seller_uid, p_listing_id, v_price, now())
-    ON CONFLICT DO NOTHING;
+    INSERT INTO public.market_payouts (seller_user_id, buyer_name, item_name, gross_gold, fee_gold, net_gold, claimed, created_at)
+    VALUES (v_seller_uid, v_buyer_name, COALESCE(v_item_name, COALESCE(v_item->>'n', 'Vật Phẩm')), v_price, v_fee, v_net, false, now());
   END IF;
 
   RETURN jsonb_build_object(
