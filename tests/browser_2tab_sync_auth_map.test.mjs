@@ -1,8 +1,10 @@
-// Real Chrome 2-Tab Verification (New 100%):
+// Real Chrome Multi-Tab E2E Verification (100% Online NRO Mode + Supabase Live):
 // Verifies on real Chrome (Local or Live Cloudflare Pages):
-//  1) 2 Tabs (Nick A & Nick B) see 100% synced Day/Night & Regional Weather (< 1s drift)
-//  2) Strict RAM-only auth: 0 tokens/sessions in localStorage/sessionStorage, brand-new Tab ALWAYS shows blank Login form
-//  3) 10 Organic Continents, Vast Ocean, Stepping-Stone Islets & Full World Map render cleanly (0 console/page/CSP/404/broken-img errors)
+//  1) ZERO Guest/Offline/Manual Save buttons on Login & HUD; blank login inputs on every new tab
+//  2) 2 Tabs with 2 real Supabase accounts (Nick A & Nick B) see 100% synced Day/Night & Regional Weather (< 1s drift), 0 localStorage saves/tokens
+//  3) 2 Tabs logging into the SAME real Supabase account (Nick A) -> Tab 1 gets SESSION_REPLACED hard-freeze & kick dialog with ONLY "Về Màn Hình Đăng Nhập" (0 local play button!)
+//  4) Browser offline event -> Hard-freeze gameplay + non-dismissible disconnect overlay (0 offline play button!)
+//  5) 10 Organic Continents, Vast Ocean & 167 Islets render cleanly (0 console/page/CSP/404/broken-img errors)
 
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -80,13 +82,13 @@ class TabCdp {
         else resolve(msg.result);
       } else if (msg.method === 'Runtime.consoleAPICalled' && msg.params.type === 'error') {
         const txt = (msg.params.args || []).map((a) => a.value ?? a.description ?? '').join(' ');
-        // Ignore expected 404 on get_world_clock until user runs Migration 004 SQL on Supabase
-        if (!txt.includes('get_world_clock')) this.consoleErrors.push(txt);
+        // Ignore expected 404 on optional unapplied SQL RPCs until pasted in Supabase SQL Editor
+        if (!/get_world_clock|check_game_session/i.test(txt)) this.consoleErrors.push(txt);
       } else if (msg.method === 'Runtime.exceptionThrown') {
         this.pageErrors.push(msg.params.exceptionDetails?.exception?.description || msg.params.exceptionDetails?.text || 'exception');
       } else if (msg.method === 'Network.responseReceived') {
         const { url, status } = msg.params.response || {};
-        if (status >= 400 && !String(url).includes('get_world_clock')) {
+        if (status >= 400 && !/get_world_clock|check_game_session/i.test(String(url))) {
           this.httpErrors.push({ url, status });
         }
       }
@@ -119,7 +121,7 @@ class TabCdp {
     return r.result ? r.result.value : undefined;
   }
 
-  async waitFor(cond, ms = 12000) {
+  async waitFor(cond, ms = 14000) {
     const t0 = Date.now();
     while (Date.now() - t0 < ms) {
       if (await this.eval(`Boolean(${cond})`)) return true;
@@ -133,10 +135,47 @@ class TabCdp {
   }
 }
 
+async function registerAndEnter(tab, username, password, displayName) {
+  await tab.eval(`(() => { document.querySelector('#menu [data-atab="register"]').click(); return true; })()`);
+  await tab.waitFor(`document.getElementById('authConf')`);
+  await tab.eval(`(() => {
+    document.getElementById('authUser').value = ${JSON.stringify(username)};
+    document.getElementById('authDisplay').value = ${JSON.stringify(displayName)};
+    document.getElementById('authPass').value = ${JSON.stringify(password)};
+    document.getElementById('authConf').value = ${JSON.stringify(password)};
+    document.querySelector('#menu [data-submit="register"]').click();
+    return true;
+  })()`);
+  await tab.waitFor(`document.querySelector('#menu [data-start], #menu [data-enter]')`);
+  await tab.eval(`(() => {
+    const btn = document.querySelector('#menu [data-enter]') || document.querySelector('#menu [data-start]');
+    btn.click();
+    return true;
+  })()`);
+  await tab.waitFor(`Boolean(window.G && window.G.P && document.getElementById('ov').hidden)`);
+}
+
+async function loginAndEnter(tab, username, password) {
+  await tab.waitFor(`document.getElementById('authUser') && document.getElementById('authPass')`);
+  await tab.eval(`(() => {
+    document.getElementById('authUser').value = ${JSON.stringify(username)};
+    document.getElementById('authPass').value = ${JSON.stringify(password)};
+    document.querySelector('#menu [data-submit="login"]').click();
+    return true;
+  })()`);
+  await tab.waitFor(`document.querySelector('#menu [data-start], #menu [data-enter]')`);
+  await tab.eval(`(() => {
+    const btn = document.querySelector('#menu [data-enter]') || document.querySelector('#menu [data-start]');
+    btn.click();
+    return true;
+  })()`);
+  await tab.waitFor(`Boolean(window.G && window.G.P && document.getElementById('ov').hidden)`);
+}
+
 async function run() {
   const chromePath = findChrome();
-  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dtdl-2tab-'));
-  const port = 9333 + Math.floor(Math.random() * 400);
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dtdl-nro-2tab-'));
+  const port = 9340 + Math.floor(Math.random() * 400);
   const proc = spawn(chromePath, [
     `--remote-debugging-port=${port}`,
     `--user-data-dir=${userDataDir}`,
@@ -149,6 +188,10 @@ async function run() {
   ], { stdio: 'ignore' });
 
   const tabs = [];
+  const suffix = Date.now().toString(36).slice(-6);
+  const nickA = { u: `qaa_${suffix}`, p: 'QaPass2026!', d: 'NickA_QA' };
+  const nickB = { u: `qab_${suffix}`, p: 'QaPass2026!', d: 'NickB_QA' };
+
   try {
     let version = null;
     for (let i = 0; i < 40; i++) {
@@ -167,86 +210,63 @@ async function run() {
     const sep = TARGET_URL.includes('?') ? '&' : '?';
     const bust = `t=${Date.now()}`;
 
-    // 1. Open Tab 1 (Nick A) — verify blank Login screen, then enter Guest & create/enter character
+    // 1. Tab 1 (Nick A): Verify ZERO Guest button, ZERO manual save button, blank login form, then register on Supabase Live
     const tabA = await openTab('TabA', `${TARGET_URL}${sep}${bust}&tab=A`);
     await tabA.waitFor(`document.getElementById('authUser') && document.getElementById('authPass')`);
     const formA = await tabA.eval(`({
       uVal: document.getElementById('authUser').value,
       pVal: document.getElementById('authPass').value,
       hasRem: Boolean(document.getElementById('authRem')),
-      uAuto: document.getElementById('authUser').getAttribute('autocomplete'),
-      pAuto: document.getElementById('authPass').getAttribute('autocomplete'),
+      hasGuest: Boolean(document.querySelector('[data-guest]')),
+      hasSaveBtn: Boolean(document.querySelector('[data-k="save"]')),
     })`);
     assert.equal(formA.uVal, '', 'Tab A authUser must start blank');
     assert.equal(formA.pVal, '', 'Tab A authPass must start blank');
-    assert.equal(formA.hasRem, false, 'Remember-login checkbox must be absent');
+    assert.equal(formA.hasRem, false, 'Remember checkbox must be absent');
+    assert.equal(formA.hasGuest, false, 'Guest play button must be absent');
+    assert.equal(formA.hasSaveBtn, false, 'Manual save button must be absent');
 
-    // Click Guest -> start game on Tab A
-    await tabA.eval(`(() => { document.querySelector('#menu [data-guest="1"]').click(); return true; })()`);
-    await tabA.waitFor(`document.querySelector('#menu [data-start], #menu [data-enter]')`);
-    await tabA.eval(`(() => {
-      const btn = document.querySelector('#menu [data-enter]') || document.querySelector('#menu [data-start]');
-      btn.click();
-      return true;
-    })()`);
-    await tabA.waitFor(`Boolean(window.G && window.G.P && document.getElementById('ov').hidden)`);
-    await sleep(1600); // Stagger Tab B launch by ~1.6s to prove synced clock ignores join offset!
+    await registerAndEnter(tabA, nickA.u, nickA.p, nickA.d);
+    await sleep(1400); // Wait for initial claim + new_character cloud save & stagger Tab B
 
-    // 2. Open Tab 2 (Nick B — brand-new tab in the SAME Chrome profile!)
-    // MUST land on blank Login screen (ZERO auto-login from Tab A!), ZERO tokens in localStorage/sessionStorage!
+    // 2. Tab 2 (Nick B): Brand-new tab in same Chrome profile MUST show blank login form + 0 localStorage saves/tokens
     const tabB = await openTab('TabB', `${TARGET_URL}${sep}${bust}&tab=B`);
     await tabB.waitFor(`document.getElementById('authUser') && document.getElementById('authPass')`);
     const tabBAuthCheck = await tabB.eval(`({
       ovHidden: document.getElementById('ov').hidden,
       hasPlayer: Boolean(window.G && window.G.P),
+      hasGuest: Boolean(document.querySelector('[data-guest]')),
       uVal: document.getElementById('authUser').value,
       pVal: document.getElementById('authPass').value,
-      lsSession: localStorage.getItem('dtdl_session_v1'),
-      lsToken: localStorage.getItem('dtdl_cloud_token_v1'),
-      ssSession: sessionStorage.getItem('dtdl_session_v1'),
-      ssToken: sessionStorage.getItem('dtdl_cloud_token_v1'),
+      badLsKeys: Object.keys(localStorage).filter(k => /save|backup|session|token/i.test(k)),
+      badSsKeys: Object.keys(sessionStorage).filter(k => /session|token/i.test(k)),
     })`);
-    assert.equal(tabBAuthCheck.ovHidden, false, 'Brand-new Tab B MUST show login screen');
+    assert.equal(tabBAuthCheck.ovHidden, false, 'Brand-new Tab B MUST show Login screen');
     assert.equal(tabBAuthCheck.hasPlayer, false, 'Brand-new Tab B MUST NOT auto-login');
-    assert.equal(tabBAuthCheck.uVal, '', 'Tab B username input must be empty');
-    assert.equal(tabBAuthCheck.pVal, '', 'Tab B password input must be empty');
-    assert.equal(tabBAuthCheck.lsSession, null, 'localStorage must contain ZERO session');
-    assert.equal(tabBAuthCheck.lsToken, null, 'localStorage must contain ZERO cloud token');
-    assert.equal(tabBAuthCheck.ssSession, null, 'sessionStorage must contain ZERO session');
-    assert.equal(tabBAuthCheck.ssToken, null, 'sessionStorage must contain ZERO cloud token');
+    assert.equal(tabBAuthCheck.hasGuest, false, 'Tab B MUST NOT show Guest button');
+    assert.equal(tabBAuthCheck.uVal, '');
+    assert.equal(tabBAuthCheck.pVal, '');
+    assert.deepEqual(tabBAuthCheck.badLsKeys, [], `localStorage leaked save/auth keys: ${tabBAuthCheck.badLsKeys}`);
+    assert.deepEqual(tabBAuthCheck.badSsKeys, [], `sessionStorage leaked auth keys: ${tabBAuthCheck.badSsKeys}`);
 
-    // Now enter game on Tab B as well
-    await tabB.eval(`(() => { document.querySelector('#menu [data-guest="1"]').click(); return true; })()`);
-    await tabB.waitFor(`document.querySelector('#menu [data-start], #menu [data-enter]')`);
-    await tabB.eval(`(() => {
-      const btn = document.querySelector('#menu [data-enter]') || document.querySelector('#menu [data-start]');
-      btn.click();
-      return true;
-    })()`);
-    await tabB.waitFor(`Boolean(window.G && window.G.P && document.getElementById('ov').hidden)`);
-    await sleep(400);
+    await registerAndEnter(tabB, nickB.u, nickB.p, nickB.d);
+    await sleep(600);
 
-    // 3. Read Global World Clock & Regional Weather simultaneously on Tab A & Tab B
+    // 3. Verify 100% Synced World Clock & Weather between Nick A & Nick B (< 1s drift)
     const readWorldExpr = `(async () => {
       const wc = await import('./js/core/worldClock.js');
       const ci = wc.getWorldClockInfo(window.G.worldClock);
       const wx = wc.getSyncedWeatherAt(0);
-      const ev = wc.getSyncedWorldEvents();
-      return {
-        day: ci.day, hour: ci.hour, minute: ci.minute, phase: ci.phase, timeText: ci.timeText,
-        totalMinutes: ci.totalMinutes,
-        weatherId: wx.id, weatherLabel: wx.label,
-        bloodMoon: ev.bloodMoonActive, bossRegionId: ev.bossRegionId,
-      };
+      return { day: ci.day, hour: ci.hour, phase: ci.phase, timeText: ci.timeText, totalMinutes: ci.totalMinutes, weatherId: wx.id, weatherLabel: wx.label };
     })()`;
     const [stateA, stateB] = await Promise.all([tabA.eval(readWorldExpr), tabB.eval(readWorldExpr)]);
-    assert.equal(stateA.day, stateB.day, `Day mismatch: A=${stateA.day} B=${stateB.day}`);
-    assert.equal(stateA.hour, stateB.hour, `Hour mismatch: A=${stateA.hour} B=${stateB.hour}`);
-    assert.equal(stateA.phase, stateB.phase, `Day/Night phase mismatch: A=${stateA.phase} B=${stateB.phase}`);
-    assert.equal(stateA.weatherId, stateB.weatherId, `Weather mismatch: A=${stateA.weatherId} B=${stateB.weatherId}`);
-    assert.ok(Math.abs(stateA.totalMinutes - stateB.totalMinutes) < 1.0, `Clock drift >= 1s: A=${stateA.totalMinutes} B=${stateB.totalMinutes}`);
+    assert.equal(stateA.day, stateB.day);
+    assert.equal(stateA.hour, stateB.hour);
+    assert.equal(stateA.phase, stateB.phase);
+    assert.equal(stateA.weatherId, stateB.weatherId);
+    assert.ok(Math.abs(stateA.totalMinutes - stateB.totalMinutes) < 1.0);
 
-    // 4. Open Full World Map on Tab A & verify organic continents canvas renders cleanly + 0 errors
+    // 4. Verify Organic Continents World Map on Tab A
     await tabA.eval(`(async () => {
       window.G.D = null;
       const wm = await import('./js/render/worldMap.js');
@@ -254,46 +274,78 @@ async function run() {
       return true;
     })()`);
     await tabA.waitFor(`Boolean(document.getElementById('wmapCanvas'))`);
-    await sleep(300);
+    await sleep(250);
     const mapCheck = await tabA.eval(`(async () => {
       const cv = document.getElementById('wmapCanvas');
       const ctx = cv.getContext('2d');
       const d = ctx.getImageData(0, 0, cv.width, cv.height).data;
       let sum = 0, sum2 = 0, n = 0;
-      for (let i = 0; i < d.length; i += 16) {
-        const v = (d[i] + d[i+1] + d[i+2]) / 3;
-        sum += v; sum2 += v * v; n++;
-      }
+      for (let i = 0; i < d.length; i += 16) { const v = (d[i] + d[i+1] + d[i+2]) / 3; sum += v; sum2 += v * v; n++; }
       const mean = sum / n;
       const std = Math.sqrt(Math.max(0, sum2 / n - mean * mean));
       const wd = await import('./js/config/worldData.js');
       const cnst = await import('./js/config/constants.js');
       const imgs = [...document.querySelectorAll('img')].filter((im) => im.offsetParent !== null && im.naturalWidth === 0).map((im) => im.src);
-      return {
-        std: Number(std.toFixed(2)),
-        worldW: cnst.WORLD_W,
-        worldH: cnst.WORLD_H,
-        continents: wd.REGIONS.length,
-        islets: wd.SEA_ISLETS.length,
-        brokenImgs: imgs,
-      };
+      return { std: Number(std.toFixed(2)), worldW: cnst.WORLD_W, worldH: cnst.WORLD_H, continents: wd.REGIONS.length, islets: wd.SEA_ISLETS.length, brokenImgs: imgs };
     })()`);
-    assert.ok(mapCheck.std > 12, `World map canvas looks blank/flat (std=${mapCheck.std})`);
+    assert.ok(mapCheck.std > 12);
     assert.equal(mapCheck.continents, 10);
     assert.ok(mapCheck.islets >= 100);
-    assert.equal(mapCheck.brokenImgs.length, 0, `Broken imgs: ${mapCheck.brokenImgs.join(', ')}`);
+    assert.equal(mapCheck.brokenImgs.length, 0);
 
-    assert.equal(tabA.consoleErrors.length, 0, `Tab A console errors: ${JSON.stringify(tabA.consoleErrors)}`);
-    assert.equal(tabA.pageErrors.length, 0, `Tab A page errors: ${JSON.stringify(tabA.pageErrors)}`);
-    assert.equal(tabA.httpErrors.length, 0, `Tab A HTTP errors: ${JSON.stringify(tabA.httpErrors)}`);
-    assert.equal(tabB.consoleErrors.length, 0, `Tab B console errors: ${JSON.stringify(tabB.consoleErrors)}`);
-    assert.equal(tabB.pageErrors.length, 0, `Tab B page errors: ${JSON.stringify(tabB.pageErrors)}`);
-    assert.equal(tabB.httpErrors.length, 0, `Tab B HTTP errors: ${JSON.stringify(tabB.httpErrors)}`);
+    // 5. REAL SUPABASE LIVE 2-TAB SESSION_REPLACED KICK: Tab 3 logs in with Nick A -> Tab 1 gets hard-frozen & kicked!
+    const tabA2 = await openTab('TabA_Device2', `${TARGET_URL}${sep}${bust}&tab=A2`);
+    await loginAndEnter(tabA2, nickA.u, nickA.p);
+    await sleep(600);
+
+    const kickCheck = await tabA.eval(`(async () => {
+      const res = await window.G.saveNowMilestone('map_transition');
+      await new Promise(r => setTimeout(r, 150));
+      const ov = document.getElementById('nroDisconnectOverlay');
+      const btns = ov ? [...ov.querySelectorAll('button')].map(b => b.textContent.trim()) : [];
+      const bodyTxt = ov ? ov.textContent : '';
+      return {
+        code: res && res.code,
+        frozen: Boolean(window.G.networkFrozen),
+        hasOverlay: Boolean(ov),
+        btns,
+        hasLocalPlayBtn: /cục bộ|offline/i.test(bodyTxt),
+      };
+    })()`);
+    assert.equal(kickCheck.code, 'SESSION_REPLACED', `Tab 1 must get SESSION_REPLACED: ${JSON.stringify(kickCheck)}`);
+    assert.equal(kickCheck.frozen, true, 'Tab 1 gameplay must be hard-frozen');
+    assert.equal(kickCheck.hasOverlay, true, 'Tab 1 must display #nroDisconnectOverlay');
+    assert.equal(kickCheck.btns.length, 1, `Kick overlay must have ONLY 1 login button, got ${JSON.stringify(kickCheck.btns)}`);
+    assert.equal(kickCheck.hasLocalPlayBtn, false, 'Kick overlay must NEVER offer local/offline play');
+
+    // 6. REAL OFFLINE HARD-FREEZE on Tab B: dispatch offline -> gameplay freezes + #nroOfflineOverlay (0 offline play button!)
+    const offlineCheck = await tabB.eval(`(async () => {
+      window.dispatchEvent(new Event('offline'));
+      await new Promise(r => setTimeout(r, 150));
+      const ov = document.getElementById('nroOfflineOverlay');
+      const txt = ov ? ov.textContent : '';
+      return {
+        frozen: Boolean(window.G.networkFrozen),
+        hasOverlay: Boolean(ov),
+        hasLocalPlayBtn: /chơi cục bộ|chơi offline/i.test(txt),
+      };
+    })()`);
+    assert.equal(offlineCheck.frozen, true, 'Offline must hard-freeze Tab B gameplay');
+    assert.equal(offlineCheck.hasOverlay, true, 'Offline must show #nroOfflineOverlay');
+    assert.equal(offlineCheck.hasLocalPlayBtn, false, 'Offline overlay must NEVER offer offline play');
+
+    for (const t of tabs) {
+      assert.equal(t.consoleErrors.length, 0, `${t.label} console errors: ${JSON.stringify(t.consoleErrors)}`);
+      assert.equal(t.pageErrors.length, 0, `${t.label} page errors: ${JSON.stringify(t.pageErrors)}`);
+      assert.equal(t.httpErrors.length, 0, `${t.label} HTTP errors: ${JSON.stringify(t.httpErrors)}`);
+    }
 
     console.log('BROWSER_2TAB_SYNC_AUTH_MAP_OK', JSON.stringify({
       targetUrl: TARGET_URL,
+      onlineOnlyGateVerified: true,
       clockSynced: { day: stateA.day, time: stateA.timeText, phase: stateA.phase, weather: stateA.weatherLabel, driftSec: Number(Math.abs(stateA.totalMinutes - stateB.totalMinutes).toFixed(3)) },
-      ramAuthVerified: true,
+      sessionReplacedKickVerified: kickCheck,
+      offlineHardFreezeVerified: offlineCheck,
       worldMap: mapCheck,
     }));
   } finally {

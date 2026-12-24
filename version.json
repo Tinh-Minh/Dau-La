@@ -1,18 +1,18 @@
 {
-  "version": "1.8.2",
-  "build": "202612241030",
+  "version": "1.8.3",
+  "build": "202612241430",
   "channel": "stable",
-  "shellCache": "dtdl-shell-v11",
+  "shellCache": "dtdl-shell-v12",
   "runtimeCache": "dtdl-runtime-v7",
   "minShellVersion": 1,
-  "notes": "Bản cập nhật v1.8.2: Đồng bộ 100% Đồng Hồ Thế Giới, Ngày/Đêm, Thời tiết, Sóng biển & Sự kiện theo server (lệch <1s giữa mọi người chơi); Tắt hoàn toàn lưu phiên đăng nhập (100% RAM-only, mở tab mới luôn bắt đăng nhập lại); Đại tu 10 lục địa hữu cơ bất quy tắc, tỉ lệ riêng biệt & Đại Dương bao la 248.000×112.000 px kèm 140 đảo trạm trung chuyển cho Khinh Công.",
+  "notes": "Bản cập nhật v1.8.3: Kiến trúc 100% Online chuẩn Ngọc Rồng Online — Xóa bỏ hoàn toàn Chế độ Khách/Offline, lưu cục bộ localStorage, nút Lưu Ngay và mục Khôi phục Backup phía người chơi; Tự động lưu ngầm 3 nhịp qua hàng đợi Single-Flight Mutex diệt tận gốc lỗi REVISION_CONFLICT; Khóa đứng gameplay & đá thẳng về Đăng Nhập khi trùng phiên (SESSION_REPLACED) hoặc mất mạng.",
   "changelog": [
-    "Đồng bộ 100% Thời gian Thế giới, Ngày/Đêm, Thời tiết, Thủy triều, Sự kiện, Địa mạch & Tuần tra theo server (get_world_clock + WORLD_SEED, lệch <1s)",
-    "Tắt hoàn toàn lưu phiên đăng nhập (RAM-only, xóa sạch token cũ khỏi localStorage/sessionStorage, mở tab mới luôn bắt nhập lại tài khoản & mật khẩu)",
-    "Đại tu Bản đồ Đại Lục 248.000×112.000 px: 10 lục địa hữu cơ 10 hình thái riêng (không hình chữ nhật), diện tích đất mỗi vùng >= 117% bản cũ, 0 chồng lấn",
-    "Biển Lớn bao la (khoảng cách 5.861–43.825 px) kèm 13 tuyến hải lộ & 140 đảo trạm trung chuyển cho Khinh Công nhảy đảo; 100% Thành, NPC, 480 Bãi Quái & Bí Cảnh trên đất liền an toàn"
+    "100% Online bắt buộc đăng nhập / tạo tài khoản Supabase (gỡ bỏ hoàn toàn Chế độ Khách, Chơi Offline, lưu cục bộ localStorage, nút Lưu Ngay và giao diện Backup phía người chơi)",
+    "Tự động lưu ngầm 3 nhịp chuẩn NRO qua Single-Flight Mutex Queue (định kỳ 50s, mốc quan trọng tức thì + debounce 2s cộng điểm/kỹ năng, keepalive khi ẩn/thoát tab) — xóa sổ popup REVISION_CONFLICT",
+    "Khóa cứng gameplay (hard-freeze) & đá thẳng về Màn Hình Đăng Nhập khi trùng tài khoản (SESSION_REPLACED) hoặc mất kết nối mạng (không có nút chơi cục bộ)",
+    "Vá lỗi race-condition async mở trang Chợ/Chat ghi đè trang đang mở khi mạng chậm"
   ],
-  "updatedAt": "2026-12-24T10:30:00+07:00",
+  "updatedAt": "2026-12-24T14:30:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",

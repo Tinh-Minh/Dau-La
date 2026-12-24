@@ -372,7 +372,8 @@ async function enqueueCloudSave(G, opts = {}) {
         state.pendingSave &&
         !state.sessionLocked &&
         !state.disconnected &&
-        Date.now() >= state.retryAfterUntil &&
+        lastResult?.code !== 'RATE_LIMITED' &&
+        (opts.nowMs ?? Date.now()) >= state.retryAfterUntil &&
         guard++ < 6
       ) {
         const nextG = state.pendingGameRef || G;

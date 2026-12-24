@@ -214,7 +214,7 @@ import { buildSavePayload, migrateLoadedData } from '../js/core/saveSystem.js';
   const P = createPlayer('SaveTest3');
   P.learnedSkills = ['manual_300', 'divine_02'];
   applyRootBoneInjury(P, ['Conflict']);
-  const G = { P, sk: 0, gender: 'male', appearanceIdx: -1, worldClock: { totalMinutes: 600, day: 1 } };
+  const G = { user: { id: 'usr_qa_c3', isGuest: false }, P, sk: 0, gender: 'male', appearanceIdx: -1, worldClock: { totalMinutes: 600, day: 1 } };
   const payload = buildSavePayload(G);
   const loaded = migrateLoadedData(structuredClone(payload));
   assert.deepEqual(loaded.P.learnedSkills, ['manual_300', 'divine_02']);

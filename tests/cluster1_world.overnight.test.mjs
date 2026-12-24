@@ -32,6 +32,7 @@ for (const p of PORTALS) {
 // 3. Wild veins must NEVER trigger inside Homestead / Sect / Celestial Realm
 const veins = initWildVeins();
 const G = {
+  user: { id: 'usr_qa_c1', isGuest: false },
   P: { name: 'Tester', x: veins[0].x, y: veins[0].y, hp: 500, mhp: 500, mp: 100, mmp: 100, lv: 20, xp: 0, gold: 100, pot: 2, bag: [], eq: {}, rings: [] },
   E: [], FX: [], wildVeins: veins, portalStates: {},
   inHomestead: true, inSect: false, inCelestialRealm: false, dungeon: null,

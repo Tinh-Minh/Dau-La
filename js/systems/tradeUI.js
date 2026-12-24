@@ -7,7 +7,7 @@ import { MAX_BAG, getMarketPrice, ITEM_COLORS, SLOTS, addItemToBag, canAddItemTo
 import { getRegionalPriceBreakdown, getHotRegionSummary } from './economyEngine.js';
 import { getRegionAt } from '../config/worldData.js';
 import { audio } from '../core/audio.js';
-import { openPage, closeAllPages, getCommerceNavTabs, handleCommerceNavTab, showToast } from '../core/uiManager.js';
+import { openPage, closeAllPages, getCommerceNavTabs, handleCommerceNavTab, showToast, getPageNavToken, bumpPageNavToken } from '../core/uiManager.js';
 import { escapeHtml } from '../core/sanitize.js';
 
 export async function claimPendingMarketPayouts(G, silent = false) {
@@ -51,7 +51,9 @@ export function openMarketAndTradeUI(G, initialTab = 'market') {
   const myName = G.P.name || (G.user ? G.user.displayName : 'Tu Sĩ');
 
   const render = async () => {
+    const navTok = bumpPageNavToken();
     const pendingCount = await marketService.getPendingPayoutCount(uid);
+    if (getPageNavToken() !== navTok) return;
     let currentListings = [];
     let bodyHtml = '';
     let footerLeftHtml = `<span class="ui-hk-hint">Phí sàn Chợ: <b>${Math.round(MARKET_FEE_RATE * 100)}%</b> · Giao dịch thật giữa mọi tài khoản trên máy</span>`;
@@ -226,6 +228,8 @@ export function openMarketAndTradeUI(G, initialTab = 'market') {
         <button type="button" class="ui-btn ui-btn-sec" data-page-close="1">Đóng</button>`;
     }
 
+    // Guard against stale async Supabase fetches hijacking a newly opened page (Settings, Chat, etc.)
+    if (getPageNavToken() !== navTok) return;
     openPage(G, {
       id: viewMode === 'direct' ? 'commerce_direct' : 'commerce_market',
       icon: viewMode === 'direct' ? '🤝' : '⚖️',

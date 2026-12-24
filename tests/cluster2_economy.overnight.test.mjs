@@ -67,6 +67,7 @@ function makeMockPlayer() {
 function makeMockG(P) {
   let xpGained = 0;
   return {
+    user: { id: 'usr_qa_c2', isGuest: false },
     P,
     sk: 0,
     gender: 'male',
