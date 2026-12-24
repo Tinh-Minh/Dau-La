@@ -2281,31 +2281,45 @@ export function renderWorld(ctx, G, VW, VH, now) {
     renderDungeon100Overlay(ctx, G, VW, VH, now);
   }
 
-  // Global 15-Min Timed Portal Broadcast Banner (shown on Overworld only so it NEVER overlaps Dungeon HUD!)
+  // Global 15-Min Timed Portal Consolidated Banner (shown strictly ONCE per wave on Overworld, with ✕ close button!)
   const portalBanner = (!G.pause && !dg) ? getActiveGlobalPortalBanner() : null;
   if (portalBanner) {
     ctx.save();
     const isMob = G.controlMode === 'mobile';
-    const bw = Math.min(VW - 28, isMob ? 460 : 660);
+    const bw = Math.min(VW - 28, isMob ? 460 : 680);
     const bh = isMob ? 30 : 34;
     const bx = Math.round((VW - bw) / 2);
     const by = isMob ? 48 : 54;
+    const closeSize = isMob ? 22 : 24;
+    const cx = bx + bw - closeSize - 6;
+    const cy = by + Math.round((bh - closeSize) / 2);
     G._portalBannerRect = { x: bx, y: by, w: bw, h: bh, dungeonId: portalBanner.dungeonId };
-    ctx.fillStyle = portalBanner.tier >= 4 ? 'rgba(124, 29, 18, 0.94)' : 'rgba(255, 252, 224, 0.96)';
-    ctx.strokeStyle = portalBanner.tier >= 4 ? '#FFD54F' : '#A88032';
+    G._portalBannerCloseRect = { x: cx, y: cy, w: closeSize, h: closeSize };
+    ctx.fillStyle = '#FFFCE0';
+    ctx.strokeStyle = '#8C5B16';
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.roundRect(bx, by, bw, bh, 8);
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = portalBanner.tier >= 4 ? '#FFFCE0' : '#3B1E06';
+    ctx.fillStyle = '#3B1E06';
     ctx.font = isMob ? '800 10.5px system-ui, sans-serif' : '800 12px system-ui, sans-serif';
     ctx.textAlign = 'center';
-    const clipTxt = portalBanner.text.length > (isMob ? 64 : 96) ? portalBanner.text.slice(0, isMob ? 62 : 94) + '…' : portalBanner.text;
-    ctx.fillText(clipTxt, VW / 2, by + (isMob ? 19 : 22));
+    const maxChars = isMob ? 58 : 92;
+    const clipTxt = portalBanner.text.length > maxChars ? portalBanner.text.slice(0, maxChars - 2) + '…' : portalBanner.text;
+    ctx.fillText(clipTxt, bx + (bw - closeSize - 10) / 2, by + (isMob ? 19 : 22));
+    // Crisp ✕ close button on right edge
+    ctx.fillStyle = '#7A4E12';
+    ctx.beginPath();
+    ctx.roundRect(cx, cy, closeSize, closeSize, 5);
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '800 12px system-ui, sans-serif';
+    ctx.fillText('✕', cx + closeSize / 2, cy + closeSize / 2 + 4);
     ctx.restore();
   } else {
     G._portalBannerRect = null;
+    G._portalBannerCloseRect = null;
   }
 
   drawHUD(ctx, G, VW, VH, now);

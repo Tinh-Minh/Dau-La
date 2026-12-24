@@ -4,6 +4,7 @@
 
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, setChatRealtimeBroadcaster } from './supabaseCloud.js';
 import { ingestIncomingChatMessage } from './chatService.js';
+import { setPrivateDmBroadcaster, ingestIncomingPrivateDm } from './privateChatService.js';
 import { realmLabel } from '../config/constants.js';
 import { getRegionAt, inCity } from '../config/worldData.js';
 import { openRemotePlayerMenu, openIncomingDuelPrompt, openIncomingPartyPrompt } from '../systems/playerInteractionUI.js';
@@ -52,6 +53,7 @@ let lastSentSig = '';
 let localSeq = 0;
 let activeG = null;
 let manuallyClosed = false;
+const _pendingDmBroadcasts = [];
 
 export const realtimeState = {
   connected: false,
@@ -187,7 +189,29 @@ export function broadcastChatMessage(msg) {
   });
 }
 
+export function broadcastPrivateDm(msg) {
+  if (!msg || !msg.id || !msg.receiverId) return false;
+  const payload = {
+    msgId: String(msg.id),
+    fromId: String(msg.senderId || getSelfPlayerId(activeG) || ''),
+    senderId: String(msg.senderId || getSelfPlayerId(activeG) || ''),
+    senderName: String(msg.senderName || 'Tu Sĩ').slice(0, 32),
+    toId: String(msg.receiverId),
+    receiverId: String(msg.receiverId),
+    receiverName: String(msg.receiverName || 'Tu Sĩ').slice(0, 32),
+    content: String(msg.content || '').slice(0, 260),
+    ts: Number(msg.ts) || Date.now(),
+  };
+  const sent = broadcastGameEvent('private_dm', payload);
+  if (!sent) {
+    _pendingDmBroadcasts.push(payload);
+    if (_pendingDmBroadcasts.length > 10) _pendingDmBroadcasts.shift();
+  }
+  return sent;
+}
+
 setChatRealtimeBroadcaster(broadcastChatMessage);
+setPrivateDmBroadcaster(broadcastPrivateDm);
 setSectRealtimeHooks({
   broadcast: broadcastGameEvent,
   getSelfId: getSelfPlayerId,
@@ -433,6 +457,16 @@ function handleIncomingBroadcast(G, evt, payload) {
       break;
     }
 
+    case 'private_dm': {
+      if (String(payload.toId || payload.receiverId || '').toLowerCase() !== String(selfId).toLowerCase()) return;
+      const added = ingestIncomingPrivateDm(G, payload);
+      if (added) {
+        if (typeof G.refreshChat === 'function') G.refreshChat(true);
+        G.say?.(`💌 Tin nhắn riêng mới từ ${sanitizePlayerDisplay(payload.senderName || 'Tu Sĩ')}`, 3.2);
+      }
+      break;
+    }
+
     case 'party_req': {
       if (payload.toId !== selfId) return;
       openIncomingPartyPrompt(G, payload);
@@ -638,6 +672,10 @@ function connectSocket(G) {
         if (snap) {
           lastBroadcastAt = Date.now();
           broadcastGameEvent('pos', snap);
+        }
+        while (_pendingDmBroadcasts.length > 0) {
+          const pending = _pendingDmBroadcasts.shift();
+          broadcastGameEvent('private_dm', pending);
         }
         return;
       }

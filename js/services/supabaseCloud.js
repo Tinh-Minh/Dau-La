@@ -5,7 +5,8 @@
 import { LocalStorageAuthAdapter, setAuthAdapter, purgeLegacyAuthStorage, setRamSessionUser } from './authService.js';
 import { LocalStorageSaveAdapter, setSaveAdapter, purgeLegacyLocalSaves } from './saveRepository.js';
 import { LocalStorageMarketAdapter, setMarketAdapter } from './marketService.js';
-import { LocalStorageChatAdapter, setChatAdapter, ingestIncomingChatMessage } from './chatService.js';
+import { LocalStorageChatAdapter, setChatAdapter, ingestIncomingChatMessage, getChatSessionLoginAt } from './chatService.js';
+import { setPrivateChatTransport } from './privateChatService.js';
 import { LocalStorageArenaAdapter, NPC_ARENA_MASTERS, setArenaAdapter } from './arenaService.js';
 import { setAntiCheatReporter } from './antiCheat.js';
 import { setSmartSaveRpcTransport } from '../core/smartSaveManager.js';
@@ -23,6 +24,7 @@ let _ramCloudTokenOwner = null;
 let _chatBroadcastHook = null;
 let _openWorldSectsSchemaReady = false;
 let _dungeons100SchemaReady = false;
+let _privateMessagesSchemaReady = false;
 export function setChatRealtimeBroadcaster(fn) {
   _chatBroadcastHook = typeof fn === 'function' ? fn : null;
 }
@@ -420,11 +422,13 @@ export const HybridSupabaseMarketAdapter = {
 export const HybridSupabaseChatAdapter = {
   async getMessages(channel = 'all') {
     const localMsgs = await LocalStorageChatAdapter.getMessages(channel);
+    const cutoffMs = getChatSessionLoginAt();
     try {
+      const sinceIso = new Date(Math.max(0, cutoffMs)).toISOString();
       const filter = channel === 'world'
         ? '&channel=in.(world,system)'
         : (channel !== 'all' ? `&channel=eq.${encodeURIComponent(channel)}` : '');
-      const rows = await sbFetch(`/rest/v1/world_chat_messages?select=id,channel,sender_user_id,sender_name,body,item_card,created_at${filter}&order=created_at.desc&limit=60`);
+      const rows = await sbFetch(`/rest/v1/world_chat_messages?select=id,channel,sender_user_id,sender_name,body,item_card,created_at${filter}&created_at=gte.${encodeURIComponent(sinceIso)}&order=created_at.desc&limit=60`);
       if (Array.isArray(rows) && rows.length > 0) {
         const cloudMsgs = rows.reverse().map((r) => ({
           id: r.id,
@@ -434,19 +438,19 @@ export const HybridSupabaseChatAdapter = {
           text: r.body,
           itemCard: r.item_card || null,
           ts: new Date(r.created_at).getTime(),
-        }));
+        })).filter((m) => (m.ts || 0) >= cutoffMs);
         const byId = new Map();
         for (const m of cloudMsgs) {
           byId.set(m.id, m);
           ingestIncomingChatMessage(m);
         }
         for (const m of (localMsgs || [])) {
-          if (m && m.id && !byId.has(m.id)) byId.set(m.id, m);
+          if (m && m.id && !byId.has(m.id) && (m.ts || 0) >= cutoffMs) byId.set(m.id, m);
         }
         return [...byId.values()].sort((a, b) => (a.ts || 0) - (b.ts || 0)).slice(-80);
       }
     } catch { /* fallback */ }
-    return localMsgs;
+    return (localMsgs || []).filter((m) => (m.ts || 0) >= cutoffMs);
   },
 
   async postMessage({ channel = 'world', senderId, sender, text, itemCard = null }) {
@@ -623,6 +627,10 @@ export async function pullCloudWorldRegistryIntoLocal() {
       }
       if (r.category === 'system_schema' && r.item_id === 'dungeons_100') {
         _dungeons100SchemaReady = true;
+        continue;
+      }
+      if (r.category === 'system_schema' && r.item_id === 'private_messages') {
+        _privateMessagesSchemaReady = true;
         continue;
       }
       if (r.category === 'divine_lock' && r.unlock_at) {
@@ -898,6 +906,46 @@ export function initSupabaseCloud() {
           p_boss_max_hp: bossMaxHp,
           p_token: token,
         },
+      });
+    },
+  });
+
+  setPrivateChatTransport({
+    isSchemaReady: () => _privateMessagesSchemaReady,
+    async send({ receiverUserId, receiverName, content }) {
+      if (!_privateMessagesSchemaReady) return null;
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'NO_TOKEN', error: 'Chưa đăng nhập.' };
+      return sbFetch('/rest/v1/rpc/rpc_private_chat_send', {
+        method: 'POST',
+        body: { p_receiver_user_id: receiverUserId, p_content: content, p_token: token, p_receiver_name: receiverName || null },
+      });
+    },
+    async listThreads() {
+      if (!_privateMessagesSchemaReady) return null;
+      const token = getCloudToken();
+      if (!token) return null;
+      return sbFetch('/rest/v1/rpc/rpc_private_chat_list_threads', {
+        method: 'POST',
+        body: { p_token: token },
+      });
+    },
+    async getHistory(partnerUserId, limit = 120) {
+      if (!_privateMessagesSchemaReady) return null;
+      const token = getCloudToken();
+      if (!token) return null;
+      return sbFetch('/rest/v1/rpc/rpc_private_chat_get_history', {
+        method: 'POST',
+        body: { p_partner_user_id: partnerUserId, p_limit: limit, p_token: token },
+      });
+    },
+    async markRead(partnerUserId) {
+      if (!_privateMessagesSchemaReady) return null;
+      const token = getCloudToken();
+      if (!token) return null;
+      return sbFetch('/rest/v1/rpc/rpc_private_chat_mark_read', {
+        method: 'POST',
+        body: { p_partner_user_id: partnerUserId, p_token: token },
       });
     },
   });

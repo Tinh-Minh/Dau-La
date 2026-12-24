@@ -1,45 +1,52 @@
-// Async World Chat Service (Thế Giới / Mua Bán / Hệ Thống) with Realtime Push + ID Deduplication
-import { moderateChatMessage } from './chatModeration.js';
+// Session-Only Public World/Trade/System Chat Service (v1.8.11)
+// Architectural Guarantee:
+//   - Public / Trade / System / Dungeon Notice / Log channels are STRICTLY RAM-only per login session!
+//   - ZERO localStorage / sessionStorage / IndexedDB persistence for public channels (legacy keys purged).
+//   - On every login / F5 / re-login, `resetPublicChatSession(serverNowMs)` resets `sessionLoginAt` and
+//     clears all old public/system messages so the player starts 100% clean (never deleting DB rows for others).
+//   - Only messages created AT OR AFTER `sessionLoginAt` (`ts >= sessionLoginAt`) are accepted & displayed!
 
-const CHAT_KEY = 'dtdl_chat_v1';
+import { moderateChatMessage } from './chatModeration.js';
+import { getSyncedWorldNowMs } from '../core/worldClock.js';
+
+const LEGACY_CHAT_KEYS = ['dtdl_chat_v1', 'dautu_chat_cache', 'dtdl_world_chat'];
 const MAX_MSGS = 80;
 
-const memStore = new Map();
 const seenIds = new Set();
 const realtimeCache = [];
 const chatListeners = new Set();
+let _sessionLoginAtMs = getSyncedWorldNowMs();
 
-function sGet(k) {
+export function purgeLegacyPublicChatStorage() {
   try {
-    if (typeof localStorage !== 'undefined') return localStorage.getItem(k);
+    if (typeof localStorage !== 'undefined') {
+      for (const k of LEGACY_CHAT_KEYS) localStorage.removeItem(k);
+    }
+    if (typeof sessionStorage !== 'undefined') {
+      for (const k of LEGACY_CHAT_KEYS) sessionStorage.removeItem(k);
+    }
   } catch { /* ignore */ }
-  return memStore.has(k) ? memStore.get(k) : null;
-}
-function sSet(k, v) {
-  try {
-    if (typeof localStorage !== 'undefined') { localStorage.setItem(k, v); return; }
-  } catch { /* ignore */ }
-  memStore.set(k, v);
-}
-
-function readMsgs() {
-  try {
-    const raw = sGet(CHAT_KEY);
-    if (raw) return JSON.parse(raw);
-  } catch { /* ignore */ }
-  const now = Date.now();
-  const seed = [
-    { id: 'c_seed_1', channel: 'system', sender: 'Thiên Đạo', text: 'Chào mừng các Đạo Hữu đến với Chợ Trời & Lôi Đài Tỉ Thí Thiên Thành!', ts: now - 180000 },
-    { id: 'c_seed_2', channel: 'world', sender: 'Kiếm Tu Lăng Thanh', text: 'Ai vừa lập sạp ở Chợ Thiên Thành nhớ để giá hợp lý kẻo cư dân mặc cả đấy nhé!', ts: now - 120000 },
-    { id: 'c_seed_3', channel: 'trade', sender: 'Đan Sư Lăng Vân (AI)', text: 'Đang cần thu mua Tiên Thảo Vạn Năm & Đá Cường Hóa số lượng lớn tại Chợ Trời!', ts: now - 60000 },
-  ];
-  sSet(CHAT_KEY, JSON.stringify(seed));
-  return seed;
 }
 
-function writeMsgs(list) {
-  sSet(CHAT_KEY, JSON.stringify(list.slice(-MAX_MSGS)));
+export function getChatSessionLoginAt() {
+  return _sessionLoginAtMs;
 }
+
+/**
+ * Call on every login, logout, or fresh session start:
+ * Wipes 100% of old public/trade/system messages from RAM & purges any legacy browser storage!
+ */
+export function resetPublicChatSession(loginAtMs = getSyncedWorldNowMs()) {
+  purgeLegacyPublicChatStorage();
+  seenIds.clear();
+  realtimeCache.length = 0;
+  _sessionLoginAtMs = Number.isFinite(Number(loginAtMs)) ? Number(loginAtMs) : getSyncedWorldNowMs();
+  notifyChatListeners({ type: 'session_reset', sessionLoginAt: _sessionLoginAtMs });
+  return _sessionLoginAtMs;
+}
+
+// Purge any legacy localStorage chat cache immediately on module load
+purgeLegacyPublicChatStorage();
 
 export function subscribeChatUpdates(listener) {
   if (typeof listener !== 'function') return () => {};
@@ -53,10 +60,16 @@ function notifyChatListeners(msg) {
   }
 }
 
-export function ingestIncomingChatMessage(rawMsg) {
+export function ingestIncomingChatMessage(rawMsg, opts = {}) {
   if (!rawMsg || typeof rawMsg !== 'object') return false;
   const id = String(rawMsg.id || '').trim();
   if (!id || seenIds.has(id)) return false;
+
+  const ts = Number(rawMsg.ts) || (rawMsg.created_at ? new Date(rawMsg.created_at).getTime() : getSyncedWorldNowMs());
+  // STRICT SESSION RETENTION RULE: Reject any public/system message older than this session's login timestamp!
+  if (!opts.bypassSessionCutoff && ts < _sessionLoginAtMs) {
+    return false;
+  }
 
   const channel = ['world', 'trade', 'system', 'rumor'].includes(rawMsg.channel) ? rawMsg.channel : 'world';
   const msg = {
@@ -66,7 +79,7 @@ export function ingestIncomingChatMessage(rawMsg) {
     sender: String(rawMsg.sender || rawMsg.sender_name || 'Tu Sĩ').slice(0, 32),
     text: String(rawMsg.text ?? rawMsg.body ?? '').slice(0, 200),
     itemCard: rawMsg.itemCard || rawMsg.item_card || null,
-    ts: Number(rawMsg.ts) || (rawMsg.created_at ? new Date(rawMsg.created_at).getTime() : Date.now()),
+    ts,
   };
   if (!msg.text && !msg.itemCard) return false;
 
@@ -77,29 +90,18 @@ export function ingestIncomingChatMessage(rawMsg) {
   }
 
   realtimeCache.push(msg);
-  if (realtimeCache.length > MAX_MSGS) realtimeCache.shift();
-
-  // Merge cleanly into local storage without duplicating IDs
-  const list = readMsgs();
-  if (!list.some((x) => x && x.id === id)) {
-    list.push(msg);
-    list.sort((a, b) => (a.ts || 0) - (b.ts || 0));
-    writeMsgs(list);
-  }
+  realtimeCache.sort((a, b) => (a.ts || 0) - (b.ts || 0));
+  if (realtimeCache.length > MAX_MSGS) realtimeCache.splice(0, realtimeCache.length - MAX_MSGS);
 
   notifyChatListeners(msg);
   return true;
 }
 
 export function getRealtimeChatSnapshot(channel = 'all') {
-  const list = readMsgs();
-  const byId = new Map();
-  for (const m of list) if (m && m.id) byId.set(m.id, m);
-  for (const m of realtimeCache) if (m && m.id) byId.set(m.id, m);
-  const merged = [...byId.values()].sort((a, b) => (a.ts || 0) - (b.ts || 0)).slice(-MAX_MSGS);
-  if (channel === 'all') return merged;
-  if (channel === 'world') return merged.filter((m) => m.channel === 'world' || m.channel === 'system');
-  return merged.filter((m) => m.channel === channel);
+  const filtered = realtimeCache.filter((m) => m && m.id && (m.ts || 0) >= _sessionLoginAtMs);
+  if (channel === 'all') return filtered;
+  if (channel === 'world') return filtered.filter((m) => m.channel === 'world' || m.channel === 'system');
+  return filtered.filter((m) => m.channel === channel);
 }
 
 export const LocalStorageChatAdapter = {
@@ -117,7 +119,7 @@ export const LocalStorageChatAdapter = {
     });
     if (!mod.ok) return mod;
 
-    const list = readMsgs();
+    const nowMs = Math.max(_sessionLoginAtMs, getSyncedWorldNowMs());
     const msg = {
       id: `msg_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
       channel: mod.channel,
@@ -125,13 +127,11 @@ export const LocalStorageChatAdapter = {
       sender: mod.sender,
       text: mod.text,
       itemCard,
-      ts: Date.now(),
+      ts: nowMs,
     };
     seenIds.add(msg.id);
     realtimeCache.push(msg);
     if (realtimeCache.length > MAX_MSGS) realtimeCache.shift();
-    list.push(msg);
-    writeMsgs(list);
     notifyChatListeners(msg);
     return { ok: true, message: msg };
   },
@@ -151,4 +151,6 @@ export const chatService = {
   ingestIncoming: ingestIncomingChatMessage,
   subscribe: subscribeChatUpdates,
   getSnapshot: getRealtimeChatSnapshot,
+  resetSession: resetPublicChatSession,
+  getSessionLoginAt: getChatSessionLoginAt,
 };
