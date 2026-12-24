@@ -3,6 +3,9 @@ import { rollDivineManualDrop } from '../config/divineManuals50.js';
 import { grantRandomWorldManualDrop } from '../systems/manualDropPool.js';
 import { rollPillRecipeDrop } from '../config/pillRecipes100.js';
 import { rollDivineFurnaceDiscovery } from '../config/furnaces.js';
+import { openDungeon100Lobby, openDungeon100RewardModal } from '../systems/dungeonUI.js';
+import { tickDungeonPortalScheduler, dismissGlobalPortalBanner } from '../systems/dungeonPortalScheduler.js';
+import { recordDungeonContribution, handleDungeon100PlayerDown } from '../systems/dungeonEngine.js';
 import { chatService } from '../services/chatService.js';
 import { ensureSkillLoadout, getEquippedSkill, openMartialArtsModal } from '../systems/skillLoadout.js';
 import { updateNpcAutonomousAI } from '../systems/npcPersonality.js';
@@ -231,6 +234,8 @@ G.openProfile = () => openProfile(G);
 G.openMounts = () => openMountsUI(G);
 G.openMartialArts = () => openMartialArtsModal(G);
 G.openWorldMap = (tab = null) => openWorldMapModal(G, tab);
+G.openDungeons100 = (filter = 'open') => openDungeon100Lobby(G, filter);
+G.openDungeon100RewardModal = (settlement, dungeonDef) => openDungeon100RewardModal(G, settlement, dungeonDef);
 G.openSettings = () => openSettingsUI(G);
 G.showModal = (title, html, opts = {}) => openLegacyModal(G, title, html, opts);
 G.closeAllPages = () => closeAllPages(G);
@@ -421,6 +426,9 @@ G.hurtEnemy = (e, rawDmg, fromComp = false, isCrit = false) => {
   const atkLv = fromComp ? Math.max(1, G.P.lv - 1) : G.P.lv;
   const d = absorbGuard(e, mitigate(rawDmg, atkLv, e));
   e.hp -= d; e.hit = 0.14;
+  if (G.dungeon && G.dungeon.isDungeon100 && !fromComp) {
+    recordDungeonContribution(G, { userId: G.user?.id || 'local_self', playerName: G.P?.name, damageDealt: d, isKillShot: e.hp <= 0 && !!e.isFinalBoss });
+  }
   audio.playHit();
   if (e.t === 'npc') e.hostile = 1;
   if (!G.dungeon && !G.inHomestead && !G.inSect && !G.inCelestialRealm && (e.t === 'npc' || e.t === 'guard') && inCity(e.x, e.y)) {
@@ -459,6 +467,7 @@ G.hurtPlayer = (rawDmg, atkLv, ignoreTrib = false) => {
   audio.playHit();
   G.FX.push({ k: 't', x: P.x, y: P.y - 22, txt: `-${d}`, c: '#ff5252', life: 0.75, m: 0.75 });
   if (P.hp <= 0 && G.arena && G.arena.mode === 'duel') { finishPlayerArenaDuel(G, false); return; }
+  if (P.hp <= 0 && G.dungeon && G.dungeon.isDungeon100 && handleDungeon100PlayerDown(G)) return;
   if (P.hp <= 0 && !G.tribulation.active) {
     if (G.inCelestialRealm) {
       exitCelestialRealm(G, true);
@@ -1200,7 +1209,7 @@ let rawAimInput = { active: false };
 
 function handleAction(k, extraAim = null) {
   if (G.networkFrozen) return; // Pha 3: Hard freeze ALL player inputs when disconnected or kicked!
-  if (['profile', 'mountsUI', 'wmap', 'qlog', 'stall', 'market', 'arena', 'homestead', 'fish', 'sect', 'family', 'martialArts', 'b', 'settings', 'ctrlMode'].includes(k)) {
+  if (['profile', 'mountsUI', 'wmap', 'qlog', 'dungeons100', 'stall', 'market', 'arena', 'homestead', 'fish', 'sect', 'family', 'martialArts', 'b', 'settings', 'ctrlMode'].includes(k)) {
     const mmd = document.getElementById('mobileMoreDrawer');
     if (mmd) mmd.hidden = true;
     const mtg = document.getElementById('mobileToolsGrid');
@@ -1223,6 +1232,7 @@ function handleAction(k, extraAim = null) {
     return;
   }
   if (k === 'qlog') { openQuestLogModal(G); return; }
+  if (k === 'dungeons100') { openDungeon100Lobby(G, 'open'); return; }
   if (k === 'profile') { openProfile(G); return; }
   if (k === 'martialArts') { openMartialArtsModal(G); return; }
   if (k === 'b') { openBag(G); return; }
@@ -1292,6 +1302,13 @@ G.input = bindInput(cv, () => ({ VW, VH }), {
         : (q.x >= mmr.x && q.x <= mmr.x + mmr.w && q.y >= mmr.y && q.y <= mmr.y + mmr.h);
       if (hitMM) {
         openWorldMapModal(G);
+        return true;
+      }
+      const pbr = G._portalBannerRect;
+      if (pbr && q.x >= pbr.x && q.x <= pbr.x + pbr.w && q.y >= pbr.y && q.y <= pbr.y + pbr.h) {
+        audio.playUI();
+        dismissGlobalPortalBanner();
+        openDungeon100Lobby(G, 'open');
         return true;
       }
       const ep = G._envPillRect;
@@ -1627,6 +1644,7 @@ function update(dt) {
   updateStallSystem(G, dt);
   updateArena(G, dt);
   if (dg) updateDungeon(G, dt);
+  tickDungeonPortalScheduler(G);
   updateCompanions(G, dt);
   updateSectSystem(G, dt);
   if (!dg && !inCel && !inHs && !inSc) {

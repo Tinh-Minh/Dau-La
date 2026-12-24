@@ -5,6 +5,7 @@ import { rollDivineManualDrop } from '../config/divineManuals50.js';
 import { grantRandomWorldManualDrop } from './manualDropPool.js';
 import { rollPillRecipeDrop } from '../config/pillRecipes100.js';
 import { rollDivineFurnaceDiscovery } from '../config/furnaces.js';
+import { updateDungeon100 } from './dungeonEngine.js';
 
 const HIDDEN_DUNGEON_SPECS = {
   wolf_cave: {
@@ -214,6 +215,7 @@ export function buildDungeon(id) {
 export function updateDungeon(G, dt) {
   const { dungeon: dg, P, FX } = G;
   if (!dg) return;
+  if (dg.isDungeon100) updateDungeon100(G, dt);
 
   // Traps
   for (const tr of dg.traps) {

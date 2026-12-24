@@ -35,6 +35,8 @@ import { drawNaturalRiverInChunk, drawLiveWaterfallsAndRiverLife } from '../worl
 import { drawAmbientWorldLife } from '../world/dioramaClusters.js';
 import { drawWorldClimateEffects, drawScreenClimateOverlay } from '../systems/biomeWeather.js';
 import { renderOpenWorldSects } from '../systems/openWorldSect.js';
+import { renderDungeon100World, renderDungeon100Overlay } from '../systems/dungeonEngine.js';
+import { getActiveGlobalPortalBanner } from '../systems/dungeonPortalScheduler.js';
 import { TRIB_RADIUS } from '../systems/tribulation.js';
 import { renderCelestialRealm } from '../systems/celestialRealm.js';
 import { MARKET_ZONE_THIEN_THANH } from '../systems/stallSystem.js';
@@ -1704,6 +1706,7 @@ export function renderWorld(ctx, G, VW, VH, now) {
       ctx.strokeRect(ch.x - 16, ch.y - 12, 32, 24);
       if (!ch.opened) { ctx.fillStyle = '#ffe082'; ctx.fillText('Rương Báu', ch.x, ch.y - 18); }
     }
+    if (dg.isDungeon100) renderDungeon100World(ctx, G, now);
   }
 
   if (!panoramic || dg) {
@@ -2298,6 +2301,37 @@ export function renderWorld(ctx, G, VW, VH, now) {
       ctx.fillText('⚡ THIÊN KIẾP LIÊN ĐỚI! CÓ KẺ XEN VÀO — SÁT THƯƠNG THIÊN LÔI TĂNG 500%! ⚡', VW / 2, by + 25);
       ctx.restore();
     }
+  }
+
+  if (dg && dg.isDungeon100) {
+    renderDungeon100Overlay(ctx, G, VW, VH, now);
+  }
+
+  // Global 15-Min Timed Portal Broadcast Banner (Cream-Gold / Crimson WCAG AAA, clickable -> opens 100 Dungeons Lobby!)
+  const portalBanner = !G.pause ? getActiveGlobalPortalBanner() : null;
+  if (portalBanner) {
+    ctx.save();
+    const isMob = G.controlMode === 'mobile';
+    const bw = Math.min(VW - 28, isMob ? 460 : 660);
+    const bh = isMob ? 30 : 34;
+    const bx = Math.round((VW - bw) / 2);
+    const by = isMob ? 48 : 54;
+    G._portalBannerRect = { x: bx, y: by, w: bw, h: bh, dungeonId: portalBanner.dungeonId };
+    ctx.fillStyle = portalBanner.tier >= 4 ? 'rgba(124, 29, 18, 0.94)' : 'rgba(255, 252, 224, 0.96)';
+    ctx.strokeStyle = portalBanner.tier >= 4 ? '#FFD54F' : '#A88032';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, bw, bh, 8);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = portalBanner.tier >= 4 ? '#FFFCE0' : '#3B1E06';
+    ctx.font = isMob ? '800 10.5px system-ui, sans-serif' : '800 12px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    const clipTxt = portalBanner.text.length > (isMob ? 64 : 96) ? portalBanner.text.slice(0, isMob ? 62 : 94) + '…' : portalBanner.text;
+    ctx.fillText(clipTxt, VW / 2, by + (isMob ? 19 : 22));
+    ctx.restore();
+  } else {
+    G._portalBannerRect = null;
   }
 
   drawHUD(ctx, G, VW, VH, now);
