@@ -1949,3 +1949,428 @@ body.mode-pc #c { cursor: crosshair; }
 #ov button.btn-sec:hover {
   background: var(--popup-btn-sec-hover, #F2DC8D) !important;
 }
+#ov button.btn-danger-solid {
+  background: #94291A !important;
+  color: #FFFFFF !important;
+  border-color: #6B1A0F !important;
+}
+#ov button:disabled {
+  background: #EDE0B0 !important;
+  color: #5C482C !important;
+  border-color: #A89365 !important;
+  cursor: not-allowed !important;
+  opacity: 0.92 !important;
+}
+
+/* ============================================================================
+   V1.8.1: 3-SLOT CHARACTER SELECT & ARMED CLASS CREATOR (CREAM-GOLD WCAG AAA)
+   ============================================================================ */
+.armed-hero-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  background: radial-gradient(circle at 50% 45%, #4B3A26 0%, #3A2D1D 68%, #2A2014 100%);
+  border: 1.5px solid #B0883B;
+  box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.35);
+  overflow: hidden;
+}
+.armed-hero-stage .ah-body {
+  position: relative;
+  z-index: 2;
+  object-fit: contain;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.55));
+}
+.armed-hero-stage .ah-wpn {
+  position: absolute;
+  z-index: 3;
+  object-fit: contain;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.65));
+  pointer-events: none;
+}
+
+/* 3-Slot Character Select Screen */
+.char-slots-shell {
+  width: min(980px, 95vw);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.char-slots-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.char-slot-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  padding: 14px 12px;
+  border-radius: 5px;
+  background: #FFFDF4;
+  border: 2px solid #C29F52;
+  box-shadow: 0 4px 12px rgba(59, 30, 6, 0.14);
+}
+.char-slot-card.is-active {
+  border-color: #7A4E12;
+  background: #FFF8D6;
+  box-shadow: 0 0 0 2px rgba(122, 78, 18, 0.28), 0 6px 14px rgba(59, 30, 6, 0.18);
+}
+.char-slot-card.empty {
+  background: rgba(255, 253, 244, 0.88);
+  border-style: dashed;
+  border-color: #A88032;
+  justify-content: space-between;
+}
+.char-slot-badge {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 10px;
+  border-radius: 3px;
+  background: #7A4E12;
+  color: #FFFFFF;
+}
+.char-slot-badge.empty {
+  background: #EBD99E;
+  color: #3B1E06;
+  border: 1px solid #A88032;
+}
+.slot-hero-stage {
+  width: 112px;
+  height: 112px;
+  margin: 4px 0;
+}
+.slot-hero-stage .ah-body { width: 92px; height: 92px; }
+.slot-hero-stage .ah-wpn { width: 46px; height: 54px; right: 6px; top: 28px; }
+.char-slot-empty-icon {
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 32px;
+  color: #875000;
+  background: #F4E6B5;
+  border: 1.5px dashed #A88032;
+  margin: 12px 0;
+}
+.char-slot-name { font-size: 16px; font-weight: 800; color: #3B1E06; }
+.char-slot-class { font-size: 13px; font-weight: 700; color: #7C1D12; }
+.char-slot-meta { font-size: 12.5px; color: #4D391F; line-height: 1.4; }
+.char-slot-power { font-size: 13px; color: #875000; }
+.char-slot-actions {
+  width: 100%;
+  margin-top: auto;
+  padding-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.char-slot-actions button { width: 100%; padding: 8px 10px !important; font-size: 13px !important; }
+.char-slot-confirm-row { display: flex; gap: 6px; }
+.char-slot-confirm-row button { flex: 1; padding: 7px 6px !important; font-size: 12px !important; }
+.char-slots-footer {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.char-slots-footer button { width: auto !important; min-width: 190px; padding: 9px 18px !important; }
+
+/* Class Creator — 2-Column Layout with Armed Hero Preview & Skill Cards */
+.creator-shell {
+  width: min(1040px, 96vw);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.creator-top-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: #FFFDF4;
+  border: 1.5px solid #C29F52;
+  border-radius: 4px;
+  padding: 10px 12px;
+}
+.slot-ribbon {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.slot-pill-mini {
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 3px;
+  background: #F4E6B5;
+  color: #3B1E06;
+  border: 1px solid #C29F52;
+}
+.slot-pill-mini.creating {
+  background: #7A4E12;
+  color: #FFFFFF;
+  border-color: #5C2E06;
+}
+.slot-pill-mini.used {
+  background: #E2F0DF;
+  color: #146630;
+  border-color: #146630;
+}
+.creator-controls-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.creator-name-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1 1 200px;
+  text-align: left;
+}
+.creator-name-field label {
+  font-size: 12px;
+  font-weight: 700;
+  color: #3B1E06;
+}
+.creator-name-field input {
+  padding: 7px 10px !important;
+  font-size: 13.5px !important;
+}
+.creator-controls-row .gender-bar,
+.creator-controls-row .faction-filter-bar {
+  margin: 0;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.creator-controls-row button {
+  width: auto !important;
+  padding: 7px 12px !important;
+  font-size: 12.5px !important;
+}
+.creator-faction-strip {
+  max-height: 148px;
+  overflow-y: auto;
+  padding: 6px;
+  background: rgba(255, 253, 244, 0.72);
+  border: 1.5px solid #C29F52;
+  border-radius: 4px;
+  grid-template-columns: repeat(auto-fill, minmax(126px, 1fr)) !important;
+  gap: 7px !important;
+}
+.creator-faction-strip .class-card {
+  min-height: 112px !important;
+  padding: 6px 5px !important;
+  gap: 4px !important;
+}
+.armed-hero-mini {
+  width: 64px;
+  height: 60px;
+}
+.armed-hero-mini .ah-body { width: 52px; height: 52px; }
+.armed-hero-mini .ah-wpn { width: 28px; height: 34px; right: 2px; top: 14px; }
+
+.creator-detail-grid {
+  display: grid;
+  grid-template-columns: 310px minmax(0, 1fr);
+  gap: 12px;
+  align-items: stretch;
+  text-align: left;
+}
+.creator-hero-col {
+  background: #FFFDF4;
+  border: 1.5px solid #C29F52;
+  border-radius: 4px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.armed-hero-showcase {
+  width: 156px;
+  height: 148px;
+}
+.armed-hero-showcase .ah-body { width: 126px; height: 126px; }
+.armed-hero-showcase .ah-wpn { width: 62px; height: 74px; right: 8px; top: 34px; }
+.creator-class-title {
+  font-family: "Times New Roman", Georgia, serif;
+  font-size: 20px;
+  font-weight: 800;
+  color: #7C1D12;
+  text-align: center;
+}
+.creator-class-badges {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.cc-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 3px;
+  background: #F4E6B5;
+  color: #3B1E06;
+  border: 1px solid #C29F52;
+}
+.cc-badge.role { background: #E3EEFA; color: #104B8C; border-color: #104B8C; }
+.cc-badge.range { background: #E5F3E8; color: #146630; border-color: #146630; }
+.creator-class-lore {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #4D391F;
+  text-align: center;
+}
+.creator-stat-bars {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: auto;
+}
+.creator-stat-bar-row {
+  display: grid;
+  grid-template-columns: 78px 1fr 26px;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #3B1E06;
+}
+.csb-track {
+  height: 8px;
+  background: #E2CE8A;
+  border: 1px solid #9E7B34;
+  border-radius: 3px;
+  overflow: hidden;
+}
+.csb-fill { height: 100%; border-radius: 2px; }
+.csb-val { text-align: right; color: #1D1409; }
+
+.creator-skills-col {
+  background: #FFFDF4;
+  border: 1.5px solid #C29F52;
+  border-radius: 4px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+.creator-skills-header {
+  font-family: "Times New Roman", Georgia, serif;
+  font-size: 15.5px;
+  font-weight: 800;
+  color: #3B1E06;
+  border-bottom: 1.5px solid #DFC882;
+  padding-bottom: 5px;
+}
+.creator-skills-scroll {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  max-height: 290px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.creator-skill-card {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+  padding: 8px 9px;
+  background: #FFFBE8;
+  border: 1px solid #C29F52;
+  border-radius: 4px;
+}
+.creator-skill-card.is-ult {
+  background: #FFF3D4;
+  border-color: #B34700;
+}
+.creator-skill-card.is-passive {
+  background: #F1F8F0;
+  border-color: #146630;
+}
+.csc-icon-box {
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border-radius: 4px;
+  background: radial-gradient(circle, #F4E6B5 0%, #DFC882 100%);
+  border: 1.5px solid #9E7B34;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.csc-icon-box img {
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 1px 1px rgba(29, 20, 9, 0.45));
+}
+.csc-body { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 3px; }
+.csc-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+.csc-name { font-size: 13px; font-weight: 800; color: #3B1E06; }
+.csc-role-tag {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: #7A4E12;
+  color: #FFFFFF;
+}
+.csc-role-tag.ult { background: #A31616; color: #FFFFFF; }
+.csc-role-tag.passive { background: #146630; color: #FFFFFF; }
+.csc-pills { display: flex; gap: 4px; flex-wrap: wrap; }
+.csc-pill {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 2px;
+  background: #F4E6B5;
+  color: #3B1E06;
+  border: 1px solid #C29F52;
+}
+.csc-desc { font-size: 12px; line-height: 1.4; color: #1D1409; }
+.creator-footer-bar {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.creator-footer-bar button {
+  width: auto !important;
+  min-width: 150px;
+  padding: 9px 16px !important;
+  font-size: 13.5px !important;
+}
+
+@media (max-width: 900px) {
+  .char-slots-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .char-slot-card { padding: 8px 6px; }
+  .slot-hero-stage { width: 78px; height: 78px; }
+  .slot-hero-stage .ah-body { width: 64px; height: 64px; }
+  .slot-hero-stage .ah-wpn { width: 32px; height: 38px; right: 2px; top: 18px; }
+  .creator-detail-grid { grid-template-columns: 230px minmax(0, 1fr); gap: 8px; }
+  .armed-hero-showcase { width: 112px; height: 108px; }
+  .armed-hero-showcase .ah-body { width: 92px; height: 92px; }
+  .armed-hero-showcase .ah-wpn { width: 46px; height: 54px; right: 4px; top: 24px; }
+  .creator-skills-scroll { grid-template-columns: 1fr; max-height: 190px; }
+  .creator-faction-strip { max-height: 104px; }
+}

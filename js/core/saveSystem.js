@@ -2,11 +2,12 @@ import { saveRepository } from '../services/saveRepository.js';
 import { migrateEquipment, migrateItem } from '../config/items.js';
 import { isPointInDeepSea, isPointInWater, findNearestSafeShore } from '../config/worldData.js';
 import { sanitizeEntityName } from './sanitize.js';
+import { MAX_CHARACTER_SLOTS, clampSlotIndex, extractAccountSlots, mergeActiveSlotIntoPayload, stripNestedSlots } from './characterSlots.js';
 
 export function buildSavePayload(G) {
   if (!G.P) return null;
   const P = G.P;
-  return {
+  const singlePayload = {
     v: 20,
     ts: Date.now(),
     userId: G.user ? G.user.id : 'guest_offline',
@@ -91,9 +92,38 @@ export function buildSavePayload(G) {
     unlockedCities: Array.isArray(G.unlockedCities) ? G.unlockedCities : [0],
     worldClock: G.worldClock ? { totalMinutes: G.worldClock.totalMinutes } : null,
   };
+
+  const activeSlot = clampSlotIndex(G.activeSlot ?? 0);
+  const merged = mergeActiveSlotIntoPayload(singlePayload, G.accountSlots, activeSlot);
+  // Keep in-memory accountSlots synchronized for smooth slot switching without reload
+  G.accountSlots = merged.slots;
+  G.activeSlot = merged.activeSlot;
+  return merged;
 }
 
 export function migrateLoadedData(data) {
+  if (!data || !data.P) return null;
+  // Normalize 3-slot account envelope while preserving 100% backward compatibility with legacy v20 saves
+  const slotInfo = extractAccountSlots(data);
+  const normalizedSlots = [null, null, null];
+  for (let i = 0; i < MAX_CHARACTER_SLOTS; i++) {
+    const rawSlot = slotInfo.slots[i];
+    if (rawSlot && rawSlot.P) {
+      normalizedSlots[i] = stripNestedSlots(migrateSingleSaveData({ ...rawSlot }));
+    }
+  }
+  const activeSlot = clampSlotIndex(slotInfo.activeSlot);
+  const activeChar = normalizedSlots[activeSlot] || normalizedSlots.find(Boolean) || migrateSingleSaveData(stripNestedSlots({ ...data }));
+  if (!activeChar) return null;
+  normalizedSlots[activeSlot] = stripNestedSlots(activeChar);
+  return {
+    ...activeChar,
+    activeSlot,
+    slots: normalizedSlots,
+  };
+}
+
+function migrateSingleSaveData(data) {
   if (!data || !data.P) return null;
   if (!Array.isArray(data.unlockedCities) || data.unlockedCities.length === 0) {
     data.unlockedCities = [0];
@@ -212,6 +242,11 @@ export async function saveGameState(G) {
 export async function loadGameState(userId = 'guest_offline') {
   const raw = await saveRepository.loadGameState(userId);
   return migrateLoadedData(raw);
+}
+
+export async function saveRawAccountPayload(userId, payload) {
+  if (!payload) return saveRepository.clearSave(userId);
+  return saveRepository.saveGameState(userId, payload);
 }
 
 export async function clearSave(userId = 'guest_offline') {

@@ -130,9 +130,12 @@ export function openSettingsUI(G) {
             <div class="ui-city-item" style="margin-top:8px;border-color:rgba(163,22,22,0.45)">
               <div class="ui-city-info">
                 <div class="ui-city-name">Tài khoản hiện tại</div>
-                <div class="ui-city-sub">${G.user ? `👤 ${escapeHtml(G.user.displayName)} (@${escapeHtml(G.user.username)})` : 'Chế độ Khách'} · Nhân vật: <b>${escapeHtml(G.P.name || 'Tu Sĩ')}</b></div>
+                <div class="ui-city-sub">${G.user ? `👤 ${escapeHtml(G.user.displayName)} (@${escapeHtml(G.user.username)})` : 'Chế độ Khách'} · Nhân vật: <b>${escapeHtml(G.P.name || 'Tu Sĩ')}</b> (Slot ${(G.activeSlot ?? 0) + 1}/3)</div>
               </div>
-              <button type="button" class="ui-btn ui-btn-danger ui-btn-sm" id="setLogoutBtn">🚪 Đăng Xuất</button>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                <button type="button" class="ui-btn ui-btn-sec ui-btn-sm" id="setSwitchCharBtn">🔄 Đổi Nhân Vật (3 Slot)</button>
+                <button type="button" class="ui-btn ui-btn-danger ui-btn-sm" id="setLogoutBtn">🚪 Đăng Xuất</button>
+              </div>
             </div>
 
             <div id="setStatusMsg" style="font-size:12px;color:#1E6B3A;min-height:18px"></div>
@@ -334,6 +337,15 @@ export function openSettingsUI(G) {
             } else if (msgEl && r.alreadyInstalled) {
               msgEl.textContent = '✓ Bạn đang chơi bản App toàn màn hình rồi!';
             }
+          };
+        }
+        const switchBtn = pageEl.querySelector('#setSwitchCharBtn');
+        if (switchBtn) {
+          switchBtn.onclick = async () => {
+            audio.playUI();
+            await saveNowMilestone(G, 'switch_slot').catch(() => {});
+            closeAllPages(G);
+            G.openCharacterSlots?.();
           };
         }
         const logoutBtn = pageEl.querySelector('#setLogoutBtn');

@@ -171,13 +171,33 @@ export const WALK_SHEET_MAP = {
 
 export function getClassHeroSprite(soulId, gender = 'male') {
   const g = gender === 'female' ? 'female' : 'male';
-  if (soulId === 'lamnganthao') return `hero_lnt_${g}`;
-  if (soulId === 'haothienchuy') return `hero_htc_${g}`;
-  if (soulId === 'hoaphuonghoang') return `hero_hph_${g}`;
-  if (soulId === 'thatsatkiem') return g === 'female' ? 'hero_linh_dao' : 'hero_thanh_van';
-  if (soulId === 'uminhlinhmieu') return g === 'female' ? 'hero_u_lan' : 'hero_huyen_anh';
-  if (soulId === 'cuubaoluulythap') return g === 'female' ? 'hero_bang_tuyet' : 'hero_co_phong';
-  return `hero_lnt_${g}`;
+  const map = {
+    lamnganthao: g === 'female' ? 'hero_lnt_female' : 'hero_lnt_male',
+    haothienchuy: g === 'female' ? 'hero_htc_female' : 'hero_htc_male',
+    hoaphuonghoang: g === 'female' ? 'hero_hph_female' : 'hero_hph_male',
+    thatsatkiem: g === 'female' ? 'hero_linh_dao' : 'hero_thanh_van',
+    uminhlinhmieu: g === 'female' ? 'hero_u_lan' : 'hero_huyen_anh',
+    cuubaoluulythap: g === 'female' ? 'hero_bang_tuyet' : 'hero_co_phong',
+    cuubaoluuly: g === 'female' ? 'hero_bang_tuyet' : 'hero_co_phong',
+    thaicuc: g === 'female' ? 'hero_linh_dao' : 'hero_co_phong',
+    hanbang: g === 'female' ? 'hero_bang_tuyet' : 'hero_thanh_van',
+    cuutieuloi: g === 'female' ? 'hero_phuong_vu' : 'hero_xich_diem',
+    vandoc: g === 'female' ? 'hero_u_lan' : 'hero_huyen_anh',
+    huyetsat: g === 'female' ? 'hero_u_lan' : 'hero_xich_diem',
+    thanhphong: g === 'female' ? 'hero_linh_dao' : 'hero_thanh_van',
+    kimcuong: g === 'female' ? 'hero_htc_female' : 'hero_htc_male',
+    tinhthan: g === 'female' ? 'hero_bang_tuyet' : 'hero_co_phong',
+    khoiloi: g === 'female' ? 'hero_u_lan' : 'hero_huyen_anh',
+    nguthu: g === 'female' ? 'hero_lnt_female' : 'hero_lnt_male',
+    amluat: g === 'female' ? 'hero_linh_dao' : 'hero_co_phong',
+    quycoc: g === 'female' ? 'hero_u_lan' : 'hero_huyen_anh',
+    longtoc: g === 'female' ? 'hero_hph_female' : 'hero_xich_diem',
+    duocvuong: g === 'female' ? 'hero_lnt_female' : 'hero_co_phong',
+    cothuvien: g === 'female' ? 'hero_bang_tuyet' : 'hero_thanh_van',
+    hondon: g === 'female' ? 'hero_hph_female' : 'hero_hph_male',
+    thienco: g === 'female' ? 'hero_phuong_vu' : 'hero_co_phong',
+  };
+  return map[soulId] || (g === 'female' ? 'hero_lnt_female' : 'hero_lnt_male');
 }
 
 const FACTION_WEAPON_MAP = {
@@ -187,6 +207,7 @@ const FACTION_WEAPON_MAP = {
   thatsatkiem: 'visual_wpn_1',
   uminhlinhmieu: 'visual_wpn_2',
   cuubaoluuly: 'visual_wpn_3',
+  cuubaoluulythap: 'visual_wpn_3',
   thaicuc: 'weapon_thaicuc',
   hanbang: 'weapon_hanbang',
   cuutieuloi: 'weapon_cuutieuloi',
@@ -200,10 +221,10 @@ const FACTION_WEAPON_MAP = {
   amluat: 'weapon_amluat',
   quycoc: 'weapon_quycoc',
   longtoc: 'weapon_longtoc',
-  thienco: 'weapon_thienco',
+  duocvuong: 'weapon_duocvuong',
   cothuvien: 'weapon_cothuvien',
   hondon: 'weapon_hondon',
-  duocvuong: 'weapon_duocvuong',
+  thienco: 'weapon_thienco',
 };
 
 export function getClassWeaponSprite(soulId) {

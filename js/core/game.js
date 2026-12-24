@@ -10,14 +10,24 @@ import { getAllOverworldNpcs } from '../entities/npc.js';
 import { WW, WH, realmLabel } from '../config/constants.js';
 import { SOULS, APPEARANCES } from '../config/souls.js';
 import { REGIONS, BUILDINGS, CITY_WALLS, CHASM_RECTS, BRIDGE_RAILS, WATER_RECTS, LINH_MACH, ML, generateOverworldProps, getRegionAt, inCity, zoneName } from '../config/worldData.js';
-import { assets, getClassHeroSprite, getClassWeaponSprite, getPlayerOutfitSprite } from './assetLoader.js';
+import { assets, getClassHeroSprite, getClassWeaponSprite, getPlayerOutfitSprite, getPlayerWeaponSprite } from './assetLoader.js';
+import {
+  MAX_CHARACTER_SLOTS,
+  clampSlotIndex,
+  extractAccountSlots,
+  countUsedSlots,
+  canCreateCharacter,
+  firstEmptySlotIndex,
+  removeSlotFromAccountSave,
+  setTabActiveSlot,
+} from './characterSlots.js';
 import { initMapStreamer, updateMapStreamer, getStreamStats } from './mapStreamer.js';
 import { initAutoUpdater, checkForGameUpdate, promptInstallMobileApp, getAppVersionInfo } from './autoUpdater.js';
 import { initOtaUpdater, checkAndApplyOtaUpdate, applyUiScale, getUiScale, toggleAppFullscreen, getOtaStatus } from './otaUpdater.js';
 import { audio } from './audio.js';
 import { bindInput } from './input.js';
 import { resolveEntityCollisions, pointInRect } from './collision.js';
-import { hasSave, saveGameState, loadGameState, clearSave } from './saveSystem.js';
+import { hasSave, saveGameState, loadGameState, saveRawAccountPayload, clearSave } from './saveSystem.js';
 import { authService } from '../services/authService.js';
 import { initSupabaseCloud, getCloudStatus } from '../services/supabaseCloud.js';
 import { initRealtimeMultiplayer, updateRealtimeMultiplayer, stopRealtimeMultiplayer, getSelfPlayerId } from '../services/realtimeMultiplayer.js';
@@ -512,7 +522,16 @@ function spawnInitialWorld() {
   initMapStreamer(G);
 }
 
-function startNewGame(soulIdx, gender, charName) {
+function startNewGame(soulIdx, gender, charName, targetSlot = null) {
+  const existingSlots = Array.isArray(G.accountSlots) ? G.accountSlots : [null, null, null];
+  let slotIdx = targetSlot != null ? clampSlotIndex(targetSlot) : firstEmptySlotIndex(existingSlots);
+  if (slotIdx === -1) {
+    // Hard guard: max 3 slots per account
+    if (G.say) G.say('Đã đạt tối đa 3/3 nhân vật! Hãy xóa bớt 1 slot trước khi tạo mới.', 4);
+    return false;
+  }
+  G.activeSlot = setTabActiveSlot(slotIdx);
+  G.accountSlots = [existingSlots[0] || null, existingSlots[1] || null, existingSlots[2] || null];
   G.soulIdx = soulIdx; G.sp = SOULS[soulIdx];
   G.gender = gender || 'male';
   G.appearanceIdx = -1;
@@ -558,34 +577,43 @@ function startNewGame(soulIdx, gender, charName) {
   initRealtimeMultiplayer(G);
 }
 
-function applyLoadedSaveData(data) {
+function applyLoadedSaveData(data, forcedSlot = null) {
   if (!data || !data.P) return;
-  G.soulIdx = data.soulIdx ?? 0; G.sp = SOULS[G.soulIdx] || SOULS[0];
-  G.gender = data.gender || 'male';
-  G.appearanceIdx = data.appearanceIdx == null ? -1 : data.appearanceIdx;
+  const { activeSlot: envActive, slots } = extractAccountSlots(data);
+  let targetSlot = forcedSlot != null ? clampSlotIndex(forcedSlot) : envActive;
+  if (!slots[targetSlot]) {
+    const firstValid = slots.findIndex((s) => s && s.P);
+    if (firstValid >= 0) targetSlot = firstValid;
+  }
+  const slotData = (slots[targetSlot] && slots[targetSlot].P) ? slots[targetSlot] : data;
+  G.accountSlots = slots;
+  G.activeSlot = setTabActiveSlot(targetSlot);
+  G.soulIdx = slotData.soulIdx ?? 0; G.sp = SOULS[G.soulIdx] || SOULS[0];
+  G.gender = slotData.gender || 'male';
+  G.appearanceIdx = slotData.appearanceIdx == null ? -1 : slotData.appearanceIdx;
   G.appearance = G.appearanceIdx >= 0 ? (APPEARANCES[G.appearanceIdx] || null) : null;
-  G.P = createPlayer(sanitizeEntityName(data.P.name || (G.user ? G.user.displayName : 'Tu Sĩ'), 'Tu Sĩ', 36));
-  Object.assign(G.P, data.P);
+  G.P = createPlayer(sanitizeEntityName(slotData.P.name || (G.user ? G.user.displayName : 'Tu Sĩ'), 'Tu Sĩ', 36));
+  Object.assign(G.P, slotData.P);
   ensureSkillLoadout(G.P, G.sp);
   recalcStats(G.P);
   G.cam.cx = G.P.x; G.cam.cy = G.P.y;
   setTargetZoom(1.0);
-  G.qi = data.qi ?? 0; G.qs = data.qs ?? 0; G.pr = data.pr ?? 0; G.done = data.done ?? 0;
-  G.spared = data.spared ?? 0; G.hdDead = data.hdDead ?? 0; G.hdn = data.hdn ?? 0;
-  G.compTNUnlocked = !!data.compTNUnlocked;
-  G.compHDUnlocked = !!data.compHDUnlocked;
-  G.compMode = data.compMode || 'follow';
-  G.sideActive = data.sideActive || [];
-  G.sideDone = data.sideDone || [];
-  G.dungeonsCleared = data.dungeonsCleared || {}; G.hiddenDungeonsCleared = data.hiddenDungeonsCleared || {}; G.thunderPillarsLit = Array.isArray(data.thunderPillarsLit) ? data.thunderPillarsLit : []; G.portalStates = (data.portalStates && typeof data.portalStates === 'object') ? data.portalStates : {}; ensurePortalStates(G); G.inCelestialRealm = false; G.inHomestead = false;
-  G.worldClock = createWorldClockState(data.worldClock);
-  if (data.P.relationships) G.P.relationships = data.P.relationships;
-  if (data.P.homestead) G.P.homestead = data.P.homestead;
-  if (data.P.lifeSkills) G.P.lifeSkills = data.P.lifeSkills;
-  if (data.P.sect) G.P.sect = data.P.sect;
-  if (data.P.family) G.P.family = data.P.family;
+  G.qi = slotData.qi ?? 0; G.qs = slotData.qs ?? 0; G.pr = slotData.pr ?? 0; G.done = slotData.done ?? 0;
+  G.spared = slotData.spared ?? 0; G.hdDead = slotData.hdDead ?? 0; G.hdn = slotData.hdn ?? 0;
+  G.compTNUnlocked = !!slotData.compTNUnlocked;
+  G.compHDUnlocked = !!slotData.compHDUnlocked;
+  G.compMode = slotData.compMode || 'follow';
+  G.sideActive = slotData.sideActive || [];
+  G.sideDone = slotData.sideDone || [];
+  G.dungeonsCleared = slotData.dungeonsCleared || {}; G.hiddenDungeonsCleared = slotData.hiddenDungeonsCleared || {}; G.thunderPillarsLit = Array.isArray(slotData.thunderPillarsLit) ? slotData.thunderPillarsLit : []; G.portalStates = (slotData.portalStates && typeof slotData.portalStates === 'object') ? slotData.portalStates : {}; ensurePortalStates(G); G.inCelestialRealm = false; G.inHomestead = false;
+  G.worldClock = createWorldClockState(slotData.worldClock);
+  if (slotData.P.relationships) G.P.relationships = slotData.P.relationships;
+  if (slotData.P.homestead) G.P.homestead = slotData.P.homestead;
+  if (slotData.P.lifeSkills) G.P.lifeSkills = slotData.P.lifeSkills;
+  if (slotData.P.sect) G.P.sect = slotData.P.sect;
+  if (slotData.P.family) G.P.family = slotData.P.family;
   G.inSect = false; G.retinue = [];
-  G.unlockedCities = Array.isArray(data.unlockedCities) ? data.unlockedCities : [0];
+  G.unlockedCities = Array.isArray(slotData.unlockedCities) ? slotData.unlockedCities : [0];
   G.dungeon = null; G.D = null; G.pause = 0;
   G.tribulation = createTribulationState();
   G.stall = createStallState();
@@ -599,11 +627,11 @@ function applyLoadedSaveData(data) {
 
 setSmartSaveUiHandlers({
   onApplyPayload: (_g, payload) => {
-    applyLoadedSaveData(payload);
+    applyLoadedSaveData(payload, G.activeSlot);
   },
 });
 
-async function continueSavedGame() {
+async function continueSavedGame(slotIdx = null) {
   const uid = G.user ? G.user.id : 'guest_offline';
   const claim = await claimCloudSessionForUser(G.user);
   let data = await loadGameState(uid);
@@ -611,8 +639,8 @@ async function continueSavedGame() {
     data = claim.payload;
   }
   if (!data) return;
-  applyLoadedSaveData(data);
-  G.say(`Chào mừng ${G.P.name} trở lại Đại Lục! (${G.sp.n} · ${realmLabel(G.P.lv)})`, 3.5);
+  applyLoadedSaveData(data, slotIdx);
+  G.say(`Chào mừng ${G.P.name} (Slot ${(G.activeSlot ?? 0) + 1}) trở lại Đại Lục! (${G.sp.n} · ${realmLabel(G.P.lv)})`, 3.5);
   initRealtimeMultiplayer(G);
 }
 
@@ -719,57 +747,178 @@ function showAuthScreen(tab = 'login', errObj = null) {
   };
 }
 
-async function showPostLoginScreen() {
+async function showPostLoginScreen(forceSlotView = false) {
   const uid = G.user ? G.user.id : 'guest_offline';
   const saved = await loadGameState(uid);
-  if (saved && saved.P) {
-    showCharacterSelectCard(saved);
+  const { activeSlot, slots } = extractAccountSlots(saved);
+  G.accountSlots = slots;
+  G.activeSlot = activeSlot;
+  const used = countUsedSlots(slots);
+  if (used > 0 || forceSlotView) {
+    showCharacterSlotsScreen(saved);
   } else {
     creatorName = G.user ? G.user.displayName : 'Tu Sĩ';
-    showTitleMenu();
+    showTitleMenu(0);
   }
 }
 
-function showCharacterSelectCard(saved) {
+G.openCharacterSlots = () => showPostLoginScreen(true);
+
+const SKILL_ROLE_LABELS = {
+  opener: 'Mở giao tranh',
+  control: 'Khống chế',
+  dash: 'Lướt / Cơ động',
+  barrage: 'Đa mục tiêu',
+  support: 'Hỗ trợ / Phòng thủ',
+  ultimate: 'Tuyệt Kỹ',
+};
+
+function getFactionRoleTag(s) {
+  if (!s) return 'Đấu Tu';
+  if (s.rng) return 'Tầm xa / Pháp sư';
+  if ((s.basicRange || 200) <= 150) return 'Cận chiến / Đột phá';
+  if ((s.d || '').toLowerCase().includes('hồi') || (s.d || '').toLowerCase().includes('độc')) return 'Hỗ trợ / Khống chế';
+  return 'Cân bằng / Linh hoạt';
+}
+
+function getFactionStatBars(s) {
+  const sks = s?.sk || [];
+  const avgDmg = sks.reduce((a, x) => a + (x.d || 2), 0) / Math.max(1, sks.length);
+  const hasCC = sks.some((x) => (x.s || 0) > 0) ? 78 : 48;
+  const hasHealOrGuard = sks.some((x) => x.t === 'heal' || x.fullGuard || (x.lifesteal || 0) > 0) ? 84 : 58;
+  const hasDash = sks.some((x) => x.t === 'dash' || (x.dashDist || 0) > 0) ? 82 : 55;
+  return [
+    { label: 'Sát Thương', val: Math.min(98, Math.max(55, Math.round(avgDmg * 28))), col: '#B34700' },
+    { label: 'Sinh Tồn', val: hasHealOrGuard, col: '#146630' },
+    { label: 'Khống Chế', val: hasCC, col: '#6A1E9C' },
+    { label: 'Cơ Động', val: hasDash, col: '#104B8C' },
+  ];
+}
+
+function showCharacterSlotsScreen(accountSave) {
   ov.hidden = false;
   ov.classList.remove('bag-mode', 'xianxia-modal');
-  ov.querySelector('h1').textContent = 'Đấu Tu Đại Lục';
-  ov.querySelector('p').textContent = `Tài khoản: ${G.user ? G.user.displayName : 'Khách'} (${G.user?.username || 'khach'}) · Chế độ: ${G.controlMode === 'pc' ? 'PC' : 'Mobile'}`;
 
-  const soul = SOULS[saved.soulIdx || 0] || SOULS[0];
-  const heroKey = getPlayerOutfitSprite(saved.P, saved.gender || 'male', saved.appearanceIdx >= 0 ? APPEARANCES[saved.appearanceIdx] : null);
-  const tempP = createPlayer(saved.P.name);
-  Object.assign(tempP, saved.P);
-  recalcStats(tempP);
-  const dh = computeDaoHanh(tempP);
+  const { activeSlot, slots } = extractAccountSlots(accountSave);
+  G.accountSlots = slots;
+  G.activeSlot = activeSlot;
+  const usedCount = countUsedSlots(slots);
+  const allowCreate = canCreateCharacter(slots);
+  const nextEmpty = firstEmptySlotIndex(slots);
+  let pendingDeleteSlot = null;
 
-  menu.innerHTML = `
-  <div class="auth-card">
-    <div class="char-select-card">
-      <img src="assets/sprites/${heroKey}.png" alt="${escapeHtml(tempP.name)}">
-      <div>
-        <div style="font-size:17px;font-weight:800;color:#9A6300">${escapeHtml(tempP.name)}</div>
-        <div style="font-size:13px;color:#1D1409">${realmLabel(tempP.lv)} · <span style="color:#7C1D12;font-weight:700">${soul.n}</span> (${saved.gender === 'female' ? 'Nữ' : 'Nam'})</div>
-        <div style="font-size:13px;color:#9A6300;font-weight:700;margin-top:3px">Đạo Hạnh: ${dh.toLocaleString('vi-VN')} · ${(saved.unlockedCities || [0]).length}/10 Thành</div>
-      </div>
-    </div>
-    <button type="button" data-enter="1">▶ Vào Thế Giới</button>
-    <div class="btn-row">
-      <button type="button" data-recreate="1" class="btn-sec">Tạo lại nhân vật</button>
-      <button type="button" data-logout="1" class="btn-sec">Đăng xuất</button>
-    </div>
-  </div>`;
+  ov.querySelector('h1').textContent = 'Đấu Tu Đại Lục — Chọn Nhân Vật';
+  ov.querySelector('p').textContent = `Tài khoản: ${G.user ? G.user.displayName : 'Khách'} (${G.user?.username || 'khach'}) · Đã tạo ${usedCount}/${MAX_CHARACTER_SLOTS} nhân vật · Chế độ: ${G.controlMode === 'pc' ? 'PC' : 'Mobile'}`;
+
+  const renderSlots = () => {
+    const cardsHtml = slots.map((slotChar, idx) => {
+      if (slotChar && slotChar.P) {
+        const soul = SOULS[slotChar.soulIdx || 0] || SOULS[0];
+        const gender = slotChar.gender || 'male';
+        const heroKey = getPlayerOutfitSprite(slotChar.P, gender, slotChar.appearanceIdx >= 0 ? APPEARANCES[slotChar.appearanceIdx] : null);
+        const wpnKey = getPlayerWeaponSprite(slotChar.P, soul.id);
+        const auraCls = getWeaponAuraProfile(slotChar.P?.eq?.weapon?.enh || 0).cssClass;
+        const tempP = createPlayer(slotChar.P.name);
+        Object.assign(tempP, slotChar.P);
+        recalcStats(tempP);
+        const dh = computeDaoHanh(tempP);
+        const isPrimaryEnter = idx === activeSlot || (!slots[activeSlot] && idx === slots.findIndex((x) => x && x.P));
+        const isDeleting = pendingDeleteSlot === idx;
+
+        return `<article class="char-slot-card occupied${idx === activeSlot ? ' is-active' : ''}" data-slot-card="${idx}">
+          <div class="char-slot-badge">Slot ${idx + 1}/${MAX_CHARACTER_SLOTS}</div>
+          <div class="armed-hero-stage slot-hero-stage">
+            <img class="ah-body" src="assets/sprites/${heroKey}.png" alt="${escapeHtml(tempP.name)}">
+            <img class="ah-wpn ${auraCls}" src="assets/sprites/${wpnKey}.png" alt="Vũ khí ${escapeHtml(soul.n)}">
+          </div>
+          <div class="char-slot-name">${escapeHtml(tempP.name)}</div>
+          <div class="char-slot-class">${escapeHtml(soul.n)} · ${gender === 'female' ? 'Nữ' : 'Nam'}</div>
+          <div class="char-slot-meta">${escapeHtml(realmLabel(tempP.lv))} (Cấp ${tempP.lv})</div>
+          <div class="char-slot-power">Đạo Hạnh: <b>${dh.toLocaleString('vi-VN')}</b></div>
+          <div class="char-slot-actions">
+            <button type="button" data-enter-slot="${idx}"${isPrimaryEnter ? ' data-enter="1"' : ''}>▶ Vào Game</button>
+            ${isDeleting
+              ? `<div class="char-slot-confirm-row">
+                  <button type="button" data-del-confirm="${idx}" class="btn-danger-solid">Xác nhận xóa</button>
+                  <button type="button" data-del-cancel="1" class="btn-sec">Hủy</button>
+                </div>`
+              : `<button type="button" data-del-ask="${idx}" class="btn-sec">🗑️ Xóa nhân vật</button>`}
+          </div>
+        </article>`;
+      }
+
+      return `<article class="char-slot-card empty" data-slot-card="${idx}">
+        <div class="char-slot-badge empty">Slot ${idx + 1}/${MAX_CHARACTER_SLOTS} — Trống</div>
+        <div class="char-slot-empty-icon">✦</div>
+        <div class="char-slot-name">Ô Nhân Vật Trống</div>
+        <div class="char-slot-meta">Có thể tạo mới 1 trong 23 Môn Phái với tiến trình &amp; túi đồ riêng biệt.</div>
+        <div class="char-slot-actions">
+          <button type="button" data-create-slot="${idx}">✨ Tạo Nhân Vật</button>
+        </div>
+      </article>`;
+    }).join('');
+
+    menu.innerHTML = `
+      <div class="char-slots-shell">
+        <div class="char-slots-grid">${cardsHtml}</div>
+        <div class="char-slots-footer">
+          <button type="button" id="btnCreateNewChar" data-create-new="1"${allowCreate ? '' : ' disabled'}>
+            ${allowCreate ? `✨ Tạo Nhân Vật Mới (${usedCount}/${MAX_CHARACTER_SLOTS})` : `🔒 Đã đạt tối đa ${MAX_CHARACTER_SLOTS}/${MAX_CHARACTER_SLOTS} nhân vật`}
+          </button>
+          <button type="button" data-logout="1" class="btn-sec">🚪 Đăng xuất</button>
+        </div>
+      </div>`;
+  };
+
+  renderSlots();
 
   menu.onclick = async (e) => {
     const b = e.target.closest('button');
-    if (!b) return;
+    if (!b || b.disabled) return;
     audio.unlock(); audio.playUI();
-    if (b.dataset.enter) await continueSavedGame();
-    else if (b.dataset.recreate) {
-      await clearSave(G.user ? G.user.id : 'guest_offline');
+
+    if (b.dataset.enterSlot != null) {
+      const sIdx = clampSlotIndex(+b.dataset.enterSlot);
+      await continueSavedGame(sIdx);
+      return;
+    }
+    if (b.dataset.createSlot != null) {
+      if (!canCreateCharacter(G.accountSlots)) return;
       creatorName = G.user ? G.user.displayName : 'Tu Sĩ';
-      showTitleMenu();
-    } else if (b.dataset.logout) {
+      showTitleMenu(clampSlotIndex(+b.dataset.createSlot));
+      return;
+    }
+    if (b.dataset.createNew) {
+      if (!canCreateCharacter(G.accountSlots) || nextEmpty < 0) return;
+      creatorName = G.user ? G.user.displayName : 'Tu Sĩ';
+      showTitleMenu(nextEmpty);
+      return;
+    }
+    if (b.dataset.delAsk != null) {
+      pendingDeleteSlot = clampSlotIndex(+b.dataset.delAsk);
+      renderSlots();
+      return;
+    }
+    if (b.dataset.delCancel) {
+      pendingDeleteSlot = null;
+      renderSlots();
+      return;
+    }
+    if (b.dataset.delConfirm != null) {
+      const delIdx = clampSlotIndex(+b.dataset.delConfirm);
+      const uid = G.user ? G.user.id : 'guest_offline';
+      const updated = removeSlotFromAccountSave(accountSave, delIdx);
+      await saveRawAccountPayload(uid, updated);
+      if (G.user && !G.user.isGuest && updated) {
+        G.accountSlots = updated.slots;
+        G.activeSlot = updated.activeSlot;
+        await claimCloudSessionForUser(G.user).catch(() => {});
+      }
+      pendingDeleteSlot = null;
+      showCharacterSlotsScreen(updated);
+      return;
+    }
+    if (b.dataset.logout) {
       await authService.logout();
       G.user = null;
       showAuthScreen('login');
@@ -778,63 +927,157 @@ function showCharacterSelectCard(saved) {
 }
 
 let creatorFilter = 'all';
-function showTitleMenu() {
+let creatorTargetSlot = 0;
+
+function showTitleMenu(targetSlot = null) {
+  const existingSlots = Array.isArray(G.accountSlots) ? G.accountSlots : [null, null, null];
+  const usedCount = countUsedSlots(existingSlots);
+  if (!canCreateCharacter(existingSlots)) {
+    showCharacterSlotsScreen({ activeSlot: G.activeSlot || 0, slots: existingSlots });
+    return;
+  }
+
+  creatorTargetSlot = targetSlot != null ? clampSlotIndex(targetSlot) : firstEmptySlotIndex(existingSlots);
+  if (creatorTargetSlot < 0) creatorTargetSlot = 0;
+
   ov.hidden = false;
   ov.classList.remove('bag-mode', 'xianxia-modal');
-  ov.querySelector('h1').textContent = `Tạo Nhân Vật — 23 Môn Phái Đấu Tu Đại Lục`;
-  ov.querySelector('p').textContent = `Tài khoản: ${G.user ? G.user.displayName : 'Khách'} · Chọn 1 trong ${SOULS.length} Phái độc đáo (mỗi Phái có biểu tượng, vũ khí, 6 chiêu chủ động, 2 bị động & animation riêng).`;
+  ov.querySelector('h1').textContent = `Tạo Nhân Vật (Slot ${creatorTargetSlot + 1}/${MAX_CHARACTER_SLOTS}) — 23 Môn Phái`;
+  ov.querySelector('p').textContent = `Tài khoản: ${G.user ? G.user.displayName : 'Khách'} · Đang dùng ${usedCount}/${MAX_CHARACTER_SLOTS} slot · Chọn Môn Phái để xem ngoại hình cầm vũ khí và bảng kỹ năng chi tiết.`;
 
   const selectedSoul = SOULS[creatorSoulIdx] || SOULS[0];
-  const skillsHtml = (selectedSoul.sk || []).map((sk, idx) => `<strong>Kỹ ${idx + 1}:</strong> ${sk.n} <em>(${sk.rangeLabel || ''})</em>`).join(' · ');
-  const passivesHtml = (selectedSoul.passives || []).map((ps) => `<strong>${ps.n}</strong> (${ps.desc})`).join(' · ');
+  const selHeroKey = getClassHeroSprite(selectedSoul.id, creatorGender);
+  const selWpnKey = selectedSoul.weaponSprite || getClassWeaponSprite(selectedSoul.id);
+  const roleTag = getFactionRoleTag(selectedSoul);
+  const statBars = getFactionStatBars(selectedSoul);
 
-  let html = `<div class="auth-field" style="width:min(420px,92vw);margin:0 auto 4px">
-    <label for="charNameInp">Tên Đạo Hiệu nhân vật</label>
-    <input id="charNameInp" type="text" maxlength="24" value="${creatorName.replace(/"/g, '&quot;')}" placeholder="Nhập tên nhân vật...">
-  </div>`;
-
-  html += `<div class="gender-bar">
-    <button data-gen="male" class="${creatorGender === 'male' ? '' : 'btn-sec'}">♂ Nhân vật Nam</button>
-    <button data-gen="female" class="${creatorGender === 'female' ? '' : 'btn-sec'}">♀ Nhân vật Nữ</button>
-  </div>`;
+  const slotRibbonHtml = [0, 1, 2].map((idx) => {
+    const occupied = Boolean(existingSlots[idx] && existingSlots[idx].P);
+    const activeCls = idx === creatorTargetSlot ? ' creating' : (occupied ? ' used' : '');
+    const lbl = occupied
+      ? `Slot ${idx + 1}: ${escapeHtml(existingSlots[idx].P.name)}`
+      : (idx === creatorTargetSlot ? `Slot ${idx + 1}: Đang tạo` : `Slot ${idx + 1}: Trống`);
+    return `<span class="slot-pill-mini${activeCls}">${lbl}</span>`;
+  }).join('');
 
   const filters = [
     ['all', `Tất cả (${SOULS.length} Phái)`],
     ['legacy', '6 Võ Hồn Cổ Điển'],
     ['new', '17 Phái Tân Lập'],
   ];
-  html += `<div class="faction-filter-bar">${filters.map(([k, lbl]) =>
-    `<button data-ffilter="${k}" class="${creatorFilter === k ? '' : 'btn-sec'}">${lbl}</button>`
-  ).join('')}</div>`;
 
-  html += `<div class="class-grid faction-grid-23">`;
+  let factionCardsHtml = '';
   for (let i = 0; i < SOULS.length; i++) {
     if (creatorFilter === 'legacy' && i >= 6) continue;
     if (creatorFilter === 'new' && i < 6) continue;
     const s = SOULS[i];
-    const embKey = s.emblem || `faction_${s.id}`;
+    const heroKey = getClassHeroSprite(s.id, creatorGender);
     const wpnKey = s.weaponSprite || getClassWeaponSprite(s.id);
     const sel = i === creatorSoulIdx ? ' selected' : '';
-    html += `<div class="class-card${sel}" data-soul="${i}">
-      <div class="preview-stage">
-        <img class="emblem-prev" src="assets/sprites/${embKey}.png" alt="${s.n}">
-        <img class="wpn-prev" src="assets/sprites/${wpnKey}.png" alt="Vũ khí ${s.n}">
+    factionCardsHtml += `<div class="class-card${sel}" data-soul="${i}">
+      <div class="armed-hero-stage armed-hero-mini">
+        <img class="ah-body" src="assets/sprites/${heroKey}.png" alt="${escapeHtml(s.n)}">
+        <img class="ah-wpn" src="assets/sprites/${wpnKey}.png" alt="Vũ khí ${escapeHtml(s.n)}">
       </div>
-      <div class="c-title">${i + 1}. ${s.n}</div>
-      <div class="c-desc">${s.element || ''} · ${s.weaponName || ''}<br><small style="color:#875000">${s.basicRangeLabel || ''}</small></div>
+      <div class="c-title">${i + 1}. ${escapeHtml(s.n)}</div>
+      <div class="c-desc">${escapeHtml(s.element || 'Linh')} · <small>${escapeHtml(s.basicRangeLabel || 'Cận chiến')}</small></div>
     </div>`;
   }
-  html += `</div>`;
 
-  html += `<div class="card" style="width:min(940px,95vw);text-align:left;font-size:12px">
-    <div><strong style="color:#3B1E06">${selectedSoul.n}</strong> — ${selectedSoul.d}</div>
-    <div style="margin-top:4px"><strong>6 Chủ Động:</strong> ${skillsHtml}</div>
-    ${passivesHtml ? `<div style="margin-top:3px;color:#146630"><strong>2 Bị Động:</strong> ${passivesHtml}</div>` : ''}
-  </div>`;
-  html += `<div class="btn-row">
-    <button data-start="1">⚔ Bắt đầu chơi (${selectedSoul.n} · ${creatorGender === 'female' ? 'Nữ' : 'Nam'})</button>
-    <button data-logout="1" class="btn-sec">Đăng xuất</button>
-  </div>`;
+  const activeSkillCardsHtml = (selectedSoul.sk || []).map((sk, idx) => {
+    const roleLbl = SKILL_ROLE_LABELS[sk.slotRole] || `Chiêu ${idx + 1}`;
+    const iconKey = sk.icon || 'skicon_slash';
+    return `<div class="creator-skill-card${sk.ultimate ? ' is-ult' : ''}">
+      <div class="csc-icon-box"><img src="assets/sprites/${iconKey}.png" alt="${escapeHtml(sk.n)}"></div>
+      <div class="csc-body">
+        <div class="csc-head">
+          <span class="csc-name">${idx + 1}. ${escapeHtml(sk.n)}</span>
+          <span class="csc-role-tag${sk.ultimate ? ' ult' : ''}">${escapeHtml(roleLbl)}</span>
+        </div>
+        <div class="csc-pills">
+          <span class="csc-pill">⏱ Hồi ${sk.cd}s</span>
+          <span class="csc-pill">💧 ${sk.c} Nội Lực</span>
+          <span class="csc-pill">🎯 ${escapeHtml(sk.rangeLabel || `Tầm ${sk.range || 300}px`)}</span>
+          <span class="csc-pill">⚔ Hệ số ×${sk.d}</span>
+        </div>
+        <div class="csc-desc">${escapeHtml(sk.desc || 'Kỹ năng đặc trưng môn phái.')}</div>
+      </div>
+    </div>`;
+  }).join('');
+
+  const passiveCardsHtml = (selectedSoul.passives || []).map((ps) => `
+    <div class="creator-skill-card is-passive">
+      <div class="csc-icon-box"><img src="assets/sprites/${ps.icon || 'skicon_passive'}.png" alt="${escapeHtml(ps.n)}"></div>
+      <div class="csc-body">
+        <div class="csc-head">
+          <span class="csc-name">${escapeHtml(ps.n)}</span>
+          <span class="csc-role-tag passive">Bị Động</span>
+        </div>
+        <div class="csc-desc">${escapeHtml(ps.desc || '')}</div>
+      </div>
+    </div>
+  `).join('');
+
+  const statBarsHtml = statBars.map((b) => `
+    <div class="creator-stat-bar-row">
+      <span class="csb-lbl">${b.label}</span>
+      <div class="csb-track"><div class="csb-fill" style="width:${b.val}%;background:${b.col}"></div></div>
+      <span class="csb-val">${b.val}</span>
+    </div>
+  `).join('');
+
+  const html = `
+    <div class="creator-shell">
+      <div class="creator-top-bar">
+        <div class="slot-ribbon">${slotRibbonHtml}</div>
+        <div class="creator-controls-row">
+          <div class="creator-name-field">
+            <label for="charNameInp">Tên Đạo Hiệu</label>
+            <input id="charNameInp" type="text" maxlength="24" value="${escapeHtml(creatorName)}" placeholder="Nhập tên nhân vật...">
+          </div>
+          <div class="gender-bar">
+            <button type="button" data-gen="male" class="${creatorGender === 'male' ? '' : 'btn-sec'}">♂ Nam</button>
+            <button type="button" data-gen="female" class="${creatorGender === 'female' ? '' : 'btn-sec'}">♀ Nữ</button>
+          </div>
+          <div class="faction-filter-bar">${filters.map(([k, lbl]) =>
+            `<button type="button" data-ffilter="${k}" class="${creatorFilter === k ? '' : 'btn-sec'}">${lbl}</button>`
+          ).join('')}</div>
+        </div>
+      </div>
+
+      <div class="class-grid faction-grid-23 creator-faction-strip">${factionCardsHtml}</div>
+
+      <div class="creator-detail-grid">
+        <section class="creator-hero-col">
+          <div class="armed-hero-stage armed-hero-showcase">
+            <img class="ah-body" src="assets/sprites/${selHeroKey}.png" alt="${escapeHtml(selectedSoul.n)} (${creatorGender === 'female' ? 'Nữ' : 'Nam'})">
+            <img class="ah-wpn" src="assets/sprites/${selWpnKey}.png" alt="Vũ khí ${escapeHtml(selectedSoul.n)}">
+          </div>
+          <div class="creator-class-title">${escapeHtml(selectedSoul.n)}</div>
+          <div class="creator-class-badges">
+            <span class="cc-badge elem">Hệ: ${escapeHtml(selectedSoul.element || 'Linh')}</span>
+            <span class="cc-badge role">${escapeHtml(roleTag)}</span>
+            <span class="cc-badge range">${escapeHtml(selectedSoul.basicRangeLabel || 'Cận chiến')}</span>
+          </div>
+          <p class="creator-class-lore">${escapeHtml(selectedSoul.d || '')}</p>
+          <div class="creator-stat-bars">${statBarsHtml}</div>
+        </section>
+
+        <section class="creator-skills-col">
+          <div class="creator-skills-header">📜 Bộ Kỹ Năng Môn Phái (${(selectedSoul.sk || []).length} Chủ Động · ${(selectedSoul.passives || []).length} Bị Động)</div>
+          <div class="creator-skills-scroll">
+            ${activeSkillCardsHtml}
+            ${passiveCardsHtml}
+          </div>
+        </section>
+      </div>
+
+      <div class="btn-row creator-footer-bar">
+        <button type="button" data-start="1">⚔ Tạo &amp; Vào Game — ${escapeHtml(selectedSoul.n)} (Slot ${creatorTargetSlot + 1})</button>
+        <button type="button" data-view-slots="1" class="btn-sec">📋 Xem 3 Slot (${usedCount}/${MAX_CHARACTER_SLOTS})</button>
+        <button type="button" data-logout="1" class="btn-sec">Đăng xuất</button>
+      </div>
+    </div>`;
 
   menu.innerHTML = html;
   menu.onclick = async (e) => {
@@ -845,16 +1088,17 @@ function showTitleMenu() {
     if (card) {
       audio.unlock(); audio.playUI();
       creatorSoulIdx = +card.dataset.soul;
-      showTitleMenu();
+      showTitleMenu(creatorTargetSlot);
       return;
     }
     const b = e.target.closest('button');
-    if (!b) return;
+    if (!b || b.disabled) return;
     audio.unlock(); audio.playUI();
-    if (b.dataset.gen) { creatorGender = b.dataset.gen; showTitleMenu(); }
-    else if (b.dataset.ffilter) { creatorFilter = b.dataset.ffilter; showTitleMenu(); }
+    if (b.dataset.gen) { creatorGender = b.dataset.gen; showTitleMenu(creatorTargetSlot); }
+    else if (b.dataset.ffilter) { creatorFilter = b.dataset.ffilter; showTitleMenu(creatorTargetSlot); }
+    else if (b.dataset.viewSlots) { await showPostLoginScreen(true); }
     else if (b.dataset.logout) { await authService.logout(); G.user = null; showAuthScreen('login'); }
-    else if (b.dataset.start) startNewGame(creatorSoulIdx, creatorGender, creatorName);
+    else if (b.dataset.start) startNewGame(creatorSoulIdx, creatorGender, creatorName, creatorTargetSlot);
   };
 }
 
