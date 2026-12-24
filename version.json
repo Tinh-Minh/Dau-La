@@ -1,19 +1,19 @@
 {
-  "version": "2.0.0",
-  "build": "202612250210",
+  "version": "2.0.1",
+  "build": "202612250230",
   "channel": "stable",
   "shellVersion": 2,
-  "shellCache": "dtdl-shell-v21",
+  "shellCache": "dtdl-shell-v22",
   "runtimeCache": "dtdl-runtime-v12",
   "minShellVersion": 2,
-  "notes": "Bản phát hành v2.0.0 (Kiến Trúc Vỏ Trình Duyệt Thuần Thin Shell v2 — 100% Nối Thẳng Live URL Cloudflare Pages): Android APK & Windows EXE hoàn toàn không đóng gói code/ảnh game cục bộ bên trong (chỉ còn vỏ kết nối + màn hình mất mạng); toàn bộ HTML/JS/CSS chuyển sang Network-First + no-store/must-revalidate giúp mọi bản cập nhật trên Cloudflare Pages có hiệu lực tức thì ngay khi mở app mà không cần tải lại APK/EXE.",
+  "notes": "Bản vá kiểm toán xung đột v2.0.1: Xử lý triệt để 5 xung đột SQL/Runtime (vá lỗi ON CONFLICT & thiếu registry_key trong Migration 007, lỗi kiểu GET DIAGNOSTICS ROW_COUNT vào boolean trong Migration 009, chuẩn hóa khóa marker Migration 006, loại bỏ 100% HTTP 404 của check_game_session & get_world_clock qua marker system_schema trong supabaseCloud.js + Migration 004/005, và làm sạch dòng trống thừa EOF).",
   "changelog": [
-    "Khóa cấu hình config/live-release.json sang mode: 'remote-url-only', fallbackLocal: false, shellVersion: 2 nối thẳng lên https://dau-tu-dai-luc.pages.dev/game.html",
-    "Android APK Thin Shell v2 (mobile/ & .github/workflows/build-apk.yml): xóa sạch game.html, js/, css/, assets/, dist/ khỏi ruột APK (www/ chỉ còn index.html redirect + offline-error.html + config/live-release.json); Capacitor server.url + ShellHardeningHelper.java nạp thẳng URL live, xóa 100% fallback cục bộ, giữ khóa zoom và __DTDL_SHELL__ = { platform: 'android', shellVersion: 2, mode: 'thin-shell' }",
-    "Windows EXE Thin Shell v2 (desktop/ & .github/workflows/build-exe.yml): desktop/package.json chỉ đóng gói main.js, preload.js, offline.html, live-release.json, icon.png (0 file game cục bộ); main.js luôn loadURL(liveGameUrl) kèm ép no-cache cho HTML/JS/CSS nhưng giữ cache /assets/sprites/*, xóa 100% loadFile(game.html), khóa zoom & DevTools bản release",
-    "Nâng cấp _headers, sw.js, otaUpdater.js & autoUpdater.js sang Network-First thuần cho HTML/JS/CSS và no-store/must-revalidate trên Cloudflare Pages; gỡ bỏ hoàn toàn popup bắt cập nhật phiên bản/tải lại APK-EXE khi mở app"
+    "Loại bỏ 100% lỗi HTTP 404 trên Chrome thật khi Migration 004/005 chưa chạy trên Supabase Live (js/services/supabaseCloud.js, database/migration_004_world_time_sync.sql, database/migration_005_nro_autosave_tune.sql): tự nhận diện marker system_schema (world_clock & nro_session_check) qua world_global_registry rồi mới gọi RPC get_world_clock / check_game_session",
+    "Vá lỗi SQL Migration 007 (database/migration_007_dungeons_100_server_auth.sql): bổ sung đầy đủ cột khóa chính registry_key = 'system_schema:dungeons_100' và đổi ON CONFLICT (category, item_id) sang ON CONFLICT (registry_key) khớp 100% schema thực tế trên Supabase Live",
+    "Vá lỗi PL/pgSQL Migration 009 (database/migration_009_private_messages_and_wave_dedup.sql): đổi biến nhận GET DIAGNOSTICS ROW_COUNT từ boolean sang integer (v_wave_rows) tránh lỗi 42804/22P02 khi mở cổng Bí Cảnh",
+    "Chuẩn hóa khóa marker Migration 006 (database/migration_006_openworld_sect_territories.sql) khớp với Migration 008 ('system_schema:open_world_sects') và xóa dòng trống thừa cuối mobile/index.html"
   ],
-  "updatedAt": "2026-12-25T02:10:00+07:00",
+  "updatedAt": "2026-12-25T02:30:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",

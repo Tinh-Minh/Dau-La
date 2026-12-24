@@ -84,3 +84,19 @@ END $$;
 
 COMMENT ON FUNCTION public.check_game_session(uuid, text) IS
   'Verifies active single-device session_token and returns canonical save_revision for NRO-style online autosave & reconnect resync.';
+
+-- Register zero-404 auto-discovery marker in world_global_registry
+DO $$
+BEGIN
+  IF to_regclass('public.world_global_registry') IS NOT NULL THEN
+    INSERT INTO public.world_global_registry (
+      registry_key, category, item_id, owner_account_id, owner_name, permanently_locked, metadata
+    ) VALUES (
+      'system_schema:nro_session_check', 'system_schema', 'nro_session_check', 'system', 'Migration 005 (Session Check)', false,
+      jsonb_build_object('migration', '005', 'ready', true)
+    )
+    ON CONFLICT (registry_key) DO UPDATE
+      SET owner_name = EXCLUDED.owner_name,
+          metadata   = EXCLUDED.metadata;
+  END IF;
+END $$;

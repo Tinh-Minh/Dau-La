@@ -25,6 +25,8 @@ let _chatBroadcastHook = null;
 let _openWorldSectsSchemaReady = false;
 let _dungeons100SchemaReady = false;
 let _privateMessagesSchemaReady = false;
+let _worldClockSchemaReady = false;
+let _sessionCheckSchemaReady = false;
 export function setChatRealtimeBroadcaster(fn) {
   _chatBroadcastHook = typeof fn === 'function' ? fn : null;
 }
@@ -633,6 +635,14 @@ export async function pullCloudWorldRegistryIntoLocal() {
         _privateMessagesSchemaReady = true;
         continue;
       }
+      if (r.category === 'system_schema' && r.item_id === 'world_clock') {
+        _worldClockSchemaReady = true;
+        continue;
+      }
+      if (r.category === 'system_schema' && r.item_id === 'nro_session_check') {
+        _sessionCheckSchemaReady = true;
+        continue;
+      }
       if (r.category === 'divine_lock' && r.unlock_at) {
         local.divineLocks[r.item_id] = {
           itemId: r.item_id,
@@ -675,6 +685,9 @@ export async function pullCloudWorldRegistryIntoLocal() {
 }
 
 export async function fetchServerWorldClock() {
+  if (!_worldClockSchemaReady) {
+    return { ok: true, server_epoch_ms: Date.now(), world_seed: 20260418, fallback: true };
+  }
   return sbFetch('/rest/v1/rpc/get_world_clock', {
     method: 'POST',
     body: {},
@@ -703,6 +716,20 @@ export function initSupabaseCloud() {
     async checkSession(sessionToken) {
       const token = getCloudToken();
       if (!token) return { ok: false, valid: false, code: 'UNAUTHORIZED' };
+      const runFallbackCheck = async () => {
+        const loadRes = await sbFetch('/rest/v1/rpc/rpc_load_game', {
+          method: 'POST',
+          timeoutMs: 5000,
+          body: { p_token: token },
+        });
+        if (loadRes && loadRes.ok) {
+          return { ok: true, valid: true, payload: loadRes.payload || null, fallbackCheck: true };
+        }
+        return { ok: false, valid: false, code: 'UNAUTHORIZED' };
+      };
+      if (!_sessionCheckSchemaReady) {
+        return runFallbackCheck();
+      }
       try {
         return await sbFetch('/rest/v1/rpc/check_game_session', {
           method: 'POST',
@@ -710,17 +737,9 @@ export function initSupabaseCloud() {
           body: { p_session_token: sessionToken, p_token: token },
         });
       } catch (err) {
-        // Graceful fallback before Migration 005 SQL is applied on Supabase DB
         if (err && err.status === 404) {
-          const loadRes = await sbFetch('/rest/v1/rpc/rpc_load_game', {
-            method: 'POST',
-            timeoutMs: 5000,
-            body: { p_token: token },
-          });
-          if (loadRes && loadRes.ok) {
-            return { ok: true, valid: true, payload: loadRes.payload || null, fallbackCheck: true };
-          }
-          return { ok: false, valid: false, code: 'UNAUTHORIZED' };
+          _sessionCheckSchemaReady = false;
+          return runFallbackCheck();
         }
         throw err;
       }
@@ -950,17 +969,21 @@ export function initSupabaseCloud() {
     },
   });
 
-  // Warm connection, calibrate global server world clock & pull global divine registry asynchronously
-  initServerWorldClockSync(fetchServerWorldClock);
-  pullCloudWorldRegistryIntoLocal().then((ok) => {
-    if (ok) cloudState.connected = true;
-  });
+  // Pull global registry markers first (zero-404 auto-discovery), then calibrate global world clock
+  pullCloudWorldRegistryIntoLocal()
+    .then((ok) => {
+      if (ok) cloudState.connected = true;
+    })
+    .finally(() => {
+      initServerWorldClockSync(fetchServerWorldClock);
+    });
 
   if (typeof window !== 'undefined') {
     window.addEventListener('online', () => {
       cloudState.online = true;
-      initServerWorldClockSync(fetchServerWorldClock);
-      pullCloudWorldRegistryIntoLocal();
+      pullCloudWorldRegistryIntoLocal().finally(() => {
+        initServerWorldClockSync(fetchServerWorldClock);
+      });
     });
     window.addEventListener('offline', () => { cloudState.online = false; });
   }

@@ -28,3 +28,19 @@ GRANT EXECUTE ON FUNCTION public.get_world_clock() TO anon, authenticated;
 COMMENT ON FUNCTION public.get_world_clock() IS
   'Read-only server epoch timestamp (ms) and deterministic world_seed for 100% unified world time/weather/events across all players.';
 
+-- Register zero-404 auto-discovery marker in world_global_registry
+DO $$
+BEGIN
+  IF to_regclass('public.world_global_registry') IS NOT NULL THEN
+    INSERT INTO public.world_global_registry (
+      registry_key, category, item_id, owner_account_id, owner_name, permanently_locked, metadata
+    ) VALUES (
+      'system_schema:world_clock', 'system_schema', 'world_clock', 'system', 'Migration 004 (World Clock)', false,
+      jsonb_build_object('migration', '004', 'ready', true)
+    )
+    ON CONFLICT (registry_key) DO UPDATE
+      SET owner_name = EXCLUDED.owner_name,
+          metadata   = EXCLUDED.metadata;
+  END IF;
+END $$;
+

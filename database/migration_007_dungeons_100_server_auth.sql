@@ -690,10 +690,20 @@ GRANT EXECUTE ON FUNCTION public.rpc_dungeon_submit_and_claim_reward(uuid, jsonb
 DO $$
 BEGIN
   IF to_regclass('public.world_global_registry') IS NOT NULL THEN
-    INSERT INTO public.world_global_registry (category, item_id, owner_account_id, metadata)
-    VALUES ('system_schema', 'dungeons_100', 'system', jsonb_build_object('migration', '007', 'ready', true))
-    ON CONFLICT (category, item_id) DO UPDATE
-      SET metadata = EXCLUDED.metadata;
+    INSERT INTO public.world_global_registry (
+      registry_key, category, item_id, owner_account_id, owner_name, permanently_locked, metadata
+    ) VALUES (
+      'system_schema:dungeons_100',
+      'system_schema',
+      'dungeons_100',
+      'system',
+      'Migration 007 (100 Dungeons)',
+      false,
+      jsonb_build_object('migration', '007', 'ready', true)
+    )
+    ON CONFLICT (registry_key) DO UPDATE
+      SET owner_name = EXCLUDED.owner_name,
+          metadata   = EXCLUDED.metadata;
   END IF;
 END $$;
 

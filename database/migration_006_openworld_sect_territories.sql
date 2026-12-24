@@ -873,7 +873,7 @@ BEGIN
         'INSERT INTO public.world_global_registry (%I, category, item_id, owner_name, permanently_locked, metadata) ' ||
         'VALUES ($1, $2, $3, $4, true, $5) ON CONFLICT (%I) DO UPDATE SET metadata = EXCLUDED.metadata',
         v_key_col, v_key_col
-      ) USING 'schema_migration_006_open_world_sects', 'system_schema', 'open_world_sects', 'system',
+      ) USING 'system_schema:open_world_sects', 'system_schema', 'open_world_sects', 'system',
               jsonb_build_object('migration', '006', 'table', 'open_world_sects', 'applied_at', now());
     END IF;
   END IF;

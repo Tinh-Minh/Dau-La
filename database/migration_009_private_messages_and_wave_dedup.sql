@@ -313,8 +313,8 @@ BEGIN
         v_max_p    integer;
         v_floors   integer;
         v_dname    text;
-        v_wave_key text;
-        v_wave_ins boolean := false;
+        v_wave_key  text;
+        v_wave_rows integer := 0;
       BEGIN
         UPDATE public.dungeon_instances
            SET status        = CASE WHEN player_count > 0 THEN 'closed_running' ELSE 'failed' END,
@@ -355,9 +355,9 @@ BEGIN
         INSERT INTO public.dungeon_announce_waves (wave_key, summary_text)
         VALUES (v_wave_key, format('🌀 Đợt Mở Cổng Bí Cảnh mới đã khai mở (15 phút)! Mở Sảnh 100 Bí Cảnh để xem toàn bộ cổng đang mở.'))
         ON CONFLICT (wave_key) DO NOTHING;
-        GET DIAGNOSTICS v_wave_ins = ROW_COUNT;
+        GET DIAGNOSTICS v_wave_rows = ROW_COUNT;
 
-        RETURN jsonb_build_object('ok', true, 'created', true, 'wave_announced', v_wave_ins, 'instance', to_jsonb(v_created));
+        RETURN jsonb_build_object('ok', true, 'created', true, 'wave_announced', (v_wave_rows > 0), 'instance', to_jsonb(v_created));
       END;
       $body$;
     $fn$;
