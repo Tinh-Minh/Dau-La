@@ -27,12 +27,20 @@ function runStep(label, cmd, args, { useShell = false } = {}) {
 }
 
 runStep('1/2 Build & Validate Production Bundle (dist/)', process.execPath, ['scripts/build_prod.mjs']);
-const npxCmd = process.platform === 'win32' ? 'npx.cmd' : 'npx';
-runStep(
-  `2/2 Deploy dist/ to Cloudflare Pages (${PROJECT_NAME})`,
-  npxCmd,
-  ['--yes', 'wrangler', 'pages', 'deploy', 'dist', `--project-name=${PROJECT_NAME}`, '--branch=main', '--commit-dirty=true'],
-  { useShell: false }
-);
+if (process.platform === 'win32') {
+  runStep(
+    `2/2 Deploy dist/ to Cloudflare Pages (${PROJECT_NAME})`,
+    'cmd.exe',
+    ['/d', '/s', '/c', `npx --yes wrangler pages deploy dist --project-name=${PROJECT_NAME} --branch=main --commit-dirty=true`],
+    { useShell: false }
+  );
+} else {
+  runStep(
+    `2/2 Deploy dist/ to Cloudflare Pages (${PROJECT_NAME})`,
+    'npx',
+    ['--yes', 'wrangler', 'pages', 'deploy', 'dist', `--project-name=${PROJECT_NAME}`, '--branch=main', '--commit-dirty=true'],
+    { useShell: false }
+  );
+}
 
 console.log(`\n✅ DEPLOY_CLOUDFLARE_OK -> https://${PROJECT_NAME}.pages.dev/game.html`);
