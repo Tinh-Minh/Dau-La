@@ -248,7 +248,8 @@ export function interact(G) {
         G.qs = 0;
         G.pr = 0;
         if (G.qi >= MAIN_QUESTS.length) G.done = 1;
-        G.autoSave();
+        if (typeof G.saveNowMilestone === 'function') G.saveNowMilestone('quest_complete');
+        else G.autoSave();
       });
       return;
     }
@@ -564,7 +565,8 @@ export function openNamedNpcInteraction(G, iv) {
         G.qs = 0;
         G.pr = 0;
         if (G.qi >= MAIN_QUESTS.length) G.done = 1;
-        G.autoSave();
+        if (typeof G.saveNowMilestone === 'function') G.saveNowMilestone('quest_complete');
+        else G.autoSave();
       });
       return true;
     }

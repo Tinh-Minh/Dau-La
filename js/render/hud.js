@@ -619,7 +619,7 @@ function drawMobileHUD(ctx, G, VW, VH, now) {
   const wxRegM = getRegionAt(P.x, P.y);
   const wxInfoM = getSyncedWeatherAt(wxRegM ? wxRegM.id : 0);
   const ssHudM = getSmartSaveStatus();
-  const syncIcoM = ssHudM.syncStatus === 'cloud_synced' ? '☁️' : ssHudM.syncStatus === 'offline_pending' ? '📴' : ssHudM.syncStatus === 'session_replaced' ? '🔒' : ssHudM.syncStatus === 'revision_conflict' ? '⚠️' : '💾';
+  const syncIcoM = ssHudM.syncStatus === 'cloud_synced' ? '☁️' : ssHudM.syncStatus === 'session_replaced' || ssHudM.syncStatus === 'disconnected' ? '🔴' : '⏳';
   ctx.fillStyle = '#e9dcc4';
   ctx.font = '700 10px system-ui, sans-serif';
   ctx.textAlign = 'left';
@@ -979,7 +979,7 @@ export function drawHUD(ctx, G, VW, VH, now) {
   const wxReg = getRegionAt(P.x, P.y);
   const wxInfo = getSyncedWeatherAt(wxReg ? wxReg.id : 0);
   const ssHud = getSmartSaveStatus();
-  const syncTag = ssHud.syncStatus === 'cloud_synced' ? '☁️' : ssHud.syncStatus === 'offline_pending' ? '📴Offline' : ssHud.syncStatus === 'session_replaced' ? '🔒Khóa' : ssHud.syncStatus === 'revision_conflict' ? '⚠️Xung đột' : '💾Khách';
+  const syncTag = ssHud.syncStatus === 'cloud_synced' ? '☁️' : ssHud.syncStatus === 'session_replaced' || ssHud.syncStatus === 'disconnected' ? '🔴' : '⏳';
   ctx.fillText(`ĐH ${computeDaoHanh(P).toLocaleString('vi-VN')} · 💎${P.gold} · 🔮${P.spiritCrystal || 0} · ${ci.icon}${ci.timeText} ${wxInfo.icon} · ${syncTag}`, bx, py + 107);
 
   // 3. ACTIVE BUFF & STATUS PILL ROW (Directly below Portrait Plate)

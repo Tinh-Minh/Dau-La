@@ -306,7 +306,7 @@ export function openProfile(G, pendingAlloc = null) {
           draft.str = 0; draft.spi = 0; draft.con = 0; draft.agi = 0; draft.men = 0;
           audio.playUI();
           G.say(`Đã cộng ${curSum} điểm thuộc tính! Đạo Hạnh tăng lên ${getDetailedStats(P).daoHanh.toLocaleString('vi-VN')}.`, 3.5);
-          G.autoSave();
+          G.scheduleDebouncedSave?.('stat_allocate', 2000);
           patchStatsInPlace();
           return;
         }
@@ -332,7 +332,7 @@ export function openProfile(G, pendingAlloc = null) {
           } else {
             G.say('Đã Tẩy Điểm thành công! Toàn bộ điểm tiềm năng đã được hoàn trả.', 3.5);
           }
-          G.autoSave();
+          G.scheduleDebouncedSave?.('stat_allocate', 2000);
           patchStatsInPlace();
         }
       };

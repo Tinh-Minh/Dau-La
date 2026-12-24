@@ -412,9 +412,11 @@ async function launchChrome(chromePath, debugPort, userDataDir) {
   throw new Error('Không khởi động được Chrome DevTools Protocol sau 15s.');
 }
 
+let E2E_QA_CRED = null;
+
 // Helper: ensure logged in and in Overworld with clean playable state (intro dialog & popups dismissed)
 async function ensureInGame(cdp, baseUrl, opts = {}) {
-  const inGame = await cdp.eval(`Boolean(window.G && window.G.P && document.getElementById('ov') && (document.getElementById('ov').hidden || getComputedStyle(document.getElementById('ov')).display === 'none'))`);
+  const inGame = await cdp.eval(`Boolean(window.G && window.G.P && !window.G.networkFrozen && document.getElementById('ov') && (document.getElementById('ov').hidden || getComputedStyle(document.getElementById('ov')).display === 'none'))`);
   if (inGame && !opts.fresh) {
     await cdp.eval(`(() => {
       window.G.D = null;
@@ -433,17 +435,33 @@ async function ensureInGame(cdp, baseUrl, opts = {}) {
   await cdp.reloadNoCache();
   await cdp.waitFor(`document.getElementById('menu') && document.getElementById('menu').innerHTML.length > 20`);
 
-  const state = await cdp.eval(`(() => {
-    const m = document.getElementById('menu');
-    if (m.querySelector('[data-enter]')) return 'enter';
-    if (m.querySelector('[data-start]')) return 'start';
-    if (m.querySelector('[data-guest]')) return 'guest';
-    return 'other';
-  })()`);
-
-  if (state === 'guest') {
-    await cdp.eval(`(() => { document.querySelector('[data-guest]').click(); return true; })()`);
-    await cdp.waitFor(`document.querySelector('#menu [data-start], #menu [data-enter]')`, 6000);
+  const hasAuth = await cdp.eval(`Boolean(document.getElementById('authUser'))`);
+  if (hasAuth) {
+    if (!E2E_QA_CRED) {
+      E2E_QA_CRED = {
+        username: `qanro_${Date.now().toString(36).slice(-7)}`,
+        password: 'QaPass2026!',
+        displayName: 'QA_TuSi',
+      };
+      await cdp.clickSelector('#menu [data-atab="register"]');
+      await sleep(120);
+      await cdp.eval(`(() => {
+        document.getElementById('authUser').value = ${JSON.stringify(E2E_QA_CRED.username)};
+        document.getElementById('authDisplay').value = ${JSON.stringify(E2E_QA_CRED.displayName)};
+        document.getElementById('authPass').value = ${JSON.stringify(E2E_QA_CRED.password)};
+        document.getElementById('authConf').value = ${JSON.stringify(E2E_QA_CRED.password)};
+        return true;
+      })()`);
+      await cdp.clickSelector('#menu [data-submit="register"]');
+    } else {
+      await cdp.eval(`(() => {
+        document.getElementById('authUser').value = ${JSON.stringify(E2E_QA_CRED.username)};
+        document.getElementById('authPass').value = ${JSON.stringify(E2E_QA_CRED.password)};
+        return true;
+      })()`);
+      await cdp.clickSelector('#menu [data-submit="login"]');
+    }
+    await cdp.waitFor(`document.querySelector('#menu [data-start], #menu [data-enter]')`, 10000);
   }
   const hasEnter = await cdp.eval(`Boolean(document.querySelector('#menu [data-enter]'))`);
   if (hasEnter) {
@@ -456,7 +474,7 @@ async function ensureInGame(cdp, baseUrl, opts = {}) {
     })()`);
     await cdp.clickSelector('#menu [data-start]');
   }
-  await cdp.waitFor(`Boolean(window.G && window.G.P && (!document.getElementById('ov') || document.getElementById('ov').style.display === 'none' || document.getElementById('ov').hidden))`, 8000);
+  await cdp.waitFor(`Boolean(window.G && window.G.P && (!document.getElementById('ov') || document.getElementById('ov').style.display === 'none' || document.getElementById('ov').hidden))`, 10000);
   await cdp.eval(`(() => { window.G.D = null; return true; })()`);
   await sleep(300);
 }
@@ -474,29 +492,33 @@ async function runCluster1(cdp, baseUrl) {
   await cdp.reloadNoCache();
   await cdp.waitFor(`document.getElementById('menu') && document.getElementById('menu').innerHTML.length > 20`);
 
-  // 1A. Test New Local Account Registration + Guest Play + Character Creator
-  const hasAuthForm = await cdp.eval(`Boolean(document.querySelector('#authUser, [data-guest]'))`);
-  assert(hasAuthForm, 'Không thấy giao diện đăng nhập / chơi khách');
-  // Test LocalStorageAuthAdapter registration cleanly (isolated from remote Supabase Cloud)
-  const localRegRes = await cdp.eval(`(async () => {
-    const auth = await import('./js/services/authService.js');
-    const uname = 'e2e_' + Date.now().toString(36).slice(-6);
-    const r = await auth.LocalStorageAuthAdapter.register({
-      username: uname, password: 'TestPass123!', confirmPassword: 'TestPass123!', displayName: 'Hàn Lập E2E',
-    });
-    const loginOk = r.ok ? await auth.LocalStorageAuthAdapter.login({ username: uname, password: 'TestPass123!' }) : { ok: false };
-    await auth.LocalStorageAuthAdapter.logout();
-    return { regOk: r.ok, loginOk: loginOk.ok, uname };
-  })()`);
-  assert(localRegRes.regOk && localRegRes.loginOk, `Đăng ký/đăng nhập Local PBKDF2 thất bại: ${JSON.stringify(localRegRes)}`);
-  // Also verify Register tab UI renders & switches cleanly, then enter Guest Play via real UI click
+  // 1A. Verify 100% Online Auth Gate (ZERO Guest/Offline button, ZERO manual save button) & Register real QA account on Supabase
+  const authGate = await cdp.eval(`({
+    hasAuthUser: Boolean(document.getElementById('authUser')),
+    hasGuestBtn: Boolean(document.querySelector('[data-guest]')),
+    hasManualSaveBtn: Boolean(document.querySelector('[data-k="save"]')),
+  })`);
+  assert(authGate.hasAuthUser && !authGate.hasGuestBtn && !authGate.hasManualSaveBtn, `Vi phạm cổng 100% Online: ${JSON.stringify(authGate)}`);
+
+  E2E_QA_CRED = {
+    username: `qanro_${Date.now().toString(36).slice(-7)}`,
+    password: 'QaPass2026!',
+    displayName: 'Hàn Lập E2E',
+  };
   await cdp.clickSelector('#menu [data-atab="register"]');
   await sleep(120);
   const regInputsOk = await cdp.eval(`Boolean(document.getElementById('authUser') && document.getElementById('authDisplay') && document.getElementById('authPass') && document.getElementById('authConf'))`);
   assert(regInputsOk, 'Tab Đăng Ký thiếu ô nhập liệu');
-  await cdp.clickSelector('#menu [data-guest="1"]');
-  await cdp.waitFor(`Boolean(document.querySelector('#menu [data-start]'))`, 6000);
-  notes.push(`Đăng ký/Đăng nhập PBKDF2 (${localRegRes.uname}) + Tab Đăng Ký + Chơi Khách OK`);
+  await cdp.eval(`(() => {
+    document.getElementById('authUser').value = ${JSON.stringify(E2E_QA_CRED.username)};
+    document.getElementById('authDisplay').value = ${JSON.stringify(E2E_QA_CRED.displayName)};
+    document.getElementById('authPass').value = ${JSON.stringify(E2E_QA_CRED.password)};
+    document.getElementById('authConf').value = ${JSON.stringify(E2E_QA_CRED.password)};
+    return true;
+  })()`);
+  await cdp.clickSelector('#menu [data-submit="register"]');
+  await cdp.waitFor(`Boolean(document.querySelector('#menu [data-start]'))`, 10000);
+  notes.push(`Cổng 100% Online (0 nút Khách/Lưu tay) + Đăng ký Supabase Live (${E2E_QA_CRED.username}) OK`);
   // Pick Faction #4 (Thất Sát Kiếm) and name
   await cdp.eval(`(() => {
     const card = document.querySelector('.class-card[data-soul="3"]');
@@ -546,28 +568,38 @@ async function runCluster1(cdp, baseUrl) {
   assert(isPc, 'Không chuyển lại mode-pc trên 1280x720');
   notes.push('PC 1280x720 <-> Mobile 844x390 OK');
 
-  // 1D. Mutate state -> Save -> Reload F5 -> Verify exact persistence
+  // 1D. NRO Silent Server Autosave -> Reload F5 -> Mandatory Re-Login -> Verify 100% Cloud persistence (0 localStorage saves!)
+  // Wait cleanly past Supabase Live's 5s anti-spam rate-limit window after initial new_character save
+  await sleep(5300);
+  const saveRes = await cdp.eval(`(async () => {
+    window.G.P.gold = 2345;
+    window.G.P.lv = 3;
+    let r = await window.G.saveNowMilestone('breakthrough');
+    if (r && r.code === 'RATE_LIMITED') {
+      await new Promise((res) => setTimeout(res, ((r.retryAfterSec || 4) + 1) * 1000));
+      r = await window.G.saveNowMilestone('breakthrough');
+    }
+    const lsSaveKeys = Object.keys(localStorage).filter(k => /save|backup|session|token/i.test(k));
+    return { ok: Boolean(r && r.ok), code: r && r.code, lsSaveKeys };
+  })()`);
+  assert(saveRes.ok && saveRes.lsSaveKeys.length === 0, `NRO Cloud Autosave lỗi hoặc lộ localStorage: ${JSON.stringify(saveRes)}`);
+  await cdp.reloadNoCache();
+  await cdp.waitFor(`Boolean(document.getElementById('authUser') && document.getElementById('authPass'))`, 8000);
+  const blankAfterF5 = await cdp.eval(`({ u: document.getElementById('authUser').value, p: document.getElementById('authPass').value })`);
+  assert(blankAfterF5.u === '' && blankAfterF5.p === '', `F5 phải hiện form Đăng Nhập trống: ${JSON.stringify(blankAfterF5)}`);
   await cdp.eval(`(() => {
-    window.G.P.gold = 4321;
-    window.G.P.lv = 15;
-    window.G.autoSave();
+    document.getElementById('authUser').value = ${JSON.stringify(E2E_QA_CRED.username)};
+    document.getElementById('authPass').value = ${JSON.stringify(E2E_QA_CRED.password)};
     return true;
   })()`);
-  await cdp.clickSelector('#topTools button[data-k="save"]');
-  await sleep(250);
-  await cdp.reloadNoCache();
-  await cdp.waitFor(`Boolean(document.querySelector('#menu [data-enter], #menu [data-guest]'))`, 8000);
-  const needGuestAfterReload = await cdp.eval(`Boolean(document.querySelector('#menu [data-guest]') && !document.querySelector('#menu [data-enter]'))`);
-  if (needGuestAfterReload) {
-    await cdp.clickSelector('#menu [data-guest="1"]');
-    await cdp.waitFor(`Boolean(document.querySelector('#menu [data-enter]'))`, 6000);
-  }
+  await cdp.clickSelector('#menu [data-submit="login"]');
+  await cdp.waitFor(`Boolean(document.querySelector('#menu [data-enter]'))`, 10000);
   await cdp.clickSelector('#menu [data-enter]');
-  await cdp.waitFor(`Boolean(window.G && window.G.P && getComputedStyle(document.getElementById('ov')).display === 'none')`, 8000);
+  await cdp.waitFor(`Boolean(window.G && window.G.P && getComputedStyle(document.getElementById('ov')).display === 'none')`, 10000);
   const restored = await cdp.eval(`({ name: window.G.P.name, gold: window.G.P.gold, lv: window.G.P.lv, soulIdx: window.G.soulIdx })`);
-  assert(restored.name === 'LinhKiemE2E' && restored.gold === 4321 && restored.lv === 15 && restored.soulIdx === 3,
-    `Save/Load F5 lệch trạng thái: ${JSON.stringify(restored)}`);
-  notes.push(`Save/Load F5 khớp 100% (${JSON.stringify(restored)})`);
+  assert(restored.name === 'LinhKiemE2E' && restored.gold === 2345 && restored.lv === 3 && restored.soulIdx === 3,
+    `Cloud Save/Load F5 lệch trạng thái: ${JSON.stringify(restored)}`);
+  notes.push(`Cloud NRO Save/Load F5 khớp 100% & 0 localStorage save (${JSON.stringify(restored)})`);
 
   return notes;
 }
@@ -1621,8 +1653,8 @@ async function runCluster10(cdp, baseUrl) {
     assert(wcag.found && wcag.totalFailures === 0, `[Mobile ${p.name}] Lỗi WCAG (${wcag.totalFailures}): ${JSON.stringify(wcag.failures)}`);
     mobTotalNodes += wcag.checked;
   }
-  // Verify Smart Save 3-Slot Backup UI + OTA Check + UI Scale slider inside Settings on Mobile
-  const backupCheck = await cdp.eval(`(async () => {
+  // Verify NRO Online Settings on Mobile: ZERO manual Save / Player Backup UI, UI Scale slider + OTA Check + Fullscreen OK
+  const settingsCheck = await cdp.eval(`(async () => {
     const saveBtn = document.getElementById('setSaveNow');
     const refBtn = document.getElementById('setRefreshBackups');
     const listEl = document.getElementById('setBackupsList');
@@ -1630,10 +1662,12 @@ async function runCluster10(cdp, baseUrl) {
     const scaleVal = document.getElementById('setUiScaleVal');
     const updBtn = document.getElementById('setCheckUpdBtn');
     const fsBtn = document.getElementById('setFullscreenBtn');
-    if (!saveBtn || !refBtn || !listEl || !scaleRange || !scaleVal || !updBtn || !fsBtn) {
-      return { ok: false, reason: 'missing smart-save/ota/scale controls in Settings' };
+    if (saveBtn || refBtn || listEl) {
+      return { ok: false, reason: 'manual save or player backup restore UI must be removed in NRO Online mode' };
     }
-    // Test UI Scale slider 110% -> reset 100%
+    if (!scaleRange || !scaleVal || !updBtn || !fsBtn) {
+      return { ok: false, reason: 'missing ota/scale controls in Settings' };
+    }
     scaleRange.value = '110';
     scaleRange.dispatchEvent(new Event('input', { bubbles: true }));
     const scaledVar = getComputedStyle(document.documentElement).getPropertyValue('--ui-scale').trim();
@@ -1641,31 +1675,14 @@ async function runCluster10(cdp, baseUrl) {
     scaleRange.value = '100';
     scaleRange.dispatchEvent(new Event('input', { bubbles: true }));
 
-    // Test OTA manual check button (non-blocking)
     updBtn.click();
     await new Promise(r => setTimeout(r, 200));
-
-    saveBtn.click();
-    await new Promise(r => setTimeout(r, 250));
-    refBtn.click();
-    await new Promise(r => setTimeout(r, 250));
-    const askBtn = listEl.querySelector('[data-bk-ask]');
-    let twoStepOk = false;
-    if (askBtn) {
-      askBtn.click();
-      await new Promise(r => setTimeout(r, 150));
-      const confirmBtn = listEl.querySelector('[data-bk-confirm]');
-      const cancelBtn = listEl.querySelector('[data-bk-cancel]');
-      twoStepOk = Boolean(confirmBtn && cancelBtn);
-      if (cancelBtn) cancelBtn.click();
-    }
-    const text = (listEl.textContent || '').trim();
     const uiScaleOk = scaledVar === '1.1' && scaledLbl === '110%';
-    return { ok: uiScaleOk && text.length > 10 && (!askBtn || twoStepOk), uiScaleOk, hasSlot: Boolean(askBtn), twoStepOk, textSample: text.slice(0, 120) };
+    return { ok: uiScaleOk, uiScaleOk, noManualSave: !saveBtn, noPlayerBackupUi: !listEl };
   })()`);
-  assert(backupCheck.ok, `[Settings SmartSave/OTA/UIScale] Lỗi kiểm tra Cài Đặt: ${JSON.stringify(backupCheck)}`);
+  assert(settingsCheck.ok, `[Settings NRO Online/OTA/UIScale] Lỗi kiểm tra Cài Đặt: ${JSON.stringify(settingsCheck)}`);
   await cdp.pressKey('Escape', 'Escape');
-  notes.push(`Mobile 844x390: ${mobPages.length}/${mobPages.length} popup (${mobTotalNodes} text nodes) + Smart Save 3-slot & OTA & UI Scale (scale=${backupCheck.uiScaleOk}, slot=${backupCheck.hasSlot}, 2-step=${backupCheck.twoStepOk}) -> 0 lỗi WCAG, 0 ảnh gãy`);
+  notes.push(`Mobile 844x390: ${mobPages.length}/${mobPages.length} popup (${mobTotalNodes} text nodes) + NRO Settings (0 nút Lưu/Backup, UI Scale & OTA OK) -> 0 lỗi WCAG, 0 ảnh gãy`);
 
   return notes;
 }

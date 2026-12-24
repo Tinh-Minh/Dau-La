@@ -4,7 +4,7 @@ import { chatService } from '../services/chatService.js';
 import { marketService } from '../services/marketService.js';
 import { MAX_BAG, ITEM_COLORS, getMarketPrice, addItemToBag, syncFurnaceOwnershipOnReceive } from '../config/items.js';
 import { audio } from '../core/audio.js';
-import { openPage, showToast } from '../core/uiManager.js';
+import { openPage, showToast, getPageNavToken, bumpPageNavToken } from '../core/uiManager.js';
 
 let activeFullChatRefresh = null;
 
@@ -67,8 +67,10 @@ export function openFullChatPage(G, initialChannel = 'world') {
   };
 
   const render = async () => {
+    const navTok = bumpPageNavToken();
     const msgs = await chatService.getMessages(activeChannel);
-    const uid = G.user ? G.user.id : 'guest_offline';
+    if (getPageNavToken() !== navTok) return;
+    const uid = G.user && G.user.id ? G.user.id : '';
     const built = buildFeedHtml(msgs, uid);
     lastFullFeedSig = built.sig;
     const feedHtml = built.html;

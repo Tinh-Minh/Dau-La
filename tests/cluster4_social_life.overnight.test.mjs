@@ -23,6 +23,7 @@ import { buildSavePayload, migrateLoadedData } from '../js/core/saveSystem.js';
 
 function makeG(P) {
   return {
+    user: { id: 'usr_qa_c4', isGuest: false },
     P,
     sk: 0,
     gender: 'male',

@@ -148,6 +148,7 @@ assert.ok(!isPointInDeepSea(P.x, P.y, 0), 'Exhausted Khinh Công mid-sea must re
 assert.ok(P.hp >= 1 && P.hp < hpBeforeRescue, `Rescue applies light non-lethal HP penalty (${hpBeforeRescue} -> ${P.hp})`);
 
 // Verify Save Payload preserves khinhCong
+mockG.user = { id: 'usr_qa_sea', isGuest: false };
 P.khinhCong = 73;
 const payload = buildSavePayload(mockG);
 assert.equal(payload.P.khinhCong, 73, 'buildSavePayload must persist khinhCong');

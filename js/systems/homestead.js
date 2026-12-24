@@ -172,6 +172,7 @@ export function enterHomestead(G) {
   syncFarmPlots(G.P);
   audio.playLevelUp?.();
   G.say(`🏡 Chào mừng về Gia Viên — ${HOUSE_TIERS[(hs.houseTier || 1) - 1].name}! An toàn tuyệt đối.`, 3.5);
+  G.saveNowMilestone?.('map_transition');
   return true;
 }
 
@@ -187,6 +188,7 @@ export function exitHomestead(G) {
     G.retinue.forEach((f, idx) => { f.x = G.P.x + (idx % 2 === 0 ? -48 : 48); f.y = G.P.y + 24 + idx * 14; });
   }
   G.say('Đã rời Gia Viên trở lại Đại Lục.', 2.2);
+  G.saveNowMilestone?.('map_transition');
 }
 
 export function interactHomestead(G) {

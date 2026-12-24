@@ -14,6 +14,10 @@ let activePage = null; // { id, reopen, onClose, onEsc }
 const pageStack = [];  // array of { id, reopen }
 let boundG = null;
 let initialized = false;
+let pageNavToken = 0;
+
+export function getPageNavToken() { return pageNavToken; }
+export function bumpPageNavToken() { return ++pageNavToken; }
 
 function ensureDom() {
   if (!backdropEl) {
@@ -130,6 +134,7 @@ export function initUIManager(G) {
  */
 export function openPage(G, cfg) {
   if (!G) return null;
+  pageNavToken++;
   initUIManager(G);
   const root = ensureDom();
 
@@ -280,6 +285,7 @@ export function goBackPage(G = boundG) {
 }
 
 export function closeAllPages(G = boundG) {
+  pageNavToken++;
   if (activePage && typeof activePage.onClose === 'function') {
     try { activePage.onClose(); } catch { /* ignore */ }
   }

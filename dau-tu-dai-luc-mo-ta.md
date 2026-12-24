@@ -518,3 +518,22 @@
   - Mở rộng Đại Dương bao la (khoảng cách giữa các lục địa `5.861–43.825 px`) kèm `13` tuyến hải lộ, `140` đảo trạm trung chuyển (nhịp nhảy `< 1.985 px` vừa tầm Khinh Công) và `27` đảo san hô ven bờ; tự động kéo `100%` Thành, NPC, Bí Cảnh, Trụ Lôi, Phi Thăng Đài, Địa Mạch, Mỏ Tài Nguyên & `480/480` Bãi Quái lên đất liền an toàn (`snapToSafeInteriorLand`).
   - Nâng cấp Bản Đồ Lớn (`worldMap.js`), Radar Minimap (`hud.js`), lưới SDF thô 28×28 (`~1 µs`/truy vấn giữ mượt 60 FPS) và cơ chế cứu hộ save cũ/Khinh Công (`findNearestSafeShore` hỗ trợ cả đảo trạm).
 - **Kiểm chứng:** `100%` `node --check` (`0` lỗi), `11/11` bộ Node test + `browser_e2e_full.mjs` (`10/10` cụm) + `browser_2tab_sync_auth_map.test.mjs` (2 Tab Chrome thật trên Local & Live Cloudflare Pages `dtdl-shell-v11`, `driftSec: 0`, `0` lỗi Console/CSP/404/WCAG).
+
+
+---
+
+## Cập nhật v1.8.3 — Kiến Trúc 100% Online & Tự Lưu Ngầm 3 Nhịp Chuẩn NRO (2026-12-24)
+- **Pha 1 (Xóa bỏ 100% Chế độ Khách / Offline & Lưu cục bộ):**
+  - Gỡ sạch nút `Chơi nhanh (Khách / Offline)`, nút `💾 Lưu Ngay`, mục `Khôi Phục Bản Lưu Dự Phòng (3 Mốc)` khỏi UI người chơi (`game.html`, `js/core/game.js`, `js/systems/settingsUI.js`, `js/render/hud.js`); giữ nguyên bảng `player_save_backups` xoay vòng ngầm trên Supabase DB cho Admin nội bộ.
+  - Khóa cứng cổng vào game bắt buộc tài khoản được Supabase xác thực (`authService.js`, `supabaseCloud.js`, `saveRepository.js`, `saveSystem.js`); ngừng hoàn toàn ghi save nhân vật xuống `localStorage` và chủ động dọn sạch mọi key save/backup cũ (`purgeLegacyLocalSaves`).
+  - Tân trang màn hình Đăng Nhập / Tạo Tài Khoản Mới tông sáng vàng kem-trắng WCAG AAA sắc nét.
+- **Pha 2 (Tự Lưu Ngầm 3 Nhịp + Single-Flight Mutex Queue):**
+  - `js/core/smartSaveManager.js`: hàng đợi lưu tuần tự 1 luồng (`Single-Flight Mutex`) gộp mọi yêu cầu phát sinh song song, đảm bảo `maxParallel = 1` và `save_revision` tăng nối tiếp không bao giờ tự gây `REVISION_CONFLICT`.
+  - Xóa vĩnh viễn popup `REVISION_CONFLICT` ("Phát Hiện Bản Lưu Cloud Mới Hơn"); nếu server tăng `save_revision` do giao dịch nền trong lúc `session_token` vẫn hợp lệ thì tự đồng bộ êm.
+  - Đủ 3 nhịp NRO: Định kỳ `50s` khi `dirty`, Tức thì tại các mốc vàng (Đột phá, Chợ/Giao dịch, Lò Rèn, Rơi đồ Sử Thi/Thần/Đan Lô, Hoàn thành Nhiệm vụ, Chuyển bản đồ/Gia Viên/Sơn Môn/Bí Cảnh/Thiên Giới) + debounce `2s` khi cộng điểm/đổi kỹ năng, và `keepalive` khi ẩn/thoát tab kèm kiểm tra đồng bộ lại phiên (`check_game_session`) khi quay lại.
+  - Bổ sung `database/migration_005_nro_autosave_tune.sql` (RPC `public.check_game_session()` & tái khẳng định thu hồi `rpc_save_game` / `rpc_market_buy_listing`).
+- **Pha 3 (Hard-Freeze & Đá Phiên Kiểu NRO):**
+  - Khi `SESSION_REPLACED` hoặc mất mạng (`offline` / lỗi máy chủ liên tiếp): đóng băng tức thì vòng lặp `update(dt)`, khóa mọi thao tác `handleAction`, dừng Realtime & autosave, hiện hộp thoại khóa màn hình không thể tắt ra ngoài và tuyệt đối không có nút "chơi cục bộ".
+- **Pha 4 (Vá thêm & Kiểm chứng):**
+  - Vá lỗi race-condition async ở `uiManager.js`, `tradeUI.js` và `chatUI.js` (ngăn phản hồi Chợ trả về muộn ghi đè trang đang mở).
+  - Kiểm chứng: `100%` `node --check` (`0` lỗi), `12/12` Node test suites (gồm `tests/nro_online_autosave.test.mjs`), `browser_e2e_full.mjs` (`10/10` cụm PC & Mobile WCAG), và `browser_2tab_sync_auth_map.test.mjs` trên cả Local & Cloudflare Pages Live (`v1.8.3`, `dtdl-shell-v12`).

@@ -81,11 +81,18 @@ import {
   claimCloudSessionForUser,
   saveLocalSmart,
   saveNowMilestone,
+  scheduleDebouncedSave,
   tickSmartSave,
+  flushOnLeaveSave,
+  resyncSessionRevisionOnReturn,
+  verifyAndResyncSession,
+  triggerOfflineDisconnectFreeze,
   syncOnReconnect,
   setSmartSaveUiHandlers,
   resetSmartSaveState,
+  SESSION_HEARTBEAT_MS,
 } from './smartSaveManager.js';
+import { purgeLegacyLocalSaves } from '../services/saveRepository.js';
 import { escapeHtml, sanitizeEntityName } from './sanitize.js';
 
 const $ = (id) => document.getElementById(id);
@@ -156,7 +163,7 @@ const G = {
   worldClock: createWorldClockState(),
   stall: createStallState(),
   arena: createArenaState(),
-  D: null, pause: 0, msg: '', mt: 0,
+  D: null, pause: 0, networkFrozen: false, networkFreezeReason: null, msg: '', mt: 0,
   spw: 0, bt: 0, vt: 0, stepDustTimer: 0, mountAnim: createMountAnimState(), input: null,
   user: null,
   controlMode: 'pc',
@@ -238,16 +245,25 @@ G.triggerQuickSlot = (i) => triggerQuickSlot(G, i);
 G.openSect = () => openSectModal(G);
 G.openFamily = () => openFamilyModal(G);
 G.addMaterial = (kind, qty = 1) => addItemToBag(G.P, makeMaterial(kind, qty));
-G.logoutAccount = async () => {
+G.forceReturnToLogin = async () => {
   stopRealtimeMultiplayer();
-  if (G.P) await saveNowMilestone(G, 'logout');
   resetSmartSaveState();
-  await authService.logout();
+  await authService.logout().catch(() => {});
   G.user = null;
   G.P = null;
   G.pause = 0;
+  G.networkFrozen = false;
+  G.networkFreezeReason = null;
   G.D = null;
+  closeAllPages(G);
   showAuthScreen('login');
+};
+G.logoutAccount = async () => {
+  stopRealtimeMultiplayer();
+  if (G.P && G.user && !G.user.isGuest && !G.networkFrozen) {
+    await saveNowMilestone(G, 'logout').catch(() => {});
+  }
+  await G.forceReturnToLogin();
 };
 
 function setTargetZoom(z) {
@@ -273,6 +289,7 @@ G.openShop = (t) => openShop(G, t);
 G.openAppearancePicker = () => openAppearancePicker(G, false);
 G.autoSave = () => { saveLocalSmart(G, 'auto'); };
 G.saveNowMilestone = (reason = 'milestone', opts = {}) => saveNowMilestone(G, reason, opts);
+G.scheduleDebouncedSave = (reason = 'stat_allocate', delayMs = 2000) => scheduleDebouncedSave(G, reason, delayMs);
 
 G.isSafe = () => {
   if (G.inCelestialRealm || G.inHomestead || G.inSect) return true;
@@ -473,6 +490,7 @@ G.enterDungeon = (id) => {
   G.syncCompanions();
   G.say(`Đã tiến vào Bí Cảnh: ${G.dungeon.name}!`, 4);
   audio.playSkill();
+  G.saveNowMilestone('map_transition');
 };
 
 G.exitDungeon = (toCity = false) => {
@@ -504,7 +522,7 @@ G.exitDungeon = (toCity = false) => {
   } else {
     G.say('Đã rời Bí Cảnh về đại lục.', 3);
   }
-  G.autoSave();
+  G.saveNowMilestone('map_transition');
 };
 
 function spawnInitialWorld() {
@@ -526,6 +544,10 @@ function spawnInitialWorld() {
 }
 
 function startNewGame(soulIdx, gender, charName, targetSlot = null) {
+  if (!G.user || G.user.isGuest || !G.user.id || G.user.id === 'guest_offline') {
+    showAuthScreen('login', { field: 'username', error: 'Vui lòng đăng nhập tài khoản trực tuyến hợp lệ để tạo nhân vật.' });
+    return false;
+  }
   const existingSlots = Array.isArray(G.accountSlots) ? G.accountSlots : [null, null, null];
   let slotIdx = targetSlot != null ? clampSlotIndex(targetSlot) : firstEmptySlotIndex(existingSlots);
   if (slotIdx === -1) {
@@ -575,10 +597,15 @@ function startNewGame(soulIdx, gender, charName, targetSlot = null) {
     [ML, 'Lại đây, con. Đứng gần ta rồi bấm nút Tương tác (E) để nhận nhiệm vụ đầu tiên.'],
   ]);
   claimPendingMarketPayouts(G, true);
-  arenaService.registerPlayerSnapshot({ userId: G.user ? G.user.id : 'guest_offline', displayName: G.P.name, P: G.P, soulIdx: G.soulIdx, soulName: G.sp.n, sprite: getClassHeroSprite(G.sp.id, G.gender) });
-  // Persist newly created character slot locally IMMEDIATELY so rapid slot switching never loses it while Cloud claims session
-  saveGameState(G).catch(() => {});
-  claimCloudSessionForUser(G.user).then(() => saveNowMilestone(G, 'new_character'));
+  arenaService.registerPlayerSnapshot({ userId: G.user.id, displayName: G.P.name, P: G.P, soulIdx: G.soulIdx, soulName: G.sp.n, sprite: getClassHeroSprite(G.sp.id, G.gender) });
+  // 100% Online NRO: claim server session & persist newly created character directly to Supabase DB (ZERO localStorage!)
+  claimCloudSessionForUser(G.user).then((claim) => {
+    if (!claim || !claim.ok) {
+      triggerOfflineDisconnectFreeze(G, claim?.error || 'Không thể kết nối máy chủ Đấu Tu Đại Lục.');
+      return;
+    }
+    saveNowMilestone(G, 'new_character');
+  });
   initRealtimeMultiplayer(G);
 }
 
@@ -635,14 +662,43 @@ setSmartSaveUiHandlers({
   onApplyPayload: (_g, payload) => {
     applyLoadedSaveData(payload, G.activeSlot);
   },
+  onFreezeGameplay: (_g, reason) => {
+    G.networkFrozen = true;
+    G.networkFreezeReason = reason;
+    G.pause = 1;
+    stopRealtimeMultiplayer();
+    if (reason === 'session_replaced') {
+      // Wipe RAM token immediately so kicked session can never emit another write
+      authService.logout().catch(() => {});
+    }
+  },
+  onUnfreezeGameplay: () => {
+    G.networkFrozen = false;
+    G.networkFreezeReason = null;
+    G.pause = 0;
+    if (G.P && G.user && !G.user.isGuest) {
+      initRealtimeMultiplayer(G);
+      G.say('🟢 Đã khôi phục kết nối máy chủ Đấu Tu Đại Lục!', 3);
+    }
+  },
+  onReturnToLogin: () => {
+    G.forceReturnToLogin();
+  },
 });
 
 async function continueSavedGame(slotIdx = null) {
-  const uid = G.user ? G.user.id : 'guest_offline';
+  if (!G.user || G.user.isGuest || !G.user.id || G.user.id === 'guest_offline') {
+    showAuthScreen('login');
+    return;
+  }
   const claim = await claimCloudSessionForUser(G.user);
-  let data = await loadGameState(uid);
-  if (claim && claim.ok && claim.payload && (!data || (claim.payload.ts || 0) >= (data.ts || 0))) {
-    data = claim.payload;
+  if (!claim || !claim.ok) {
+    showAuthScreen('login', { field: 'username', error: claim?.error || 'Không thể xác thực phiên máy chủ. Vui lòng thử lại.' });
+    return;
+  }
+  let data = claim.payload || null;
+  if (!data) {
+    data = await loadGameState(G.user.id).catch(() => null);
   }
   if (!data) return;
   applyLoadedSaveData(data, slotIdx);
@@ -659,56 +715,55 @@ function showAuthScreen(tab = 'login', errObj = null) {
   ov.hidden = false;
   ov.classList.remove('bag-mode', 'xianxia-modal');
   ov.querySelector('h1').textContent = 'Đấu Tu Đại Lục';
-  ov.querySelector('p').textContent = 'Đăng nhập hoặc đăng ký tài khoản Tu Sĩ (dữ liệu tách biệt độc lập cho từng tài khoản).';
+  ov.querySelector('p').textContent = 'Thế giới Tu Tiên 100% Trực Tuyến — Đăng nhập hoặc tạo tài khoản mới để bắt đầu hành trình.';
 
   const isReg = tab === 'register';
-  const errUser = errObj && errObj.field === 'username' ? errObj.error : '';
+  const errUser = errObj && errObj.field === 'username' ? errObj.error : (!errObj?.field && errObj?.error ? errObj.error : '');
   const errPass = errObj && errObj.field === 'password' ? errObj.error : '';
   const errConf = errObj && errObj.field === 'confirm' ? errObj.error : '';
 
   menu.innerHTML = `
-  <div class="auth-card">
-    <div class="auth-tabs">
-      <button type="button" data-atab="login" class="${!isReg ? '' : 'btn-sec'}">Đăng Nhập</button>
-      <button type="button" data-atab="register" class="${isReg ? '' : 'btn-sec'}">Đăng Ký</button>
+  <div class="auth-card" style="background:linear-gradient(135deg,#FFFCE0 0%,#FFF7BC 48%,#FFFDF4 100%);border:2px solid #A88032;color:#1D1409;box-shadow:0 12px 32px rgba(20,12,4,0.45)">
+    <div class="auth-tabs" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px">
+      <button type="button" data-atab="login" class="${!isReg ? '' : 'btn-sec'}" style="font-weight:800;${!isReg ? 'background:#7A4E12;color:#FFFFFF;border:1.5px solid #5A3508' : 'background:#F5E5A4;color:#3B1E06;border:1.5px solid #C29F52'}">⚔ Đăng Nhập</button>
+      <button type="button" data-atab="register" class="${isReg ? '' : 'btn-sec'}" style="font-weight:800;${isReg ? 'background:#7A4E12;color:#FFFFFF;border:1.5px solid #5A3508' : 'background:#F5E5A4;color:#3B1E06;border:1.5px solid #C29F52'}">✨ Tạo Tài Khoản Mới</button>
     </div>
 
     <div class="auth-field">
-      <label for="authUser">Tên đăng nhập (4–20 ký tự không dấu)</label>
-      <input id="authUser" type="text" autocomplete="off" value="" placeholder="vd: hanlap2026" maxlength="20">
-      <div class="auth-err">${errUser}</div>
+      <label for="authUser" style="color:#3B1E06;font-weight:700">Tên đăng nhập (4–20 ký tự không dấu)</label>
+      <input id="authUser" type="text" autocomplete="off" value="" placeholder="vd: hanlap2026" maxlength="20" style="background:#FFFDF4;color:#1D1409;border:1.5px solid #9E7B34">
+      <div class="auth-err" style="color:#A31616;font-weight:700">${escapeHtml(errUser)}</div>
     </div>
 
     ${isReg ? `
     <div class="auth-field">
-      <label for="authDisplay">Tên Đạo Hiệu hiển thị (tùy chọn)</label>
-      <input id="authDisplay" type="text" autocomplete="off" value="" placeholder="vd: Hàn Lập" maxlength="24">
+      <label for="authDisplay" style="color:#3B1E06;font-weight:700">Tên Đạo Hiệu hiển thị (tùy chọn)</label>
+      <input id="authDisplay" type="text" autocomplete="off" value="" placeholder="vd: Hàn Lập" maxlength="24" style="background:#FFFDF4;color:#1D1409;border:1.5px solid #9E7B34">
     </div>` : ''}
 
     <div class="auth-field">
-      <label for="authPass">Mật khẩu (tối thiểu 6 ký tự)</label>
+      <label for="authPass" style="color:#3B1E06;font-weight:700">Mật khẩu (tối thiểu 6 ký tự)</label>
       <div class="auth-input-wrap">
-        <input id="authPass" type="password" autocomplete="new-password" value="" placeholder="••••••">
+        <input id="authPass" type="password" autocomplete="new-password" value="" placeholder="••••••" style="background:#FFFDF4;color:#1D1409;border:1.5px solid #9E7B34">
         <button type="button" class="auth-eye" data-eye="authPass" title="Hiện/Ẩn mật khẩu">👁</button>
       </div>
-      <div class="auth-err">${errPass}</div>
+      <div class="auth-err" style="color:#A31616;font-weight:700">${escapeHtml(errPass)}</div>
     </div>
 
     ${isReg ? `
     <div class="auth-field">
-      <label for="authConf">Xác nhận mật khẩu</label>
+      <label for="authConf" style="color:#3B1E06;font-weight:700">Xác nhận mật khẩu</label>
       <div class="auth-input-wrap">
-        <input id="authConf" type="password" autocomplete="new-password" value="" placeholder="Nhập lại mật khẩu">
+        <input id="authConf" type="password" autocomplete="new-password" value="" placeholder="Nhập lại mật khẩu" style="background:#FFFDF4;color:#1D1409;border:1.5px solid #9E7B34">
         <button type="button" class="auth-eye" data-eye="authConf" title="Hiện/Ẩn mật khẩu">👁</button>
       </div>
-      <div class="auth-err">${errConf}</div>
+      <div class="auth-err" style="color:#A31616;font-weight:700">${escapeHtml(errConf)}</div>
     </div>` : `
-    <div class="auth-note" style="font-size:12px;color:#4D391F;background:#F3E7C9;border:1px solid #C29F52;border-radius:6px;padding:6px 9px;margin:2px 0 4px">
-      🔒 Bảo mật tài khoản: phiên đăng nhập chỉ tồn tại trong tab hiện tại. Mở tab mới luôn yêu cầu đăng nhập lại.
+    <div class="auth-note" style="font-size:12px;color:#3B1E06;background:#FFFDF4;border:1px solid #C29F52;border-radius:6px;padding:7px 10px;margin:2px 0 4px">
+      🌐 <b>Máy chủ 100% Trực Tuyến:</b> Dữ liệu nhân vật tự động lưu ngầm trên máy chủ. Mở tab mới luôn yêu cầu đăng nhập lại để bảo vệ tài khoản.
     </div>`}
 
-    <button type="button" data-submit="${isReg ? 'register' : 'login'}">${isReg ? '✨ Tạo Tài Khoản & Bắt Đầu' : '⚔ Đăng Nhập Vào Đại Lục'}</button>
-    <button type="button" data-guest="1" class="btn-sec">⚡ Chơi nhanh (Khách / Offline)</button>
+    <button type="button" data-submit="${isReg ? 'register' : 'login'}" style="background:#7A4E12;color:#FFFFFF;font-weight:800;border:1.5px solid #5A3508">${isReg ? '✨ Tạo Tài Khoản & Bắt Đầu' : '⚔ Đăng Nhập Vào Đại Lục'}</button>
   </div>`;
 
   // Explicitly clear inputs after DOM mount to defeat browser autofill on new tabs
@@ -731,15 +786,12 @@ function showAuthScreen(tab = 'login', errObj = null) {
       showAuthScreen(b.dataset.atab);
       return;
     }
-    if (b.dataset.guest) {
-      const res = await authService.loginGuest();
-      if (res.ok) { G.user = res.user; await showPostLoginScreen(); }
-      return;
-    }
     if (b.dataset.submit === 'login') {
       const username = document.getElementById('authUser')?.value || '';
       const password = document.getElementById('authPass')?.value || '';
+      b.disabled = true;
       const res = await authService.login({ username, password, remember: false });
+      b.disabled = false;
       if (!res.ok) { showAuthScreen('login', res); return; }
       G.user = res.user;
       await showPostLoginScreen();
@@ -750,7 +802,9 @@ function showAuthScreen(tab = 'login', errObj = null) {
       const displayName = document.getElementById('authDisplay')?.value || '';
       const password = document.getElementById('authPass')?.value || '';
       const confirmPassword = document.getElementById('authConf')?.value || '';
+      b.disabled = true;
       const res = await authService.register({ username, password, confirmPassword, displayName });
+      b.disabled = false;
       if (!res.ok) { showAuthScreen('register', res); return; }
       G.user = res.user;
       await showPostLoginScreen();
@@ -759,8 +813,17 @@ function showAuthScreen(tab = 'login', errObj = null) {
 }
 
 async function showPostLoginScreen(forceSlotView = false) {
-  const uid = G.user ? G.user.id : 'guest_offline';
-  const saved = await loadGameState(uid);
+  if (!G.user || G.user.isGuest || !G.user.id || G.user.id === 'guest_offline') {
+    showAuthScreen('login');
+    return;
+  }
+  let saved = null;
+  try {
+    saved = await loadGameState(G.user.id);
+  } catch {
+    showAuthScreen('login', { field: 'username', error: 'Không thể tải dữ liệu tài khoản từ máy chủ. Vui lòng kiểm tra đường truyền mạng.' });
+    return;
+  }
   const { activeSlot, slots } = extractAccountSlots(saved);
   G.accountSlots = slots;
   G.activeSlot = activeSlot;
@@ -768,7 +831,7 @@ async function showPostLoginScreen(forceSlotView = false) {
   if (used > 0 || forceSlotView) {
     showCharacterSlotsScreen(saved);
   } else {
-    creatorName = G.user ? G.user.displayName : 'Tu Sĩ';
+    creatorName = G.user.displayName || G.user.username;
     showTitleMenu(0);
   }
 }
@@ -916,14 +979,20 @@ function showCharacterSlotsScreen(accountSave) {
       return;
     }
     if (b.dataset.delConfirm != null) {
+      if (!G.user || G.user.isGuest) { showAuthScreen('login'); return; }
       const delIdx = clampSlotIndex(+b.dataset.delConfirm);
-      const uid = G.user ? G.user.id : 'guest_offline';
       const updated = removeSlotFromAccountSave(accountSave, delIdx);
-      await saveRawAccountPayload(uid, updated);
-      if (G.user && !G.user.isGuest && updated) {
+      if (updated) {
         G.accountSlots = updated.slots;
         G.activeSlot = updated.activeSlot;
-        await claimCloudSessionForUser(G.user).catch(() => {});
+        const claim = await claimCloudSessionForUser(G.user).catch(() => null);
+        if (claim && claim.ok && updated.P) {
+          G.P = updated.P;
+          await saveNowMilestone(G, 'delete_slot').catch(() => {});
+          G.P = null;
+        }
+      } else {
+        await clearSave(G.user.id);
       }
       pendingDeleteSlot = null;
       showCharacterSlotsScreen(updated);
@@ -941,6 +1010,10 @@ let creatorFilter = 'all';
 let creatorTargetSlot = 0;
 
 function showTitleMenu(targetSlot = null) {
+  if (!G.user || G.user.isGuest || !G.user.id || G.user.id === 'guest_offline') {
+    showAuthScreen('login', { field: 'username', error: 'Vui lòng đăng nhập tài khoản trực tuyến hợp lệ để tạo nhân vật.' });
+    return false;
+  }
   const existingSlots = Array.isArray(G.accountSlots) ? G.accountSlots : [null, null, null];
   const usedCount = countUsedSlots(existingSlots);
   if (!canCreateCharacter(existingSlots)) {
@@ -1116,7 +1189,8 @@ function showTitleMenu(targetSlot = null) {
 let rawAimInput = { active: false };
 
 function handleAction(k, extraAim = null) {
-  if (['profile', 'mountsUI', 'wmap', 'qlog', 'stall', 'market', 'arena', 'homestead', 'fish', 'sect', 'family', 'martialArts', 'b', 'settings', 'ctrlMode', 'save'].includes(k)) {
+  if (G.networkFrozen) return; // Pha 3: Hard freeze ALL player inputs when disconnected or kicked!
+  if (['profile', 'mountsUI', 'wmap', 'qlog', 'stall', 'market', 'arena', 'homestead', 'fish', 'sect', 'family', 'martialArts', 'b', 'settings', 'ctrlMode'].includes(k)) {
     const mmd = document.getElementById('mobileMoreDrawer');
     if (mmd) mmd.hidden = true;
     const mtg = document.getElementById('mobileToolsGrid');
@@ -1132,10 +1206,6 @@ function handleAction(k, extraAim = null) {
   if (k === 'zoomOut') { setTargetZoom(G.cam.targetZoom / 1.25); return; }
   if (k === 'zoomReset') { setTargetZoom(1.0); return; }
   if (k === 'wmap') { openWorldMapModal(G); return; }
-  if (k === 'save') {
-    saveNowMilestone(G, 'manual_save').then((res) => G.say(res && res.ok ? 'Đã lưu tiến trình tài khoản!' : 'Đã lưu cục bộ (chờ đồng bộ Cloud).', 2.5));
-    audio.playUI(); return;
-  }
   if (k === 'mute') { audio.toggleMute(); syncSkillButtons(G); return; }
   if (k === 'comp') {
     G.compMode = G.compMode === 'follow' ? 'wait' : 'follow';
@@ -1313,7 +1383,7 @@ function syncAimAndMouse(dt = 0.016) {
 }
 
 function update(dt) {
-  if (!G.P || G.D || G.pause) return;
+  if (!G.P || G.D || G.pause || G.networkFrozen) return;
   syncAimAndMouse(dt);
   const { P, input, dungeon: dg } = G;
   updateMapStreamer(G, dt);
@@ -1825,25 +1895,39 @@ initOtaUpdater(G);
 fit();
 applyControlMode(detectDefaultControlMode());
 
-// Smart Hybrid Save lifecycle: 60s periodic cloud sync (only when dirty), tab-hide keepalive flush, & reconnect auto-sync
+// NRO 3-Beat Online Autosave Lifecycle + Hard-Freeze Disconnect Listeners
 if (typeof window !== 'undefined') {
+  // Beat 1: Silent periodic autosave check (pushes every 50s when dirty via single-flight mutex)
   setInterval(() => {
-    if (G && G.P) tickSmartSave(G);
+    if (G && G.P && !G.networkFrozen) tickSmartSave(G);
   }, 5000);
+  // Proactive session heartbeat (detects SESSION_REPLACED / server disconnect even while standing idle)
+  setInterval(() => {
+    if (G && G.P && !G.networkFrozen) verifyAndResyncSession(G);
+  }, SESSION_HEARTBEAT_MS);
+  // Pha 3: Instant hard-freeze on browser offline, auto-reconnect on browser online
+  window.addEventListener('offline', () => {
+    if (G && G.P) triggerOfflineDisconnectFreeze(G, 'Mất kết nối tới máy chủ — Vui lòng kiểm tra đường truyền mạng');
+  });
   window.addEventListener('online', () => {
     if (G && G.P) syncOnReconnect(G);
   });
-  const flushOnLeave = () => {
-    if (G && G.P) saveNowMilestone(G, 'tab_hide', { keepalive: true });
-  };
+  // Beat 3: Keepalive flush on tab hide / pagehide / beforeunload, plus silent revision resync on return
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) flushOnLeave();
+    if (!G || !G.P) return;
+    if (document.hidden) flushOnLeaveSave(G);
+    else resyncSessionRevisionOnReturn(G);
   });
-  window.addEventListener('pagehide', flushOnLeave);
+  window.addEventListener('focus', () => {
+    if (G && G.P && !G.networkFrozen) resyncSessionRevisionOnReturn(G);
+  });
+  window.addEventListener('pagehide', () => { if (G && G.P) flushOnLeaveSave(G); });
+  window.addEventListener('beforeunload', () => { if (G && G.P) flushOnLeaveSave(G); });
 }
 (async () => {
-  // Strict RAM-only auth: scrub any legacy persisted token/session on fresh boot & always show blank Login screen
+  // 100% Online & RAM-only auth: scrub all legacy localStorage saves/tokens on boot & require Login
   purgeLegacyAuthStorage();
+  purgeLegacyLocalSaves();
   await authService.logout().catch(() => {});
   showAuthScreen('login');
 })();

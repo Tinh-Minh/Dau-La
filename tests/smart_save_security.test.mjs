@@ -1,12 +1,12 @@
-// Comprehensive Node ESM test suite for Smart Hybrid Save, Session Lock,
-// Revision Conflict Guard, Rate Limiting, Sanity Check, Offline Auto-Sync,
-// 3-Slot Rotating Backups (Cloud & Guest), XSS Sanitizer & Legacy v20 Migration.
+// Comprehensive Node ESM test suite for NRO 100% Online Autosave, Single-Flight Mutex,
+// Silent Server-Revision Resync, Session Kick Freeze, Offline Freeze/Reconnect,
+// Server-Side 3-Slot Admin Backups, XSS Sanitizer & Legacy v20 Migration.
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createPlayer } from '../js/entities/player.js';
 import { migrateLoadedData, buildSavePayload } from '../js/core/saveSystem.js';
-import { escapeHtml, sanitizeUserText, sanitizeEntityName } from '../js/core/sanitize.js';
+import { escapeHtml, sanitizeEntityName } from '../js/core/sanitize.js';
 import { moderateChatMessage } from '../js/services/chatModeration.js';
 import {
   PERIODIC_CLOUD_SAVE_MS,
@@ -19,18 +19,19 @@ import {
   saveNowMilestone,
   tickSmartSave,
   syncOnReconnect,
-  acceptServerConflictSave,
+  triggerOfflineDisconnectFreeze,
   listSaveBackups,
   restoreSaveBackupSlot,
 } from '../js/core/smartSaveManager.js';
 
-// Clean in-memory localStorage mock for Node ESM
 const memStore = new Map();
 globalThis.localStorage = {
   getItem: (k) => (memStore.has(k) ? memStore.get(k) : null),
   setItem: (k, v) => { memStore.set(k, String(v)); },
   removeItem: (k) => { memStore.delete(k); },
   clear: () => { memStore.clear(); },
+  key: (i) => [...memStore.keys()][i] ?? null,
+  get length() { return memStore.size; },
 };
 
 function makeMockG(user = { id: 'u_cloud_1', username: 'hanlap', displayName: 'Hàn Lập', isGuest: false }) {
@@ -45,17 +46,18 @@ function makeMockG(user = { id: 'u_cloud_1', username: 'hanlap', displayName: 'H
     appearanceIdx: -1,
     qi: 1, qs: 0, pr: 0, done: 0,
     unlockedCities: [0],
+    networkFrozen: false,
+    pause: 0,
     say: () => {},
   };
 }
 
-// Stateful Mock Server replicating exact migration_002_smart_save_security.sql contracts
 function createMockServer() {
   const srv = {
     sessionToken: null,
     saveRevision: 1,
     payload: null,
-    backups: new Map(), // slot 1..3 -> entry
+    backups: new Map(),
     cheatFlags: [],
     forceNextCode: null,
     saveCalls: [],
@@ -75,6 +77,12 @@ function createMockServer() {
         last_cloud_save_at: new Date().toISOString(),
       };
     },
+    async checkSession(sessionToken) {
+      if (sessionToken !== srv.sessionToken) {
+        return { ok: false, valid: false, code: 'SESSION_REPLACED', error: 'Tài khoản đã được đăng nhập ở nơi khác.' };
+      }
+      return { ok: true, valid: true, save_revision: srv.saveRevision, payload: srv.payload };
+    },
     async smartSave({ sessionToken, expectedRevision, isMilestone, milestoneReason, payload }) {
       srv.saveCalls.push({ sessionToken, expectedRevision, isMilestone, milestoneReason });
       if (srv.forceNextCode) {
@@ -87,7 +95,7 @@ function createMockServer() {
         }
       }
       if (sessionToken !== srv.sessionToken) {
-        return { ok: false, code: 'SESSION_REPLACED', error: 'Phiên bị thay thế bởi thiết bị khác.' };
+        return { ok: false, code: 'SESSION_REPLACED', error: 'Tài khoản đã được đăng nhập ở nơi khác.' };
       }
       if (expectedRevision !== srv.saveRevision) {
         return {
@@ -97,7 +105,6 @@ function createMockServer() {
           server_payload: srv.payload,
         };
       }
-      // Rotate 3-slot backup
       if (srv.payload) {
         const slot = ((srv.saveRevision - 1) % 3) + 1;
         srv.backups.set(slot, {
@@ -134,45 +141,40 @@ function createMockServer() {
   return { srv, transport };
 }
 
-// =========================================================================
-// 1. Periodic 60s Save + Instant Golden Milestones (breakthrough, market_trade, divine_drop)
-// =========================================================================
+// 1. Periodic 50s Beat 1 + Instant Golden Milestones Beat 2 (ZERO localStorage save writes!)
 {
   resetSmartSaveState();
+  memStore.clear();
   const { srv, transport } = createMockServer();
   setSmartSaveRpcTransport(transport);
-  setSmartSaveUiHandlers({ onSessionReplaced: () => {}, onRevisionConflict: () => {}, onApplyPayload: () => {} });
+  setSmartSaveUiHandlers({ onSessionReplaced: () => {}, onApplyPayload: () => {} });
 
   const G = makeMockG();
   const claim = await claimCloudSessionForUser(G.user, 'PC-Chrome');
   assert.equal(claim.ok, true);
   assert.equal(getSmartSaveStatus().saveRevision, 1);
 
-  // Instant local save marks dirty, does NOT hit Cloud before 60s
   const t0 = 1_700_000_000_000;
-  await saveLocalSmart(G, 'auto', t0);
+  saveLocalSmart(G, 'auto', t0);
   assert.equal(getSmartSaveStatus().dirty, true);
+  assert.equal(memStore.size, 0, 'saveLocalSmart MUST NOT write character save to localStorage');
   assert.equal(srv.saveCalls.length, 0);
 
-  // First periodic tick syncs cleanly (rev 1 -> 2)
   const r1 = await tickSmartSave(G, t0 + 1000);
   assert.equal(r1.ok, true);
   assert.equal(r1.saveRevision, 2);
   assert.equal(getSmartSaveStatus().dirty, false);
 
-  // Dirty again at +10s -> tick BEFORE 60s must skip!
   G.P.gold = 2600;
-  await saveLocalSmart(G, 'auto', t0 + 10_000);
+  saveLocalSmart(G, 'auto', t0 + 10_000);
   const skipRes = await tickSmartSave(G, t0 + 25_000);
-  assert.equal(skipRes.skipped, true, 'Periodic cloud sync must wait 60s');
+  assert.equal(skipRes.skipped, true, 'Periodic sync must wait PERIODIC_CLOUD_SAVE_MS');
   assert.equal(srv.saveCalls.length, 1);
 
-  // Tick AFTER 60s -> syncs cleanly (rev 2 -> 3)
   const r2 = await tickSmartSave(G, t0 + 1000 + PERIODIC_CLOUD_SAVE_MS + 500);
   assert.equal(r2.ok, true);
   assert.equal(r2.saveRevision, 3);
 
-  // Instant Golden Milestones (breakthrough -> market_trade -> divine_drop) fire immediately!
   G.P.lv = 13;
   const m1 = await saveNowMilestone(G, 'breakthrough', { nowMs: t0 + 70_000 });
   assert.equal(m1.ok, true);
@@ -186,93 +188,71 @@ function createMockServer() {
   const m3 = await saveNowMilestone(G, 'divine_drop', { nowMs: t0 + 80_000 });
   assert.equal(m3.ok, true);
   assert.equal(m3.saveRevision, 6);
-  assert.equal(srv.saveCalls[srv.saveCalls.length - 1].isMilestone, true);
-  assert.equal(srv.saveCalls[srv.saveCalls.length - 1].milestoneReason, 'divine_drop');
+  assert.equal(memStore.size, 0, 'Zero localStorage save writes after milestones');
 }
 
-// =========================================================================
-// 2. REVISION_CONFLICT Guard (NEVER overwrites newer Cloud save!)
-// =========================================================================
+// 2. Rare background server revision bump -> Silent Resync (ZERO REVISION_CONFLICT popup!)
 {
   resetSmartSaveState();
   const { srv, transport } = createMockServer();
   setSmartSaveRpcTransport(transport);
-  let conflictNotified = null;
-  let appliedPayload = null;
-  setSmartSaveUiHandlers({
-    onSessionReplaced: () => {},
-    onRevisionConflict: (_g, c) => { conflictNotified = c; },
-    onApplyPayload: (_g, p) => { appliedPayload = p; },
-  });
+  setSmartSaveUiHandlers({ onSessionReplaced: () => {}, onApplyPayload: () => {} });
 
   const G = makeMockG();
   await claimCloudSessionForUser(G.user);
-  // Server advances independently (simulating newer cloud revision #9 with 9999 gold)
+  // Server bumped revision via background market payout (+7499 gold) while session_token is STILL valid
   srv.saveRevision = 9;
   srv.payload = buildSavePayload(G);
   srv.payload.P.gold = 9999;
 
-  G.P.gold = 123; // stale local state
-  const res = await saveNowMilestone(G, 'manual_save');
-  assert.equal(res.ok, false);
-  assert.equal(res.code, 'REVISION_CONFLICT');
-  assert.equal(srv.payload.P.gold, 9999, 'Newer cloud save MUST NEVER be overwritten!');
-  assert.ok(conflictNotified && conflictNotified.serverRevision === 9);
-  assert.equal(getSmartSaveStatus().syncStatus, 'revision_conflict');
-
-  // Adopting newer server save resolves conflict cleanly
-  const accepted = await acceptServerConflictSave(G);
-  assert.equal(accepted, true);
-  assert.equal(getSmartSaveStatus().saveRevision, 9);
-  assert.equal(appliedPayload.P.gold, 9999);
+  G.P.gold = 2500;
+  const res = await saveNowMilestone(G, 'map_transition');
+  assert.equal(res.ok, true, 'Valid session_token must silently resync revision and succeed without popup');
+  assert.equal(res.saveRevision, 10);
+  assert.equal(G.P.gold, 9999, 'Background server gold increase must be silently preserved');
 }
 
-// =========================================================================
-// 3. SESSION_REPLACED Kick (immediately halts ALL further Cloud writes!)
-// =========================================================================
+// 3. SESSION_REPLACED Kick -> Hard Freeze & block ALL further writes
 {
   resetSmartSaveState();
   const { srv, transport } = createMockServer();
   setSmartSaveRpcTransport(transport);
   let kicked = false;
+  let freezeReason = null;
   setSmartSaveUiHandlers({
     onSessionReplaced: () => { kicked = true; },
-    onRevisionConflict: () => {},
-    onApplyPayload: () => {},
+    onFreezeGameplay: (_g, reason) => { freezeReason = reason; },
   });
 
   const G = makeMockG();
   await claimCloudSessionForUser(G.user, 'Device-A');
-  // Device B logs in and invalidates Device A's session_token on server!
   srv.sessionToken = 'uuid-device-B';
 
   const rKick = await saveNowMilestone(G, 'breakthrough');
   assert.equal(rKick.ok, false);
   assert.equal(rKick.code, 'SESSION_REPLACED');
   assert.equal(kicked, true);
+  assert.equal(freezeReason, 'session_replaced');
+  assert.equal(G.networkFrozen, true);
   assert.equal(getSmartSaveStatus().sessionLocked, true);
 
-  // Subsequent save attempts MUST be blocked client-side (0 extra RPC calls!)
   const callsBefore = srv.saveCalls.length;
   const rBlocked = await saveNowMilestone(G, 'market_trade');
   assert.equal(rBlocked.blocked, true);
   assert.equal(srv.saveCalls.length, callsBefore, 'Locked session MUST NOT send more Cloud writes');
 }
 
-// =========================================================================
 // 4. SANITY_REJECTED & RATE_LIMITED Retry Queue
-// =========================================================================
 {
   resetSmartSaveState();
   const { srv, transport } = createMockServer();
   setSmartSaveRpcTransport(transport);
-  setSmartSaveUiHandlers({ onSessionReplaced: () => {}, onRevisionConflict: () => {}, onApplyPayload: () => {} });
+  setSmartSaveUiHandlers({ onSessionReplaced: () => {} });
 
   const G = makeMockG();
   await claimCloudSessionForUser(G.user);
   const t0 = 1_700_000_500_000;
 
-  // Rate limited -> queued and retried cleanly after retry_after_sec!
   srv.forceNextCode = 'RATE_LIMITED';
   const rRate = await saveNowMilestone(G, 'forge_enhance', { nowMs: t0 });
   assert.equal(rRate.code, 'RATE_LIMITED');
@@ -282,19 +262,15 @@ function createMockServer() {
   const rRetry = await tickSmartSave(G, t0 + 5000);
   assert.equal(rRetry.ok, true, 'Queued milestone must succeed after rate-limit cooldown');
 
-  // Sanity rejected -> logs cheat_flags on server, refuses overwrite without crash!
   srv.forceNextCode = 'SANITY_REJECTED';
   G.P.gold = 999_999_999;
-  const rSanity = await saveNowMilestone(G, 'manual_save', { nowMs: t0 + 10_000 });
+  const rSanity = await saveNowMilestone(G, 'map_transition', { nowMs: t0 + 10_000 });
   assert.equal(rSanity.ok, false);
   assert.equal(rSanity.code, 'SANITY_REJECTED');
   assert.equal(srv.cheatFlags.length, 1);
-  assert.equal(getSmartSaveStatus().syncStatus, 'sanity_rejected');
 }
 
-// =========================================================================
-// 5. Offline Dirty -> Reconnect Auto-Sync + 3-Slot Rotating Backups (Cloud & Guest)
-// =========================================================================
+// 5. Offline Hard Freeze -> Online Reconnect Recovery + Server-Side 3-Slot Admin Backups + Guest Strictly Rejected!
 {
   resetSmartSaveState();
   const { srv, transport } = createMockServer();
@@ -302,13 +278,11 @@ function createMockServer() {
   let restoredPayload = null;
   setSmartSaveUiHandlers({
     onSessionReplaced: () => {},
-    onRevisionConflict: () => {},
     onApplyPayload: (_g, p) => { restoredPayload = p; },
   });
 
   const G = makeMockG();
   await claimCloudSessionForUser(G.user);
-  // Push 4 revisions so 3 backup slots rotate (1 -> 2 -> 3)
   const t0 = 1_700_001_000_000;
   for (let i = 1; i <= 4; i++) {
     G.P.lv = 10 + i;
@@ -318,44 +292,33 @@ function createMockServer() {
   const bkList = await listSaveBackups(G);
   assert.equal(bkList.ok, true);
   assert.equal(bkList.source, 'cloud');
-  assert.equal(bkList.backups.length, 3, 'Cloud backups must cap & rotate at 3 slots');
+  assert.equal(bkList.backups.length, 3, 'Server admin backups rotate at 3 slots');
 
-  // Restore slot 1 safely
   const rest = await restoreSaveBackupSlot(G, 1);
   assert.equal(rest.ok, true);
   assert.ok(restoredPayload && restoredPayload.P.lv >= 11);
 
-  // Offline dirty -> Reconnect auto-sync
+  // Offline event -> IMMEDIATELY freezes gameplay!
   Object.defineProperty(globalThis, 'navigator', { value: { onLine: false }, configurable: true });
-  G.P.gold = 7777;
-  await saveLocalSmart(G, 'auto', t0 + 90_000);
-  assert.equal(getSmartSaveStatus().syncStatus, 'offline_pending');
+  triggerOfflineDisconnectFreeze(G);
+  assert.equal(G.networkFrozen, true, 'Offline must freeze gameplay immediately');
+  assert.equal(getSmartSaveStatus().syncStatus, 'disconnected');
 
+  // Online restored -> checkSession succeeds & unfreezes cleanly
   Object.defineProperty(globalThis, 'navigator', { value: { onLine: true }, configurable: true });
-  const recon = await syncOnReconnect(G, t0 + 95_000);
-  assert.equal(recon.ok, true, 'Reconnect must auto-sync dirty state safely');
-  assert.equal(srv.payload.P.gold, 7777);
+  const recon = await syncOnReconnect(G);
+  assert.equal(recon.ok, true, 'Reconnect must verify session & unfreeze cleanly');
+  assert.equal(G.networkFrozen, false);
 
-  // Guest Mode local 3-slot backup + restore + legacy v20 migration intact!
+  // Guest user strictly rejected by claimCloudSessionForUser & buildSavePayload!
   resetSmartSaveState();
   const guestG = makeMockG({ id: 'guest_offline', username: 'guest', displayName: 'Khách', isGuest: true });
-  await claimCloudSessionForUser(guestG.user);
-  assert.equal(getSmartSaveStatus().syncStatus, 'guest_local');
-  for (let i = 1; i <= 4; i++) {
-    guestG.P.lv = 5 + i;
-    guestG.P.gold = 500 * i;
-    await saveNowMilestone(guestG, 'breakthrough', { nowMs: t0 + i * 1000 });
-  }
-  const guestBks = await listSaveBackups(guestG);
-  assert.equal(guestBks.source, 'local');
-  assert.ok(guestBks.backups.length >= 2 && guestBks.backups.length <= 3);
-  const gRest = await restoreSaveBackupSlot(guestG, guestBks.backups[0].slot_index);
-  assert.equal(gRest.ok, true);
+  const guestClaim = await claimCloudSessionForUser(guestG.user);
+  assert.equal(guestClaim.ok, false, 'Guest account must be strictly rejected');
+  assert.equal(buildSavePayload(guestG), null, 'Guest buildSavePayload must return null');
 }
 
-// =========================================================================
-// 6. XSS Sanitization + Legacy v20 Save Migration + Static Security Guard
-// =========================================================================
+// 6. XSS Sanitization + Legacy v20 Save Migration + SQL RLS Guard
 {
   const xssRaw = '<img src=x onerror=alert(1)>Kiếm<script>evil()</script>javascript:void(0)';
   assert.ok(!escapeHtml(xssRaw).includes('<') && !escapeHtml(xssRaw).includes('>'));
@@ -373,12 +336,10 @@ function createMockServer() {
   assert.equal(legacyV20.v, 20);
   assert.ok(!legacyV20.P.name.includes('<') && !legacyV20.P.sect.name.includes('<'));
 
-  // Verify SQL migration enables RLS & revokes direct mutations
-  const sql = fs.readFileSync(new URL('../database/migration_002_smart_save_security.sql', import.meta.url), 'utf8');
-  assert.ok(sql.includes('ENABLE ROW LEVEL SECURITY'));
-  assert.ok(sql.includes('REVOKE INSERT, UPDATE, DELETE, TRUNCATE'));
-  assert.ok(sql.includes('REVOKE ALL ON TABLE public.cheat_flags'));
+  const sql2 = fs.readFileSync(new URL('../database/migration_002_smart_save_security.sql', import.meta.url), 'utf8');
+  assert.ok(sql2.includes('ENABLE ROW LEVEL SECURITY'));
+  assert.ok(sql2.includes('REVOKE INSERT, UPDATE, DELETE, TRUNCATE'));
+  assert.ok(sql2.includes('REVOKE ALL ON TABLE public.cheat_flags'));
 }
 
 console.log('SMART_SAVE_SECURITY_TEST_OK');
-

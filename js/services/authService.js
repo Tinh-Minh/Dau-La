@@ -1,15 +1,17 @@
-// Async Auth Service — STRICT RAM-ONLY SESSION (Zero persistent login/token in localStorage/sessionStorage/cookies)
+// Async Auth Service — 100% ONLINE-ONLY & STRICT RAM-ONLY SESSION
+// Zero Guest/Offline play, zero persistent login/token/user storage in localStorage/sessionStorage/cookies.
 
-const USERS_KEY = 'dtdl_users_v1';
 const LEGACY_AUTH_STORAGE_KEYS = [
   'dtdl_session_v1',
   'dtdl_cloud_token_v1',
   'dtdl_cloud_token_owner_v1',
   'dtdl_cloud_mig_hint_v1',
   'dtdl_active_slot_v1',
+  'dtdl_users_v1',
 ];
 
 let _ramSession = null;
+const _ramOnlyTestUsers = []; // In-memory only for isolated Node unit tests (NEVER touches localStorage!)
 
 export function purgeLegacyAuthStorage() {
   for (const k of LEGACY_AUTH_STORAGE_KEYS) {
@@ -122,20 +124,11 @@ export async function verifyPasswordHash(password, storedHash) {
 }
 
 function readUsers() {
-  try {
-    const raw = localStorage.getItem(USERS_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch {
-    return [];
-  }
+  return _ramOnlyTestUsers;
 }
 
-function writeUsers(list) {
-  try {
-    localStorage.setItem(USERS_KEY, JSON.stringify(list));
-  } catch {
-    // ignore quota error
-  }
+function writeUsers(_list) {
+  // Never persist accounts to localStorage; Supabase DB is the sole source of truth.
 }
 
 function readSession() {
@@ -217,14 +210,8 @@ export const LocalStorageAuthAdapter = {
   },
 
   async loginGuest() {
-    const guest = {
-      id: 'guest_offline',
-      username: 'khach',
-      displayName: 'Tán Tu Vô Danh',
-      isGuest: true,
-    };
-    writeSession(guest);
-    return { ok: true, user: guest };
+    // Guest / Offline mode is permanently disabled (100% Online NRO architecture)
+    return { ok: false, error: 'Chế độ Khách / Offline đã bị tắt. Vui lòng Đăng Nhập hoặc Tạo Tài Khoản.' };
   },
 
   async logout() {
