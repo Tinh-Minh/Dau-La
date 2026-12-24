@@ -195,7 +195,26 @@ export function toggleDeployChild(P, childId) {
   const child = fam.children.find((c) => c.id === childId);
   if (!child) return { ok: false, error: 'Không tìm thấy con.' };
   if (child.stage === 'infant') return { ok: false, error: `${child.name} đang ở giai đoạn Ấu Thơ, hãy nuôi tới Thiếu Niên mới có thể xuất chiến!` };
+  if (!child.deployed) {
+    const curDeployed = (fam.children || []).filter((c) => c && c.stage !== 'infant' && c.deployed).length
+      + (P.sect && P.sect.founded && Array.isArray(P.sect.disciples)
+        ? P.sect.disciples.filter((d) => d && d.deployed && d.rank === 'personal').length
+        : 0);
+    if (curDeployed >= 3) {
+      return { ok: false, error: 'Chỉ có thể dẫn tối đa 3 đồng hành (Đệ Tử Thân Truyền + Con Cái) ra ngoài cùng lúc!' };
+    }
+  }
   child.deployed = !child.deployed;
+  const activeIds = [];
+  if (P.sect && P.sect.founded && Array.isArray(P.sect.disciples)) {
+    for (const d of P.sect.disciples) {
+      if (d && d.deployed && d.rank === 'personal') activeIds.push(d.id);
+    }
+  }
+  for (const c of fam.children) {
+    if (c && c.stage !== 'infant' && c.deployed) activeIds.push(c.id);
+  }
+  P.activeFollowingIds = activeIds.slice(0, 3);
   return { ok: true, deployed: child.deployed };
 }
 
@@ -367,7 +386,9 @@ export function openFamilyModal(G) {
           b.onclick = () => {
             const r = toggleDeployChild(P, b.dataset.id);
             showToast(r.ok ? (r.deployed ? '⚔️ Con đã cùng cha mẹ xuất chiến!' : 'Con đã trở về Gia Viên.') : r.error, r.ok ? 'success' : 'error');
-            G.autoSave(); render();
+            G.syncCompanions?.();
+            G.scheduleDebouncedSave?.('child_deploy', 1500) || G.autoSave();
+            render();
           };
         });
         pageEl.querySelectorAll('.ch-deputy').forEach((b) => {

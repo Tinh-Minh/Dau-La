@@ -2,7 +2,8 @@ import { saveRepository } from '../services/saveRepository.js';
 import { migrateEquipment, migrateItem } from '../config/items.js';
 import { getFactionByIndex } from '../config/factions.js';
 import { sanitizeCrossFactionSkills } from '../systems/skillLoadout.js';
-import { isPointInDeepSea, isPointInWater, findNearestSafeShore } from '../config/worldData.js';
+import { isPointInDeepSea, isPointInWater, findNearestSafeShore, getRegionAt } from '../config/worldData.js';
+import { getActiveSectId, ensureSectIdentityAndDisciples } from '../systems/discipleMastery.js';
 import { sanitizeEntityName } from './sanitize.js';
 import { MAX_CHARACTER_SLOTS, clampSlotIndex, extractAccountSlots, mergeActiveSlotIntoPayload, stripNestedSlots } from './characterSlots.js';
 
@@ -12,6 +13,57 @@ export function buildSavePayload(G) {
   const uid = (G.user && G.user.id) || null;
   if (!uid || uid === 'guest_offline') return null;
   const P = G.P;
+  if (P.sect && P.sect.founded) ensureSectIdentityAndDisciples(P);
+  const saveX = (G.dungeon || G.inCelestialRealm || G.inHomestead || G.inSect) ? 460 : Math.round(Number.isFinite(P.x) ? P.x : 460);
+  const saveY = (G.dungeon || G.inCelestialRealm || G.inHomestead || G.inSect) ? 460 : Math.round(Number.isFinite(P.y) ? P.y : 460);
+  const activeFollowingIds = Array.isArray(G.retinue) && G.retinue.length > 0
+    ? G.retinue.map((r) => r && r.id).filter(Boolean)
+    : (Array.isArray(P.activeFollowingIds) ? P.activeFollowingIds.filter(Boolean) : []);
+  const curRegion = getRegionAt(saveX, saveY);
+  const savedZoomRaw = Number(G.cam?.targetZoom ?? G.cam?.zoom ?? 1.0);
+  const savedZoom = Number.isFinite(savedZoomRaw) ? Math.max(0.10, Math.min(3.0, Math.round(savedZoomRaw * 100) / 100)) : 1.0;
+  const savedUiScaleRaw = typeof G.getUiScale === 'function' ? Number(G.getUiScale()) : Number(P.uiScale ?? 1.0);
+  const savedUiScale = Number.isFinite(savedUiScaleRaw) ? Math.max(0.85, Math.min(1.15, Math.round(savedUiScaleRaw * 100) / 100)) : 1.0;
+  const pillBuffsRemaining = {};
+  if (P.pillBuffs && typeof P.pillBuffs === 'object') {
+    for (const [bk, bv] of Object.entries(P.pillBuffs)) {
+      if (bv && typeof bv === 'object' && Number.isFinite(Number(bv.t)) && Number(bv.t) > 0) {
+        pillBuffsRemaining[bk] = { ...bv, remainingMs: Math.round(Number(bv.t) * 1000) };
+      } else if (typeof bv === 'number' && Number.isFinite(bv) && bv > 0) {
+        pillBuffsRemaining[bk] = { remainingMs: Math.round(bv * 1000) };
+      }
+    }
+  }
+  const activeMode = P.companionMode || G.compMode || 'follow';
+  const playerRuntimeState = {
+    companionMode: activeMode,
+    activeFollowingIds,
+    isMounted: !!P.mounted,
+    activeMountId: P.activeMountId || 'wind_wolf',
+    khinhCongActive: !!P.khinhCongActive,
+    khinhCong: Number.isFinite(Number(P.khinhCong)) ? Math.round(Number(P.khinhCong) * 10) / 10 : 100,
+    meditating: !!P.med,
+    autoCombat: !!P.autoCombat,
+    quickSlots: Array.isArray(P.quickSlots) ? P.quickSlots.slice(0, 4) : [null, null, null, null],
+    equippedSkills: Array.isArray(P.equippedSkills) ? P.equippedSkills.slice(0, 7) : [null, null, null, null, null, null, null],
+    pot: Number.isFinite(Number(P.pot)) ? Math.max(0, Math.round(Number(P.pot))) : 0,
+    x: saveX,
+    y: saveY,
+    zoneId: curRegion ? curRegion.id : 0,
+    hp: Math.round(Number.isFinite(P.hp) ? P.hp : (P.mhp || 100)),
+    mp: Math.round(Number.isFinite(P.mp) ? P.mp : (P.mmp || 50)),
+    tuVi: Math.round(Number.isFinite(P.xp) ? P.xp : 0),
+    pillBuffsRemaining,
+    cameraZoom: savedZoom,
+    uiScale: savedUiScale,
+    hudFlags: {
+      compactAllyFx: !!G.compactAllyFx,
+      pkMode: G.pkMode || 'peace',
+    },
+    sectId: getActiveSectId(P),
+    sectName: P.sect?.founded ? (P.sect.name || null) : null,
+    sectRole: P.sect?.founded ? (P.sect.role || 'leader') : null,
+  };
   const singlePayload = {
     v: 20,
     ts: Date.now(),
@@ -19,14 +71,15 @@ export function buildSavePayload(G) {
     soulIdx: G.soulIdx,
     gender: G.gender || 'male',
     appearanceIdx: G.appearanceIdx == null ? -1 : G.appearanceIdx,
+    playerRuntimeState,
     P: {
       name: sanitizeEntityName(P.name || (G.user ? G.user.displayName : 'Tu Sĩ'), 'Tu Sĩ', 36),
-      x: (G.dungeon || G.inCelestialRealm || G.inHomestead || G.inSect) ? 460 : Math.round(P.x),
-      y: (G.dungeon || G.inCelestialRealm || G.inHomestead || G.inSect) ? 460 : Math.round(P.y),
-      hp: Math.round(P.hp),
-      mp: Math.round(P.mp),
+      x: saveX,
+      y: saveY,
+      hp: Math.round(Number.isFinite(P.hp) ? P.hp : (P.mhp || 100)),
+      mp: Math.round(Number.isFinite(P.mp) ? P.mp : (P.mmp || 50)),
       lv: P.lv,
-      xp: Math.round(P.xp),
+      xp: Math.round(Number.isFinite(P.xp) ? P.xp : 0),
       ascended: !!P.ascended,
       rings: P.rings,
       gold: P.gold,
@@ -41,12 +94,15 @@ export function buildSavePayload(G) {
       statPts: P.statPts || 0,
       spentPts: P.spentPts || 0,
       relicHD: !!P.relicHD,
+      med: !!P.med,
+      autoCombat: !!P.autoCombat,
       ownedMounts: Array.isArray(P.ownedMounts) && P.ownedMounts.length ? P.ownedMounts : ['wind_wolf'],
       activeMountId: P.activeMountId || 'wind_wolf',
       mounted: !!P.mounted,
       mountExp: P.mountExp || 0,
       khinhCong: P.khinhCong ?? 100,
       khinhCongMax: P.khinhCongMax ?? 100,
+      khinhCongActive: !!P.khinhCongActive,
       ownedFurnaces: Array.isArray(P.ownedFurnaces) && P.ownedFurnaces.length ? P.ownedFurnaces : ['furnace_bronze'],
       furnaceId: P.furnaceId || 'furnace_bronze',
       alchemyTalent: P.alchemyTalent || null,
@@ -76,7 +132,8 @@ export function buildSavePayload(G) {
       ownedManuals: Array.isArray(P.ownedManuals) ? P.ownedManuals : [],
       rootBoneInjury: P.rootBoneInjury || null,
       learnedPillRecipes: Array.isArray(P.learnedPillRecipes) ? P.learnedPillRecipes : ['pillrec_001', 'pillrec_002', 'pillrec_003'],
-      companionMode: P.companionMode || 'follow',
+      companionMode: activeMode,
+      activeFollowingIds,
       companionPillStorage: Array.isArray(P.companionPillStorage) ? P.companionPillStorage : [],
       companionAlchemyJobs: Array.isArray(P.companionAlchemyJobs) ? P.companionAlchemyJobs : [],
       quickSlots: Array.isArray(P.quickSlots) ? P.quickSlots : [null, null, null, null],
@@ -88,7 +145,7 @@ export function buildSavePayload(G) {
     spared: G.spared, hdDead: G.hdDead, hdn: G.hdn,
     compTNUnlocked: !!G.compTNUnlocked,
     compHDUnlocked: !!G.compHDUnlocked,
-    compMode: G.compMode || 'follow',
+    compMode: activeMode,
     sideActive: G.sideActive || [],
     sideDone: G.sideDone || [],
     dungeonsCleared: G.dungeonsCleared || {},
@@ -233,11 +290,32 @@ function migrateSingleSaveData(data) {
   }
   if (data.P.khinhCong == null || !Number.isFinite(data.P.khinhCong)) data.P.khinhCong = 100;
   if (data.P.khinhCongMax == null || !Number.isFinite(data.P.khinhCongMax)) data.P.khinhCongMax = 100;
-  data.P.khinhCongActive = false;
-  data.P.khinhCongAlt = 0;
+  data.P.khinhCongActive = !!(data.playerRuntimeState ? data.playerRuntimeState.khinhCongActive : data.P.khinhCongActive);
+  data.P.khinhCongAlt = data.P.khinhCongActive ? 28 : 0;
+  data.P.med = !!(data.playerRuntimeState ? data.playerRuntimeState.meditating : data.P.med);
+  data.P.autoCombat = !!(data.playerRuntimeState ? data.playerRuntimeState.autoCombat : data.P.autoCombat);
+  if (!Array.isArray(data.P.activeFollowingIds)) {
+    data.P.activeFollowingIds = Array.isArray(data.playerRuntimeState?.activeFollowingIds)
+      ? data.playerRuntimeState.activeFollowingIds.filter(Boolean)
+      : [];
+  }
+  if (data.playerRuntimeState && typeof data.playerRuntimeState === 'object') {
+    if (data.playerRuntimeState.companionMode) data.P.companionMode = data.playerRuntimeState.companionMode;
+    if (typeof data.playerRuntimeState.isMounted === 'boolean') data.P.mounted = data.playerRuntimeState.isMounted;
+    if (data.playerRuntimeState.activeMountId) data.P.activeMountId = data.playerRuntimeState.activeMountId;
+    if (Array.isArray(data.playerRuntimeState.quickSlots) && data.playerRuntimeState.quickSlots.length === 4) {
+      data.P.quickSlots = data.playerRuntimeState.quickSlots;
+    }
+    if (Array.isArray(data.playerRuntimeState.equippedSkills) && data.playerRuntimeState.equippedSkills.length === 7) {
+      data.P.equippedSkills = data.playerRuntimeState.equippedSkills;
+    }
+  }
   data.P.name = sanitizeEntityName(data.P.name, 'Tu Sĩ', 36);
   if (data.P.sect && data.P.sect.name) {
     data.P.sect.name = sanitizeEntityName(data.P.sect.name, 'Thanh Vân Tông', 48);
+  }
+  if (data.P.sect && data.P.sect.founded) {
+    ensureSectIdentityAndDisciples(data.P);
   }
   data.v = 20;
   return data;

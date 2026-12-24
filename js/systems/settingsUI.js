@@ -182,6 +182,7 @@ export function openSettingsUI(G) {
             const pct = Math.round(applyUiScale(Number(scaleRange.value)) * 100);
             if (scaleValEl) scaleValEl.textContent = `${pct}%`;
             if (msgEl) msgEl.textContent = `✓ Đã đặt tỷ lệ giao diện ${pct}% (tự lưu).`;
+            G.scheduleDebouncedSave?.('ui_scale', 1500);
           };
         }
         const fsBtn = pageEl.querySelector('#setFullscreenBtn');

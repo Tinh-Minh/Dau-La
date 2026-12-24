@@ -53,6 +53,7 @@ export function toggleKhinhCong(G, forceOff = false) {
     if (!forceOff) {
       G.say('💨 Đã thu Khinh Công, đáp xuống mặt đất.', 1.8);
       audio.playUI?.();
+      G.scheduleDebouncedSave?.('khinhcong_toggle', 1500);
     }
     return true;
   }
@@ -100,6 +101,7 @@ export function toggleKhinhCong(G, forceOff = false) {
     }
   }
   G.say('🌪️ Vận chuyển Khinh Công — Ngự Phong Vượt Biển!', 2.2);
+  G.scheduleDebouncedSave?.('khinhcong_toggle', 1500);
   return true;
 }
 

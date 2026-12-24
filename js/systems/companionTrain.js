@@ -1,6 +1,7 @@
 // Hệ Thống Treo Máy Đệ Tử & Con Cái Tự Train (Auto-Grind), Chế Độ Lệnh & Up Cảnh Giới — Giai đoạn 4 (v19)
 import { castLearnedSkillInCombat } from './skillTeaching.js';
 import { getChildSprite } from './familySystem.js';
+import { canUnitFollowPlayer } from './discipleMastery.js';
 import { addItemToBag, makeMaterial } from '../config/items.js';
 import { rollPillRecipeDrop, makeRecipeTradeItem } from '../config/pillRecipes100.js';
 import { rollDivineFurnaceDiscovery, makeFurnaceTradeItem } from '../config/furnaces.js';
@@ -39,10 +40,21 @@ export function ensureCompanionTrainState(G) {
   return G.companionTrainStats;
 }
 
-export function setCompanionMode(G, mode) {
+export function syncCompanionCommandBarUI(G) {
+  if (typeof document === 'undefined' || !G || !G.P) return;
+  const mode = G.P.companionMode && COMPANION_MODES[G.P.companionMode] ? G.P.companionMode : 'follow';
+  const ccb = document.getElementById('companionCmdBar');
+  if (!ccb) return;
+  ccb.querySelectorAll('button[data-cmode]').forEach((b) => {
+    b.classList.toggle('active', b.getAttribute('data-cmode') === mode);
+  });
+}
+
+export function setCompanionMode(G, mode, opts = {}) {
   if (!G || !G.P || !COMPANION_MODES[mode]) return { ok: false, error: 'Chế độ không hợp lệ.' };
   ensureCompanionTrainState(G);
   G.P.companionMode = mode;
+  G.compMode = mode;
   if (mode === 'autogrind') {
     G.companionTrainStats = {
       kills: 0,
@@ -52,20 +64,24 @@ export function setCompanionMode(G, mode) {
       startedAt: Date.now(),
     };
   }
-  if (typeof G.say === 'function') {
+  syncCompanionCommandBarUI(G);
+  if (!opts.silent && typeof G.say === 'function') {
     const def = COMPANION_MODES[mode];
     G.say(`${def.icon} Đệ tử / Con cái chuyển sang chế độ: [${def.label}] — ${def.desc}`, 3.5);
   }
-  if (typeof G.autoSave === 'function') G.autoSave();
+  if (!opts.skipSave) {
+    if (typeof G.scheduleDebouncedSave === 'function') G.scheduleDebouncedSave('companion_mode', 1500);
+    else if (typeof G.autoSave === 'function') G.autoSave();
+  }
   return { ok: true, mode };
 }
 
 export function getDeployableUnits(P) {
   if (!P) return [];
   const list = [];
-  if (P.sect && Array.isArray(P.sect.disciples)) {
+  if (P.sect && P.sect.founded && Array.isArray(P.sect.disciples)) {
     for (const d of P.sect.disciples) {
-      if (d.deployed) {
+      if (d && d.deployed && canUnitFollowPlayer(P, d, 'disciple').ok) {
         list.push({
           id: d.id,
           nm: d.name,
@@ -81,7 +97,7 @@ export function getDeployableUnits(P) {
   }
   if (P.family && Array.isArray(P.family.children)) {
     for (const ch of P.family.children) {
-      if (ch.stage && ch.stage !== 'infant' && ch.deployed) {
+      if (ch && ch.deployed && canUnitFollowPlayer(P, ch, 'child').ok) {
         list.push({
           id: ch.id,
           nm: ch.name,
@@ -375,11 +391,12 @@ export function updateCompanionAutoTrain(G, dt, rng = Math.random) {
           f.x += (dx / dist) * 160 * dt;
           f.y += (dy / dist) * 160 * dt;
         } else if (f.cd <= 0) {
-          const dmg = Math.round(f.atk || 32);
+          const rawAtk = Number(f.atk);
+          const dmg = Number.isFinite(rawAtk) && rawAtk > 0 ? Math.max(1, Math.round(rawAtk)) : 32;
           if (typeof G.hurtEnemy === 'function') {
             G.hurtEnemy(target, dmg, true);
           } else if (target.hp != null) {
-            target.hp -= dmg;
+            target.hp = Number.isFinite(target.hp) ? Math.max(0, target.hp - dmg) : 0;
             if (target.hp <= 0) { target.hp = 0; target.dead = true; }
           }
           f.cd = 0.95;

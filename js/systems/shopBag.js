@@ -572,7 +572,7 @@ function renderBag(G) {
             G.say(`📌 Đã gắn [${res.slot.fullName}] vào Ô Sử Dụng Nhanh #${res.slotIdx + 1}!`, 3);
             audio.playPickup();
             syncQuickUseBar(G, true);
-            G.autoSave();
+            G.scheduleDebouncedSave?.('quickslot_pin', 1500) || G.autoSave();
           } else {
             G.say(res.error, 2.8);
           }

@@ -43,6 +43,7 @@ import { assets } from '../core/assetLoader.js';
 import { audio } from '../core/audio.js';
 import { openPage, closeAllPages, showToast } from '../core/uiManager.js';
 import { escapeHtml, sanitizeEntityName } from '../core/sanitize.js';
+import { ensureSectIdentityAndDisciples, purgeAllSectDisciplesOnSectLost } from './discipleMastery.js';
 
 let _broadcastHook = null;
 let _getSelfIdHook = null;
@@ -639,9 +640,16 @@ export function syncLocalPlayerSectOwnership(G, opts = {}) {
 
   if (owned) {
     const myRole = getMemberRole(owned, selfId);
+    const prevSectId = G.P.sect ? String(G.P.sect.territoryId || G.P.sect.id || '') : '';
+    const switchedToDifferentSect = Boolean(G.P.sect && prevSectId && prevSectId !== String(owned.id));
+    if (switchedToDifferentSect) {
+      // Occupied/joined a brand-new Sect -> NEVER carry over old Sect's disciples!
+      purgeAllSectDisciplesOnSectLost(G, 'sect_changed');
+    }
     if (!G.P.sect || !G.P.sect.founded || String(G.P.sect.territoryId) !== owned.id) {
       G.P.sect = {
         ...(G.P.sect || {}),
+        id: owned.id,
         founded: true,
         territoryId: owned.id,
         name: owned.sect_name,
@@ -649,17 +657,20 @@ export function syncLocalPlayerSectOwnership(G, opts = {}) {
         slogan: G.P.sect?.slogan || 'Khai Sơn Lập Phái · Tứ Tầng Tiên Sơn',
         level: owned.level,
         treasury: G.P.sect?.treasury || 200,
-        disciples: Array.isArray(G.P.sect?.disciples) ? G.P.sect.disciples : [],
-        applicants: Array.isArray(G.P.sect?.applicants) ? G.P.sect.applicants : [],
+        disciples: switchedToDifferentSect ? [] : (Array.isArray(G.P.sect?.disciples) ? G.P.sect.disciples : []),
+        applicants: switchedToDifferentSect ? [] : (Array.isArray(G.P.sect?.applicants) ? G.P.sect.applicants : []),
         lastRecruitTs: G.P.sect?.lastRecruitTs || Date.now(),
         lastTickTs: Date.now(),
         territorySnapshot: { ...owned },
       };
+      ensureSectIdentityAndDisciples(G.P);
     } else {
+      G.P.sect.id = owned.id;
       G.P.sect.name = owned.sect_name;
       G.P.sect.level = owned.level;
       G.P.sect.role = myRole;
       G.P.sect.territorySnapshot = { ...owned };
+      ensureSectIdentityAndDisciples(G.P);
     }
     return;
   }
@@ -679,20 +690,27 @@ export function syncLocalPlayerSectOwnership(G, opts = {}) {
     _recentClaimGuard.delete(tid);
 
     const lostName = G.P.sect.name || 'Sơn Môn';
-    G.P.sect = null;
-    if (G.inSect) {
-      G.inSect = false;
-      G.P.x = 560;
-      G.P.y = 560;
-    }
+    purgeAllSectDisciplesOnSectLost(G, sameSectNowOtherOwner ? 'sect_occupied_by_enemy' : 'sect_destroyed');
     if (!opts.silent) {
       if (typeof document !== 'undefined') {
-        showToast(`🔥 Sơn Môn [${lostName}] đã bị chiếm đóng hoặc phá hủy! Bạn đã trở về trạng thái chưa lập phái.`, 'error', 6500);
+        showToast(`🔥 Sơn Môn [${lostName}] đã bị chiếm đóng hoặc phá hủy! Toàn bộ đệ tử môn phái cũ đã rời đi.`, 'error', 6500);
       }
-      G.say?.(`🔥 Sơn Môn [${lostName}] đã sụp đổ — toàn bộ quyền Sơn Môn của bạn đã bị xóa sạch!`, 6.5);
+      G.say?.(`🔥 Sơn Môn [${lostName}] đã sụp đổ — toàn bộ quyền Sơn Môn & đệ tử cũ đã được thanh lý sạch!`, 6.5);
     }
     G.saveNowMilestone?.('sect_lost') || G.autoSave?.('sect_lost');
   }
+}
+
+export async function dissolveLocalOpenWorldSect(G) {
+  if (!G || !G.P) return false;
+  const selfId = getSelfPlayerId(G);
+  const owned = findUserOpenWorldSect(selfId);
+  if (!owned) return false;
+  _confirmedDestroyedIds.add(owned.id);
+  _recentClaimGuard.delete(owned.id);
+  _sectsById.delete(owned.id);
+  broadcastGameEvent('sect_state_sync', { eventType: 'DELETE', action: 'dissolve', destroyed_sect_id: owned.id, destroyed_sect_name: owned.sect_name });
+  return true;
 }
 
 export async function refreshOpenWorldSects(G, force = false) {
