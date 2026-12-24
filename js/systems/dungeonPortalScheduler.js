@@ -12,12 +12,31 @@ import { DUNGEONS_100, DUNGEONS_100_BY_ID, DUNGEON_TIER_SPECS, DUNGEON_GATE_DURA
 
 let _transport = null;
 const _liveInstances = new Map(); // dungeonId -> active instance object
-const _announcedIds = new Set();
+const _notifiedInstanceIds = new Set(); // Per-session RAM dedup lock
+let _announcedOpenWaveKey = null;       // Single consolidated banner wave key
+let _bannerTriggerCount = 0;
 let _activeBanner = null;
 let _lastPollTs = 0;
 
 export function setDungeon100Transport(transport) {
   _transport = transport || null;
+}
+
+export function resetDungeonBannerSession() {
+  _notifiedInstanceIds.clear();
+  _announcedOpenWaveKey = null;
+  _bannerTriggerCount = 0;
+  _activeBanner = null;
+  _lastPollTs = 0;
+}
+
+export function getDungeonBannerStats() {
+  return {
+    announcedOpenWaveKey: _announcedOpenWaveKey,
+    notifiedCount: _notifiedInstanceIds.size,
+    bannerTriggerCount: _bannerTriggerCount,
+    activeBanner: _activeBanner,
+  };
 }
 
 export function getActiveGlobalPortalBanner(nowMs = getSyncedWorldNowMs()) {
@@ -28,6 +47,18 @@ export function getActiveGlobalPortalBanner(nowMs = getSyncedWorldNowMs()) {
 
 export function dismissGlobalPortalBanner() {
   _activeBanner = null;
+}
+
+/**
+ * Consolidates ALL currently open Dungeons into ONE concise summary banner string.
+ */
+export function buildConsolidatedOpenBannerText(openList) {
+  if (!Array.isArray(openList) || openList.length === 0) return '';
+  const sorted = [...openList].sort((a, b) => (b.dungeon.tier - a.dungeon.tier) || (a.dungeon.seq - b.dungeon.seq));
+  const top2 = sorted.slice(0, 2).map((x) => `[${x.dungeon.name} (Bậc ${x.dungeon.tier})]`);
+  const rest = sorted.length - top2.length;
+  const moreStr = rest > 0 ? ` (+${rest} bí cảnh khác)` : '';
+  return `🌀 Bí Cảnh Đang Mở: ${top2.join(', ')}${moreStr} — Bấm để xem chi tiết`;
 }
 
 /**
@@ -395,33 +426,53 @@ export function getCurrentlyOpenDungeons(nowMs = getSyncedWorldNowMs()) {
 }
 
 /**
- * Tick scheduler in game loop: emits Global Server Banner + World Chat notice when a High-Tier portal opens!
+ * Tick scheduler in game loop: emits STRICTLY ONE consolidated summary banner per wave
+ * (NEVER spams per dungeon, NEVER repeats on polling, Realtime UPDATEs, or map transitions!).
  */
-export function tickDungeonPortalScheduler(G, nowMs = getSyncedWorldNowMs()) {
-  if (!G || !G.P) return;
-  if (nowMs - _lastPollTs < 4000) return;
+export function tickDungeonPortalScheduler(G, nowMs = getSyncedWorldNowMs(), opts = {}) {
+  if (!G || !G.P) return false;
+  if (!opts.force && nowMs - _lastPollTs < 4000) return false;
   _lastPollTs = nowMs;
 
-  // Sweep live instances & announce newly opened High-Tier (Bậc 4/5) portals globally!
-  const openList = getCurrentlyOpenDungeons(nowMs);
-  const highTier = openList.find((x) => x.dungeon.tier >= 4 && !_announcedIds.has(x.status.instance.id))
-    || openList.find((x) => !_announcedIds.has(x.status.instance.id));
+  const openList = Array.isArray(opts.openListOverride) ? opts.openListOverride : getCurrentlyOpenDungeons(nowMs);
+  if (openList.length > 0) {
+    // Stable wave key locked to 15-minute server wave window & unnotified open instances
+    const waveBucket = Math.floor(nowMs / (15 * 60 * 1000));
+    const waveKey = `wave_${waveBucket}`;
+    const hasUnnotified = openList.some((x) => {
+      const iid = x?.status?.instance?.id || x?.dungeon?.id;
+      return iid && !_notifiedInstanceIds.has(iid);
+    });
 
-  if (highTier) {
-    const inst = highTier.status.instance;
-    _announcedIds.add(inst.id);
-    const msg = formatPortalOpenAnnouncement(highTier.dungeon);
-    _activeBanner = {
-      dungeonId: highTier.dungeon.id,
-      dungeonName: highTier.dungeon.name,
-      tier: highTier.dungeon.tier,
-      maxPlayers: highTier.dungeon.maxPlayers,
-      gateClosesAtMs: inst.gate_closes_at_ms,
-      text: msg,
-      expiresAt: nowMs + 6500, // Auto-collapse cleanly after 6.5s!
-    };
-    if (typeof G.broadcastSystem === 'function') {
-      G.broadcastSystem(msg);
+    // HARD ANTI-SPAM LOCK: Fire STRICTLY ONCE per wave! Never re-fire on poll, UPDATE, or map change!
+    if (hasUnnotified && _announcedOpenWaveKey !== waveKey) {
+      _announcedOpenWaveKey = waveKey;
+      for (const x of openList) {
+        const iid = x?.status?.instance?.id || x?.dungeon?.id;
+        if (iid) _notifiedInstanceIds.add(iid);
+      }
+      const sorted = [...openList].sort((a, b) => (b.dungeon.tier - a.dungeon.tier));
+      const lead = sorted[0];
+      const summaryText = buildConsolidatedOpenBannerText(openList);
+      _bannerTriggerCount += 1;
+      _activeBanner = {
+        waveKey,
+        dungeonId: lead.dungeon.id,
+        dungeonName: lead.dungeon.name,
+        tier: lead.dungeon.tier,
+        openCount: openList.length,
+        maxPlayers: lead.dungeon.maxPlayers,
+        gateClosesAtMs: lead.status?.instance?.gate_closes_at_ms || (nowMs + DUNGEON_GATE_DURATION_MS),
+        text: summaryText,
+        expiresAt: nowMs + 6000, // Auto-hide smoothly after 6s!
+      };
+      // Note: Do NOT spam world_chat_messages DB rows per client or per dungeon!
+    } else if (_announcedOpenWaveKey === waveKey) {
+      // Silently absorb any new instances in the same wave without re-popping banner
+      for (const x of openList) {
+        const iid = x?.status?.instance?.id || x?.dungeon?.id;
+        if (iid) _notifiedInstanceIds.add(iid);
+      }
     }
   }
 
@@ -452,9 +503,12 @@ export function tickDungeonPortalScheduler(G, nowMs = getSyncedWorldNowMs()) {
           isRemote: true,
         };
         _liveInstances.set(row.dungeon_id, mapped);
+        // Never re-trigger banner on UPDATEs (e.g. player_count changing)
+        if (_announcedOpenWaveKey) _notifiedInstanceIds.add(mapped.id);
       }
     }).catch(() => {});
   }
+  return _bannerTriggerCount > 0;
 }
 
 export async function requestEnterDungeon100Portal(G, dungeonId) {

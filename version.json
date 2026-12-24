@@ -1,19 +1,18 @@
 {
-  "version": "1.8.10",
-  "build": "202612242110",
+  "version": "1.8.11",
+  "build": "202612242125",
   "channel": "stable",
-  "shellCache": "dtdl-shell-v19",
+  "shellCache": "dtdl-shell-v20",
   "runtimeCache": "dtdl-runtime-v12",
   "minShellVersion": 1,
-  "notes": "Bản cập nhật v1.8.10 (Hợp Nhất 100% Lối Vào Bí Cảnh Đa Tầng 8–20 Tầng, Đồ Họa 2.5D Đá Cổ & HUD Tầng Vàng Kem WCAG AAA): Xóa sổ hoàn toàn phòng hộp 1 tầng cũ ở các cổng ngoài Đại Lục (như Huyệt Động Cổ Lang, Cổ Mộ, Hồn Điện...), hợp nhất 100% vào lõi đa tầng 3600×2000..5400×2800 (4–6 phòng liên thông kiểm chứng BFS, 40–100 quái + Tinh Anh + Boss Tầng, cổng vàng lên tầng kế tiếp + mũi tên dẫn đường), nâng cấp đồ họa 2.5D tường đá/cột đuốc/trận pháp (Offscreen Cache 60 FPS) và HUD Bí Cảnh tông vàng kem chuẩn PC & Mobile.",
+  "notes": "Bản cập nhật v1.8.11 (Chấm Dứt 100% Spam Thông Báo Bí Cảnh & Phân Tách Chat Phiên Chơi / Tin Nhắn Cá Nhân 1-1 Vĩnh Viễn): Gom toàn bộ Bí Cảnh đang mở thành duy nhất 1 Banner tổng hợp mỗi đợt (có nút ✕ đóng ngay, tự ẩn sau 6s, khóa chống lặp tuyệt đối 0 spam world_chat_messages); Kênh Thế Giới / Mua Bán / Hệ Thống tự làm sạch 100% khi đăng nhập lại / F5 (chỉ nhận tin từ mốc sessionLoginAt trở đi, 0 localStorage); Bổ sung hoàn chỉnh kênh Tin Nhắn Cá Nhân 1-1 (A ↔ B) có chấm đỏ chưa đọc, giao diện Vàng Kem WCAG AAA, gửi/nhận tức thì Realtime Broadcast và lưu giữ vĩnh viễn trên Supabase Cloud (kèm Migration 009 public.private_messages).",
   "changelog": [
-    "Hợp nhất 100% mọi lối vào Bí Cảnh vào 1 lõi đa tầng duy nhất (js/systems/dungeon.js, js/systems/dungeonEngine.js): toàn bộ 10 cổng ngoài Đại Lục (Huyệt Động Cổ Lang 8 tầng, Cổ Mộ 8 tầng, Độc Chướng 10 tầng, Long Cung 10 tầng, Lôi Đế 12 tầng, Kim Tự Tháp 12 tầng, Hồn Điện 12 tầng, Huyết Hải 15 tầng, U Minh 16 tầng, Hàn Băng 18 tầng) và 100 Bí Cảnh (8–20 tầng) đều chạy chung lõi đa tầng — tuyệt đối không còn bất kỳ Bí Cảnh nào chỉ có 1 phòng/1 tầng",
-    "Bản đồ tầng dài rộng thật sự 3600×2000px (Bậc 1) đến 5400×2800px (Bậc 5) sinh theo seed + floorIndex: 4–6 phòng nối hành lang uốn lượn khác biệt mỗi tầng, kiểm chứng đường thông suốt 100% bằng thuật toán BFS Flood-Fill, luôn sinh 40–100 quái + 6–14 Tinh Anh + 1 Boss Tầng + Rương Báu góc ẩn",
-    "Xóa sổ đồ họa hình chữ nhật tím & vòng tròn xám phẳng lì (js/render/renderer.js, js/systems/dungeonEngine.js): nâng cấp đồ họa 2.5D theo 10 chủ đề sinh thái (gạch đá cổ nứt/rêu/dung nham/băng/lôi, tường có vách đứng + bóng đổ sàn, cột đá có đuốc lửa/tinh thể bập bùng, Đấu Trường Boss khắc Trận Pháp bát giác, bẫy nguyên tố động) tối ưu bằng Offscreen Canvas Cache giữ mượt 60 FPS",
-    "Cơ chế qua tầng rõ ràng không thể bỏ lỡ: hạ Boss Tầng lập tức bật banner thông báo giữa màn hình + Cổng Truyền Tống vàng kim [E] Lên Tầng (X+1)/N + mũi tên dẫn đường quanh nhân vật; chạm hoặc bấm [E] chuyển mượt sang Tầng mới hoàn toàn",
-    "HUD Bí Cảnh Vàng Kem WCAG AAA không che phím/không đè banner trên cả PC (1280×720) & Mobile (844×390): hiển thị rõ Tầng X/N + thanh tiến độ, Quái còn, Trạng thái Boss Tầng, ❤️ Hồi sinh 3/3, ⏱ Thời gian, Minimap vẽ rõ phòng/hành lang/Boss/Cổng Lên Tầng + bảng Top Cống Hiến thu gọn được"
+    "Chấm dứt 100% spam Thông Báo Bí Cảnh (js/systems/dungeonPortalScheduler.js, js/render/renderer.js, js/core/game.js): gom toàn bộ Bí Cảnh đang mở thành đúng 1 Banner tổng hợp duy nhất mỗi đợt 15 phút ('🌀 Bí Cảnh Đang Mở: [Tên A (Bậc X)], [Tên B (Bậc Y)] (+Z bí cảnh khác) — Bấm để xem chi tiết'), khóa chống lặp theo đợt (_announcedOpenWaveKey + _notifiedInstanceIds) không bao giờ hiện lại khi poll/Realtime UPDATE/chuyển map, có nút ✕ đóng tức thì, tự ẩn êm sau 6 giây và chấm dứt spam dòng vào world_chat_messages",
+    "Kênh công khai & hệ thống chỉ sống theo phiên chơi hiện tại (js/services/chatService.js, js/services/supabaseCloud.js): mỗi lần đăng nhập / F5 / đăng xuất ghi nhận mốc sessionLoginAt = getSyncedWorldNowMs(), dọn sạch bộ nhớ RAM + xóa sạch key localStorage cũ (dtdl_chat_v1), chỉ truy vấn & hiển thị tin tạo từ mốc sessionLoginAt trở đi (created_at >= sessionLoginAt) — tuyệt đối không xóa dữ liệu DB của người chơi khác",
+    "Hệ thống Tin Nhắn Cá Nhân 1-1 (A ↔ B) lưu giữ vĩnh viễn (js/services/privateChatService.js, js/systems/chatUI.js, js/services/realtimeMultiplayer.js, game.html): thêm tab 'Riêng' (có chấm đỏ #chatDmDot báo tin chưa đọc) ở Mini-Chat và tab '💌 Cá Nhân' ở Chat Toàn Trang (bấm thẳng tên người chơi trong Chat Thế Giới / Bạn Bè / Gần Đây hoặc nhập ID), giao nhận tức thì <200ms qua Realtime Broadcast ('private_dm') và lưu giữ 100% qua F5/đăng xuất trên Supabase Cloud",
+    "SQL Migration 009 (database/migration_009_private_messages_and_wave_dedup.sql): tạo bảng public.private_messages (RLS deny-all + REVOKE ALL chống người lạ đọc lén), chỉ mục cặp (LEAST, GREATEST, created_at DESC), 4 RPC SECURITY DEFINER (rpc_private_chat_send/list_threads/get_history/mark_read) và bảng dungeon_announce_waves chống spam nhiều client"
   ],
-  "updatedAt": "2026-12-24T21:10:00+07:00",
+  "updatedAt": "2026-12-24T21:25:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",

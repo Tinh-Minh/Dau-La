@@ -1,6 +1,10 @@
+// Collapsible World Chat HUD + Full-Page Chat (Thế Giới / Mua Bán / Hệ Thống / Cá Nhân 1-1)
+// - Public / Trade / System channels are session-only (clean on every login / F5).
+// - Private 1-1 DM channel (A <-> B) persists permanently on Supabase Cloud with live unread badge!
+
 import { findAnyFurnaceHolder, detachFurnaceOwnership } from './companionAlchemy.js';
-// Collapsible World Chat HUD + Full-Page Chat (Thế Giới / Mua Bán / Hệ Thống) with clickable Item Trade Cards
 import { chatService } from '../services/chatService.js';
+import { privateChatService } from '../services/privateChatService.js';
 import { marketService } from '../services/marketService.js';
 import { MAX_BAG, ITEM_COLORS, getMarketPrice, addItemToBag, syncFurnaceOwnershipOnReceive } from '../config/items.js';
 import { audio } from '../core/audio.js';
@@ -9,17 +13,39 @@ import { openPage, showToast, getPageNavToken, bumpPageNavToken } from '../core/
 let activeFullChatRefresh = null;
 
 function escapeHtml(s) {
-  return (s || '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  return String(s || '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 }
 
-export function openFullChatPage(G, initialChannel = 'world') {
-  if (!G || !G.P || G.D) return;
-  let activeChannel = ['world', 'trade', 'system'].includes(initialChannel) ? initialChannel : 'world';
-  let searchQ = '';
+function collectCandidatePartners(G) {
+  const selfId = String(G?.user?.id || '').toLowerCase();
+  const map = new Map(); // lowerId -> { id, name, source }
+  for (const th of privateChatService.listThreads()) {
+    const k = String(th.partnerId || '').toLowerCase();
+    if (!k || k === selfId) continue;
+    map.set(k, { id: th.partnerId, name: th.partnerName, source: 'Đã nhắn', unread: th.unreadCount, lastContent: th.lastContent });
+  }
+  for (const fr of (G?.P?.friends || [])) {
+    const k = String(fr.id || '').toLowerCase();
+    if (!k || k === selfId || map.has(k)) continue;
+    map.set(k, { id: fr.id, name: fr.name || fr.id, source: 'Bạn bè', unread: 0 });
+  }
+  for (const rp of (G?.remotePlayers?.values() || [])) {
+    const k = String(rp.id || '').toLowerCase();
+    if (!k || k === selfId || map.has(k)) continue;
+    map.set(k, { id: rp.id, name: rp.name || rp.id, source: 'Gần đây', unread: 0 });
+  }
+  return [...map.values()];
+}
 
+export function openFullChatPage(G, initialChannel = 'world', initialPartner = null) {
+  if (!G || !G.P || G.D) return;
+  let activeChannel = ['world', 'trade', 'system', 'private'].includes(initialChannel) ? initialChannel : 'world';
+  let activePartnerId = initialPartner?.id || '';
+  let activePartnerName = initialPartner?.name || '';
+  let searchQ = '';
   let lastFullFeedSig = '';
 
-  const buildFeedHtml = (msgs, uid) => {
+  const buildPublicFeedHtml = (msgs, uid) => {
     const q = searchQ.toLowerCase();
     const filtered = q
       ? msgs.filter((m) =>
@@ -31,7 +57,7 @@ export function openFullChatPage(G, initialChannel = 'world') {
     if (!filtered.length) {
       return {
         sig: `${activeChannel}|${q}|0`,
-        html: `<div class="ui-inspector-empty">Chưa có tin nhắn nào${q ? ` khớp "${escapeHtml(searchQ)}"` : ''}.</div>`,
+        html: `<div class="ui-inspector-empty">Chưa có tin nhắn nào trong phiên hiện tại${q ? ` khớp "${escapeHtml(searchQ)}"` : ''}.</div>`,
       };
     }
     const tail = filtered.slice(-80);
@@ -54,13 +80,45 @@ export function openFullChatPage(G, initialChannel = 'world') {
         </div>`;
       }
       const cls = m.channel === 'system' ? 'sys' : m.channel === 'trade' ? 'trd' : '';
+      const canDm = m.senderId && m.senderId !== uid && m.senderId !== 'system' && m.senderId !== 'guest';
+      const senderBtn = canDm
+        ? `<button type="button" data-dm-pick-id="${escapeHtml(m.senderId)}" data-dm-pick-name="${escapeHtml(m.sender)}" title="Nhắn tin riêng 1-1" style="background:none;border:none;padding:0;cursor:pointer;font-weight:800;color:#7C1D12;text-decoration:underline">${escapeHtml(m.sender)} 💌</button>`
+        : `<b style="color:${m.channel === 'system' ? '#7C1D12' : m.channel === 'trade' ? '#104B8C' : '#3B1E06'}">${escapeHtml(m.sender)}</b>`;
       return `<div class="ui-chat-msg ${cls}" data-msgid="${escapeHtml(m.id || '')}">
-        <div style="display:flex;justify-content:space-between;gap:8px;font-size:11px;color:#524331;margin-bottom:2px">
-          <b style="color:${m.channel === 'system' ? '#7C1D12' : m.channel === 'trade' ? '#104B8C' : '#3B1E06'}">${escapeHtml(m.sender)}</b>
+        <div style="display:flex;justify-content:space-between;gap:8px;font-size:11px;color:#4D391F;margin-bottom:2px">
+          ${senderBtn}
           <span>[${tStr}]</span>
         </div>
-        <div style="font-size:13px;line-height:1.45">${escapeHtml(m.text)}</div>
+        <div style="font-size:13px;line-height:1.45;color:#1D1409">${escapeHtml(m.text)}</div>
         ${cardHtml}
+      </div>`;
+    }).join('');
+    return { sig, html };
+  };
+
+  const buildPrivateFeedHtml = (msgs, uid) => {
+    if (!activePartnerId) {
+      return {
+        sig: 'dm|none',
+        html: `<div class="ui-inspector-empty">Chọn một đạo hữu bên phải (hoặc nhập ID/Tên) để trò chuyện riêng 1-1. Lịch sử cá nhân được lưu giữ vĩnh viễn!</div>`,
+      };
+    }
+    if (!msgs.length) {
+      return {
+        sig: `dm|${activePartnerId}|0`,
+        html: `<div class="ui-inspector-empty">Chưa có tin nhắn riêng nào với <b>${escapeHtml(activePartnerName || activePartnerId)}</b>. Hãy gửi lời chào đầu tiên!</div>`,
+      };
+    }
+    const sig = `dm|${activePartnerId}|${msgs.length}|${msgs[msgs.length - 1]?.id || ''}`;
+    const html = msgs.map((m) => {
+      const isMine = String(m.senderId).toLowerCase() === String(uid).toLowerCase();
+      const tStr = new Date(m.ts).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+      return `<div class="ui-chat-msg" data-dmid="${escapeHtml(m.id)}" style="background:${isMine ? '#F7ECC2' : '#FFFDF4'};border-left:3px solid ${isMine ? '#7A4E12' : '#104B8C'}">
+        <div style="display:flex;justify-content:space-between;gap:8px;font-size:11px;color:#4D391F;margin-bottom:2px">
+          <b style="color:${isMine ? '#7C1D12' : '#104B8C'}">${isMine ? 'Bạn' : escapeHtml(m.senderName)}</b>
+          <span>[${tStr}]</span>
+        </div>
+        <div style="font-size:13px;line-height:1.45;color:#1D1409">${escapeHtml(m.content)}</div>
       </div>`;
     }).join('');
     return { sig, html };
@@ -68,67 +126,129 @@ export function openFullChatPage(G, initialChannel = 'world') {
 
   const render = async () => {
     const navTok = bumpPageNavToken();
-    const msgs = await chatService.getMessages(activeChannel);
-    if (getPageNavToken() !== navTok) return;
     const uid = G.user && G.user.id ? G.user.id : '';
-    const built = buildFeedHtml(msgs, uid);
-    lastFullFeedSig = built.sig;
-    const feedHtml = built.html;
+    const unreadTotal = privateChatService.getUnreadCount();
 
-    const attachHtml = !G.P.bag.length
-      ? `<div class="ui-inspector-empty">Túi đồ đang trống — không có vật phẩm để rao bán.</div>`
-      : G.P.bag.map((it, i) => {
-          const ref = getMarketPrice(it) * (it.stack || 1);
-          const col = ITEM_COLORS[it.t || 0] || '#3B3328';
-          return `<div class="ui-city-item" style="border-left:3px solid ${col}">
-            <div class="ui-city-info">
-              <div class="ui-city-name" style="color:${col}">${escapeHtml(it.n)}${it.enh ? ` +${it.enh}` : ''}${(it.stack || 1) > 1 ? ` ×${it.stack}` : ''}</div>
-              <div class="ui-city-sub">TT gợi ý: ${ref} LT</div>
+    let bodyHtml = '';
+    if (activeChannel === 'private') {
+      const candidates = collectCandidatePartners(G);
+      if (!activePartnerId && candidates.length > 0) {
+        activePartnerId = candidates[0].id;
+        activePartnerName = candidates[0].name;
+      }
+      const dmMsgs = activePartnerId ? await privateChatService.getHistory(G, activePartnerId) : [];
+      if (getPageNavToken() !== navTok) return;
+      if (activePartnerId) await privateChatService.markRead(G, activePartnerId);
+      const built = buildPrivateFeedHtml(dmMsgs, uid);
+      lastFullFeedSig = built.sig;
+
+      const threadsHtml = candidates.length
+        ? candidates.map((c) => {
+            const act = String(c.id).toLowerCase() === String(activePartnerId).toLowerCase();
+            return `<div class="ui-city-item" style="cursor:pointer;background:${act ? '#F5E5A4' : '#FFFDF4'};border-left:3px solid ${act ? '#7A4E12' : '#C29F52'}" data-dm-select-id="${escapeHtml(c.id)}" data-dm-select-name="${escapeHtml(c.name)}">
+              <div class="ui-city-info">
+                <div class="ui-city-name" style="color:#3B1E06">${escapeHtml(c.name)} ${c.unread > 0 ? `<span style="padding:1px 6px;border-radius:10px;background:#A31616;color:#FFFFFF;font-size:10px">${c.unread}</span>` : ''}</div>
+                <div class="ui-city-sub" style="color:#4D391F">${escapeHtml(c.lastContent || c.source)}</div>
+              </div>
+              <button type="button" class="ui-btn ui-btn-xs ${act ? 'ui-btn-gold' : 'ui-btn-sec'}" data-dm-pick-id="${escapeHtml(c.id)}" data-dm-pick-name="${escapeHtml(c.name)}">Nhắn</button>
+            </div>`;
+          }).join('')
+        : `<div class="ui-inspector-empty">Chưa có cuộc trò chuyện riêng nào. Hãy bấm vào tên người chơi ở Chat Thế Giới hoặc nhập mã/tên người chơi ở trên!</div>`;
+
+      bodyHtml = `
+        <div class="ui-grid-2-wide">
+          <section class="ui-panel" style="min-height:0">
+            <div class="ui-panel-title" style="margin-bottom:4px">
+              💌 Hội Thoại 1-1: ${activePartnerId ? `<b style="color:#7C1D12">${escapeHtml(activePartnerName || activePartnerId)}</b>` : 'Chưa chọn người nhận'}
+              <span style="font-size:11px;font-weight:600;color:#146630;margin-left:8px">☁️ Lưu giữ vĩnh viễn</span>
             </div>
-            <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">
-              <input type="number" min="1" value="${ref}" id="fc_p_${i}" class="ui-input" style="width:72px;padding:4px 6px;font-size:12px;text-align:right">
-              <button type="button" data-fpostitem="${i}" class="ui-btn ui-btn-xs ui-btn-jade">Rao</button>
+            <div id="fcFeed" class="ui-chat-feed" style="flex:1;min-height:0">${built.html}</div>
+            <div class="ui-chat-composer">
+              <input id="fcDmInput" class="ui-input" maxlength="240" placeholder="${activePartnerId ? `Nhắn riêng cho ${escapeHtml(activePartnerName || activePartnerId)}...` : 'Hãy chọn người nhận bên phải trước...'}" ${activePartnerId ? '' : 'disabled'} style="flex:1">
+              <button type="button" data-act="fc_dm_send" class="ui-btn ui-btn-gold" ${activePartnerId ? '' : 'disabled'}>Gửi Riêng</button>
             </div>
-          </div>`;
-        }).join('');
+          </section>
 
-    const bodyHtml = `
-      <div class="ui-grid-2-wide">
-        <section class="ui-panel" style="min-height:0">
-          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-            <input id="fcSearch" class="ui-input" placeholder="Tìm tin nhắn, người gửi hoặc tên vật phẩm..." value="${escapeHtml(searchQ)}" style="flex:1;min-width:160px">
-            <button type="button" data-act="fc_search" class="ui-btn ui-btn-xs ui-btn-gold">Tìm</button>
-            ${searchQ ? '<button type="button" data-act="fc_clear" class="ui-btn ui-btn-xs ui-btn-sec">Xóa lọc</button>' : ''}
-          </div>
-          <div id="fcFeed" class="ui-chat-feed" style="flex:1;min-height:0">${feedHtml}</div>
-          <div class="ui-chat-composer">
-            <input id="fcInput" class="ui-input" maxlength="140" placeholder="${activeChannel === 'system' ? 'Kênh Hệ Thống chỉ đọc — gửi tin sẽ đăng sang Thế Giới...' : 'Nhập tin nhắn gửi kênh hiện tại...'}" style="flex:1">
-            <button type="button" data-act="fc_send" class="ui-btn ui-btn-gold">Gửi</button>
-          </div>
-        </section>
+          <section class="ui-panel" style="min-height:0">
+            <div class="ui-panel-title">👥 Hội Thoại & Bạn Bè (${candidates.length})</div>
+            <div style="display:flex;gap:6px;margin-bottom:8px">
+              <input id="fcNewDmPartner" class="ui-input" placeholder="Nhập ID tài khoản / tên..." style="flex:1;font-size:12px">
+              <button type="button" data-act="fc_dm_start" class="ui-btn ui-btn-xs ui-btn-jade">Mở</button>
+            </div>
+            <div class="ui-scroll" style="display:flex;flex-direction:column;gap:7px">
+              ${threadsHtml}
+            </div>
+          </section>
+        </div>
+      `;
+    } else {
+      const msgs = await chatService.getMessages(activeChannel);
+      if (getPageNavToken() !== navTok) return;
+      const built = buildPublicFeedHtml(msgs, uid);
+      lastFullFeedSig = built.sig;
 
-        <section class="ui-panel" style="min-height:0">
-          <div class="ui-panel-title">🎒 Đính Kèm & Rao Bán Từ Túi (${G.P.bag.length})</div>
-          <div style="font-size:11.5px;color:#524331;margin-bottom:4px">
-            Rao vật phẩm trực tiếp thành thẻ <b>Mua ngay</b> trên kênh Mua Bán & đồng bộ lên Chợ Liên Tài Khoản.
-          </div>
-          <div class="ui-scroll" style="display:flex;flex-direction:column;gap:8px">
-            ${attachHtml}
-          </div>
-        </section>
-      </div>
-    `;
+      const attachHtml = !G.P.bag.length
+        ? `<div class="ui-inspector-empty">Túi đồ đang trống — không có vật phẩm để rao bán.</div>`
+        : G.P.bag.map((it, i) => {
+            const ref = getMarketPrice(it) * (it.stack || 1);
+            const col = ITEM_COLORS[it.t || 0] || '#3B3328';
+            return `<div class="ui-city-item" style="border-left:3px solid ${col}">
+              <div class="ui-city-info">
+                <div class="ui-city-name" style="color:${col}">${escapeHtml(it.n)}${it.enh ? ` +${it.enh}` : ''}${(it.stack || 1) > 1 ? ` ×${it.stack}` : ''}</div>
+                <div class="ui-city-sub">TT gợi ý: ${ref} LT</div>
+              </div>
+              <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">
+                <input type="number" min="1" value="${ref}" id="fc_p_${i}" class="ui-input" style="width:72px;padding:4px 6px;font-size:12px;text-align:right">
+                <button type="button" data-fpostitem="${i}" class="ui-btn ui-btn-xs ui-btn-jade">Rao</button>
+              </div>
+            </div>`;
+          }).join('');
+
+      bodyHtml = `
+        <div class="ui-grid-2-wide">
+          <section class="ui-panel" style="min-height:0">
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <input id="fcSearch" class="ui-input" placeholder="Tìm tin nhắn trong phiên..." value="${escapeHtml(searchQ)}" style="flex:1;min-width:160px">
+              <button type="button" data-act="fc_search" class="ui-btn ui-btn-xs ui-btn-gold">Tìm</button>
+              ${searchQ ? '<button type="button" data-act="fc_clear" class="ui-btn ui-btn-xs ui-btn-sec">Xóa lọc</button>' : ''}
+            </div>
+            <div id="fcFeed" class="ui-chat-feed" style="flex:1;min-height:0">${built.html}</div>
+            <div class="ui-chat-composer">
+              <input id="fcInput" class="ui-input" maxlength="140" placeholder="${activeChannel === 'system' ? 'Kênh Hệ Thống chỉ đọc — gửi tin sẽ đăng sang Thế Giới...' : 'Nhập tin nhắn gửi kênh hiện tại...'}" style="flex:1">
+              <button type="button" data-act="fc_send" class="ui-btn ui-btn-gold">Gửi</button>
+            </div>
+          </section>
+
+          <section class="ui-panel" style="min-height:0">
+            <div class="ui-panel-title">🎒 Đính Kèm & Rao Bán Từ Túi (${G.P.bag.length})</div>
+            <div style="font-size:11.5px;color:#4D391F;margin-bottom:4px">
+              Tin công khai tự làm sạch mỗi lần đăng nhập lại · Bấm vào tên người chơi để nhắn <b>Cá Nhân 1-1</b> (lưu vĩnh viễn).
+            </div>
+            <div class="ui-scroll" style="display:flex;flex-direction:column;gap:8px">
+              ${attachHtml}
+            </div>
+          </section>
+        </div>
+      `;
+    }
 
     openPage(G, {
       id: 'full_chat',
       icon: '💬',
-      title: 'Kênh Chat Đại Lục',
-      subtitle: activeChannel === 'world' ? 'Kênh Thế Giới — Giao lưu tu sĩ toàn đại lục' : activeChannel === 'trade' ? 'Kênh Mua Bán — Thẻ vật phẩm mua trực tiếp' : 'Kênh Hệ Thống — Thông báo Độ Kiếp & Thiên Cơ',
+      title: 'Kênh Chat Đại Lục & Tin Nhắn Cá Nhân',
+      subtitle: activeChannel === 'private'
+        ? 'Tin Nhắn Cá Nhân (1-1) — Lưu giữ vĩnh viễn giữa 2 người chơi'
+        : activeChannel === 'world'
+          ? 'Kênh Thế Giới — Chỉ hiện tin trong phiên chơi hiện tại'
+          : activeChannel === 'trade'
+            ? 'Kênh Mua Bán — Thẻ vật phẩm mua trực tiếp'
+            : 'Kênh Hệ Thống — Thông báo trong phiên chơi hiện tại',
       theme: 'ink',
       tabs: [
         { id: 'world', icon: '🌍', label: 'Thế Giới' },
         { id: 'trade', icon: '💰', label: 'Mua Bán' },
         { id: 'system', icon: '📢', label: 'Hệ Thống' },
+        { id: 'private', icon: '💌', label: unreadTotal > 0 ? `Cá Nhân (${unreadTotal})` : 'Cá Nhân' },
       ],
       activeTab: activeChannel,
       onTab: (tabId) => {
@@ -139,20 +259,30 @@ export function openFullChatPage(G, initialChannel = 'world') {
         activeFullChatRefresh = null;
       },
       bodyHtml,
-      footerLeftHtml: `<span class="ui-hk-hint">Nhấn <b>Enter</b> để gửi nhanh · Tự động đồng bộ với khung Chat mini</span>`,
+      footerLeftHtml: `<span class="ui-hk-hint">Nhấn <b>Enter</b> để gửi nhanh · Kênh công khai tự sạch khi vào lại, <b>Cá Nhân 1-1</b> lưu vĩnh viễn</span>`,
       footerRightHtml: `<button type="button" class="ui-btn ui-btn-sec" data-page-close="1">Đóng (ESC)</button>`,
       onMount: (pageEl) => {
         const feedEl = pageEl.querySelector('#fcFeed');
         if (feedEl) feedEl.scrollTop = feedEl.scrollHeight;
-        // Patch ONLY #fcFeed in-place on realtime/polling updates so user typing in #fcInput is never disrupted!
+
         activeFullChatRefresh = async (useSnapshotOnly = false) => {
           const liveFeed = pageEl.querySelector('#fcFeed');
           if (!liveFeed) return;
+          const uidNow = G.user ? G.user.id : '';
+          if (activeChannel === 'private') {
+            if (!activePartnerId) return;
+            const dmMsgs = await privateChatService.getHistory(G, activePartnerId);
+            const built = buildPrivateFeedHtml(dmMsgs, uidNow);
+            if (built.sig === lastFullFeedSig) return;
+            lastFullFeedSig = built.sig;
+            liveFeed.innerHTML = built.html;
+            liveFeed.scrollTop = liveFeed.scrollHeight;
+            return;
+          }
           const msgs = useSnapshotOnly && typeof chatService.getSnapshot === 'function'
             ? chatService.getSnapshot(activeChannel)
             : await chatService.getMessages(activeChannel);
-          const uid = G.user ? G.user.id : 'guest_offline';
-          const built = buildFeedHtml(msgs, uid);
+          const built = buildPublicFeedHtml(msgs, uidNow);
           if (built.sig === lastFullFeedSig) return;
           lastFullFeedSig = built.sig;
           liveFeed.innerHTML = built.html;
@@ -164,7 +294,7 @@ export function openFullChatPage(G, initialChannel = 'world') {
           if (!inp) return;
           const text = inp.value.trim();
           if (!text) return;
-          const myUid = G.user ? G.user.id : 'guest_offline';
+          const myUid = G.user ? G.user.id : '';
           const myName = G.P.name || (G.user ? G.user.displayName : 'Tu Sĩ');
           const ch = activeChannel === 'system' ? 'world' : activeChannel;
           const postRes = await chatService.postMessage({ channel: ch, senderId: myUid, sender: myName, text });
@@ -178,11 +308,37 @@ export function openFullChatPage(G, initialChannel = 'world') {
           else render();
         };
 
+        const sendDm = async () => {
+          const inp = pageEl.querySelector('#fcDmInput');
+          if (!inp || !activePartnerId) return;
+          const content = inp.value.trim();
+          if (!content) return;
+          const res = await privateChatService.sendMessage(G, {
+            receiverUserId: activePartnerId,
+            receiverName: activePartnerName || activePartnerId,
+            content,
+          });
+          if (!res.ok) {
+            showToast(`⚠ ${res.error || 'Không gửi được tin nhắn riêng.'}`, 'error', 3000);
+            return;
+          }
+          inp.value = '';
+          if (G.refreshChat) G.refreshChat(true);
+          render();
+        };
+
         const inpEl = pageEl.querySelector('#fcInput');
         if (inpEl) {
           inpEl.addEventListener('keydown', (e) => {
             e.stopPropagation();
             if (e.key === 'Enter') { e.preventDefault(); sendFull(); }
+          });
+        }
+        const dmInpEl = pageEl.querySelector('#fcDmInput');
+        if (dmInpEl) {
+          dmInpEl.addEventListener('keydown', (e) => {
+            e.stopPropagation();
+            if (e.key === 'Enter') { e.preventDefault(); sendDm(); }
           });
         }
         const srchEl = pageEl.querySelector('#fcSearch');
@@ -202,6 +358,25 @@ export function openFullChatPage(G, initialChannel = 'world') {
           if (!b || b.dataset.uiClose || b.dataset.uiBack || b.dataset.uitab || b.dataset.pageClose) return;
           audio.playUI();
 
+          if (b.dataset.dmPickId) {
+            activePartnerId = b.dataset.dmPickId;
+            activePartnerName = b.dataset.dmPickName || b.dataset.dmPickId;
+            activeChannel = 'private';
+            render();
+            return;
+          }
+          if (b.dataset.act === 'fc_dm_start') {
+            const raw = (pageEl.querySelector('#fcNewDmPartner')?.value || '').trim();
+            if (!raw) return;
+            activePartnerId = raw;
+            activePartnerName = raw;
+            render();
+            return;
+          }
+          if (b.dataset.act === 'fc_dm_send') {
+            await sendDm();
+            return;
+          }
           if (b.dataset.act === 'fc_send') {
             await sendFull();
             return;
@@ -228,14 +403,12 @@ export function openFullChatPage(G, initialChannel = 'world') {
               }
             }
             const price = Math.max(1, parseInt(pageEl.querySelector(`#fc_p_${idx}`)?.value, 10) || getMarketPrice(it));
-            const myUid = G.user ? G.user.id : 'guest_offline';
+            const myUid = G.user ? G.user.id : '';
             const myName = G.P.name || (G.user ? G.user.displayName : 'Tu Sĩ');
             const res = await marketService.createListing({ sellerId: myUid, sellerName: myName, item: it, price });
             if (!res.ok) { showToast(`⚠ ${res.error}`, 'error', 3200); return; }
             G.P.bag.splice(idx, 1);
-            if (it.kind === 'furnace' && it.furnaceId) {
-              detachFurnaceOwnership(G.P, it.furnaceId);
-            }
+            if (it.kind === 'furnace' && it.furnaceId) detachFurnaceOwnership(G.P, it.furnaceId);
             activeChannel = 'trade';
             await chatService.postMessage({
               channel: 'trade',
@@ -252,10 +425,10 @@ export function openFullChatPage(G, initialChannel = 'world') {
           }
           if (b.dataset.fchatbuy) {
             if (G.P.bag.length >= MAX_BAG) {
-              showToast(`⚠ Túi đồ đã đầy (${G.P.bag.length}/${MAX_BAG})! Hãy dọn bớt chỗ trước khi mua.`, 'error', 3500);
+              showToast(`⚠ Túi đồ đã đầy (${G.P.bag.length}/${MAX_BAG})!`, 'error', 3500);
               return;
             }
-            const myUid = G.user ? G.user.id : 'guest_offline';
+            const myUid = G.user ? G.user.id : '';
             const myName = G.P.name || (G.user ? G.user.displayName : 'Tu Sĩ');
             const res = await marketService.buyListing({ listingId: b.dataset.fchatbuy, buyerId: myUid, buyerName: myName, buyerGold: G.P.gold });
             if (!res.ok) { showToast(`⚠ ${res.error}`, 'error', 3500); return; }
@@ -283,17 +456,57 @@ export function initWorldChatUI(G) {
   const box = document.getElementById('worldChat');
   if (!box) return;
 
-  let activeChannel = 'world'; // 'world' | 'trade' | 'system'
+  let activeChannel = 'world'; // 'world' | 'trade' | 'system' | 'private'
+  let miniPartnerId = '';
+  let miniPartnerName = '';
   let collapsed = false;
   let attachOpen = false;
 
   const listEl = box.querySelector('#chatMessages');
   const inpEl = box.querySelector('#chatInput');
   const attachBox = box.querySelector('#chatAttachBox');
+  const dmDot = box.querySelector('#chatDmDot');
 
   let lastRenderedSig = '';
 
+  function syncDmUnreadDot() {
+    if (!dmDot) return;
+    const cnt = privateChatService.getUnreadCount();
+    dmDot.style.display = cnt > 0 ? 'inline-block' : 'none';
+  }
+
   async function renderMessages(useSnapshotOnly = false) {
+    syncDmUnreadDot();
+    const uid = G.user ? G.user.id : '';
+
+    if (activeChannel === 'private') {
+      const threads = privateChatService.listThreads();
+      if (!miniPartnerId && threads.length > 0) {
+        miniPartnerId = threads[0].partnerId;
+        miniPartnerName = threads[0].partnerName;
+      }
+      const msgs = miniPartnerId ? await privateChatService.getHistory(G, miniPartnerId) : [];
+      if (miniPartnerId) await privateChatService.markRead(G, miniPartnerId);
+      syncDmUnreadDot();
+      const tail = msgs.slice(-20);
+      const sig = `private|${miniPartnerId}|${tail.length}|${tail[tail.length - 1]?.id || ''}`;
+      if (sig === lastRenderedSig) return;
+      lastRenderedSig = sig;
+      if (!miniPartnerId) {
+        listEl.innerHTML = `<div class="chat-line" style="color:#ffe082">💌 Chưa có tin nhắn riêng. Bấm ⤢ để chọn người nhắn hoặc bấm tên người chơi ở kênh Thế Giới!</div>`;
+      } else {
+        const hdr = `<div class="chat-line" style="color:#ffd54f;border-bottom:1px solid rgba(255,213,79,0.28);padding-bottom:3px;margin-bottom:3px">💌 Riêng với <b>${escapeHtml(miniPartnerName || miniPartnerId)}</b> <button type="button" data-open-dm-full="1" class="btn-mini" style="float:right">Đổi người</button></div>`;
+        const rows = tail.map((m) => {
+          const isMine = String(m.senderId).toLowerCase() === String(uid).toLowerCase();
+          const tStr = new Date(m.ts).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+          return `<div class="chat-line" data-dmid="${escapeHtml(m.id)}"><span class="ct">[${tStr}]</span> <b style="color:${isMine ? '#ffd54f' : '#80deea'}">${isMine ? 'Bạn' : escapeHtml(m.senderName)}:</b> ${escapeHtml(m.content)}</div>`;
+        }).join('');
+        listEl.innerHTML = hdr + (rows || '<div class="chat-line" style="color:#cbbba0">Hãy nhắn tin riêng...</div>');
+      }
+      listEl.scrollTop = listEl.scrollHeight;
+      return;
+    }
+
     const msgs = useSnapshotOnly && typeof chatService.getSnapshot === 'function'
       ? chatService.getSnapshot(activeChannel)
       : await chatService.getMessages(activeChannel);
@@ -301,7 +514,10 @@ export function initWorldChatUI(G) {
     const sig = `${activeChannel}|${tail.length}|${tail[tail.length - 1]?.id || ''}`;
     if (sig === lastRenderedSig) return;
     lastRenderedSig = sig;
-    const uid = G.user ? G.user.id : 'guest_offline';
+    if (!tail.length) {
+      listEl.innerHTML = `<div class="chat-line" style="color:#cbbba0;font-style:italic">Chưa có tin nhắn mới trong phiên này.</div>`;
+      return;
+    }
     listEl.innerHTML = tail.map((m) => {
       const tStr = new Date(m.ts).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
       let cardHtml = '';
@@ -316,7 +532,11 @@ export function initWorldChatUI(G) {
         </div>`;
       }
       const cls = m.channel === 'system' ? 'chat-sys' : m.channel === 'trade' ? 'chat-trd' : '';
-      return `<div class="chat-line ${cls}" data-msgid="${escapeHtml(m.id || '')}"><span class="ct">[${tStr}]</span> <b>${escapeHtml(m.sender)}:</b> ${escapeHtml(m.text)}${cardHtml}</div>`;
+      const canDm = m.senderId && m.senderId !== uid && m.senderId !== 'system' && m.senderId !== 'guest';
+      const senderEl = canDm
+        ? `<button type="button" data-mini-dm-id="${escapeHtml(m.senderId)}" data-mini-dm-name="${escapeHtml(m.sender)}" style="background:none;border:none;padding:0;color:#ffe082;font-weight:800;cursor:pointer;text-decoration:underline">${escapeHtml(m.sender)}:</button>`
+        : `<b>${escapeHtml(m.sender)}:</b>`;
+      return `<div class="chat-line ${cls}" data-msgid="${escapeHtml(m.id || '')}"><span class="ct">[${tStr}]</span> ${senderEl} ${escapeHtml(m.text)}${cardHtml}</div>`;
     }).join('');
     listEl.scrollTop = listEl.scrollHeight;
   }
@@ -344,9 +564,18 @@ export function initWorldChatUI(G) {
   box.addEventListener('click', async (ev) => {
     const b = ev.target.closest('button');
     if (!b) return;
-    if (b.id === 'chatExpandBtn') {
+    if (b.id === 'chatExpandBtn' || b.dataset.openDmFull) {
       audio.playUI();
-      openFullChatPage(G, activeChannel);
+      openFullChatPage(G, b.dataset.openDmFull ? 'private' : activeChannel, miniPartnerId ? { id: miniPartnerId, name: miniPartnerName } : null);
+      return;
+    }
+    if (b.dataset.miniDmId) {
+      audio.playUI();
+      miniPartnerId = b.dataset.miniDmId;
+      miniPartnerName = b.dataset.miniDmName || b.dataset.miniDmId;
+      activeChannel = 'private';
+      box.querySelectorAll('[data-ch]').forEach((x) => x.classList.toggle('active', x.dataset.ch === 'private'));
+      renderMessages(true);
       return;
     }
     if (b.id === 'chatToggleBtn') {
@@ -376,7 +605,7 @@ export function initWorldChatUI(G) {
       const it = G.P.bag[idx];
       if (!it) return;
       const price = Math.max(1, parseInt(document.getElementById(`ca_p_${idx}`)?.value, 10) || getMarketPrice(it));
-      const uid = G.user ? G.user.id : 'guest_offline';
+      const uid = G.user ? G.user.id : '';
       if (it.kind === 'furnace' && it.furnaceId) {
         const holder = findAnyFurnaceHolder(G.P, it.furnaceId);
         if (holder) {
@@ -388,9 +617,7 @@ export function initWorldChatUI(G) {
       const res = await marketService.createListing({ sellerId: uid, sellerName: myName, item: it, price });
       if (!res.ok) return;
       G.P.bag.splice(idx, 1);
-      if (it.kind === 'furnace' && it.furnaceId) {
-        detachFurnaceOwnership(G.P, it.furnaceId);
-      }
+      if (it.kind === 'furnace' && it.furnaceId) detachFurnaceOwnership(G.P, it.furnaceId);
       activeChannel = 'trade';
       box.querySelectorAll('[data-ch]').forEach((x) => x.classList.toggle('active', x.dataset.ch === 'trade'));
       await chatService.postMessage({
@@ -408,16 +635,13 @@ export function initWorldChatUI(G) {
     }
     if (b.dataset.chatbuy && G.P) {
       if (G.P.bag.length >= MAX_BAG) {
-        G.say(`⚠ Túi đồ đã đầy (${G.P.bag.length}/${MAX_BAG})! Hãy dọn bớt chỗ trước khi mua.`, 3.5);
+        G.say(`⚠ Túi đồ đã đầy (${G.P.bag.length}/${MAX_BAG})!`, 3.5);
         return;
       }
-      const uid = G.user ? G.user.id : 'guest_offline';
+      const uid = G.user ? G.user.id : '';
       const myName = G.P.name || (G.user ? G.user.displayName : 'Tu Sĩ');
       const res = await marketService.buyListing({ listingId: b.dataset.chatbuy, buyerId: uid, buyerName: myName, buyerGold: G.P.gold });
-      if (!res.ok) {
-        G.say(`⚠ ${res.error}`, 3.5);
-        return;
-      }
+      if (!res.ok) { G.say(`⚠ ${res.error}`, 3.5); return; }
       if (res.serverGold != null) G.P.gold = Number(res.serverGold);
       else G.P.gold -= res.price;
       if (!addItemToBag(G.P, res.item)) G.P.bag.push(res.item);
@@ -433,7 +657,22 @@ export function initWorldChatUI(G) {
     if (!G.P || !inpEl) return;
     const text = inpEl.value.trim();
     if (!text) return;
-    const uid = G.user ? G.user.id : 'guest_offline';
+    if (activeChannel === 'private') {
+      if (!miniPartnerId) {
+        openFullChatPage(G, 'private');
+        return;
+      }
+      const r = await privateChatService.sendMessage(G, {
+        receiverUserId: miniPartnerId,
+        receiverName: miniPartnerName || miniPartnerId,
+        content: text,
+      });
+      if (!r.ok) { G.say?.(`⚠ ${r.error}`, 3); return; }
+      inpEl.value = '';
+      G.refreshChat(true);
+      return;
+    }
+    const uid = G.user ? G.user.id : '';
     const myName = G.P.name || (G.user ? G.user.displayName : 'Tu Sĩ');
     const ch = activeChannel === 'system' ? 'world' : activeChannel;
     const postRes = await chatService.postMessage({ channel: ch, senderId: uid, sender: myName, text });
@@ -452,7 +691,8 @@ export function initWorldChatUI(G) {
     });
   }
 
-  G.openFullChat = (ch) => openFullChatPage(G, ch || activeChannel);
+  G.openFullChat = (ch, partner = null) => openFullChatPage(G, ch || activeChannel, partner);
+  G.openPrivateChatWith = (partnerId, partnerName) => openFullChatPage(G, 'private', { id: partnerId, name: partnerName });
   G.refreshChat = (fromRealtimePush = false) => {
     renderMessages(Boolean(fromRealtimePush));
     if (typeof activeFullChatRefresh === 'function') {
@@ -460,28 +700,32 @@ export function initWorldChatUI(G) {
     }
   };
 
-  // Subscribe to instant Realtime push events (postgres_changes + WebSocket broadcast)
   if (typeof chatService.subscribe === 'function') {
     chatService.subscribe(() => {
+      lastRenderedSig = '';
       renderMessages(true);
-      if (typeof activeFullChatRefresh === 'function') {
-        activeFullChatRefresh(true);
+      if (typeof activeFullChatRefresh === 'function') activeFullChatRefresh(true);
+    });
+  }
+  if (typeof privateChatService.subscribe === 'function') {
+    privateChatService.subscribe(() => {
+      syncDmUnreadDot();
+      if (activeChannel === 'private') {
+        lastRenderedSig = '';
+        renderMessages(true);
       }
+      if (typeof activeFullChatRefresh === 'function') activeFullChatRefresh(true);
     });
   }
 
-  // Smart polling fallback every 3.5s (only updates DOM when a brand-new message ID arrives — zero flicker!)
   if (typeof setInterval !== 'undefined') {
     setInterval(() => {
       if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-      renderMessages(false).catch(() => {});
-      if (typeof activeFullChatRefresh === 'function') {
-        activeFullChatRefresh(false);
-      }
+      if (activeChannel !== 'private') renderMessages(false).catch(() => {});
+      if (typeof activeFullChatRefresh === 'function') activeFullChatRefresh(false);
     }, 3500);
   }
 
-  // Immediate refresh when returning to tab or network reconnects
   if (typeof window !== 'undefined') {
     window.addEventListener('online', () => { renderMessages(false).catch(() => {}); });
   }

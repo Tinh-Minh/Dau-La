@@ -4,9 +4,10 @@ import { grantRandomWorldManualDrop } from '../systems/manualDropPool.js';
 import { rollPillRecipeDrop } from '../config/pillRecipes100.js';
 import { rollDivineFurnaceDiscovery } from '../config/furnaces.js';
 import { openDungeon100Lobby, openDungeon100RewardModal } from '../systems/dungeonUI.js';
-import { tickDungeonPortalScheduler, dismissGlobalPortalBanner } from '../systems/dungeonPortalScheduler.js';
+import { tickDungeonPortalScheduler, dismissGlobalPortalBanner, resetDungeonBannerSession } from '../systems/dungeonPortalScheduler.js';
 import { recordDungeonContribution, handleDungeon100PlayerDown } from '../systems/dungeonEngine.js';
-import { chatService } from '../services/chatService.js';
+import { chatService, resetPublicChatSession } from '../services/chatService.js';
+import { privateChatService } from '../services/privateChatService.js';
 import { ensureSkillLoadout, getEquippedSkill, openMartialArtsModal } from '../systems/skillLoadout.js';
 import { updateNpcAutonomousAI } from '../systems/npcPersonality.js';
 import { notifyHiddenQuestEnemyKilled } from '../systems/hiddenQuests.js';
@@ -256,6 +257,9 @@ G.addMaterial = (kind, qty = 1) => addItemToBag(G.P, makeMaterial(kind, qty));
 G.forceReturnToLogin = async () => {
   stopRealtimeMultiplayer();
   resetSmartSaveState();
+  resetPublicChatSession();
+  resetDungeonBannerSession();
+  privateChatService.reset('');
   await authService.logout().catch(() => {});
   G.user = null;
   G.P = null;
@@ -603,6 +607,9 @@ function startNewGame(soulIdx, gender, charName, targetSlot = null) {
   G.arena = createArenaState();
   G.fishing = null; G.activeDuel = null; G.pendingNpcInteract = null; G.pkMode = 'peace'; G.partyMembers = [];
   spawnInitialWorld();
+  resetPublicChatSession();
+  resetDungeonBannerSession();
+  privateChatService.hydrateOnLogin(G).catch(() => {});
   ov.hidden = true;
   ov.classList.remove('bag-mode', 'xianxia-modal');
   G.startDialog([
@@ -667,6 +674,9 @@ function applyLoadedSaveData(data, forcedSlot = null) {
   G.arena = createArenaState();
   G.fishing = null; G.activeDuel = null; G.pendingNpcInteract = null; G.pkMode = 'peace'; G.partyMembers = [];
   spawnInitialWorld();
+  resetPublicChatSession();
+  resetDungeonBannerSession();
+  privateChatService.hydrateOnLogin(G).catch(() => {});
   G.syncCompanions();
   ov.hidden = true;
   ov.classList.remove('bag-mode', 'xianxia-modal');
@@ -1303,6 +1313,12 @@ G.input = bindInput(cv, () => ({ VW, VH }), {
         : (q.x >= mmr.x && q.x <= mmr.x + mmr.w && q.y >= mmr.y && q.y <= mmr.y + mmr.h);
       if (hitMM) {
         openWorldMapModal(G);
+        return true;
+      }
+      const pbc = G._portalBannerCloseRect;
+      if (pbc && q.x >= pbc.x && q.x <= pbc.x + pbc.w && q.y >= pbc.y && q.y <= pbc.y + pbc.h) {
+        audio.playUI();
+        dismissGlobalPortalBanner();
         return true;
       }
       const pbr = G._portalBannerRect;

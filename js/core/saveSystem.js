@@ -82,6 +82,7 @@ export function buildSavePayload(G) {
       quickSlots: Array.isArray(P.quickSlots) ? P.quickSlots : [null, null, null, null],
       shopStockState: P.shopStockState || {},
       friends: Array.isArray(P.friends) ? P.friends : [],
+      privateMessages: Array.isArray(P.privateMessages) ? P.privateMessages.slice(-300) : [],
     },
     qi: G.qi, qs: G.qs, pr: G.pr, done: G.done,
     spared: G.spared, hdDead: G.hdDead, hdn: G.hdn,
@@ -210,6 +211,7 @@ function migrateSingleSaveData(data) {
   if (!Array.isArray(data.P.quickSlots) || data.P.quickSlots.length !== 4) data.P.quickSlots = [null, null, null, null];
   if (!data.P.shopStockState || typeof data.P.shopStockState !== 'object') data.P.shopStockState = {};
   if (!Array.isArray(data.P.friends)) data.P.friends = [];
+  if (!Array.isArray(data.P.privateMessages)) data.P.privateMessages = [];
   if (!Array.isArray(data.P.equippedSkills) || data.P.equippedSkills.length < 7) {
     data.P.equippedSkills = [...(data.P.equippedSkills || []), null, null, null, null, null, null, null].slice(0, 7);
   }
