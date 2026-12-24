@@ -492,7 +492,7 @@ G.enterDungeon = (id) => {
   G.clearCrimeAndAggro();
   resetOverworldMonstersToHome(G.E);
   G.overworldCache = { x: G.P.x, y: G.P.y, E: G.E, B: G.B, rings: G.groundRings };
-  G.dungeon = buildDungeon(id);
+  G.dungeon = buildDungeon(id, G);
   assets.prefetchDungeonAssets?.();
   G.E = G.dungeon.enemies;
   G.B = []; G.groundRings = [];
@@ -1310,6 +1310,12 @@ G.input = bindInput(cv, () => ({ VW, VH }), {
         audio.playUI();
         dismissGlobalPortalBanner();
         openDungeon100Lobby(G, 'open');
+        return true;
+      }
+      const dlb = G._dungeonLbToggleRect;
+      if (G.dungeon && dlb && q.x >= dlb.x && q.x <= dlb.x + dlb.w && q.y >= dlb.y && q.y <= dlb.y + dlb.h) {
+        audio.playUI();
+        G.dungeon.leaderboardCollapsed = !G.dungeon.leaderboardCollapsed;
         return true;
       }
       const ep = G._envPillRect;
