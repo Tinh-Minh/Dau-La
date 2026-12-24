@@ -10,7 +10,7 @@ import { notifyHiddenQuestEnemyKilled } from '../systems/hiddenQuests.js';
 import { getAllOverworldNpcs } from '../entities/npc.js';
 import { WW, WH, realmLabel } from '../config/constants.js';
 import { SOULS, APPEARANCES } from '../config/souls.js';
-import { REGIONS, BUILDINGS, CITY_WALLS, CHASM_RECTS, BRIDGE_RAILS, WATER_RECTS, LINH_MACH, ML, generateOverworldProps, getRegionAt, inCity, zoneName, snapToSafeInteriorLand, isPointInRiver } from '../config/worldData.js';
+import { REGIONS, BUILDINGS, CITY_WALLS, CHASM_RECTS, BRIDGE_RAILS, WATER_RECTS, LINH_MACH, ML, generateOverworldProps, getRegionAt, inCity, zoneName, snapToSafeInteriorLand, isPointInRiver, isPointBlockedByMountain } from '../config/worldData.js';
 import { assets, getClassHeroSprite, getClassWeaponSprite, getPlayerOutfitSprite, getPlayerWeaponSprite } from './assetLoader.js';
 import {
   MAX_CHARACTER_SLOTS,
@@ -1465,9 +1465,9 @@ function update(dt) {
       resolveEntityCollisions(P, 14, mapW, mapH, playerRects, playerProps);
       if (!flyingNow) {
         enforceDeepSeaShorelineBlock(G, prevDashX, prevDashY);
-        if (!dg && !inCel && !inHs && !inSc && isPointInRiver(P.x, P.y, 6)) {
-          if (!isPointInRiver(P.x, prevDashY, 6)) P.y = prevDashY;
-          else if (!isPointInRiver(prevDashX, P.y, 6)) P.x = prevDashX;
+        if (!dg && !inCel && !inHs && !inSc && (isPointInRiver(P.x, P.y, 6) || isPointBlockedByMountain(P.x, P.y, 10))) {
+          if (!isPointInRiver(P.x, prevDashY, 6) && !isPointBlockedByMountain(P.x, prevDashY, 10)) P.y = prevDashY;
+          else if (!isPointInRiver(prevDashX, P.y, 6) && !isPointBlockedByMountain(prevDashX, P.y, 10)) P.x = prevDashX;
           else { P.x = prevDashX; P.y = prevDashY; }
         }
       }
@@ -1496,9 +1496,9 @@ function update(dt) {
       resolveEntityCollisions(P, 14, mapW, mapH, playerRects, playerProps);
       if (!flyingNow) {
         enforceDeepSeaShorelineBlock(G, prevPX, prevPY);
-        if (!dg && !inCel && !inHs && !inSc && isPointInRiver(P.x, P.y, 6)) {
-          if (!isPointInRiver(P.x, prevPY, 6)) P.y = prevPY;
-          else if (!isPointInRiver(prevPX, P.y, 6)) P.x = prevPX;
+        if (!dg && !inCel && !inHs && !inSc && (isPointInRiver(P.x, P.y, 6) || isPointBlockedByMountain(P.x, P.y, 10))) {
+          if (!isPointInRiver(P.x, prevPY, 6) && !isPointBlockedByMountain(P.x, prevPY, 10)) P.y = prevPY;
+          else if (!isPointInRiver(prevPX, P.y, 6) && !isPointBlockedByMountain(prevPX, P.y, 10)) P.x = prevPX;
           else { P.x = prevPX; P.y = prevPY; }
         }
       }
