@@ -18,6 +18,7 @@ import { recalcStats, computeDaoHanh } from '../entities/player.js';
 import { getPlayerOutfitSprite, getPlayerWeaponSprite } from '../core/assetLoader.js';
 import { audio } from '../core/audio.js';
 import { openPage, closeAllPages, getCharacterNavTabs, handleCharacterNavTab, getCommerceNavTabs, handleCommerceNavTab, showToast } from '../core/uiManager.js';
+import { openSectClaimPreview } from './openWorldSect.js';
 
 export { MAX_BAG, addItemToBag, canAddItemToBag };
 const PAGE_SIZE = 25;
@@ -149,7 +150,7 @@ function renderInspectorHtml(G) {
   } else if (selectedRef.source === 'warehouse') {
     actions = `<button type="button" class="ui-btn ui-btn-gold" data-act="take_wh:${selectedRef.key}">⬅ Lấy ra túi</button>`;
   } else {
-    const primaryLabel = isGear ? 'Trang bị' : it.kind === 'pill_recipe' ? 'Học Công Thức' : it.kind === 'furnace' ? 'Trang Bị Đan Lô' : it.kind === 'fishing_rod' ? 'Trang Bị Cần' : it.kind === 'seed' ? 'Xem Hạt Giống' : 'Sử dụng';
+    const primaryLabel = isGear ? 'Trang bị' : it.kind === 'sect_claim_flag' ? '🚩 Cắm Cờ' : it.kind === 'pill_recipe' ? 'Học Công Thức' : it.kind === 'furnace' ? 'Trang Bị Đan Lô' : it.kind === 'fishing_rod' ? 'Trang Bị Cần' : it.kind === 'seed' ? 'Xem Hạt Giống' : 'Sử dụng';
     const canPin = isItemQuickAssignable(it);
     actions = `
       <button type="button" class="ui-btn ui-btn-gold" data-act="use_bag:${selectedRef.key}"${!req.ok ? ' disabled' : ''}>${primaryLabel}</button>
@@ -595,6 +596,10 @@ function renderBag(G) {
             subModal = null;
             G.autoSave();
             renderBag(G);
+          } else if (it.kind === 'sect_claim_flag') {
+            closeAllPages(G);
+            openSectClaimPreview(G);
+            return;
           } else if (it.kind === 'pill_recipe') {
             const res = learnPillRecipe(P, it.recipeId);
             if (!res.ok) {
@@ -842,6 +847,7 @@ export function openShop(G, type = 'shop') {
       { label: 'Bùa Bảo Hộ x1', desc: 'Chống tụt cấp khi cường hóa +7..+15', cat: 'supply', icon: 'ico_protect_charm', color: '#ffd54f', cost: 120, sold: false, buy: () => addItemToBag(P, makeMaterial('protect_charm', 1)) },
       { label: 'Linh Thảo Trăm Năm x3', desc: 'Dược liệu cơ bản cho Luyện Đan', cat: 'supply', icon: 'ico_herb_100', color: '#81c784', cost: 50, sold: false, buy: () => addItemToBag(P, makeMaterial('herb_100', 3)) },
       { label: 'Đan Hồi Huyết nhanh (+1 phím H)', desc: 'Bổ sung trực tiếp vào bình thuốc phím H', cat: 'supply', icon: 'ico_hp_pill', color: '#ef9a9a', cost: 30, sold: false, buy: () => { P.pot++; return true; } },
+      { label: '🚩 Lá Cờ Chiếm Đất (Lập Sơn Môn Lộ Thiên)', desc: 'Cắm cờ khoanh vùng địa phận Sơn Môn ngoài Đại Lục (cần thêm 1.000 LT khi cắm)', cat: 'supply', icon: 'sect_claim_flag', color: '#A31616', cost: 500, sold: false, buy: () => addItemToBag(P, makeMaterial('sect_claim_flag', 1)) },
       { label: 'Ngộ Đạo Cổ Quyển (+120 Tu Vi)', desc: 'Vào Túi Đồ · Đọc để lĩnh ngộ Tu Vi', cat: 'supply', icon: 'ico_scroll', color: '#ffab91', cost: 110, sold: false, buy: () => addItemToBag(P, makeConsumable('xp_scroll', 1)) },
       { label: `Cường hóa Giáp cơ bản cấp ${P.ar + 1}`, desc: 'Tăng vĩnh viễn chỉ số phòng thủ nền tảng', cat: 'supply', icon: 'ico_armor', color: '#80cbc4', cost: 60 + P.ar * 70, sold: P.ar >= 6, buy: () => { P.ar++; recalcStats(P); return true; } },
       { label: `Cường hóa Pháp Khí cơ bản cấp ${P.wp + 1}`, desc: 'Tăng vĩnh viễn sát thương Pháp Khí nền tảng', cat: 'supply', icon: 'visual_wpn_1', color: '#ffcc80', cost: 80 + P.wp * 90, sold: P.wp >= 6, buy: () => { P.wp++; return true; } },

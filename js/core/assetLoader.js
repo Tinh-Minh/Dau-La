@@ -157,6 +157,9 @@ const SPRITE_KEYS = [
   // Upgrade 1 (v1.8.4): Living Biomes, Sub-Biomes & World Landmarks Sprites
   'bldg_village_cottage', 'bldg_ancient_shrine', 'bldg_watchtower', 'bldg_ancient_ruins', 'bldg_bandit_camp',
   'prop_boat_pier', 'prop_flower_meadow', 'prop_swamp_tree', 'prop_spirit_crystal', 'prop_ancient_bones',
+  // Upgrade 2 (v1.8.5): Open-World Sect Territories & Siege Warfare Sprites
+  'sect_claim_flag', 'sect_wall_segment', 'sect_main_gate', 'sect_main_gate_broken',
+  'sect_hall', 'sect_alchemy_pavilion', 'sect_watchtower',
 ];
 
 export const WALK_SHEET_MAP = {

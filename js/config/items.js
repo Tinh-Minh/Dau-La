@@ -216,6 +216,13 @@ export function makeMaterial(kind = 'enhance_stone', count = 1) {
     beast_core: { n: 'Yêu Đan Hồn Thú', t: 2, icon: 'ico_beast_core', price: 42, desc: 'Nội đan kết tinh từ Hồn Thú, dùng làm dẫn dược tăng phẩm chất đan.' },
     beast_hide: { n: 'Da Yêu Thú', t: 1, icon: 'ico_armor', price: 24, desc: 'Da thú linh dẻo dai săn từ Hồn Thú, rất được thợ rèn và thương nhân ưa chuộng.' },
     beast_bone: { n: 'Xương Yêu Thú', t: 2, icon: 'ico_soulbone', price: 36, desc: 'Cốt thú chứa linh khí cô đặc, bán rất được giá tại Chợ Trời.' },
+    sect_claim_flag: {
+      n: 'Lá Cờ Chiếm Đất (Lập Sơn Môn)',
+      t: 4,
+      icon: 'sect_claim_flag',
+      price: 500,
+      desc: 'Cờ Khai Sơn bằng gấm long văn! Bấm Sử Dụng ngoài Đại Lục (cần 1.000 LT) để khoanh vùng lãnh địa, dựng tường rào Hộ Sơn Trận & lập Sơn Môn lộ thiên.',
+    },
     // Stage 4: Mining & Logging
     copper_ore: { n: 'Quặng Đồng', t: 1, icon: 'node_ore_vein', price: 22, giftTag: 'ore', desc: 'Khoáng thạch đồng thô khai thác ven thành, dùng xây dựng hoặc bán Thợ Rèn.' },
     black_iron: { n: 'Huyền Thiết', t: 2, icon: 'node_ore_vein', price: 54, giftTag: 'blade', desc: 'Huyền thiết cứng cáp dùng nâng cấp Gia Viên và rèn binh khí.' },

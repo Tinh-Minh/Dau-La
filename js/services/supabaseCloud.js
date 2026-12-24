@@ -10,6 +10,7 @@ import { LocalStorageArenaAdapter, NPC_ARENA_MASTERS, setArenaAdapter } from './
 import { setAntiCheatReporter } from './antiCheat.js';
 import { setSmartSaveRpcTransport } from '../core/smartSaveManager.js';
 import { initServerWorldClockSync } from '../core/worldClock.js';
+import { setOpenWorldSectTransport } from '../systems/openWorldSect.js';
 
 export const SUPABASE_URL = 'https://iogyrqqdibtstzsltgny.supabase.co';
 export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_hu6lZzwXiOQ8IFvlGyB84g_DrvtFnDy';
@@ -745,6 +746,67 @@ export function initSupabaseCloud() {
       method: 'POST',
       body: { p_token: token, p_violation_type: entry.type, p_detail: entry.detail },
     }).catch(() => {});
+  });
+  setOpenWorldSectTransport({
+    async fetchAllSects() {
+      return sbFetch('/rest/v1/open_world_sects?select=*&order=created_at.asc&limit=100', { timeoutMs: 5500 });
+    },
+    async claimLand({ sectName, zoneId, centerX, centerY, radius }) {
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'NO_TOKEN', error: 'Chưa đăng nhập.' };
+      return sbFetch('/rest/v1/rpc/rpc_sect_claim_land', {
+        method: 'POST',
+        body: { p_sect_name: sectName, p_zone_id: zoneId, p_center_x: centerX, p_center_y: centerY, p_radius: radius, p_token: token },
+      });
+    },
+    async upgradeTerritory({ sectId, upgradeType }) {
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'NO_TOKEN', error: 'Chưa đăng nhập.' };
+      return sbFetch('/rest/v1/rpc/rpc_sect_upgrade_territory', {
+        method: 'POST',
+        body: { p_sect_id: sectId, p_upgrade_type: upgradeType, p_token: token },
+      });
+    },
+    async damageGate({ sectId, damage }) {
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'NO_TOKEN' };
+      return sbFetch('/rest/v1/rpc/rpc_sect_damage_gate', {
+        method: 'POST',
+        body: { p_sect_id: sectId, p_damage: damage, p_token: token },
+      });
+    },
+    async reportDefenderWiped({ sectId, reason }) {
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'NO_TOKEN' };
+      return sbFetch('/rest/v1/rpc/rpc_sect_report_defender_wiped', {
+        method: 'POST',
+        body: { p_sect_id: sectId, p_reason: reason, p_token: token },
+      });
+    },
+    async startCapture({ sectId }) {
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'NO_TOKEN' };
+      return sbFetch('/rest/v1/rpc/rpc_sect_start_capture', {
+        method: 'POST',
+        body: { p_sect_id: sectId, p_token: token },
+      });
+    },
+    async cancelCapture({ sectId }) {
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'NO_TOKEN' };
+      return sbFetch('/rest/v1/rpc/rpc_sect_cancel_capture', {
+        method: 'POST',
+        body: { p_sect_id: sectId, p_token: token },
+      });
+    },
+    async resolveCapture({ sectId, choice }) {
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'NO_TOKEN' };
+      return sbFetch('/rest/v1/rpc/rpc_sect_resolve_capture', {
+        method: 'POST',
+        body: { p_sect_id: sectId, p_choice: choice, p_token: token },
+      });
+    },
   });
 
   // Warm connection, calibrate global server world clock & pull global divine registry asynchronously

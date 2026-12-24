@@ -78,6 +78,7 @@ import { initUIManager, openLegacyModal, closeAllPages } from './uiManager.js';
 import { openSettingsUI } from '../systems/settingsUI.js';
 import { toggleKhinhCong, updateKhinhCong, canCrossDeepSea, isKhinhCongFlying, enforceDeepSeaShorelineBlock } from '../systems/khinhCong.js';
 import { updateBiomeWeather } from '../systems/biomeWeather.js';
+import { updateOpenWorldSects, enforceOpenWorldSectBarrier, tryInteractOpenWorldSect } from '../systems/openWorldSect.js';
 import {
   claimCloudSessionForUser,
   saveLocalSmart,
@@ -1235,6 +1236,7 @@ function handleAction(k, extraAim = null) {
     playerDash(G);
   } else if (k === 'e') {
     if (G.fishing && G.fishing.active) { pullInWorldFishing(G); return; }
+    if (tryInteractOpenWorldSect(G)) return;
     interact(G);
   }
   else if (k === 'mount') { if (G.P.khinhCongActive) toggleKhinhCong(G, false); toggleMount(G); }
@@ -1413,6 +1415,7 @@ function update(dt) {
   P.ca -= dt; P.cdash -= dt; P.inv -= dt; P.buff -= dt;
   if (P.mountCombatLock > 0) P.mountCombatLock = Math.max(0, P.mountCombatLock - dt);
   updateBiomeWeather(G, dt);
+  updateOpenWorldSects(G, dt);
   updateKhinhCong(G, dt);
   const flyingNow = !dg && !inCel && !inHs && !inSc && canCrossDeepSea(P);
   const playerRects = inSc ? getSectColliders() : (inHs ? getHomesteadColliders(G) : (inCel ? [] : (dg ? dg.walls : (flyingNow ? OVERWORLD_FLY_COLLIDERS : OVERWORLD_COLLIDERS))));
@@ -1460,6 +1463,8 @@ function update(dt) {
           else { P.x = prevDashX; P.y = prevDashY; }
         }
       }
+      // Strictly block BOTH walking AND flying mounts/Khinh Công from crossing Sect Perimeter Walls!
+      enforceOpenWorldSectBarrier(G, prevDashX, prevDashY);
     }
   } else if (mv.mag > 0.1) {
     P.med = false;
@@ -1489,6 +1494,8 @@ function update(dt) {
           else { P.x = prevPX; P.y = prevPY; }
         }
       }
+      // Strictly block BOTH walking AND flying mounts/Khinh Công from crossing Sect Perimeter Walls!
+      enforceOpenWorldSectBarrier(G, prevPX, prevPY);
     }
 
     if (P.animTimer <= 0) P.animState = 'walk';
