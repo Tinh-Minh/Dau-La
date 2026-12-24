@@ -1,19 +1,19 @@
 {
-  "version": "2.1.0",
-  "build": "202612250245",
+  "version": "2.2.0",
+  "build": "202612250435",
   "channel": "stable",
   "shellVersion": 2,
-  "shellCache": "dtdl-shell-v23",
+  "shellCache": "dtdl-shell-v24",
   "runtimeCache": "dtdl-runtime-v12",
   "minShellVersion": 2,
-  "notes": "Bản cập nhật v2.1.0 (Bản Đồ Thế Giới Tương Tác Zoom In/Out & Kéo Thả Kiểu GTA VI + Bí Cảnh Đang Mở Live + Ghim Lộ Trình Waypoint): Nâng cấp Bản Đồ Đại Lục với Zoom-to-Cursor 0.85×–8.0× (lăn chuột PC & chụm 2 ngón Mobile), kéo trượt có quán tính, Camera Fly-To mượt, kiến trúc 2 lớp (Offscreen Terrain Cache + Vector 4K 3 tầng LOD, 60 FPS), thuật toán chống đè nhãn 0 overlap, hiển thị trực tiếp toàn bộ Bí Cảnh đang mở phân màu 5 bậc kèm thẻ Popover vào cổng 1 chạm, bộ lọc Chú thích tương tác và Ghim Lộ Trình đồng bộ sang Minimap Radar.",
+  "notes": "Bản cập nhật v2.2.0 (Khiên Chống NaN/Quái Bất Tử 100 Bí Cảnh + Lưu/Khôi Phục 100% Trạng Thái Runtime Off->Online + Xóa Sổ Đệ Tử Ma Khi Mất Sơn Môn + Hệ Thống Đệ Tử Thân Truyền 4 Điều Kiện): Chuẩn hóa 100% chỉ số hữu hạn cho toàn bộ quái/Boss 100 Bí Cảnh và bọc khiên chống NaN/-0 trong lõi chiến đấu; đóng gói và khôi phục trọn vẹn playerRuntimeState (Tự Train, Zoom, Thú cưỡi, Khinh Công, Ô nhanh, Buff đan) ngay trước khung hình đầu tiên sau F5; tách bạch Con Cái độc lập với Sơn Môn, thanh trừng sạch đệ tử cũ khi giải tán/mất phái và chỉ cho phép Đệ Tử Thân Truyền (đạt đủ 4 điều kiện truyền Y Bát) hoặc Con Cái đi theo chiến đấu.",
   "changelog": [
-    "Camera Bản Đồ Tương Tác kiểu GTA VI (js/render/worldMapCamera.js, js/render/worldMap.js): Zoom-to-Cursor mượt 0.85×–8.0× (lăn chuột/nhấp đúp trên PC & 1 ngón kéo + 2 ngón Pinch-to-Zoom trên Mobile/APK), kéo thả có quán tính (inertia damping), ràng buộc biên mềm, Camera Fly-To mượt khi chọn Thành Trì / Bí Cảnh và cụm nút nổi (+ / − / 🎯 Về vị trí tôi / 🗺️ Toàn cảnh / 📍 Ghim Đường)",
-    "Kiến trúc 2 lớp Offscreen Terrain Cache + 3-Tier Progressive LOD sắc nét ở 8.0×: Tầng 1 (0.85×–1.5×) toàn cảnh 10 lục địa & hải trình; Tầng 2 (1.5×–3.8×) fade-in Tiểu Hệ Sinh Thái, Dãy Núi/Thác Nước, Sông Hồ, Đường Cong Catmull-Rom Spline, Cầu Gỗ, Làng Mạc & Bến Thuyền; Tầng 3 (3.8×–8.0×) hiện Công Trình, NPC, Bãi Quái kèm cấp độ (Lv.X-Y) và trọn bộ 4 phân khu trong Sơn Môn lộ thiên; thuật toán chống đè nhãn đạt 0 overlap",
-    "Hiển thị Live toàn bộ Bí Cảnh đang mở (open_recruiting) trên bản đồ với biểu tượng Cổng Xoáy lan tỏa phân màu 5 bậc (Lục/Lam/Tím/Cam/Đỏ viền vàng), đồng hồ MM:SS & sĩ số cập nhật mỗi giây, thẻ Popover Vàng Kem WCAG AAA có nút 🌀 Vào Cổng Ngay + 📍 Ghim Vị Trí, cột phải 2 tab (Thành Trì / Bí Cảnh Mở) và hàng Chú thích bấm bật/tắt lọc từng lớp; xóa sạch dòng cũ '8 Phó Bản Ẩn'",
-    "Hệ thống Ghim Lộ Trình GTA Waypoint (js/render/worldMapCamera.js, js/render/hud.js, js/core/game.js): chuột phải (PC) hoặc bấm 📍 Ghim Vị Trí để vẽ đường nối nét đứt vàng kim trên Bản Đồ Lớn, mũi tên chỉ hướng trên Minimap Radar & rìa màn hình gameplay kèm khoảng cách mét, tự xóa ghim khi nhân vật tới nơi"
+    "Khiên Chống NaN / -0 & Chuẩn Hóa 100% Quái/Boss 100 Bí Cảnh (js/systems/combat.js, js/entities/player.js, js/systems/dungeonEngine.js, js/core/game.js, js/systems/skillTeaching.js, js/render/vfx.js, js/render/renderer.js): chuẩn hóa đủ 21 trường số hữu hạn cho mọi quái/Boss tầng Bí Cảnh, thêm safeNum/sanitizeDamage chống chia 0 & ép kết liễu ngay khi HP <= 0 hoặc hỏng số, chặn tuyệt đối chữ NaN/-0 trên floating text",
+    "Lưu & Khôi Phục 100% Trạng Thái Runtime Off -> Online (js/core/saveSystem.js, js/core/game.js, js/systems/companionTrain.js, js/systems/mounts.js, js/systems/khinhCong.js, js/systems/settingsUI.js, js/systems/shopBag.js): đóng gói playerRuntimeState (chế độ Đệ Tử Tự Train/Bảo vệ/Theo sát/Nghỉ, activeFollowingIds, thú cưỡi, Khinh Công, ngồi thiền, Camera Zoom, UI Scale, ô dùng nhanh, buff đan), tự lưu ngầm debounce 1.5s và khôi phục 100% cả state lẫn nút active trên HUD trước khung hình đầu tiên",
+    "Thanh Trừng 100% Đệ Tử Ma & Tách Bạch Con Cái Độc Lập (js/systems/discipleMastery.js, js/systems/sectSystem.js, js/systems/openWorldSect.js, js/systems/familySystem.js): gán sect.id duy nhất khi lập phái, bổ sung nút Giải Tán Sơn Môn 2 bước an toàn, gọi purgeAllSectDisciplesOnSectLost trên mọi nhánh giải tán/bị chiếm/bị phá (giữ nguyên 100% Con Cái) và chạy Self-Healing sanitizeFollowingCompanionsOnLoad mỗi lần đăng nhập",
+    "Hệ Thống Đệ Tử Thân Truyền 4 Điều Kiện & Khóa Đi Theo (js/systems/discipleMastery.js, js/systems/sectSystem.js, js/systems/companionTrain.js): Ngoại Môn & Nội Môn ở trong Sơn Môn, chỉ ★ Thân Truyền (đủ 4 điều kiện: Nội Môn + Phẩm ≥ Linh Phẩm & Cấp ≥ ngưỡng + Trung thành ≥ 80/100 + Cống hiến ≥ 1.000 & 5.000 LT, theo hạn mức 2/3/5 theo cấp phái) hoặc Con Cái mới được đi theo; giao diện Vàng Kem WCAG AAA hiển thị rõ checklist 4/4"
   ],
-  "updatedAt": "2026-12-25T02:45:00+07:00",
+  "updatedAt": "2026-12-25T04:35:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",
