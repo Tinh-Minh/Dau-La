@@ -1,6 +1,6 @@
 import { getCompanionAutoTrainSummary } from '../systems/companionTrain.js';
 import { hasRootBoneInjury } from '../systems/rootBoneSystem.js';
-import { getEquippedSkill } from '../systems/skillLoadout.js';
+import { getEquippedSkill, checkSkillWeaponRequirement } from '../systems/skillLoadout.js';
 import { WW, WH, MAX_LV, realmLabel, xpNeed } from '../config/constants.js';
 import { SECT_W, SECT_H, SECT_LOCS, SECT_POND, SECT_BRIDGES, HOMESTEAD_W, HOMESTEAD_H, HS_LOCS } from './privateMaps.js';
 import { CELESTIAL_W, CELESTIAL_H, CELESTIAL_ISLANDS } from '../systems/celestialRealm.js';
@@ -1321,12 +1321,15 @@ export function syncSkillButtons(G) {
     const cdVal = (P.cd && P.cd[i]) || 0;
     const empty = !sk;
     const noMp = sk ? P.mp < (sk.c || 0) : false;
-    const op = empty || cdVal > 0 || noMp ? '0.45' : '1';
+    const wChk = sk ? checkSkillWeaponRequirement(P, sk) : { ok: true };
+    const wLocked = !!(sk && !wChk.ok);
+    const op = empty || cdVal > 0 || noMp || wLocked ? '0.42' : '1';
     const b = ui.sb && ui.sb[i];
     if (b) {
       b.hidden = false;
-      const label = empty ? '·' : cdVal > 0 ? `${Math.ceil(cdVal)}` : (i === 6 ? 'Q' : `${i + 1}`);
-      const shortName = empty ? 'Trống' : sk.n.split(' ').slice(0, 2).join(' ');
+      b.classList.toggle('sk-weapon-locked', wLocked);
+      const label = empty ? '·' : wLocked ? '🔒' : cdVal > 0 ? `${Math.ceil(cdVal)}` : (i === 6 ? 'Q' : `${i + 1}`);
+      const shortName = empty ? 'Trống' : wLocked ? `${wChk.requiredLabel}` : sk.n.split(' ').slice(0, 2).join(' ');
       if (b.dataset.lbl !== label || b.dataset.skname !== shortName) {
         b.dataset.lbl = label;
         b.dataset.skname = shortName;
@@ -1334,16 +1337,21 @@ export function syncSkillButtons(G) {
         b.innerHTML = `${iconHtml}<span class="sk-cd">${label}</span><span class="sk-name">${shortName}</span>`;
       }
       b.style.opacity = op;
-      b.title = sk ? `${sk.n} (${sk.c || 0} MP · CD ${sk.cd || 4}s)` : 'Ô trống — Bấm K (Võ Học) để gắn chiêu';
+      b.title = sk
+        ? (wLocked ? `🔒 ${wChk.reason}` : `${sk.n} (${sk.c || 0} MP · CD ${sk.cd || 4}s)`)
+        : 'Ô trống — Bấm K (Võ Học) để gắn chiêu';
     }
     const pcb = ui.pcSb && ui.pcSb[i];
     if (pcb) {
       pcb.hidden = false;
+      pcb.classList.toggle('sk-weapon-locked', wLocked);
       const lbl = pcb.querySelector('b');
-      const shortNm = empty ? 'Trống' : cdVal > 0 ? `${Math.ceil(cdVal)}s` : sk.n.split(' ').slice(0, 2).join(' ');
+      const shortNm = empty ? 'Trống' : wLocked ? `🔒${wChk.requiredLabel}` : cdVal > 0 ? `${Math.ceil(cdVal)}s` : sk.n.split(' ').slice(0, 2).join(' ');
       if (lbl && lbl.textContent !== shortNm) lbl.textContent = shortNm;
       pcb.style.opacity = op;
-      pcb.title = sk ? `${sk.n} — ${sk.rangeLabel || ''} (${sk.c || 0} MP)` : 'Ô trống — Bấm K (Võ Học) để gắn chiêu';
+      pcb.title = sk
+        ? (wLocked ? `🔒 ${wChk.reason}` : `${sk.n} — ${sk.rangeLabel || ''} (${sk.c || 0} MP)`)
+        : 'Ô trống — Bấm K (Võ Học) để gắn chiêu';
     }
   }
   const hideBreak = P.xp < xpNeed(P.lv) || P.lv >= MAX_LV;

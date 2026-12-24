@@ -3,7 +3,7 @@ import { learnPillRecipe } from '../config/pillRecipes100.js';
 import { FURNACES_32_BY_ID } from '../config/furnaces.js';
 import {
   MAX_BAG, addItemToBag, canAddItemToBag,
-  EQUIP_SLOTS, SLOTS, SLOT_ICONS, ITEM_COLORS, RARITY_NAMES,
+  EQUIP_SLOTS, SLOTS, SLOT_ICONS, ITEM_COLORS, RARITY_NAMES, WEAPON_TYPES, WEAPON_TYPE_META,
   getCampItems, makeItem, makeConsumable, makeMaterial, checkItemRequirements,
   itemPowerScore, formatItemStats,
 } from '../config/items.js';
@@ -557,6 +557,7 @@ function renderBag(G) {
             P.bag.push(it);
             equipFlashFlag = true;
             recalcStats(P);
+            G.refreshSkillButtons?.();
             selectedRef = null;
             G.autoSave();
           }
@@ -591,6 +592,7 @@ function renderBag(G) {
             P.eq[it.s] = it;
             equipFlashFlag = true;
             recalcStats(P);
+            G.refreshSkillButtons?.();
             audio.playPickup();
             selectedRef = null;
             subModal = null;
@@ -834,7 +836,7 @@ export function openShop(G, type = 'shop') {
   } else {
     const tShop = Math.min(4, Math.floor(P.lv / 7));
     const sampleGear = [
-      makeItem(Math.max(1, tShop), 'weapon'),
+      ...WEAPON_TYPES.map((wt) => makeItem(Math.max(1, tShop), 'weapon', wt)),
       makeItem(Math.max(1, tShop), 'armor'),
       makeItem(Math.max(1, tShop), 'pants'),
       makeItem(Math.max(1, tShop), 'talisman'),

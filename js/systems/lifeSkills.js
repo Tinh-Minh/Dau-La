@@ -1,6 +1,7 @@
 import { openPage, showToast } from '../core/uiManager.js';
 import { getShopStockEntry, consumeShopStock, formatRestockCountdown } from './shopStock.js';
 import { rollDivineManualDrop } from '../config/divineManuals50.js';
+import { grantRandomWorldManualDrop } from './manualDropPool.js';
 import { rollPillRecipeDrop } from '../config/pillRecipes100.js';
 import { rollDivineFurnaceDiscovery } from '../config/furnaces.js';
 import { MAX_BAG, makeMaterial, addItemToBag, canAddItemToBag, countMaterialInBag, consumeMaterialFromBag } from '../config/items.js';
@@ -961,6 +962,7 @@ export function rollLifeSkillRareDrops(G, activityLabel = 'Nghề An Nhàn', rng
   if (!G || !G.P) return { divineManual: null, pillRecipe: null, divineFurnace: null };
   return {
     divineManual: rollDivineManualDrop(G, activityLabel, rng),
+    worldManual: grantRandomWorldManualDrop(G, activityLabel, 0.14, rng),
     pillRecipe: rollPillRecipeDrop(G, activityLabel, rng),
     divineFurnace: rollDivineFurnaceDiscovery(G, activityLabel, rng),
   };
