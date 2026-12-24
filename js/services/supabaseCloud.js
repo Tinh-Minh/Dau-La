@@ -9,6 +9,7 @@ import { LocalStorageChatAdapter, setChatAdapter, ingestIncomingChatMessage } fr
 import { LocalStorageArenaAdapter, NPC_ARENA_MASTERS, setArenaAdapter } from './arenaService.js';
 import { setAntiCheatReporter } from './antiCheat.js';
 import { setSmartSaveRpcTransport } from '../core/smartSaveManager.js';
+import { initServerWorldClockSync } from '../core/worldClock.js';
 
 export const SUPABASE_URL = 'https://iogyrqqdibtstzsltgny.supabase.co';
 export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_hu6lZzwXiOQ8IFvlGyB84g_DrvtFnDy';
@@ -783,6 +784,14 @@ export async function pullCloudWorldRegistryIntoLocal() {
   }
 }
 
+export async function fetchServerWorldClock() {
+  return sbFetch('/rest/v1/rpc/get_world_clock', {
+    method: 'POST',
+    body: {},
+    timeoutMs: 4500,
+  });
+}
+
 export function initSupabaseCloud() {
   setAuthAdapter(HybridSupabaseAuthAdapter);
   setSaveAdapter(HybridSupabaseSaveAdapter);
@@ -873,7 +882,8 @@ export function initSupabaseCloud() {
     }).catch(() => {});
   });
 
-  // Warm connection & pull global divine registry asynchronously
+  // Warm connection, calibrate global server world clock & pull global divine registry asynchronously
+  initServerWorldClockSync(fetchServerWorldClock);
   pullCloudWorldRegistryIntoLocal().then((ok) => {
     if (ok) cloudState.connected = true;
   });
@@ -881,6 +891,7 @@ export function initSupabaseCloud() {
   if (typeof window !== 'undefined') {
     window.addEventListener('online', () => {
       cloudState.online = true;
+      initServerWorldClockSync(fetchServerWorldClock);
       pullCloudWorldRegistryIntoLocal();
     });
     window.addEventListener('offline', () => { cloudState.online = false; });

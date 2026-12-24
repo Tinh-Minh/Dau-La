@@ -1,4 +1,5 @@
 import { WW, WH, realmLabel, ringTierFromAge } from '../config/constants.js';
+import { getSyncedPatrolSlot } from '../core/worldClock.js';
 import {
   GUARD_WAYPOINTS,
   REGIONS,
@@ -248,13 +249,17 @@ export function spawnRival(x, y, lv = null) {
 export function spawnGuards() {
   const list = [];
   for (let k = 0; k < 9; k++) {
-    const l = 38 + rI(12);
-    const w = GUARD_WAYPOINTS[k % GUARD_WAYPOINTS.length];
-    const g = makeEnemyBase('guard', w[0] + (k % 3 - 1) * 40, w[1] + (Math.floor(k / 3) - 1) * 35);
+    const l = 38 + (k * 3) % 12;
+    const slot = getSyncedPatrolSlot(GUARD_WAYPOINTS.length, 45, k);
+    const w0 = GUARD_WAYPOINTS[slot.index];
+    const w1 = GUARD_WAYPOINTS[slot.nextIndex];
+    const gx = Math.round(w0[0] + (w1[0] - w0[0]) * slot.progress + (k % 3 - 1) * 32);
+    const gy = Math.round(w0[1] + (w1[1] - w0[1]) * slot.progress + (Math.floor(k / 3) - 1) * 28);
+    const g = makeEnemyBase('guard', gx, gy);
     Object.assign(g, {
       lv: l, hp: 220 + l * 30, mhp: 220 + l * 30,
       sp: 64, r: 17, ar: 6, xp: 180 + l * 8,
-      wi: (k + 1) % GUARD_WAYPOINTS.length,
+      wi: slot.nextIndex,
       sprite: pickNext(GUARD_SPRITES, 'guard'),
       nm: `Lính Canh (${realmLabel(l)})`,
     });

@@ -1,4 +1,5 @@
-import { REGIONS, WATERS, PORTALS, TRIBULATION_GROUND, isPointInDeepSea } from '../config/worldData.js';
+import { REGIONS, WATERS, PORTALS, TRIBULATION_GROUND, isPointInDeepSea, isSafeInteriorLand } from '../config/worldData.js';
+import { getSyncedWorldNowMs, getWorldEpochMs, deterministicWorldHash } from '../core/worldClock.js';
 import { getPortalCoords } from './portalManager.js';
 import { audio } from '../core/audio.js';
 
@@ -9,21 +10,32 @@ export const WILD_RADIUS = 92;
 
 let _nextVeinId = 1;
 
-export function spawnWildVein(existing = [], G = null) {
-  // Prefer a region that does not currently have a wild vein
+export function spawnWildVein(existing = [], G = null, slotSalt = null) {
+  const nowMs = getSyncedWorldNowMs();
+  const cycleIdx = Math.floor(Math.max(0, (nowMs - getWorldEpochMs()) / 1000) / WILD_CYCLE_TIME);
+  const slot = slotSalt != null ? slotSalt : existing.length;
+  let step = 0;
+  const rng = () => deterministicWorldHash(cycleIdx * 31 + slot, step++, 709);
+
+  // Prefer a region that does not currently have a wild vein (deterministic from WORLD_SEED + cycle)
   const used = new Set(existing.map((v) => v.regionId));
   const pool = REGIONS.filter((r) => !used.has(r.id));
-  const r = pool.length ? pool[(Math.random() * pool.length) | 0] : REGIONS[(Math.random() * REGIONS.length) | 0];
+  const pickList = pool.length ? pool : REGIONS;
+  const r = pickList[Math.floor(rng() * pickList.length) % pickList.length];
 
-  let x = r.x + 1500;
-  let y = r.y + 1100;
-  for (let tries = 0; tries < 25; tries++) {
-    const cx = r.x + 360 + Math.random() * (r.w - 720);
-    const cy = r.y + 360 + Math.random() * (r.h - 720);
+  let x = r.tp ? r.tp.x + 860 : r.x + 1500;
+  let y = r.tp ? r.tp.y + 640 : r.y + 1100;
+  const checkDry = typeof isSafeInteriorLand === 'function'
+    ? (cx, cy) => isSafeInteriorLand(cx, cy, 240)
+    : (cx, cy) => !isPointInDeepSea(cx, cy, 220);
+
+  for (let tries = 0; tries < 48; tries++) {
+    const cx = r.x + 360 + rng() * Math.max(400, r.w - 720);
+    const cy = r.y + 360 + rng() * Math.max(400, r.h - 720);
     const c = r.cityRect;
     if (cx > c.x - 160 && cx < c.x + c.w + 160 && cy > c.y - 160 && cy < c.y + c.h + 160) continue;
     if (WATERS.some((w) => cx > w.x - 110 && cx < w.x + w.w + 110 && cy > w.y - 110 && cy < w.y + w.h + 110)) continue;
-    if (isPointInDeepSea(cx, cy, 220)) continue;
+    if (!checkDry(cx, cy)) continue;
     if (PORTALS.some((p) => {
       const pos = G ? getPortalCoords(G, p) : p;
       return Math.hypot(cx - pos.x, cy - pos.y) < 200;
@@ -33,6 +45,9 @@ export function spawnWildVein(existing = [], G = null) {
     break;
   }
 
+  const secElapsedInCycle = Math.max(0, ((nowMs - getWorldEpochMs()) / 1000) % WILD_CYCLE_TIME);
+  const syncedRemLife = Math.max(30, WILD_CYCLE_TIME - secElapsedInCycle);
+
   return {
     id: _nextVeinId++,
     regionId: r.id,
@@ -40,7 +55,7 @@ export function spawnWildVein(existing = [], G = null) {
     x: Math.round(x),
     y: Math.round(y),
     r: WILD_RADIUS,
-    life: WILD_CYCLE_TIME,
+    life: syncedRemLife,
     state: 'idle', // 'idle' | 'capturing' | 'contested' | 'captured'
     captureProg: 0, // 0..30s
     owner: null, // 'player' | null
@@ -52,7 +67,7 @@ export function spawnWildVein(existing = [], G = null) {
 export function initWildVeins() {
   const list = [];
   for (let i = 0; i < 4; i++) {
-    list.push(spawnWildVein(list));
+    list.push(spawnWildVein(list, null, i));
   }
   return list;
 }

@@ -90,7 +90,8 @@ export function buildSavePayload(G) {
     thunderPillarsLit: Array.isArray(G.thunderPillarsLit) ? G.thunderPillarsLit : [],
     portalStates: (G.portalStates && typeof G.portalStates === 'object') ? G.portalStates : {},
     unlockedCities: Array.isArray(G.unlockedCities) ? G.unlockedCities : [0],
-    worldClock: G.worldClock ? { totalMinutes: G.worldClock.totalMinutes } : null,
+    // Unified World Clock is server-synced globally; personal saves MUST NOT store/override world time
+    worldClock: null,
   };
 
   const activeSlot = clampSlotIndex(G.activeSlot ?? 0);
@@ -170,7 +171,8 @@ function migrateSingleSaveData(data) {
   if (!Array.isArray(data.P.rumors)) data.P.rumors = [];
   if (!Array.isArray(data.P.loans)) data.P.loans = [];
   if (!Array.isArray(data.P.pawnedItems)) data.P.pawnedItems = [];
-  if (!data.worldClock) data.worldClock = { totalMinutes: 8 * 60 + 30 };
+  // Global World Clock is strictly server-synced; strip legacy personal worldClock from saves
+  delete data.worldClock;
   if (!data.P.homestead) data.P.homestead = null;
   if (!data.P.lifeSkills) data.P.lifeSkills = null;
   if (!data.P.sect) data.P.sect = null;

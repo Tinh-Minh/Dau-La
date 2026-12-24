@@ -11,7 +11,8 @@ import { guardMax, computeDaoHanh } from '../entities/player.js';
 import { getQuestObjective } from '../systems/story.js';
 import { getPlayerWildVein, WILD_CAPTURE_TIME, WILD_MAX_SLOTS } from '../systems/spiritVein.js';
 import { assets, getPlayerOutfitSprite } from '../core/assetLoader.js';
-import { getWorldClockInfo } from '../systems/worldClock.js';
+import { getWorldClockInfo, getSyncedWeatherAt } from '../core/worldClock.js';
+import { getRegionAt } from '../config/worldData.js';
 import { getSmartSaveStatus } from '../core/smartSaveManager.js';
 import { audio } from '../core/audio.js';
 
@@ -598,12 +599,14 @@ function drawMobileHUD(ctx, G, VW, VH, now) {
   const ringsCount = ringsArr.filter(Boolean).length;
   const maxRings = ringsArr.length || 7;
   const ci = getWorldClockInfo(G.worldClock);
+  const wxRegM = getRegionAt(P.x, P.y);
+  const wxInfoM = getSyncedWeatherAt(wxRegM ? wxRegM.id : 0);
   const ssHudM = getSmartSaveStatus();
   const syncIcoM = ssHudM.syncStatus === 'cloud_synced' ? '☁️' : ssHudM.syncStatus === 'offline_pending' ? '📴' : ssHudM.syncStatus === 'session_replaced' ? '🔒' : ssHudM.syncStatus === 'revision_conflict' ? '⚠️' : '💾';
   ctx.fillStyle = '#e9dcc4';
   ctx.font = '700 10px system-ui, sans-serif';
   ctx.textAlign = 'left';
-  ctx.fillText(ellipsizeText(ctx, `ĐH ${computeDaoHanh(P).toLocaleString('vi-VN')} · 💎${P.gold} · HH ${ringsCount}/${maxRings} · ${ci.icon}${ci.timeText} ${syncIcoM}`, bw), bx, 106);
+  ctx.fillText(ellipsizeText(ctx, `ĐH ${computeDaoHanh(P).toLocaleString('vi-VN')} · 💎${P.gold} · HH ${ringsCount}/${maxRings} · ${ci.icon}${ci.timeText}${wxInfoM.icon} ${syncIcoM}`, bw), bx, 106);
   ctx.restore();
 
   // Active buff pill row + Translucent Quest Card below PC-style Status Plate
@@ -956,9 +959,11 @@ export function drawHUD(ctx, G, VW, VH, now) {
   ctx.font = '700 10.5px system-ui, sans-serif';
   ctx.textAlign = 'left';
   const ci = getWorldClockInfo(G.worldClock);
+  const wxReg = getRegionAt(P.x, P.y);
+  const wxInfo = getSyncedWeatherAt(wxReg ? wxReg.id : 0);
   const ssHud = getSmartSaveStatus();
   const syncTag = ssHud.syncStatus === 'cloud_synced' ? '☁️' : ssHud.syncStatus === 'offline_pending' ? '📴Offline' : ssHud.syncStatus === 'session_replaced' ? '🔒Khóa' : ssHud.syncStatus === 'revision_conflict' ? '⚠️Xung đột' : '💾Khách';
-  ctx.fillText(`ĐH ${computeDaoHanh(P).toLocaleString('vi-VN')} · 💎${P.gold} · 🔮${P.spiritCrystal || 0} · ${ci.icon}N${ci.day} ${ci.timeText} · ${syncTag}`, bx, py + 107);
+  ctx.fillText(`ĐH ${computeDaoHanh(P).toLocaleString('vi-VN')} · 💎${P.gold} · 🔮${P.spiritCrystal || 0} · ${ci.icon}${ci.timeText} ${wxInfo.icon} · ${syncTag}`, bx, py + 107);
 
   // 3. ACTIVE BUFF & STATUS PILL ROW (Directly below Portrait Plate)
   let nextTopY = py + ph + 5;

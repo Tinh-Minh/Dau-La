@@ -608,7 +608,8 @@ function applyLoadedSaveData(data, forcedSlot = null) {
   G.sideActive = slotData.sideActive || [];
   G.sideDone = slotData.sideDone || [];
   G.dungeonsCleared = slotData.dungeonsCleared || {}; G.hiddenDungeonsCleared = slotData.hiddenDungeonsCleared || {}; G.thunderPillarsLit = Array.isArray(slotData.thunderPillarsLit) ? slotData.thunderPillarsLit : []; G.portalStates = (slotData.portalStates && typeof slotData.portalStates === 'object') ? slotData.portalStates : {}; ensurePortalStates(G); G.inCelestialRealm = false; G.inHomestead = false;
-  G.worldClock = createWorldClockState(slotData.worldClock);
+  // Unified Global World Clock: ALWAYS sync with server clock, NEVER overwrite from personal save file!
+  G.worldClock = createWorldClockState();
   if (slotData.P.relationships) G.P.relationships = slotData.P.relationships;
   if (slotData.P.homestead) G.P.homestead = slotData.P.homestead;
   if (slotData.P.lifeSkills) G.P.lifeSkills = slotData.P.lifeSkills;

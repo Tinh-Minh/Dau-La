@@ -3,7 +3,7 @@
 // rotating world-clock market events, and dynamic NPC buyer needs.
 
 import { getMarketPrice } from '../config/items.js';
-import { getWorldClockInfo } from './worldClock.js';
+import { getWorldClockInfo, deterministicWorldHash } from './worldClock.js';
 
 export const ITEM_CATEGORIES = {
   pill_heal:   'Đan Hồi Phục',
@@ -104,7 +104,9 @@ export function getActiveMarketEvent(P, clock = null) {
   const ci = getWorldClockInfo(clock);
   if (eco && (clock != null || eco.eventDay === 0) && eco.eventDay !== ci.day) {
     eco.eventDay = ci.day;
-    const ev = MARKET_EVENTS[Math.floor((ci.day * 7 + (P ? P.lv || 1 : 1)) % MARKET_EVENTS.length)];
+    // Unified global market event: 100% deterministic from world Day + WORLD_SEED (identical for all players!)
+    const evIdx = Math.floor(deterministicWorldHash(ci.day, 313, 88) * MARKET_EVENTS.length) % MARKET_EVENTS.length;
+    const ev = MARKET_EVENTS[evIdx] || MARKET_EVENTS[0];
     eco.eventId = ev.id;
     // Daily recovery of oversupply pressure
     for (const k of Object.keys(eco.supplyPressure)) {

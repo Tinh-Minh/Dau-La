@@ -348,6 +348,10 @@ export function isPointInAnyWater(x, y, pad = 0) {
   return Boolean(isPointInWater(x, y, pad) || isPointInDeepSea(x, y, pad));
 }
 
+export function isSafeInteriorLand(x, y, minInset = 220) {
+  return getLandSignedMargin(x, y) >= minInset && !isPointInWater(x, y, 40);
+}
+
 // Find nearest safe beach / dry land coordinate (used for Save Migration & Khinh Công rescue)
 export function findNearestSafeShore(x, y) {
   const px = Number.isFinite(x) ? x : 560;
