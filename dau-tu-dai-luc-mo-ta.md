@@ -537,3 +537,23 @@
 - **Pha 4 (Vá thêm & Kiểm chứng):**
   - Vá lỗi race-condition async ở `uiManager.js`, `tradeUI.js` và `chatUI.js` (ngăn phản hồi Chợ trả về muộn ghi đè trang đang mở).
   - Kiểm chứng: `100%` `node --check` (`0` lỗi), `12/12` Node test suites (gồm `tests/nro_online_autosave.test.mjs`), `browser_e2e_full.mjs` (`10/10` cụm PC & Mobile WCAG), và `browser_2tab_sync_auth_map.test.mjs` trên cả Local & Cloudflare Pages Live (`v1.8.3`, `dtdl-shell-v12`).
+
+
+---
+
+## Cập nhật v1.8.4 — Đợt Nâng Cấp 1: Hệ Sinh Thái Đa Tầng, Công Trình Thế Giới & Khí Hậu Đồng Bộ (2026-12-24)
+- **Pha 1 (Hệ Sinh Thái Đa Tầng, Sông Nội Địa, Công Trình & Sprite Mới):**
+  - Thêm **32 Tiểu Hệ Sinh Thái (`SUB_BIOMES`)** lồng trong 10 Lục Địa sinh thuần tất định từ `WORLD_SEED` trong `js/config/worldData.js` (Lục địa Khởi Đầu có *Làng Thanh Khê & Ruộng Bậc Thang*, *Đồi Hoa Linh Điệp*, *Thung Lũng Bích Khê*, *Rừng Rậm Hắc Lâm*; 9 lục địa còn lại bao phủ đầy đủ *Đầm Lầy Độc Chướng, Rừng Trúc, Hồ Linh Tuyền, Rừng Tinh Thể, Bình Nguyên Lôi Tích Điện, Cồn Cát Cháy Rực, Ốc Đảo, Khe Dung Nham, Tuyết Sơn, Hồ Băng, Làng Tuyết Hộ Lửa, Cổ Chiến Trường, Thánh Địa Linh Khí*).
+  - Bổ sung **5 Sông Nội Địa (`RIVERS`)** uốn lượn & **7 Cầu Qua Sông (`RIVER_BRIDGES`)** đi bộ qua được an toàn (`isPointOnRiverBridge`), **108 Công Trình Thế Giới (`WORLD_LANDMARKS`)** (nhà dân, quán trọ, trà quán, miếu cổ, tháp canh, di tích đổ nát, doanh trại sơn tặc, đình ven sông) + **28 Bến Thuyền Ven Biển (`COASTAL_PIERS`)** kiểm tra chặt đất liền an toàn & không chồng lấn.
+  - Bổ sung **10 Sprite PNG mới** (`bldg_village_cottage` tạo qua Nano Banana + 9 sprite pixel-art `bldg_ancient_shrine`, `bldg_watchtower`, `bldg_ancient_ruins`, `bldg_bandit_camp`, `prop_boat_pier`, `prop_flower_meadow`, `prop_swamp_tree`, `prop_spirit_crystal`, `prop_ancient_bones`, tách nền sạch 4/4 góc `alpha = 0`), đăng ký đủ vào `SPRITE_KEYS` (`js/core/assetLoader.js`).
+  - Phân tầng độ nguy hiểm `dangerTier (1..3)` cho **480 bãi quái** (`48` bãi/lục địa) trong `js/systems/monsterCamps.js` khớp theo Tiểu Khu.
+- **Pha 2 (Hệ Thống Khí Hậu & Hiệu Ứng Môi Trường Đồng Bộ 100% + Tối Ưu 60 FPS):**
+  - Tạo `js/systems/biomeWeather.js` & nối vào `game.js`, `khinhCong.js`, `renderer.js`, `hud.js`, `worldMap.js`:
+    - **Bão Sấm Sét & Sét Đánh Thật**: vòng cảnh báo tích điện `1.5s` (`78px`) đồng bộ tọa độ giữa mọi người chơi → tia sét gây sát thương Lôi + tê liệt `0.8s` (`P.shockTimer`).
+    - **Nắng Nóng / Ảo Ảnh (Sa Mạc, Khe Dung Nham)**: hiệu ứng nhiệt rung + ảo ảnh sa mạc + `+35%` hao Khinh Công & `-28%` hồi Nội Lực (hóa giải khi gần Ốc Đảo/Sông/Hồ/Thành/Đan).
+    - **Băng Giá / Bão Tuyết (Băng Vực)**: viền sương lạnh + làm chậm `-17%` đến `-24%` tốc chạy (hóa giải gần Thành/Nhà Cửa/Làng/Đan).
+    - **Độc Chướng Đầm Lầy**: mây độc rút nhẹ khí huyết theo giây không gây tử vong (kháng khi `CON >= 35`/Thành/Đan).
+    - **Đồi Hoa / Linh Tuyền / Thánh Địa**: cánh hoa/hạt linh khí + `+22%..+35%` hồi Nội Lực & tốc độ Tu Luyện.
+  - Nung trực tiếp Sub-Biome, Ruộng Bậc Thang, Đồi Hoa, Tán Rừng Rậm, Sông & Cầu vào chunk cache `512×512` + bổ sung lưới không gian `1024px` (`querySpatialGrid`) cho 3.486 vật thể cảnh quan giữ mượt 60 FPS.
+  - Bổ sung **Huy Hiệu Môi Trường tông Vàng Kem WCAG AAA** trên cả HUD PC & Mobile (rê chuột trên PC / chạm trên Mobile để xem chi tiết).
+- **Kiểm chứng:** `100%` `node --check` (`110` file, `0` lỗi), `13/13` bộ Node test (gồm `tests/upgrade1_biomes_weather.test.mjs`), `browser_e2e_full.mjs` (`10/10` cụm PC & Mobile WCAG), `browser_2tab_sync_auth_map.test.mjs` trên Local & Cloudflare Pages Live (`v1.8.4`, `dtdl-shell-v13`, `dtdl-runtime-v8`).

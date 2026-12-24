@@ -1,18 +1,19 @@
 {
-  "version": "1.8.3",
-  "build": "202612241430",
+  "version": "1.8.4",
+  "build": "202612241600",
   "channel": "stable",
-  "shellCache": "dtdl-shell-v12",
-  "runtimeCache": "dtdl-runtime-v7",
+  "shellCache": "dtdl-shell-v13",
+  "runtimeCache": "dtdl-runtime-v8",
   "minShellVersion": 1,
-  "notes": "Bản cập nhật v1.8.3: Kiến trúc 100% Online chuẩn Ngọc Rồng Online — Xóa bỏ hoàn toàn Chế độ Khách/Offline, lưu cục bộ localStorage, nút Lưu Ngay và mục Khôi phục Backup phía người chơi; Tự động lưu ngầm 3 nhịp qua hàng đợi Single-Flight Mutex diệt tận gốc lỗi REVISION_CONFLICT; Khóa đứng gameplay & đá thẳng về Đăng Nhập khi trùng phiên (SESSION_REPLACED) hoặc mất mạng.",
+  "notes": "Bản cập nhật v1.8.4 (Đợt Nâng Cấp 1): Hệ Sinh Thái Đa Tầng (32 Tiểu Khu trên 10 Lục Địa), 5 Sông Nội Địa & 7 Cầu Qua Sông, 108 Công Trình Thế Giới + 28 Bến Thuyền Ven Biển, 10 Sprite Kiến Trúc & Địa Cảnh Mới, Hệ Thống Khí Hậu & Hiệu Ứng Môi Trường Đồng Bộ 100% Toàn Thế Giới (Sấm Sét cảnh báo 1.5s + Tê liệt 0.8s, Nắng Nóng/Ảo Ảnh, Băng Giá làm chậm, Độc Chướng Đầm Lầy, Linh Khí Đồi Hoa) & Huy Hiệu Môi Trường Vàng Kem WCAG AAA trên PC & Mobile.",
   "changelog": [
-    "100% Online bắt buộc đăng nhập / tạo tài khoản Supabase (gỡ bỏ hoàn toàn Chế độ Khách, Chơi Offline, lưu cục bộ localStorage, nút Lưu Ngay và giao diện Backup phía người chơi)",
-    "Tự động lưu ngầm 3 nhịp chuẩn NRO qua Single-Flight Mutex Queue (định kỳ 50s, mốc quan trọng tức thì + debounce 2s cộng điểm/kỹ năng, keepalive khi ẩn/thoát tab) — xóa sổ popup REVISION_CONFLICT",
-    "Khóa cứng gameplay (hard-freeze) & đá thẳng về Màn Hình Đăng Nhập khi trùng tài khoản (SESSION_REPLACED) hoặc mất kết nối mạng (không có nút chơi cục bộ)",
-    "Vá lỗi race-condition async mở trang Chợ/Chat ghi đè trang đang mở khi mạng chậm"
+    "32 Tiểu Hệ Sinh Thái (Sub-Biomes) lồng bên trong 10 Lục Địa sinh tất định theo WORLD_SEED (Làng Thanh Khê & Ruộng Bậc Thang, Đồi Hoa Linh Điệp, Thung Lũng Bích Khê, Rừng Rậm Hắc Lâm, Đầm Lầy Độc Chướng, Rừng Trúc, Hồ Linh Tuyền, Rừng Tinh Thể, Bình Nguyên Lôi Tích Điện, Cồn Cát Cháy Rực, Ốc Đảo, Khe Dung Nham, Tuyết Sơn, Hồ Băng, Cổ Chiến Trường, Thánh Địa Linh Khí)",
+    "5 hệ thống sông suối nội địa uốn lượn cùng 7 cây cầu gỗ/ngọc/băng đi bộ qua được an toàn; 108 công trình thế giới (nhà dân, quán trọ, trà quán, miếu cổ, tháp canh, di tích đổ nát, doanh trại sơn tặc) và 28 bến thuyền ven biển không chồng lấn; 10 sprite PNG tách nền sạch",
+    "Phân tầng độ nguy hiểm 480 bãi quái (48 bãi/lục địa) khớp với Tiểu Khu (quái tinh anh tập trung trong Rừng Rậm Hắc Lâm, Đầm Lầy, Cổ Chiến Trường)",
+    "Hệ thống Khí Hậu & Hiệu Ứng Môi Trường đồng bộ 100% theo đồng hồ server (Sét đánh thật với vòng cảnh báo 1.5s gây sát thương Lôi + tê liệt 0.8s, Nắng Nóng/Ảo Ảnh +35% hao Khinh Công & -28% hồi MP, Băng Giá -17%..-24% tốc chạy, Độc Chướng Đầm Lầy rút nhẹ HP, Linh Khí Đồi Hoa/Thánh Địa +22%..+35% hồi MP & Tu Luyện)",
+    "Tối ưu 60 FPS bằng nung Sub-Biome/Sông/Cầu thẳng vào chunk 512x512 & lưới không gian 1024px cho 3.486 vật thể cảnh quan; Huy Hiệu Môi Trường tông Vàng Kem WCAG AAA trên HUD PC & Mobile"
   ],
-  "updatedAt": "2026-12-24T14:30:00+07:00",
+  "updatedAt": "2026-12-24T16:00:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",
