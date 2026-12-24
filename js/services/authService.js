@@ -108,8 +108,16 @@ function writeUsers(list) {
 
 function readSession() {
   try {
-    const raw = sessionStorage.getItem(SESSION_KEY) || localStorage.getItem(SESSION_KEY);
-    return raw ? JSON.parse(raw) : null;
+    // 1) Tab-isolated sessionStorage ALWAYS takes precedence so 2 tabs with 2 different accounts NEVER clobber each other
+    const tabRaw = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(SESSION_KEY) : null;
+    if (tabRaw) return JSON.parse(tabRaw);
+    // 2) First-time open of a brand-new tab: copy remembered account from localStorage into this tab's own sessionStorage
+    const rememberedRaw = typeof localStorage !== 'undefined' ? localStorage.getItem(SESSION_KEY) : null;
+    if (rememberedRaw) {
+      try { if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(SESSION_KEY, rememberedRaw); } catch {}
+      return JSON.parse(rememberedRaw);
+    }
+    return null;
   } catch {
     return null;
   }
@@ -123,9 +131,17 @@ function writeSession(user, remember = true) {
     isGuest: !!user.isGuest,
   });
   try {
-    sessionStorage.setItem(SESSION_KEY, payload);
-    if (remember) localStorage.setItem(SESSION_KEY, payload);
-    else localStorage.removeItem(SESSION_KEY);
+    if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(SESSION_KEY, payload);
+    if (typeof localStorage !== 'undefined') {
+      if (remember) localStorage.setItem(SESSION_KEY, payload);
+      else {
+        // Only clear localStorage hint if it belonged to the same account (never erase another tab's remembered nick)
+        try {
+          const cur = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
+          if (cur && cur.id === user.id) localStorage.removeItem(SESSION_KEY);
+        } catch {}
+      }
+    }
   } catch {
     // ignore
   }
@@ -133,8 +149,25 @@ function writeSession(user, remember = true) {
 
 function clearSession() {
   try {
-    sessionStorage.removeItem(SESSION_KEY);
-    localStorage.removeItem(SESSION_KEY);
+    let tabUserId = null;
+    if (typeof sessionStorage !== 'undefined') {
+      try { tabUserId = JSON.parse(sessionStorage.getItem(SESSION_KEY) || 'null')?.id || null; } catch {}
+      sessionStorage.removeItem(SESSION_KEY);
+    }
+    if (typeof localStorage !== 'undefined') {
+      if (!tabUserId) {
+        localStorage.removeItem(SESSION_KEY);
+      } else {
+        try {
+          const remembered = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
+          if (!remembered || remembered.id === tabUserId) {
+            localStorage.removeItem(SESSION_KEY);
+          }
+        } catch {
+          localStorage.removeItem(SESSION_KEY);
+        }
+      }
+    }
   } catch {
     // ignore
   }

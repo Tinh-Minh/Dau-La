@@ -1,9 +1,14 @@
-// Async World Chat Service (Thế Giới / Mua Bán / Hệ Thống) shared across all local accounts; ready for WebSocket swap
+// Async World Chat Service (Thế Giới / Mua Bán / Hệ Thống) with Realtime Push + ID Deduplication
 import { moderateChatMessage } from './chatModeration.js';
+
 const CHAT_KEY = 'dtdl_chat_v1';
 const MAX_MSGS = 80;
 
 const memStore = new Map();
+const seenIds = new Set();
+const realtimeCache = [];
+const chatListeners = new Set();
+
 function sGet(k) {
   try {
     if (typeof localStorage !== 'undefined') return localStorage.getItem(k);
@@ -36,11 +41,70 @@ function writeMsgs(list) {
   sSet(CHAT_KEY, JSON.stringify(list.slice(-MAX_MSGS)));
 }
 
+export function subscribeChatUpdates(listener) {
+  if (typeof listener !== 'function') return () => {};
+  chatListeners.add(listener);
+  return () => chatListeners.delete(listener);
+}
+
+function notifyChatListeners(msg) {
+  for (const fn of chatListeners) {
+    try { fn(msg); } catch { /* isolate UI listener errors */ }
+  }
+}
+
+export function ingestIncomingChatMessage(rawMsg) {
+  if (!rawMsg || typeof rawMsg !== 'object') return false;
+  const id = String(rawMsg.id || '').trim();
+  if (!id || seenIds.has(id)) return false;
+
+  const channel = ['world', 'trade', 'system', 'rumor'].includes(rawMsg.channel) ? rawMsg.channel : 'world';
+  const msg = {
+    id,
+    channel,
+    senderId: String(rawMsg.senderId || rawMsg.sender_user_id || 'guest'),
+    sender: String(rawMsg.sender || rawMsg.sender_name || 'Tu Sĩ').slice(0, 32),
+    text: String(rawMsg.text ?? rawMsg.body ?? '').slice(0, 200),
+    itemCard: rawMsg.itemCard || rawMsg.item_card || null,
+    ts: Number(rawMsg.ts) || (rawMsg.created_at ? new Date(rawMsg.created_at).getTime() : Date.now()),
+  };
+  if (!msg.text && !msg.itemCard) return false;
+
+  seenIds.add(id);
+  if (seenIds.size > 400) {
+    const first = seenIds.values().next().value;
+    if (first) seenIds.delete(first);
+  }
+
+  realtimeCache.push(msg);
+  if (realtimeCache.length > MAX_MSGS) realtimeCache.shift();
+
+  // Merge cleanly into local storage without duplicating IDs
+  const list = readMsgs();
+  if (!list.some((x) => x && x.id === id)) {
+    list.push(msg);
+    list.sort((a, b) => (a.ts || 0) - (b.ts || 0));
+    writeMsgs(list);
+  }
+
+  notifyChatListeners(msg);
+  return true;
+}
+
+export function getRealtimeChatSnapshot(channel = 'all') {
+  const list = readMsgs();
+  const byId = new Map();
+  for (const m of list) if (m && m.id) byId.set(m.id, m);
+  for (const m of realtimeCache) if (m && m.id) byId.set(m.id, m);
+  const merged = [...byId.values()].sort((a, b) => (a.ts || 0) - (b.ts || 0)).slice(-MAX_MSGS);
+  if (channel === 'all') return merged;
+  if (channel === 'world') return merged.filter((m) => m.channel === 'world' || m.channel === 'system');
+  return merged.filter((m) => m.channel === channel);
+}
+
 export const LocalStorageChatAdapter = {
   async getMessages(channel = 'all') {
-    const all = readMsgs();
-    if (channel === 'all') return all;
-    return all.filter((m) => m.channel === channel);
+    return getRealtimeChatSnapshot(channel);
   },
 
   async postMessage({ channel = 'world', senderId, sender, text, itemCard = null }) {
@@ -55,16 +119,20 @@ export const LocalStorageChatAdapter = {
 
     const list = readMsgs();
     const msg = {
-      id: `msg_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+      id: `msg_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
       channel: mod.channel,
       senderId: senderId || 'guest',
       sender: mod.sender,
       text: mod.text,
-      itemCard, // { listingId, itemName, tier, enh, price, slot }
+      itemCard,
       ts: Date.now(),
     };
+    seenIds.add(msg.id);
+    realtimeCache.push(msg);
+    if (realtimeCache.length > MAX_MSGS) realtimeCache.shift();
     list.push(msg);
     writeMsgs(list);
+    notifyChatListeners(msg);
     return { ok: true, message: msg };
   },
 
@@ -80,4 +148,7 @@ export const chatService = {
   getMessages: (channel) => activeAdapter.getMessages(channel),
   postMessage: (payload) => activeAdapter.postMessage(payload),
   postSystemNotice: (text) => activeAdapter.postSystemNotice(text),
+  ingestIncoming: ingestIncomingChatMessage,
+  subscribe: subscribeChatUpdates,
+  getSnapshot: getRealtimeChatSnapshot,
 };

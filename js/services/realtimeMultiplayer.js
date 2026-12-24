@@ -2,7 +2,8 @@
 // Connects directly to the live Supabase Realtime server so APK, EXE & Web players
 // see each other, move, chat, duel, PK, party, trade & emote in real time!
 
-import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './supabaseCloud.js';
+import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, setChatRealtimeBroadcaster } from './supabaseCloud.js';
+import { ingestIncomingChatMessage } from './chatService.js';
 import { realmLabel } from '../config/constants.js';
 import { getRegionAt, inCity } from '../config/worldData.js';
 import { openRemotePlayerMenu, openIncomingDuelPrompt, openIncomingPartyPrompt } from '../systems/playerInteractionUI.js';
@@ -22,14 +23,19 @@ const REALTIME_WS_URL = `${SUPABASE_URL.replace(/^https:/, 'wss:').replace(/^htt
 const CHANNEL_TOPIC = 'realtime:dtdl_world';
 const SYNC_INTERVAL_MS = 100; // 10 Hz smooth real-time broadcast
 const IDLE_HEARTBEAT_POS_MS = 2200;
-const STALE_PLAYER_MS = 12000;
-const PHX_HEARTBEAT_MS = 25000;
+const STALE_PLAYER_MS = 22000;
+const PHX_HEARTBEAT_MS = 20000;
+const BG_WORKER_TICK_MS = 2000;
 
 let ws = null;
 let joinRef = 1;
 let msgRef = 1;
 let joined = false;
 let hbTimer = null;
+let bgWorker = null;
+let bgWorkerUrl = null;
+let bgTickCount = 0;
+let visHandlerBound = false;
 let reconnectTimer = null;
 let reconnectDelay = 2000;
 let lastBroadcastAt = 0;
@@ -44,6 +50,7 @@ export const realtimeState = {
   onlineCount: 1,
   lastError: null,
   channel: CHANNEL_TOPIC,
+  workerHeartbeatActive: false,
 };
 
 function getSelfId(G) {
@@ -157,6 +164,40 @@ function sanitizePlayerDisplay(text, maxLen = 28) {
     .slice(0, maxLen) || 'Tu Sĩ';
 }
 
+export function broadcastChatMessage(msg) {
+  if (!msg || !msg.id) return false;
+  return broadcastGameEvent('chat_msg', {
+    id: String(msg.id),
+    channel: msg.channel || 'world',
+    fromId: String(msg.senderId || getSelfPlayerId(activeG) || 'guest'),
+    senderId: String(msg.senderId || getSelfPlayerId(activeG) || 'guest'),
+    sender: String(msg.sender || 'Tu Sĩ').slice(0, 32),
+    text: String(msg.text || '').slice(0, 200),
+    itemCard: msg.itemCard || null,
+    ts: Number(msg.ts) || Date.now(),
+  });
+}
+
+setChatRealtimeBroadcaster(broadcastChatMessage);
+
+function handleIncomingPostgresChat(G, payload) {
+  const rec = payload?.data?.record || payload?.record || null;
+  if (!rec || !rec.id) return false;
+  const added = ingestIncomingChatMessage({
+    id: rec.id,
+    channel: rec.channel || 'world',
+    senderId: rec.sender_user_id || 'guest',
+    sender: rec.sender_name || 'Tu Sĩ',
+    text: rec.body || '',
+    itemCard: rec.item_card || null,
+    ts: rec.created_at ? new Date(rec.created_at).getTime() : Date.now(),
+  });
+  if (added && G && typeof G.refreshChat === 'function') {
+    G.refreshChat(true);
+  }
+  return added;
+}
+
 export function processRealtimeBroadcast(G, evt, payload) {
   return handleIncomingBroadcast(G, evt, payload);
 }
@@ -235,6 +276,31 @@ function handleIncomingBroadcast(G, evt, payload) {
         });
       }
       realtimeState.onlineCount = 1 + G.remotePlayers.size;
+      break;
+    }
+
+    case 'chat_msg': {
+      const mod = moderateChatMessage({
+        senderId,
+        senderName: payload.sender || payload.fromName || 'Tu Sĩ',
+        channel: payload.channel || 'world',
+        text: payload.text || '',
+        hasItemCard: !!payload.itemCard,
+        skipRateLimit: true,
+      });
+      if (!mod.ok) return;
+      const added = ingestIncomingChatMessage({
+        id: payload.id || `rt_${senderId}_${payload.ts || Date.now()}`,
+        channel: mod.channel,
+        senderId,
+        sender: mod.sender,
+        text: mod.text,
+        itemCard: payload.itemCard || null,
+        ts: Number(payload.ts) || Date.now(),
+      });
+      if (added && G && typeof G.refreshChat === 'function') {
+        G.refreshChat(true);
+      }
       break;
     }
 
@@ -437,6 +503,72 @@ export function findRemotePlayerAt(G, wx, wy, hitR = 32) {
   return best;
 }
 
+function runBackgroundHeartbeatTick() {
+  bgTickCount += 1;
+  // 1) Reconnect automatically if WebSocket dropped while backgrounded
+  if (!manuallyClosed && (!ws || ws.readyState === 3)) {
+    if (activeG) connectSocket(activeG);
+    return;
+  }
+  // 2) Send Phoenix keepalive every ~20s (10 ticks x 2s)
+  if (ws && ws.readyState === 1 && bgTickCount % 10 === 0) {
+    sendFrame('phoenix', 'heartbeat', {});
+  }
+  // 3) Send player position presence heartbeat every 2s EVEN WHEN TAB IS HIDDEN (defeats rAF freeze!)
+  if (joined && activeG && activeG.P) {
+    const now = Date.now();
+    if (now - lastBroadcastAt >= IDLE_HEARTBEAT_POS_MS - 250) {
+      const snap = buildSelfSnapshot(activeG);
+      if (snap) {
+        lastBroadcastAt = now;
+        broadcastGameEvent('pos', snap);
+      }
+    }
+  }
+}
+
+export function startBackgroundHeartbeatWorker() {
+  stopBackgroundHeartbeatWorker();
+  bgTickCount = 0;
+
+  // Prefer Blob Web Worker: browsers throttle main-thread rAF & setInterval on hidden tabs,
+  // but dedicated Web Workers keep firing cleanly so 2 tabs with 2 different accounts stay online!
+  if (typeof Worker !== 'undefined' && typeof Blob !== 'undefined' && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+    try {
+      const code = `setInterval(function(){ postMessage('tick'); }, ${BG_WORKER_TICK_MS});`;
+      const blob = new Blob([code], { type: 'application/javascript' });
+      bgWorkerUrl = URL.createObjectURL(blob);
+      bgWorker = new Worker(bgWorkerUrl);
+      bgWorker.onmessage = () => runBackgroundHeartbeatTick();
+      realtimeState.workerHeartbeatActive = true;
+      return true;
+    } catch {
+      stopBackgroundHeartbeatWorker();
+    }
+  }
+
+  // Fallback timer (e.g. Node tests or restricted CSP environments)
+  hbTimer = setInterval(() => runBackgroundHeartbeatTick(), BG_WORKER_TICK_MS);
+  realtimeState.workerHeartbeatActive = false;
+  return false;
+}
+
+export function stopBackgroundHeartbeatWorker() {
+  if (bgWorker) {
+    try { bgWorker.terminate(); } catch { /* ignore */ }
+    bgWorker = null;
+  }
+  if (bgWorkerUrl && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+    try { URL.revokeObjectURL(bgWorkerUrl); } catch { /* ignore */ }
+    bgWorkerUrl = null;
+  }
+  if (hbTimer) {
+    clearInterval(hbTimer);
+    hbTimer = null;
+  }
+  realtimeState.workerHeartbeatActive = false;
+}
+
 function connectSocket(G) {
   if (manuallyClosed || typeof WebSocket === 'undefined') return;
   if (ws && (ws.readyState === 0 || ws.readyState === 1)) return;
@@ -458,13 +590,13 @@ function connectSocket(G) {
       config: {
         broadcast: { ack: false, self: false },
         presence: { key: getSelfId(G) },
+        postgres_changes: [
+          { event: 'INSERT', schema: 'public', table: 'world_chat_messages' },
+        ],
       },
     }, nextRef(), joinRef);
 
-    if (hbTimer) clearInterval(hbTimer);
-    hbTimer = setInterval(() => {
-      sendFrame('phoenix', 'heartbeat', {});
-    }, PHX_HEARTBEAT_MS);
+    startBackgroundHeartbeatWorker();
   };
 
   ws.onmessage = (ev) => {
@@ -474,6 +606,16 @@ function connectSocket(G) {
         joined = true;
         realtimeState.joined = true;
         lastSentSig = '';
+        // Immediately announce presence so other tabs see us in <300ms
+        const snap = buildSelfSnapshot(activeG || G);
+        if (snap) {
+          lastBroadcastAt = Date.now();
+          broadcastGameEvent('pos', snap);
+        }
+        return;
+      }
+      if (msg.event === 'postgres_changes' && msg.payload) {
+        handleIncomingPostgresChat(activeG || G, msg.payload);
         return;
       }
       if (msg.event === 'broadcast' && msg.payload) {
@@ -492,7 +634,6 @@ function connectSocket(G) {
     realtimeState.connected = false;
     realtimeState.joined = false;
     joined = false;
-    if (hbTimer) { clearInterval(hbTimer); hbTimer = null; }
     if (!manuallyClosed) scheduleReconnect(G);
   };
 }
@@ -515,12 +656,29 @@ export function initRealtimeMultiplayer(G) {
   G.openRemotePlayerMenu = (rp) => openRemotePlayerMenu(G, rp);
   manuallyClosed = false;
   connectSocket(G);
+
+  // When returning to tab, NEVER disconnect on hidden; gently resync position & reconnect if needed on visible
+  if (!visHandlerBound && typeof document !== 'undefined') {
+    visHandlerBound = true;
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden || manuallyClosed || !activeG || !activeG.P) return;
+      if (!ws || ws.readyState === 3) {
+        connectSocket(activeG);
+      } else if (joined) {
+        const snap = buildSelfSnapshot(activeG);
+        if (snap) {
+          lastBroadcastAt = Date.now();
+          broadcastGameEvent('pos', snap);
+        }
+      }
+    });
+  }
 }
 
 export function stopRealtimeMultiplayer() {
   manuallyClosed = true;
   if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
-  if (hbTimer) { clearInterval(hbTimer); hbTimer = null; }
+  stopBackgroundHeartbeatWorker();
   if (ws) {
     try { ws.close(); } catch { /* ignore */ }
     ws = null;

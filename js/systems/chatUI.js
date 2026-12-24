@@ -17,9 +17,9 @@ export function openFullChatPage(G, initialChannel = 'world') {
   let activeChannel = ['world', 'trade', 'system'].includes(initialChannel) ? initialChannel : 'world';
   let searchQ = '';
 
-  const render = async () => {
-    const msgs = await chatService.getMessages(activeChannel);
-    const uid = G.user ? G.user.id : 'guest_offline';
+  let lastFullFeedSig = '';
+
+  const buildFeedHtml = (msgs, uid) => {
     const q = searchQ.toLowerCase();
     const filtered = q
       ? msgs.filter((m) =>
@@ -28,35 +28,50 @@ export function openFullChatPage(G, initialChannel = 'world') {
           || (m.itemCard && (m.itemCard.itemName || '').toLowerCase().includes(q)))
       : msgs;
 
-    const feedHtml = !filtered.length
-      ? `<div class="ui-inspector-empty">Chưa có tin nhắn nào${q ? ` khớp "${escapeHtml(searchQ)}"` : ''}.</div>`
-      : filtered.slice(-80).map((m) => {
-          const tStr = new Date(m.ts).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
-          let cardHtml = '';
-          if (m.itemCard) {
-            const c = m.itemCard;
-            const col = ITEM_COLORS[c.tier || 0] || '#875000';
-            const isMine = m.senderId === uid;
-            cardHtml = `<div class="ui-city-item" style="margin-top:6px;border-left:3px solid ${col};background:#F3E7C9">
-              <div class="ui-city-info">
-                <div class="ui-city-name" style="color:${col}">[${escapeHtml(c.itemName)}${c.enh ? ` +${c.enh}` : ''}]</div>
-                <div class="ui-city-sub">Giá rao: <b style="color:#9A6300">${(c.price || 0).toLocaleString('vi-VN')} LT</b></div>
-              </div>
-              ${isMine
-                ? '<span style="font-size:11.5px;color:#524331">Của bạn</span>'
-                : `<button type="button" data-fchatbuy="${c.listingId}" class="ui-btn ui-btn-xs ui-btn-gold">Mua ngay</button>`}
-            </div>`;
-          }
-          const cls = m.channel === 'system' ? 'sys' : m.channel === 'trade' ? 'trd' : '';
-          return `<div class="ui-chat-msg ${cls}">
-            <div style="display:flex;justify-content:space-between;gap:8px;font-size:11px;color:#524331;margin-bottom:2px">
-              <b style="color:${m.channel === 'system' ? '#7C1D12' : m.channel === 'trade' ? '#104B8C' : '#3B1E06'}">${escapeHtml(m.sender)}</b>
-              <span>[${tStr}]</span>
-            </div>
-            <div style="font-size:13px;line-height:1.45">${escapeHtml(m.text)}</div>
-            ${cardHtml}
-          </div>`;
-        }).join('');
+    if (!filtered.length) {
+      return {
+        sig: `${activeChannel}|${q}|0`,
+        html: `<div class="ui-inspector-empty">Chưa có tin nhắn nào${q ? ` khớp "${escapeHtml(searchQ)}"` : ''}.</div>`,
+      };
+    }
+    const tail = filtered.slice(-80);
+    const sig = `${activeChannel}|${q}|${tail.length}|${tail[tail.length - 1]?.id || ''}`;
+    const html = tail.map((m) => {
+      const tStr = new Date(m.ts).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+      let cardHtml = '';
+      if (m.itemCard) {
+        const c = m.itemCard;
+        const col = ITEM_COLORS[c.tier || 0] || '#875000';
+        const isMine = m.senderId === uid;
+        cardHtml = `<div class="ui-city-item" style="margin-top:6px;border-left:3px solid ${col};background:#F3E7C9">
+          <div class="ui-city-info">
+            <div class="ui-city-name" style="color:${col}">[${escapeHtml(c.itemName)}${c.enh ? ` +${c.enh}` : ''}]</div>
+            <div class="ui-city-sub">Giá rao: <b style="color:#9A6300">${(c.price || 0).toLocaleString('vi-VN')} LT</b></div>
+          </div>
+          ${isMine
+            ? '<span style="font-size:11.5px;color:#524331">Của bạn</span>'
+            : `<button type="button" data-fchatbuy="${c.listingId}" class="ui-btn ui-btn-xs ui-btn-gold">Mua ngay</button>`}
+        </div>`;
+      }
+      const cls = m.channel === 'system' ? 'sys' : m.channel === 'trade' ? 'trd' : '';
+      return `<div class="ui-chat-msg ${cls}" data-msgid="${escapeHtml(m.id || '')}">
+        <div style="display:flex;justify-content:space-between;gap:8px;font-size:11px;color:#524331;margin-bottom:2px">
+          <b style="color:${m.channel === 'system' ? '#7C1D12' : m.channel === 'trade' ? '#104B8C' : '#3B1E06'}">${escapeHtml(m.sender)}</b>
+          <span>[${tStr}]</span>
+        </div>
+        <div style="font-size:13px;line-height:1.45">${escapeHtml(m.text)}</div>
+        ${cardHtml}
+      </div>`;
+    }).join('');
+    return { sig, html };
+  };
+
+  const render = async () => {
+    const msgs = await chatService.getMessages(activeChannel);
+    const uid = G.user ? G.user.id : 'guest_offline';
+    const built = buildFeedHtml(msgs, uid);
+    lastFullFeedSig = built.sig;
+    const feedHtml = built.html;
 
     const attachHtml = !G.P.bag.length
       ? `<div class="ui-inspector-empty">Túi đồ đang trống — không có vật phẩm để rao bán.</div>`
@@ -125,9 +140,22 @@ export function openFullChatPage(G, initialChannel = 'world') {
       footerLeftHtml: `<span class="ui-hk-hint">Nhấn <b>Enter</b> để gửi nhanh · Tự động đồng bộ với khung Chat mini</span>`,
       footerRightHtml: `<button type="button" class="ui-btn ui-btn-sec" data-page-close="1">Đóng (ESC)</button>`,
       onMount: (pageEl) => {
-        activeFullChatRefresh = render;
         const feedEl = pageEl.querySelector('#fcFeed');
         if (feedEl) feedEl.scrollTop = feedEl.scrollHeight;
+        // Patch ONLY #fcFeed in-place on realtime/polling updates so user typing in #fcInput is never disrupted!
+        activeFullChatRefresh = async (useSnapshotOnly = false) => {
+          const liveFeed = pageEl.querySelector('#fcFeed');
+          if (!liveFeed) return;
+          const msgs = useSnapshotOnly && typeof chatService.getSnapshot === 'function'
+            ? chatService.getSnapshot(activeChannel)
+            : await chatService.getMessages(activeChannel);
+          const uid = G.user ? G.user.id : 'guest_offline';
+          const built = buildFeedHtml(msgs, uid);
+          if (built.sig === lastFullFeedSig) return;
+          lastFullFeedSig = built.sig;
+          liveFeed.innerHTML = built.html;
+          liveFeed.scrollTop = liveFeed.scrollHeight;
+        };
 
         const sendFull = async () => {
           const inp = pageEl.querySelector('#fcInput');
@@ -261,10 +289,18 @@ export function initWorldChatUI(G) {
   const inpEl = box.querySelector('#chatInput');
   const attachBox = box.querySelector('#chatAttachBox');
 
-  async function renderMessages() {
-    const msgs = await chatService.getMessages(activeChannel);
+  let lastRenderedSig = '';
+
+  async function renderMessages(useSnapshotOnly = false) {
+    const msgs = useSnapshotOnly && typeof chatService.getSnapshot === 'function'
+      ? chatService.getSnapshot(activeChannel)
+      : await chatService.getMessages(activeChannel);
+    const tail = msgs.slice(-25);
+    const sig = `${activeChannel}|${tail.length}|${tail[tail.length - 1]?.id || ''}`;
+    if (sig === lastRenderedSig) return;
+    lastRenderedSig = sig;
     const uid = G.user ? G.user.id : 'guest_offline';
-    listEl.innerHTML = msgs.slice(-25).map((m) => {
+    listEl.innerHTML = tail.map((m) => {
       const tStr = new Date(m.ts).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
       let cardHtml = '';
       if (m.itemCard) {
@@ -278,7 +314,7 @@ export function initWorldChatUI(G) {
         </div>`;
       }
       const cls = m.channel === 'system' ? 'chat-sys' : m.channel === 'trade' ? 'chat-trd' : '';
-      return `<div class="chat-line ${cls}"><span class="ct">[${tStr}]</span> <b>${escapeHtml(m.sender)}:</b> ${escapeHtml(m.text)}${cardHtml}</div>`;
+      return `<div class="chat-line ${cls}" data-msgid="${escapeHtml(m.id || '')}"><span class="ct">[${tStr}]</span> <b>${escapeHtml(m.sender)}:</b> ${escapeHtml(m.text)}${cardHtml}</div>`;
     }).join('');
     listEl.scrollTop = listEl.scrollHeight;
   }
@@ -415,11 +451,43 @@ export function initWorldChatUI(G) {
   }
 
   G.openFullChat = (ch) => openFullChatPage(G, ch || activeChannel);
-  G.refreshChat = () => {
-    renderMessages();
+  G.refreshChat = (fromRealtimePush = false) => {
+    renderMessages(Boolean(fromRealtimePush));
     if (typeof activeFullChatRefresh === 'function') {
-      activeFullChatRefresh();
+      activeFullChatRefresh(Boolean(fromRealtimePush));
     }
   };
-  renderMessages();
+
+  // Subscribe to instant Realtime push events (postgres_changes + WebSocket broadcast)
+  if (typeof chatService.subscribe === 'function') {
+    chatService.subscribe(() => {
+      renderMessages(true);
+      if (typeof activeFullChatRefresh === 'function') {
+        activeFullChatRefresh(true);
+      }
+    });
+  }
+
+  // Smart polling fallback every 3.5s (only updates DOM when a brand-new message ID arrives — zero flicker!)
+  if (typeof setInterval !== 'undefined') {
+    setInterval(() => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      renderMessages(false).catch(() => {});
+      if (typeof activeFullChatRefresh === 'function') {
+        activeFullChatRefresh(false);
+      }
+    }, 3500);
+  }
+
+  // Immediate refresh when returning to tab or network reconnects
+  if (typeof window !== 'undefined') {
+    window.addEventListener('online', () => { renderMessages(false).catch(() => {}); });
+  }
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) renderMessages(false).catch(() => {});
+    });
+  }
+
+  renderMessages(false);
 }
