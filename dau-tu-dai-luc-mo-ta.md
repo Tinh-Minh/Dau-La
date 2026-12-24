@@ -500,3 +500,21 @@
   - Tạo `js/core/characterSlots.js` (khóa cứng tối đa `3/3` slot, tương thích ngược 100% save cũ `v20` tự đặt vào Slot 1), mở rộng `getClassHeroSprite` đủ ngoại hình đa dạng Nam/Nữ cho 23 phái, thêm nút **🔄 Đổi Nhân Vật (3 Slot)** trong `settingsUI.js`.
   - Tân trang màn hình **Chọn Nhân Vật 3 Slot** (nút Tạo Mới bị `disabled` cứng khi đủ `3/3`) và **Trang Chọn Class 2 cột** (nền vàng kem WCAG AAA, hiển thị **Nhân Vật Cầm Vũ Khí** theo giới tính Nam/Nữ + 4 thanh chỉ số + 8 Thẻ Kỹ Năng có icon thật & thông số rõ ràng).
 - **Kiểm chứng:** `106/106` `node --check` (`0` lỗi), `11/11` bộ test `tests/*.mjs` PASS (gồm `v181_chat_multitab_3slots.test.mjs` và `browser_e2e_full.mjs` `10/10` cụm), kiểm chứng Chrome thật 4 luồng trên cả Local lẫn Cloudflare Pages Live (`dtdl-shell-v10`, `0` lỗi CSP/Console/404/WCAG).
+
+
+---
+
+## Cập nhật v1.8.2 — Đồng Bộ Thế Giới Chung, Phiên RAM-Only & 10 Lục Địa Hữu Cơ Biển Lớn (2026-12-24)
+- **Pha 1 (Đồng bộ 100% Thời gian & Trạng thái Thế Giới Chung):**
+  - Thêm `database/migration_004_world_time_sync.sql` cung cấp RPC read-only `public.get_world_clock()` trả về `{ server_epoch_ms, world_seed, world_epoch_ms }` (mở quyền `anon, authenticated`).
+  - Tạo nguồn chuẩn duy nhất `js/core/worldClock.js` (bridge `js/systems/worldClock.js`): tính `serverClockOffsetMs` bù `RTT/2`, tự hiệu chuẩn mỗi 5 phút, fallback UTC `Date.now()` khi offline.
+  - Chu kỳ Ngày/Đêm, ánh sáng bầu trời, đèn lồng thành trì, Thời tiết 10 khu vực (`getSyncedWeatherAt`), Sóng biển/Thủy triều (`getSyncedOceanCycle`), Sự kiện Thế giới/Huyết Nguyệt/Boss/Chợ (`getSyncedWorldEvents`, `economyEngine.js`), Địa Mạch Hoang Dã (`spiritVein.js`) và tuần tra Lính Canh (`enemy.js`) đều thuần tất định theo `getSyncedWorldNowMs() + WORLD_SEED`.
+  - Cấm file save cá nhân ghi đè thời gian thế giới (`saveSystem.js`, `game.js`).
+- **Pha 2 (Tắt hoàn toàn Lưu Phiên Đăng Nhập — RAM-Only 100%):**
+  - `authService.js`, `supabaseCloud.js`, `characterSlots.js`: giữ `user`, `cloudToken`, `activeSlot` 100% trong biến RAM JS của từng tab; chủ động dọn sạch toàn bộ khóa cũ (`dtdl_session_v1`, `dtdl_cloud_token_v1`, `dtdl_cloud_token_owner_v1`, `dtdl_active_slot_v1`) khỏi `localStorage` & `sessionStorage` khi khởi động/đăng xuất.
+  - Bỏ nút "Ghi nhớ đăng nhập" trên `game.js`, đặt `autocomplete="off"` / `new-password` và luôn ép trống ô Tài khoản/Mật khẩu ở mọi tab mới; vẫn giữ trọn chế độ Khách khi bấm và tách biệt hoàn toàn 2 tab 2 nick.
+- **Pha 3 (Đại tu Bản đồ Đại Lục Hữu Cơ & Biển Lớn 248.000×112.000 px):**
+  - Thay hoàn toàn bố cục lưới chữ nhật trong `js/config/constants.js` & `js/config/worldData.js` bằng **10 lục địa hữu cơ** 10 hình thái riêng biệt (`delta_bays`, `fjord_claws`, `crescent_arc`, `branched_hcmc`, `winged_lotus`, `dune_horn`, `dragon_fangs`, `serpent_s`, `camau_cape`, `divine_crown`), tỷ lệ ngang/dọc đa dạng (`0.514` → `2.336`), diện tích đất thật mỗi lục địa đạt `117.4%–136.1%` bản cũ (`>= 588.060.000 px²`), `0` chồng lấn.
+  - Mở rộng Đại Dương bao la (khoảng cách giữa các lục địa `5.861–43.825 px`) kèm `13` tuyến hải lộ, `140` đảo trạm trung chuyển (nhịp nhảy `< 1.985 px` vừa tầm Khinh Công) và `27` đảo san hô ven bờ; tự động kéo `100%` Thành, NPC, Bí Cảnh, Trụ Lôi, Phi Thăng Đài, Địa Mạch, Mỏ Tài Nguyên & `480/480` Bãi Quái lên đất liền an toàn (`snapToSafeInteriorLand`).
+  - Nâng cấp Bản Đồ Lớn (`worldMap.js`), Radar Minimap (`hud.js`), lưới SDF thô 28×28 (`~1 µs`/truy vấn giữ mượt 60 FPS) và cơ chế cứu hộ save cũ/Khinh Công (`findNearestSafeShore` hỗ trợ cả đảo trạm).
+- **Kiểm chứng:** `100%` `node --check` (`0` lỗi), `11/11` bộ Node test + `browser_e2e_full.mjs` (`10/10` cụm) + `browser_2tab_sync_auth_map.test.mjs` (2 Tab Chrome thật trên Local & Live Cloudflare Pages `dtdl-shell-v11`, `driftSec: 0`, `0` lỗi Console/CSP/404/WCAG).

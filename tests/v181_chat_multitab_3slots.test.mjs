@@ -72,8 +72,9 @@ async function run() {
     const rtSrc = fs.readFileSync(path.join(ROOT, 'js/services/realtimeMultiplayer.js'), 'utf8');
     const headersSrc = fs.readFileSync(path.join(ROOT, '_headers'), 'utf8');
 
-    assert.ok(authSrc.includes('sessionStorage.getItem(SESSION_KEY)'), 'authService must isolate per-tab session in sessionStorage');
-    assert.ok(cloudSrc.includes('CLOUD_TOKEN_OWNER_KEY') && cloudSrc.includes('lsOwner !== tabUid'), 'supabaseCloud must never let Nick B token overwrite Nick A tab');
+    // Strict RAM-only per-tab isolation: zero localStorage/sessionStorage auth persistence so 2 tabs with 2 accounts never interfere AND new tabs require fresh login
+    assert.ok(authSrc.includes('let _ramSession = null') && authSrc.includes('purgeLegacyAuthStorage'), 'authService must isolate per-tab session in RAM only and purge legacy storage');
+    assert.ok(cloudSrc.includes('let _ramCloudToken = \'\'') && cloudSrc.includes('purgeLegacyAuthStorage'), 'supabaseCloud must keep cloud token in RAM only so Tab 2 Nick B can never touch Tab 1 Nick A');
     assert.ok(rtSrc.includes('startBackgroundHeartbeatWorker') && rtSrc.includes('new Worker('), 'realtimeMultiplayer must use Blob Web Worker heartbeat');
     assert.ok(headersSrc.includes("worker-src 'self' blob:"), '_headers CSP must allow blob: workers');
 

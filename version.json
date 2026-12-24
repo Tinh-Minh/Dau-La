@@ -1,18 +1,18 @@
 {
-  "version": "1.8.1",
-  "build": "202612241005",
+  "version": "1.8.2",
+  "build": "202612241030",
   "channel": "stable",
-  "shellCache": "dtdl-shell-v10",
+  "shellCache": "dtdl-shell-v11",
   "runtimeCache": "dtdl-runtime-v7",
   "minShellVersion": 1,
-  "notes": "Bản cập nhật v1.8.1: Chat Thế Giới Realtime tức thì (<1s + dự phòng 3.5s), sửa 2 tab 2 nick không tự offline (cô lập sessionStorage + Web Worker heartbeat), bỏ sạch nhấp nháy khi cộng điểm thuộc tính, và đại tu 3 Slot nhân vật + trang chọn Class cầm vũ khí & thẻ mô tả kỹ năng rõ ràng.",
+  "notes": "Bản cập nhật v1.8.2: Đồng bộ 100% Đồng Hồ Thế Giới, Ngày/Đêm, Thời tiết, Sóng biển & Sự kiện theo server (lệch <1s giữa mọi người chơi); Tắt hoàn toàn lưu phiên đăng nhập (100% RAM-only, mở tab mới luôn bắt đăng nhập lại); Đại tu 10 lục địa hữu cơ bất quy tắc, tỉ lệ riêng biệt & Đại Dương bao la 248.000×112.000 px kèm 140 đảo trạm trung chuyển cho Khinh Công.",
   "changelog": [
-    "Chat Thế Giới Realtime tức thì (WebSocket + postgres_changes + smart polling 3.5s)",
-    "Mở 2 tab chơi 2 nick khác nhau online song song (sessionStorage cô lập + Web Worker heartbeat)",
-    "Bỏ sạch 100% nhấp nháy màn hình khi cộng điểm thuộc tính (cập nhật DOM tại chỗ)",
-    "Hệ thống 3 Slot nhân vật (tối đa 3/3) & trang Chọn Class hiển thị nhân vật cầm vũ khí + thẻ Skill rõ ràng"
+    "Đồng bộ 100% Thời gian Thế giới, Ngày/Đêm, Thời tiết, Thủy triều, Sự kiện, Địa mạch & Tuần tra theo server (get_world_clock + WORLD_SEED, lệch <1s)",
+    "Tắt hoàn toàn lưu phiên đăng nhập (RAM-only, xóa sạch token cũ khỏi localStorage/sessionStorage, mở tab mới luôn bắt nhập lại tài khoản & mật khẩu)",
+    "Đại tu Bản đồ Đại Lục 248.000×112.000 px: 10 lục địa hữu cơ 10 hình thái riêng (không hình chữ nhật), diện tích đất mỗi vùng >= 117% bản cũ, 0 chồng lấn",
+    "Biển Lớn bao la (khoảng cách 5.861–43.825 px) kèm 13 tuyến hải lộ & 140 đảo trạm trung chuyển cho Khinh Công nhảy đảo; 100% Thành, NPC, 480 Bãi Quái & Bí Cảnh trên đất liền an toàn"
   ],
-  "updatedAt": "2026-12-24T10:05:00+07:00",
+  "updatedAt": "2026-12-24T10:30:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",
