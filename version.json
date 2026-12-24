@@ -1,19 +1,19 @@
 {
-  "version": "2.0.1",
-  "build": "202612250230",
+  "version": "2.1.0",
+  "build": "202612250245",
   "channel": "stable",
   "shellVersion": 2,
-  "shellCache": "dtdl-shell-v22",
+  "shellCache": "dtdl-shell-v23",
   "runtimeCache": "dtdl-runtime-v12",
   "minShellVersion": 2,
-  "notes": "Bản vá kiểm toán xung đột v2.0.1: Xử lý triệt để 5 xung đột SQL/Runtime (vá lỗi ON CONFLICT & thiếu registry_key trong Migration 007, lỗi kiểu GET DIAGNOSTICS ROW_COUNT vào boolean trong Migration 009, chuẩn hóa khóa marker Migration 006, loại bỏ 100% HTTP 404 của check_game_session & get_world_clock qua marker system_schema trong supabaseCloud.js + Migration 004/005, và làm sạch dòng trống thừa EOF).",
+  "notes": "Bản cập nhật v2.1.0 (Bản Đồ Thế Giới Tương Tác Zoom In/Out & Kéo Thả Kiểu GTA VI + Bí Cảnh Đang Mở Live + Ghim Lộ Trình Waypoint): Nâng cấp Bản Đồ Đại Lục với Zoom-to-Cursor 0.85×–8.0× (lăn chuột PC & chụm 2 ngón Mobile), kéo trượt có quán tính, Camera Fly-To mượt, kiến trúc 2 lớp (Offscreen Terrain Cache + Vector 4K 3 tầng LOD, 60 FPS), thuật toán chống đè nhãn 0 overlap, hiển thị trực tiếp toàn bộ Bí Cảnh đang mở phân màu 5 bậc kèm thẻ Popover vào cổng 1 chạm, bộ lọc Chú thích tương tác và Ghim Lộ Trình đồng bộ sang Minimap Radar.",
   "changelog": [
-    "Loại bỏ 100% lỗi HTTP 404 trên Chrome thật khi Migration 004/005 chưa chạy trên Supabase Live (js/services/supabaseCloud.js, database/migration_004_world_time_sync.sql, database/migration_005_nro_autosave_tune.sql): tự nhận diện marker system_schema (world_clock & nro_session_check) qua world_global_registry rồi mới gọi RPC get_world_clock / check_game_session",
-    "Vá lỗi SQL Migration 007 (database/migration_007_dungeons_100_server_auth.sql): bổ sung đầy đủ cột khóa chính registry_key = 'system_schema:dungeons_100' và đổi ON CONFLICT (category, item_id) sang ON CONFLICT (registry_key) khớp 100% schema thực tế trên Supabase Live",
-    "Vá lỗi PL/pgSQL Migration 009 (database/migration_009_private_messages_and_wave_dedup.sql): đổi biến nhận GET DIAGNOSTICS ROW_COUNT từ boolean sang integer (v_wave_rows) tránh lỗi 42804/22P02 khi mở cổng Bí Cảnh",
-    "Chuẩn hóa khóa marker Migration 006 (database/migration_006_openworld_sect_territories.sql) khớp với Migration 008 ('system_schema:open_world_sects') và xóa dòng trống thừa cuối mobile/index.html"
+    "Camera Bản Đồ Tương Tác kiểu GTA VI (js/render/worldMapCamera.js, js/render/worldMap.js): Zoom-to-Cursor mượt 0.85×–8.0× (lăn chuột/nhấp đúp trên PC & 1 ngón kéo + 2 ngón Pinch-to-Zoom trên Mobile/APK), kéo thả có quán tính (inertia damping), ràng buộc biên mềm, Camera Fly-To mượt khi chọn Thành Trì / Bí Cảnh và cụm nút nổi (+ / − / 🎯 Về vị trí tôi / 🗺️ Toàn cảnh / 📍 Ghim Đường)",
+    "Kiến trúc 2 lớp Offscreen Terrain Cache + 3-Tier Progressive LOD sắc nét ở 8.0×: Tầng 1 (0.85×–1.5×) toàn cảnh 10 lục địa & hải trình; Tầng 2 (1.5×–3.8×) fade-in Tiểu Hệ Sinh Thái, Dãy Núi/Thác Nước, Sông Hồ, Đường Cong Catmull-Rom Spline, Cầu Gỗ, Làng Mạc & Bến Thuyền; Tầng 3 (3.8×–8.0×) hiện Công Trình, NPC, Bãi Quái kèm cấp độ (Lv.X-Y) và trọn bộ 4 phân khu trong Sơn Môn lộ thiên; thuật toán chống đè nhãn đạt 0 overlap",
+    "Hiển thị Live toàn bộ Bí Cảnh đang mở (open_recruiting) trên bản đồ với biểu tượng Cổng Xoáy lan tỏa phân màu 5 bậc (Lục/Lam/Tím/Cam/Đỏ viền vàng), đồng hồ MM:SS & sĩ số cập nhật mỗi giây, thẻ Popover Vàng Kem WCAG AAA có nút 🌀 Vào Cổng Ngay + 📍 Ghim Vị Trí, cột phải 2 tab (Thành Trì / Bí Cảnh Mở) và hàng Chú thích bấm bật/tắt lọc từng lớp; xóa sạch dòng cũ '8 Phó Bản Ẩn'",
+    "Hệ thống Ghim Lộ Trình GTA Waypoint (js/render/worldMapCamera.js, js/render/hud.js, js/core/game.js): chuột phải (PC) hoặc bấm 📍 Ghim Vị Trí để vẽ đường nối nét đứt vàng kim trên Bản Đồ Lớn, mũi tên chỉ hướng trên Minimap Radar & rìa màn hình gameplay kèm khoảng cách mét, tự xóa ghim khi nhân vật tới nơi"
   ],
-  "updatedAt": "2026-12-25T02:30:00+07:00",
+  "updatedAt": "2026-12-25T02:45:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",
