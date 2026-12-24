@@ -506,7 +506,7 @@ export function openMartialArtsModal(G) {
             const r = equipSkillToSlot(P, b.dataset.id, +b.dataset.slot, G.sp);
             feedbackHtml = r.ok ? `✓ Đã gắn <b>${r.skill.n}</b> vào Ô ${+b.dataset.slot === 6 ? '7/Q' : +b.dataset.slot + 1}.` : `⚠️ ${r.error}`;
             if (G.refreshSkillButtons) G.refreshSkillButtons();
-            G.autoSave?.();
+            (G.scheduleDebouncedSave ? G.scheduleDebouncedSave('skill_change', 2000) : G.autoSave?.());
             render();
           };
         });
@@ -516,7 +516,7 @@ export function openMartialArtsModal(G) {
             unequipSkillSlot(P, +b.dataset.slot, G.sp);
             feedbackHtml = `Đã tháo kỹ năng khỏi Ô ${+b.dataset.slot === 6 ? '7/Q' : +b.dataset.slot + 1}.`;
             if (G.refreshSkillButtons) G.refreshSkillButtons();
-            G.autoSave?.();
+            (G.scheduleDebouncedSave ? G.scheduleDebouncedSave('skill_change', 2000) : G.autoSave?.());
             render();
           };
         });
@@ -527,7 +527,7 @@ export function openMartialArtsModal(G) {
             feedbackHtml = r.ok ? `Đã quên kỹ năng (${r.count}/${r.max}).` : `⚠️ ${r.error}`;
             G.recalc?.();
             if (G.refreshSkillButtons) G.refreshSkillButtons();
-            G.autoSave?.();
+            (G.scheduleDebouncedSave ? G.scheduleDebouncedSave('skill_change', 2000) : G.autoSave?.());
             render();
           };
         });
@@ -547,7 +547,7 @@ export function openMartialArtsModal(G) {
                 ? `<span style="color:#1E6B3A">✓ Đã lĩnh hội <b>${r.skill.n}</b> (${r.count}/${r.max})!</span>`
                 : `<span style="color:#A8201A">⚠️ ${r.error}</span>`;
               G.recalc?.();
-              G.autoSave?.();
+              (G.scheduleDebouncedSave ? G.scheduleDebouncedSave('skill_change', 2000) : G.autoSave?.());
             }
             render();
           };
@@ -562,7 +562,7 @@ export function openMartialArtsModal(G) {
               ? `<span style="color:#A8201A">⚠️ Đã cưỡng ép lĩnh hội <b>${r.skill.n}</b>! Căn Cốt đã bị thương tổn.</span>`
               : `<span style="color:#A8201A">⚠️ ${r.error}</span>`;
             G.recalc?.();
-            G.autoSave?.();
+            (G.scheduleDebouncedSave ? G.scheduleDebouncedSave('skill_change', 2000) : G.autoSave?.());
             render();
           };
         }
@@ -583,7 +583,7 @@ export function openMartialArtsModal(G) {
               ? `<span style="color:#9A6300">✦ ${res.msg || 'Đã phế bỏ công pháp học lại & thanh tẩy Căn Cốt!'}</span>`
               : `<span style="color:#A8201A">⚠️ ${(res && res.error) || 'Không thể phế công lúc này.'}</span>`;
             if (G.refreshSkillButtons) G.refreshSkillButtons();
-            G.autoSave?.();
+            (G.scheduleDebouncedSave ? G.scheduleDebouncedSave('skill_change', 2000) : G.autoSave?.());
             render();
           };
         }
@@ -597,7 +597,7 @@ export function openMartialArtsModal(G) {
             feedbackHtml = `<span style="color:#9A6300">⛩️ Đã chính thức chuyển phái sang <b>${G.sp.n}</b>! Vũ khí & phong cách chiến đấu đã cập nhật.</span>`;
             G.recalc?.();
             if (G.refreshSkillButtons) G.refreshSkillButtons();
-            G.autoSave?.();
+            (G.scheduleDebouncedSave ? G.scheduleDebouncedSave('skill_change', 2000) : G.autoSave?.());
             render();
           };
         }

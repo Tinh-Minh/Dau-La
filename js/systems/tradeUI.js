@@ -11,8 +11,8 @@ import { openPage, closeAllPages, getCommerceNavTabs, handleCommerceNavTab, show
 import { escapeHtml } from '../core/sanitize.js';
 
 export async function claimPendingMarketPayouts(G, silent = false) {
-  if (!G.P) return 0;
-  const uid = G.user ? G.user.id : 'guest_offline';
+  if (!G.P || !G.user || G.user.isGuest || !G.user.id) return 0;
+  const uid = G.user.id;
   const res = await marketService.claimPayouts(uid);
   if (res.ok && res.totalGold > 0) {
     G.P.gold += res.totalGold;
@@ -47,7 +47,7 @@ export function openMarketAndTradeUI(G, initialTab = 'market') {
   let myLocked = false;
   let partnerLocked = false;
 
-  const uid = G.user ? G.user.id : 'guest_offline';
+  const uid = G.user && G.user.id ? G.user.id : '';
   const myName = G.P.name || (G.user ? G.user.displayName : 'Tu Sĩ');
 
   const render = async () => {

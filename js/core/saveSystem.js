@@ -5,12 +5,15 @@ import { sanitizeEntityName } from './sanitize.js';
 import { MAX_CHARACTER_SLOTS, clampSlotIndex, extractAccountSlots, mergeActiveSlotIntoPayload, stripNestedSlots } from './characterSlots.js';
 
 export function buildSavePayload(G) {
-  if (!G.P) return null;
+  if (!G || !G.P) return null;
+  if (G.user && G.user.isGuest) return null;
+  const uid = (G.user && G.user.id) || null;
+  if (!uid || uid === 'guest_offline') return null;
   const P = G.P;
   const singlePayload = {
     v: 20,
     ts: Date.now(),
-    userId: G.user ? G.user.id : 'guest_offline',
+    userId: uid,
     soulIdx: G.soulIdx,
     gender: G.gender || 'male',
     appearanceIdx: G.appearanceIdx == null ? -1 : G.appearanceIdx,
@@ -231,26 +234,30 @@ function migrateSingleSaveData(data) {
   return data;
 }
 
-export async function hasSave(userId = 'guest_offline') {
+export async function hasSave(userId) {
+  if (!userId || userId === 'guest_offline') return false;
   return saveRepository.hasSave(userId);
 }
 
 export async function saveGameState(G) {
   const payload = buildSavePayload(G);
-  if (!payload) return false;
+  if (!payload || !payload.userId || payload.userId === 'guest_offline') return false;
   return saveRepository.saveGameState(payload.userId, payload);
 }
 
-export async function loadGameState(userId = 'guest_offline') {
+export async function loadGameState(userId) {
+  if (!userId || userId === 'guest_offline') return null;
   const raw = await saveRepository.loadGameState(userId);
   return migrateLoadedData(raw);
 }
 
 export async function saveRawAccountPayload(userId, payload) {
+  if (!userId || userId === 'guest_offline') return false;
   if (!payload) return saveRepository.clearSave(userId);
   return saveRepository.saveGameState(userId, payload);
 }
 
-export async function clearSave(userId = 'guest_offline') {
+export async function clearSave(userId) {
+  if (!userId || userId === 'guest_offline') return false;
   return saveRepository.clearSave(userId);
 }

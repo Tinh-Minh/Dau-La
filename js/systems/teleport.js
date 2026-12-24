@@ -49,7 +49,7 @@ export function teleportToRegion(G, regionId) {
   G.FX.push({ k: 'r', x: G.P.x, y: G.P.y, r: 120, c: '#4dd0e1', life: 0.85, m: 0.85 });
   audio.playTeleport();
   G.say(`Đã truyền tống đến ${r.city} (${r.name})!`, 3.5);
-  G.autoSave();
+  G.saveNowMilestone?.('map_transition');
 }
 
 export function openTeleportModal(G) {

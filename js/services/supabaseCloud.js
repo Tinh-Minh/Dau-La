@@ -3,7 +3,7 @@
 // Never stores or exposes database passwords or secret keys.
 
 import { LocalStorageAuthAdapter, setAuthAdapter, purgeLegacyAuthStorage, setRamSessionUser } from './authService.js';
-import { LocalStorageSaveAdapter, setSaveAdapter } from './saveRepository.js';
+import { LocalStorageSaveAdapter, setSaveAdapter, purgeLegacyLocalSaves } from './saveRepository.js';
 import { LocalStorageMarketAdapter, setMarketAdapter } from './marketService.js';
 import { LocalStorageChatAdapter, setChatAdapter, ingestIncomingChatMessage } from './chatService.js';
 import { LocalStorageArenaAdapter, NPC_ARENA_MASTERS, setArenaAdapter } from './arenaService.js';
@@ -89,7 +89,7 @@ export function getCloudStatus() {
 }
 
 // ============================================================================
-// 1. HYBRID AUTH ADAPTER (Cloud-first + RAM-Only Session per Tab)
+// 1. 100% ONLINE SUPABASE AUTH ADAPTER (RAM-Only Session — ZERO Guest/Offline!)
 // ============================================================================
 function persistLocalSessionMirror(user) {
   setRamSessionUser(user);
@@ -116,99 +116,46 @@ export const HybridSupabaseAuthAdapter = {
         body: { p_username: u, p_password: password, p_display_name: dn },
       });
       if (!res || !res.ok) {
-        return res || { ok: false, error: 'Không thể đăng ký trên máy chủ.' };
+        return res || { ok: false, error: 'Không thể đăng ký tài khoản trên máy chủ.' };
       }
-      // Also mirror locally for offline resilience
-      await LocalStorageAuthAdapter.register({ username: u, password, confirmPassword: password, displayName: dn }).catch(() => {});
-      const user = { ...res.user, isCloud: true };
-      setCloudToken(res.sessionToken, true, user.id);
-      persistLocalSessionMirror(user, true);
+      const user = { ...res.user, isCloud: true, isGuest: false };
+      setCloudToken(res.sessionToken, false, user.id);
+      persistLocalSessionMirror(user);
       cloudState.mode = 'cloud';
       cloudState.lastSyncAt = Date.now();
       return { ok: true, user };
     } catch {
-      cloudState.mode = 'local_fallback';
-      return LocalStorageAuthAdapter.register({ username, password, confirmPassword, displayName });
+      cloudState.mode = 'disconnected';
+      return { ok: false, field: 'username', error: 'Không thể kết nối máy chủ Đấu Tu Đại Lục. Vui lòng kiểm tra đường truyền mạng.' };
     }
   },
 
-  async login({ username, password, remember = true }) {
+  async login({ username, password }) {
     const u = (username || '').trim();
     if (!u) return { ok: false, field: 'username', error: 'Vui lòng nhập tên đăng nhập.' };
     if (!password) return { ok: false, field: 'password', error: 'Vui lòng nhập mật khẩu.' };
 
     try {
-      let res = await sbFetch('/rest/v1/rpc/rpc_auth_login', {
+      const res = await sbFetch('/rest/v1/rpc/rpc_auth_login', {
         method: 'POST',
         body: { p_username: u, p_password: password },
       });
-
-      // Seamless migration: if account existed locally before Supabase was linked, auto-provision to cloud!
-      if (res && !res.ok && res.field === 'username') {
-        const localTry = await LocalStorageAuthAdapter.login({ username: u, password, remember });
-        if (localTry && localTry.ok) {
-          const oldLocalId = localTry.user.id;
-          const regRes = await sbFetch('/rest/v1/rpc/rpc_auth_register', {
-            method: 'POST',
-            body: { p_username: u, p_password: password, p_display_name: localTry.user.displayName },
-          });
-          if (regRes && regRes.ok) {
-            // Migrate existing local save under oldLocalId to the new cloud userId via Smart Save RPC (fallback 404 to legacy)
-            const oldSave = await LocalStorageSaveAdapter.loadGameState(oldLocalId);
-            if (oldSave) {
-              oldSave.userId = regRes.user.id;
-              await LocalStorageSaveAdapter.saveGameState(regRes.user.id, oldSave);
-              try {
-                const claim = await sbFetch('/rest/v1/rpc/claim_game_session', {
-                  method: 'POST',
-                  body: { p_token: regRes.sessionToken, p_device_info: 'account_migrate' },
-                });
-                if (claim && claim.ok && claim.session_token) {
-                  await sbFetch('/rest/v1/rpc/smart_save_player', {
-                    method: 'POST',
-                    body: {
-                      p_token: regRes.sessionToken,
-                      p_session_token: claim.session_token,
-                      p_expected_revision: Number(claim.save_revision || 1),
-                      p_is_milestone: true,
-                      p_milestone_reason: 'account_migrate',
-                      p_payload: oldSave,
-                    },
-                  }).catch(() => {});
-                }
-              } catch (migErr) {
-                if (String(migErr?.message || '').includes('404')) {
-                  await sbFetch('/rest/v1/rpc/rpc_save_game', {
-                    method: 'POST',
-                    body: { p_token: regRes.sessionToken, p_payload: oldSave },
-                  }).catch(() => {});
-                }
-              }
-            }
-            res = regRes;
-          } else {
-            return localTry;
-          }
-        }
-      }
-
-      if (!res || !res.ok) return res || { ok: false, error: 'Đăng nhập thất bại.' };
-      const user = { ...res.user, isCloud: true };
-      setCloudToken(res.sessionToken, remember, user.id);
-      persistLocalSessionMirror(user, remember);
+      if (!res || !res.ok) return res || { ok: false, error: 'Tài khoản hoặc mật khẩu không chính xác.' };
+      const user = { ...res.user, isCloud: true, isGuest: false };
+      setCloudToken(res.sessionToken, false, user.id);
+      persistLocalSessionMirror(user);
       cloudState.mode = 'cloud';
       cloudState.lastSyncAt = Date.now();
       return { ok: true, user };
     } catch {
-      cloudState.mode = 'local_fallback';
-      return LocalStorageAuthAdapter.login({ username, password, remember });
+      cloudState.mode = 'disconnected';
+      return { ok: false, field: 'username', error: 'Không thể kết nối máy chủ Đấu Tu Đại Lục. Vui lòng kiểm tra đường truyền mạng.' };
     }
   },
 
   async loginGuest() {
     setCloudToken('');
-    cloudState.mode = 'guest';
-    return LocalStorageAuthAdapter.loginGuest();
+    return { ok: false, error: 'Chế độ Khách / Offline đã bị tắt. Vui lòng Đăng Nhập hoặc Tạo Tài Khoản.' };
   },
 
   async logout() {
@@ -222,57 +169,42 @@ export const HybridSupabaseAuthAdapter = {
 
   async getCurrentUser() {
     const u = await LocalStorageAuthAdapter.getCurrentUser();
-    if (u && !u.isGuest && getCloudToken()) {
-      cloudState.mode = 'cloud';
-    } else if (u && u.isGuest) {
-      cloudState.mode = 'guest';
-    }
+    if (!u || u.isGuest || !getCloudToken()) return null;
+    cloudState.mode = 'cloud';
     return u;
   },
 };
 
 // ============================================================================
-// 2. HYBRID SAVE ADAPTER (Instant Local Write; Cloud Sync flows strictly via smart_save_player)
+// 2. 100% SERVER-AUTHORITATIVE SAVE ADAPTER (ZERO localStorage save!)
 // ============================================================================
 async function flushPendingCloudSave() {
-  // Cloud sync is owned exclusively by smartSaveManager (smart_save_player RPC).
-  // Legacy rpc_save_game was intentionally revoked in Migration 002 to prevent bypassing session_token & sanity checks.
   return true;
 }
 
 export const HybridSupabaseSaveAdapter = {
-  async saveGameState(userId, payload) {
-    return LocalStorageSaveAdapter.saveGameState(userId, payload);
+  async saveGameState(_userId, _payload) {
+    // Character progress is strictly persisted to Supabase DB via smartSaveManager (smart_save_player RPC).
+    // NEVER write player save data to localStorage!
+    return true;
   },
 
   async loadGameState(userId) {
-    const localData = await LocalStorageSaveAdapter.loadGameState(userId);
     const token = getCloudToken();
-    if (!token || !userId || userId === 'guest_offline') return localData;
+    if (!token || !userId || userId === 'guest_offline') return null;
 
-    try {
-      const res = await sbFetch('/rest/v1/rpc/rpc_load_game', {
-        method: 'POST',
-        body: { p_token: token },
-      });
-      if (res && res.ok) {
-        cloudState.lastSyncAt = Date.now();
-        const cloudData = res.payload || null;
-        if (cloudData && (!localData || (cloudData.ts || 0) > (localData.ts || 0))) {
-          await LocalStorageSaveAdapter.saveGameState(userId, cloudData);
-          return cloudData;
-        }
-        if (localData && !cloudData) {
-          // Upload existing local save to cloud automatically
-          pushCloudSaveNow(localData);
-        }
-      }
-    } catch { /* fallback to localData */ }
-    return localData;
+    const res = await sbFetch('/rest/v1/rpc/rpc_load_game', {
+      method: 'POST',
+      body: { p_token: token },
+    });
+    if (res && res.ok) {
+      cloudState.lastSyncAt = Date.now();
+      return res.payload || null;
+    }
+    return null;
   },
 
   async hasSave(userId) {
-    if (await LocalStorageSaveAdapter.hasSave(userId)) return true;
     const token = getCloudToken();
     if (!token || !userId || userId === 'guest_offline') return false;
     try {
@@ -288,10 +220,13 @@ export const HybridSupabaseSaveAdapter = {
 
   async clearSave(userId) {
     const token = getCloudToken();
-    if (token && userId && userId !== 'guest_offline') {
-      sbFetch('/rest/v1/rpc/rpc_clear_save', { method: 'POST', body: { p_token: token } }).catch(() => {});
+    if (!token || !userId || userId === 'guest_offline') return false;
+    try {
+      await sbFetch('/rest/v1/rpc/rpc_clear_save', { method: 'POST', body: { p_token: token } });
+      return true;
+    } catch {
+      return false;
     }
-    return LocalStorageSaveAdapter.clearSave(userId);
   },
 };
 
@@ -729,6 +664,7 @@ export async function fetchServerWorldClock() {
 
 export function initSupabaseCloud() {
   purgeLegacyAuthStorage();
+  purgeLegacyLocalSaves();
   setAuthAdapter(HybridSupabaseAuthAdapter);
   setSaveAdapter(HybridSupabaseSaveAdapter);
   setMarketAdapter(HybridSupabaseMarketAdapter);
@@ -739,25 +675,32 @@ export function initSupabaseCloud() {
     async claimSession(deviceInfo = '') {
       const token = getCloudToken();
       if (!token) return { ok: false, code: 'NO_TOKEN' };
+      return sbFetch('/rest/v1/rpc/claim_game_session', {
+        method: 'POST',
+        body: { p_device_info: deviceInfo, p_token: token },
+      });
+    },
+    async checkSession(sessionToken) {
+      const token = getCloudToken();
+      if (!token) return { ok: false, valid: false, code: 'UNAUTHORIZED' };
       try {
-        return await sbFetch('/rest/v1/rpc/claim_game_session', {
+        return await sbFetch('/rest/v1/rpc/check_game_session', {
           method: 'POST',
-          body: { p_device_info: deviceInfo, p_token: token },
+          timeoutMs: 5000,
+          body: { p_session_token: sessionToken, p_token: token },
         });
       } catch (err) {
-        // Backward-compatible fallback if Migration 002 SQL has not been applied on remote DB yet
+        // Graceful fallback before Migration 005 SQL is applied on Supabase DB
         if (err && err.status === 404) {
-          const legacy = await sbFetch('/rest/v1/rpc/rpc_load_game', {
+          const loadRes = await sbFetch('/rest/v1/rpc/rpc_load_game', {
             method: 'POST',
+            timeoutMs: 5000,
             body: { p_token: token },
-          }).catch(() => null);
-          return {
-            ok: true,
-            session_token: `legacy_${token.slice(0, 12)}`,
-            save_revision: 1,
-            payload: legacy && legacy.ok ? legacy.payload : null,
-            legacyFallback: true,
-          };
+          });
+          if (loadRes && loadRes.ok) {
+            return { ok: true, valid: true, payload: loadRes.payload || null, fallbackCheck: true };
+          }
+          return { ok: false, valid: false, code: 'UNAUTHORIZED' };
         }
         throw err;
       }
@@ -765,32 +708,18 @@ export function initSupabaseCloud() {
     async smartSave({ sessionToken, expectedRevision, isMilestone, milestoneReason, payload, keepalive = false }) {
       const token = getCloudToken();
       if (!token) return { ok: false, code: 'NO_TOKEN' };
-      try {
-        return await sbFetch('/rest/v1/rpc/smart_save_player', {
-          method: 'POST',
-          keepalive,
-          body: {
-            p_session_token: sessionToken,
-            p_expected_revision: expectedRevision,
-            p_is_milestone: !!isMilestone,
-            p_milestone_reason: milestoneReason || 'periodic',
-            p_payload: payload,
-            p_token: token,
-          },
-        });
-      } catch (err) {
-        if (err && err.status === 404) {
-          const leg = await sbFetch('/rest/v1/rpc/rpc_save_game', {
-            method: 'POST',
-            keepalive,
-            body: { p_token: token, p_payload: payload },
-          });
-          return leg && leg.ok
-            ? { ok: true, save_revision: expectedRevision + 1, legacyFallback: true }
-            : { ok: false, code: 'LEGACY_SAVE_FAILED', error: leg?.error };
-        }
-        throw err;
-      }
+      return sbFetch('/rest/v1/rpc/smart_save_player', {
+        method: 'POST',
+        keepalive,
+        body: {
+          p_session_token: sessionToken,
+          p_expected_revision: expectedRevision,
+          p_is_milestone: !!isMilestone,
+          p_milestone_reason: milestoneReason || 'periodic',
+          p_payload: payload,
+          p_token: token,
+        },
+      });
     },
     async listBackups() {
       const token = getCloudToken();

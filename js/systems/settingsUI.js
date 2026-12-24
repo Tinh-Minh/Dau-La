@@ -2,9 +2,8 @@ import { audio } from '../core/audio.js';
 import { getAppVersionInfo, checkForGameUpdate, promptInstallMobileApp } from '../core/autoUpdater.js';
 import { getOtaStatus, checkAndApplyOtaUpdate, getUiScale, applyUiScale, toggleAppFullscreen } from '../core/otaUpdater.js';
 import { getCloudStatus } from '../services/supabaseCloud.js';
-import { getSmartSaveStatus, saveNowMilestone, listSaveBackups, restoreSaveBackupSlot } from '../core/smartSaveManager.js';
+import { getSmartSaveStatus, saveNowMilestone } from '../core/smartSaveManager.js';
 import { escapeHtml } from '../core/sanitize.js';
-import { realmLabel } from '../config/constants.js';
 import { openPage, closeAllPages, getCharacterNavTabs, handleCharacterNavTab } from '../core/uiManager.js';
 
 const KEYBINDING_ROWS = [
@@ -25,7 +24,7 @@ const KEYBINDING_ROWS = [
   { keys: 'Tab', action: 'Mở Bản Đồ Đại Lục & Thánh Thiên Giới' },
   { keys: 'L', action: 'Mở Nhật Ký Nhiệm Vụ & Bí Cảnh' },
   { keys: 'Lăn chuột / + / - / 0', action: 'Thu phóng Camera (0.10× – 3.0×) & về mặc định' },
-  { keys: 'Nút 💾 (HUD)', action: 'Lưu tiến trình tài khoản thủ công (F5 của trình duyệt sẽ tải lại trang)' },
+  { keys: 'Tự động lưu ngầm', action: 'Hệ thống tự đồng bộ ngầm lên máy chủ theo mốc quan trọng & định kỳ 50 giây' },
   { keys: 'ESC', action: 'Quay lại trang trước / Đóng giao diện hiện tại' },
 ];
 
@@ -64,14 +63,6 @@ export function openSettingsUI(G) {
 
             <div class="ui-city-item">
               <div class="ui-city-info">
-                <div class="ui-city-name">Lưu trữ tiến trình</div>
-                <div class="ui-city-sub">Tự động lưu định kỳ hoặc nhấn nút Lưu Ngay / nút 💾 trên HUD</div>
-              </div>
-              <button type="button" class="ui-btn ui-btn-jade ui-btn-sm" id="setSaveNow">💾 Lưu Ngay</button>
-            </div>
-
-            <div class="ui-city-item">
-              <div class="ui-city-info">
                 <div class="ui-city-name">🔍 Tỷ Lệ Giao Diện (UI Scale) &amp; Toàn Màn Hình</div>
                 <div class="ui-city-sub">Điều chỉnh cỡ chữ &amp; khung bảng từ 85% đến 115% (giữ nguyên tâm ngắm bản đồ)</div>
               </div>
@@ -101,36 +92,22 @@ export function openSettingsUI(G) {
 
             <div class="ui-city-item">
               <div class="ui-city-info">
-                <div class="ui-city-name">☁️ Đồng Bộ Thông Minh & Bảo Vệ Phiên</div>
+                <div class="ui-city-name">☁️ Máy Chủ Đấu Tu Đại Lục (100% Online)</div>
                 <div class="ui-city-sub">${(() => {
                   const cs = getCloudStatus();
                   const ss = getSmartSaveStatus();
-                  if (G.user?.isGuest) return 'Lưu cục bộ (Khách) · Hỗ trợ 3 mốc dự phòng xoay vòng trên thiết bị';
-                  if (ss.syncStatus === 'session_replaced') return '🔴 Tài khoản vừa đăng nhập ở thiết bị khác — Đã tạm dừng ghi Cloud!';
-                  if (ss.syncStatus === 'revision_conflict') return '⚠️ Phát hiện bản lưu Cloud mới hơn — Không ghi đè bản cũ!';
-                  if (ss.syncStatus === 'offline_pending') return '🟠 Chờ đồng bộ (Offline) · Sẽ tự đẩy lên Cloud khi có mạng lại';
-                  if (cs.hasToken) return `🟢 Đã lưu Cloud (${cs.projectRef} · Phiên bản #${ss.saveRevision}) · Tự lưu 60s & lưu tức thì tại Mốc Vàng`;
-                  return 'Chế độ cục bộ dự phòng · Sẽ tự đồng bộ khi đăng nhập lại';
+                  if (ss.syncStatus === 'session_replaced') return '🔴 Tài khoản đã được đăng nhập ở nơi khác — Phiên hiện tại đã ngắt kết nối.';
+                  if (ss.syncStatus === 'disconnected') return '🔴 Mất kết nối tới máy chủ — Vui lòng kiểm tra đường truyền mạng.';
+                  return `🟢 Đang kết nối máy chủ (${cs.projectRef} · #${ss.saveRevision}) · Tự động lưu ngầm theo mốc & định kỳ`;
                 })()}</div>
               </div>
               <span class="ui-page-pill active" style="width:auto;min-width:max-content;padding:5px 12px;font-size:11.5px;white-space:nowrap;flex-shrink:0;display:inline-flex;align-items:center;gap:4px">${escapeHtml(getSmartSaveStatus().label)}</span>
             </div>
 
-            <div class="ui-city-item" style="flex-direction:column;align-items:stretch;gap:8px">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-                <div>
-                  <div class="ui-city-name">🕰️ Khôi Phục Bản Lưu Dự Phòng (3 Mốc)</div>
-                  <div class="ui-city-sub">Tự động xoay vòng 3 mốc gần nhất (mỗi 15 phút hoặc trước Đột phá / Rơi đồ Thần)</div>
-                </div>
-                <button type="button" class="ui-btn ui-btn-sec ui-btn-xs" id="setRefreshBackups">↻ Tải danh sách</button>
-              </div>
-              <div id="setBackupsList" style="display:flex;flex-direction:column;gap:6px;font-size:12px;color:#4D391F">Đang tải danh sách mốc sao lưu...</div>
-            </div>
-
             <div class="ui-city-item" style="margin-top:8px;border-color:rgba(163,22,22,0.45)">
               <div class="ui-city-info">
                 <div class="ui-city-name">Tài khoản hiện tại</div>
-                <div class="ui-city-sub">${G.user ? `👤 ${escapeHtml(G.user.displayName)} (@${escapeHtml(G.user.username)})` : 'Chế độ Khách'} · Nhân vật: <b>${escapeHtml(G.P.name || 'Tu Sĩ')}</b> (Slot ${(G.activeSlot ?? 0) + 1}/3)</div>
+                <div class="ui-city-sub">${G.user ? `👤 ${escapeHtml(G.user.displayName)} (@${escapeHtml(G.user.username)})` : 'Chưa đăng nhập'} · Nhân vật: <b>${escapeHtml(G.P.name || 'Tu Sĩ')}</b> (Slot ${(G.activeSlot ?? 0) + 1}/3)</div>
               </div>
               <div style="display:flex;gap:6px;flex-wrap:wrap">
                 <button type="button" class="ui-btn ui-btn-sec ui-btn-sm" id="setSwitchCharBtn">🔄 Đổi Nhân Vật (3 Slot)</button>
@@ -160,7 +137,7 @@ export function openSettingsUI(G) {
       id: 'settings',
       icon: '⚙️',
       title: 'Cài Đặt & Hệ Thống',
-      subtitle: 'Điều khiển PC / Mobile, Âm thanh, Lưu Game & Bảng Phím Tắt',
+      subtitle: 'Điều khiển PC / Mobile, Âm thanh, Cập nhật OTA & Bảng Phím Tắt',
       theme: 'ink',
       tabs: getCharacterNavTabs(G.P),
       activeTab: 'settings',
@@ -169,7 +146,7 @@ export function openSettingsUI(G) {
         handleCharacterNavTab(G, tabId);
       },
       bodyHtml,
-      footerLeftHtml: `<span class="ui-hk-hint">Mọi thay đổi được lưu tự động vào trình duyệt.</span>`,
+      footerLeftHtml: `<span class="ui-hk-hint">Tiến trình nhân vật được tự động đồng bộ ngầm lên máy chủ.</span>`,
       footerRightHtml: `<button type="button" class="ui-btn ui-btn-sec" data-page-close="1">Đóng (ESC)</button>`,
       reopen: () => openSettingsUI(G),
       onMount: (pageEl) => {
@@ -198,90 +175,6 @@ export function openSettingsUI(G) {
             render();
           };
         }
-        const saveBtn = pageEl.querySelector('#setSaveNow');
-        if (saveBtn) {
-          saveBtn.onclick = async () => {
-            audio.playUI();
-            const res = await saveNowMilestone(G, 'manual_save');
-            if (msgEl) {
-              if (res && res.ok) msgEl.textContent = res.localOnly ? '✓ Đã lưu toàn bộ tiến trình cục bộ (Khách)!' : `✓ Đã lưu Cloud an toàn (Phiên bản #${res.saveRevision || getSmartSaveStatus().saveRevision})!`;
-              else msgEl.textContent = `⚠️ ${res?.code === 'RATE_LIMITED' ? `Đã lưu cục bộ — Cloud sẽ đồng bộ sau ${res.retryAfterSec || 2}s.` : (res?.error || 'Đã lưu cục bộ (chờ đồng bộ Cloud).')}`;
-            }
-            loadBackupsIntoDom();
-          };
-        }
-
-        let pendingConfirmSlot = null;
-        const backupsBox = pageEl.querySelector('#setBackupsList');
-        const REASON_LABELS = {
-          periodic: 'Định kỳ',
-          breakthrough: 'Đột phá',
-          divine_drop: 'Rơi Cấp Thần',
-          market_trade: 'Giao dịch Chợ',
-          forge_enhance: 'Lò Rèn',
-          pre_restore: 'Trước khi khôi phục',
-          manual_save: 'Lưu thủ công',
-          auto: 'Tự động',
-        };
-
-        const loadBackupsIntoDom = async () => {
-          if (!backupsBox) return;
-          const res = await listSaveBackups(G);
-          const list = (res && res.ok && Array.isArray(res.backups)) ? res.backups : [];
-          if (!list.length) {
-            backupsBox.innerHTML = '<div style="color:#4D391F">Chưa có mốc dự phòng nào. Hệ thống sẽ tự tạo khi bạn lưu game hoặc đạt Mốc Vàng.</div>';
-            return;
-          }
-          backupsBox.innerHTML = list.map((b) => {
-            const dtStr = b.created_at ? new Date(b.created_at).toLocaleString('vi-VN') : '';
-            const reasonTxt = REASON_LABELS[b.reason] || escapeHtml(b.reason || 'Tự động');
-            const isConfirm = pendingConfirmSlot === b.slot_index;
-            return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 9px;background:#FFFDF4;border:1px solid #C29F52;border-radius:4px;flex-wrap:wrap">
-              <div style="min-width:0">
-                <div style="font-weight:700;color:#1D1409">Mốc #${b.slot_index} · ${escapeHtml(b.char_name || 'Tu Sĩ')} (${escapeHtml(realmLabel(b.lv || 1))})</div>
-                <div style="font-size:11.5px;color:#4D391F">${escapeHtml(dtStr)} · Lý do: <b>${reasonTxt}</b> · ${Number(b.gold || 0).toLocaleString('vi-VN')} LT</div>
-              </div>
-              <div style="display:flex;gap:6px;flex-shrink:0">
-                ${isConfirm
-                  ? `<button type="button" class="ui-btn ui-btn-danger ui-btn-xs" data-bk-confirm="${b.slot_index}">Xác nhận khôi phục</button><button type="button" class="ui-btn ui-btn-sec ui-btn-xs" data-bk-cancel="1">Hủy</button>`
-                  : `<button type="button" class="ui-btn ui-btn-gold ui-btn-xs" data-bk-ask="${b.slot_index}">Khôi phục</button>`}
-              </div>
-            </div>`;
-          }).join('');
-
-          backupsBox.querySelectorAll('[data-bk-ask]').forEach((btn) => {
-            btn.onclick = () => {
-              audio.playUI();
-              pendingConfirmSlot = Number(btn.dataset.bkAsk);
-              loadBackupsIntoDom();
-            };
-          });
-          backupsBox.querySelectorAll('[data-bk-cancel]').forEach((btn) => {
-            btn.onclick = () => {
-              audio.playUI();
-              pendingConfirmSlot = null;
-              loadBackupsIntoDom();
-            };
-          });
-          backupsBox.querySelectorAll('[data-bk-confirm]').forEach((btn) => {
-            btn.onclick = async () => {
-              audio.playUI();
-              const slot = Number(btn.dataset.bkConfirm);
-              pendingConfirmSlot = null;
-              const r = await restoreSaveBackupSlot(G, slot);
-              if (msgEl) {
-                msgEl.textContent = r && r.ok
-                  ? `✓ Đã khôi phục thành công Mốc #${slot} (bản cũ đã tự chụp lại)!`
-                  : `⚠️ ${r?.error || 'Khôi phục thất bại.'}`;
-              }
-              loadBackupsIntoDom();
-            };
-          });
-        };
-
-        const refBtn = pageEl.querySelector('#setRefreshBackups');
-        if (refBtn) refBtn.onclick = () => { audio.playUI(); pendingConfirmSlot = null; loadBackupsIntoDom(); };
-        loadBackupsIntoDom();
         const scaleRange = pageEl.querySelector('#setUiScaleRange');
         const scaleValEl = pageEl.querySelector('#setUiScaleVal');
         if (scaleRange) {

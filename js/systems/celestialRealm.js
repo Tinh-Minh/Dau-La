@@ -234,7 +234,7 @@ export function enterCelestialRealm(G) {
   G.FX.push({ k: 'r', x: G.P.x, y: G.P.y, r: 160, c: '#ffd740', life: 1.0, m: 1.0 });
   audio.playTeleport();
   G.say('✦ Chào mừng đến THÁNH THIÊN GIỚI! Địa Mạch Tiên Khí tại Lăng Tiêu Điện cho +400% Tu Vi!', 5.5);
-  G.autoSave();
+  G.saveNowMilestone?.('map_transition');
 }
 
 export function exitCelestialRealm(G, toCity = false) {
@@ -259,7 +259,7 @@ export function exitCelestialRealm(G, toCity = false) {
   G.FX.push({ k: 'r', x: G.P.x, y: G.P.y, r: 140, c: '#4dd0e1', life: 0.9, m: 0.9 });
   audio.playTeleport();
   G.say('Đã giáng lâm trở về Hạ Giới!', 3.5);
-  G.autoSave();
+  G.saveNowMilestone?.('map_transition');
 }
 
 export function interactCelestialRealm(G) {

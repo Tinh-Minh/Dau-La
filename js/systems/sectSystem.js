@@ -369,6 +369,7 @@ export function enterSectMap(G) {
   }
   audio.playLevelUp?.();
   G.say(`⛩️ Chào mừng Tông Chủ hồi sơn — ${G.P.sect.name}!`, 3.5);
+  G.saveNowMilestone?.('map_transition');
   return true;
 }
 
@@ -384,6 +385,7 @@ export function exitSectMap(G) {
     G.retinue.forEach((f, idx) => { f.x = G.P.x + (idx % 2 === 0 ? -48 : 48); f.y = G.P.y + 26 + idx * 14; });
   }
   G.say('Đã hạ sơn trở về Đại Lục.', 2.2);
+  G.saveNowMilestone?.('map_transition');
 }
 
 export function interactSectMap(G) {
