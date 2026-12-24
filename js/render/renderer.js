@@ -13,6 +13,9 @@ import {
   CHASM_RECTS,
   SEA_ISLETS,
   WATERS,
+  RIVERS,
+  RIVER_BRIDGES,
+  SUB_BIOMES,
   ROADS,
   NPCS,
   PORTALS,
@@ -22,6 +25,7 @@ import {
   ASCENSION_ALTAR,
   getRegionAt,
 } from '../config/worldData.js';
+import { drawWorldClimateEffects, drawScreenClimateOverlay } from '../systems/biomeWeather.js';
 import { TRIB_RADIUS } from '../systems/tribulation.js';
 import { renderCelestialRealm } from '../systems/celestialRealm.js';
 import { MARKET_ZONE_THIEN_THANH } from '../systems/stallSystem.js';
@@ -42,6 +46,52 @@ const TILE_SIZE = 128;
 const MAX_CHUNKS = 22;
 const chunkCache = new Map();
 let cachedTileVersion = -1;
+
+// O(1) Spatial Hash Grid (1024px cells) for dense props & groundDetails -> rock-solid 60 FPS!
+const PROP_CELL_SIZE = 1024;
+let _cachedPropsRef = null;
+let _propsGrid = null;
+let _cachedDetailsRef = null;
+let _detailsGrid = null;
+
+function buildSpatialGrid(list) {
+  const grid = new Map();
+  if (!Array.isArray(list)) return grid;
+  for (let i = 0; i < list.length; i++) {
+    const item = list[i];
+    if (!item || !Number.isFinite(item.x) || !Number.isFinite(item.y)) continue;
+    const key = `${Math.floor(item.x / PROP_CELL_SIZE)},${Math.floor(item.y / PROP_CELL_SIZE)}`;
+    let arr = grid.get(key);
+    if (!arr) { arr = []; grid.set(key, arr); }
+    arr.push(item);
+  }
+  return grid;
+}
+
+function querySpatialGrid(list, isProps, vLeft, vRight, vTop, vBottom) {
+  let grid;
+  if (isProps) {
+    if (_cachedPropsRef !== list) { _cachedPropsRef = list; _propsGrid = buildSpatialGrid(list); }
+    grid = _propsGrid;
+  } else {
+    if (_cachedDetailsRef !== list) { _cachedDetailsRef = list; _detailsGrid = buildSpatialGrid(list); }
+    grid = _detailsGrid;
+  }
+  const x0 = Math.floor((vLeft - 140) / PROP_CELL_SIZE);
+  const x1 = Math.floor((vRight + 140) / PROP_CELL_SIZE);
+  const y0 = Math.floor((vTop - 140) / PROP_CELL_SIZE);
+  const y1 = Math.floor((vBottom + 140) / PROP_CELL_SIZE);
+  const out = [];
+  for (let gy = y0; gy <= y1; gy++) {
+    for (let gx = x0; gx <= x1; gx++) {
+      const bucket = grid.get(`${gx},${gy}`);
+      if (bucket) {
+        for (let i = 0; i < bucket.length; i++) out.push(bucket[i]);
+      }
+    }
+  }
+  return out;
+}
 
 function hash2D(x, y) {
   let h = (x * 374761393 + y * 668265263) | 0;
@@ -181,6 +231,161 @@ function getChunk(cx, cy) {
           g.drawImage(img, tx * TILE_SIZE - wx, ty * TILE_SIZE - wy, TILE_SIZE, TILE_SIZE);
         }
       }
+    }
+
+    // Layer 2B: Baked Nested Sub-Biomes (Terraced Fields, Flower Hills, Dark Forest Canopy Shade, Swamps, Lava Rifts, Ice)
+    for (let si = 0; si < (SUB_BIOMES || []).length; si++) {
+      const sb = SUB_BIOMES[si];
+      if (sb.regionId !== r.id) continue;
+      if (sb.cx + sb.rx * 1.25 < wx || sb.cx - sb.rx * 1.25 > wx + CHUNK_SIZE ||
+          sb.cy + sb.ry * 1.25 < wy || sb.cy - sb.ry * 1.25 > wy + CHUNK_SIZE) continue;
+      const scx = sb.cx - wx;
+      const scy = sb.cy - wy;
+      g.save();
+      const sGrad = g.createRadialGradient(scx, scy, Math.min(sb.rx, sb.ry) * 0.15, scx, scy, Math.max(sb.rx, sb.ry));
+      sGrad.addColorStop(0, sb.tint || 'rgba(0,0,0,0.18)');
+      sGrad.addColorStop(0.76, sb.tint || 'rgba(0,0,0,0.12)');
+      sGrad.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = sGrad;
+      g.beginPath();
+      g.ellipse(scx, scy, sb.rx * 1.08, sb.ry * 1.08, 0, 0, Math.PI * 2);
+      g.fill();
+
+      // Baked organic terrain motifs inside each sub-biome (zero per-frame cost!)
+      g.clip();
+      if (sb.pattern === 'terrace') {
+        g.strokeStyle = 'rgba(214, 186, 98, 0.34)';
+        g.lineWidth = 4;
+        for (let rowY = -32; rowY < CHUNK_SIZE + 64; rowY += 46) {
+          g.beginPath();
+          for (let rx = 0; rx <= CHUNK_SIZE; rx += 32) {
+            const ty = rowY + Math.sin((wx + rx) * 0.008) * 14;
+            if (rx === 0) g.moveTo(rx, ty);
+            else g.lineTo(rx, ty);
+          }
+          g.stroke();
+        }
+      } else if (sb.pattern === 'flower') {
+        const cols = ['rgba(255,148,184,0.45)', 'rgba(255,224,102,0.44)', 'rgba(214,162,255,0.40)', 'rgba(255,250,232,0.42)'];
+        for (let fy = 16; fy < CHUNK_SIZE; fy += 48) {
+          for (let fx = 16; fx < CHUNK_SIZE; fx += 48) {
+            const h = hash2D(Math.floor((wx + fx) / 24), Math.floor((wy + fy) / 24));
+            if (h > 0.35) {
+              g.fillStyle = cols[Math.floor(h * 17) % cols.length];
+              g.beginPath();
+              g.arc(fx + (h - 0.5) * 26, fy + (hash2D(fx, fy) - 0.5) * 24, 3 + h * 3.5, 0, Math.PI * 2);
+              g.fill();
+            }
+          }
+        }
+      } else if (sb.pattern === 'canopy') {
+        // Dark Forest dappled canopy shadow + filtered sunbeams
+        for (let dy = 24; dy < CHUNK_SIZE; dy += 88) {
+          for (let dx = 24; dx < CHUNK_SIZE; dx += 88) {
+            const h = hash2D(Math.floor((wx + dx) / 64), Math.floor((wy + dy) / 64));
+            g.fillStyle = h > 0.62 ? 'rgba(196, 242, 162, 0.11)' : 'rgba(8, 22, 16, 0.22)';
+            g.beginPath();
+            g.ellipse(dx, dy, 26 + h * 18, 18 + h * 12, h * 3, 0, Math.PI * 2);
+            g.fill();
+          }
+        }
+      } else if (sb.pattern === 'swamp') {
+        for (let dy = 32; dy < CHUNK_SIZE; dy += 96) {
+          for (let dx = 32; dx < CHUNK_SIZE; dx += 96) {
+            const h = hash2D(Math.floor((wx + dx) / 72), Math.floor((wy + dy) / 72));
+            if (h > 0.42) {
+              g.fillStyle = 'rgba(72, 118, 66, 0.36)';
+              g.beginPath();
+              g.ellipse(dx, dy, 32 + h * 20, 18 + h * 12, h, 0, Math.PI * 2);
+              g.fill();
+            }
+          }
+        }
+      } else if (sb.pattern === 'lava') {
+        g.strokeStyle = 'rgba(255, 112, 42, 0.42)';
+        g.lineWidth = 4;
+        for (let ly = 40; ly < CHUNK_SIZE; ly += 110) {
+          g.beginPath();
+          g.moveTo(0, ly);
+          g.lineTo(CHUNK_SIZE * 0.4, ly + 18);
+          g.lineTo(CHUNK_SIZE * 0.75, ly - 14);
+          g.lineTo(CHUNK_SIZE, ly + 10);
+          g.stroke();
+        }
+      }
+      g.restore();
+    }
+
+    // Layer 2C: Baked Winding Inland Freshwater Rivers & Walkable Bridges
+    for (let ri = 0; ri < (RIVERS || []).length; ri++) {
+      const riv = RIVERS[ri];
+      if (riv.regionId !== r.id) continue;
+      if (riv.maxX + 80 < wx || riv.minX - 80 > wx + CHUNK_SIZE || riv.maxY + 80 < wy || riv.minY - 80 > wy + CHUNK_SIZE) continue;
+      g.save();
+      g.lineCap = 'round';
+      g.lineJoin = 'round';
+      const traceRiver = () => {
+        g.beginPath();
+        for (let k = 0; k < riv.pts.length; k++) {
+          const rx = riv.pts[k][0] - wx;
+          const ry = riv.pts[k][1] - wy;
+          if (k === 0) g.moveTo(rx, ry);
+          else g.lineTo(rx, ry);
+        }
+      };
+      // Earthy riverbank rim
+      traceRiver();
+      g.strokeStyle = riv.kind === 'ice' ? 'rgba(218, 242, 255, 0.72)' : 'rgba(116, 98, 68, 0.52)';
+      g.lineWidth = riv.width + 26;
+      g.stroke();
+      // Shallow water edge
+      traceRiver();
+      g.strokeStyle = riv.shallowColor || '#5cd3d6';
+      g.lineWidth = riv.width + 6;
+      g.stroke();
+      // Deep flowing center channel
+      traceRiver();
+      g.strokeStyle = riv.deepColor || '#135b7a';
+      g.lineWidth = Math.max(18, riv.width * 0.56);
+      g.stroke();
+      // Flowing highlight ripples
+      traceRiver();
+      g.strokeStyle = 'rgba(235, 252, 255, 0.28)';
+      g.lineWidth = 3;
+      g.setLineDash([16, 22]);
+      g.stroke();
+      g.setLineDash([]);
+      g.restore();
+    }
+
+    // Walkable River Bridges spanning over inland rivers
+    for (let bi = 0; bi < (RIVER_BRIDGES || []).length; bi++) {
+      const br = RIVER_BRIDGES[bi];
+      if (br.regionId !== r.id) continue;
+      if (br.x + br.length < wx || br.x - br.length > wx + CHUNK_SIZE || br.y + br.length < wy || br.y - br.length > wy + CHUNK_SIZE) continue;
+      g.save();
+      g.translate(br.x - wx, br.y - wy);
+      g.rotate(br.angle);
+      const hl = br.length * 0.5;
+      const hw = br.deckWidth * 0.5;
+      // Bridge shadow on river
+      g.fillStyle = 'rgba(0, 0, 0, 0.28)';
+      g.fillRect(-hl + 4, -hw + 6, br.length, br.deckWidth);
+      // Deck timber/jade planks
+      const isJade = br.sprite === 'bridge_jade';
+      const isIce = br.sprite === 'bridge_ice';
+      g.fillStyle = isJade ? '#8ec5be' : isIce ? '#bfe4f7' : '#a87544';
+      g.fillRect(-hl, -hw, br.length, br.deckWidth);
+      g.strokeStyle = isJade ? '#4f857e' : isIce ? '#6fa8c9' : '#6b4522';
+      g.lineWidth = 2;
+      for (let px = -hl + 12; px < hl; px += 14) {
+        g.beginPath(); g.moveTo(px, -hw); g.lineTo(px, hw); g.stroke();
+      }
+      // Side railings
+      g.fillStyle = isJade ? '#d7f3ef' : isIce ? '#e8f7ff' : '#7a4d26';
+      g.fillRect(-hl, -hw - 5, br.length, 8);
+      g.fillRect(-hl, hw - 3, br.length, 8);
+      g.restore();
     }
 
     // Layer 3: Golden Sandy Beach Rim along interior coast (Genshin Impact warm sunlit sand!)
@@ -1395,7 +1600,8 @@ export function renderWorld(ctx, G, VW, VH, now) {
       }
 
       const clockLanternAlpha = getWorldClockInfo(G.worldClock).lanternAlpha || 0;
-      for (const d of (G.groundDetails || [])) {
+      const visibleDetails = querySpatialGrid(G.groundDetails, false, vLeft, vRight, vTop, vBottom);
+      for (const d of visibleDetails) {
         if (d.onWater || d.x < vLeft || d.x > vRight || d.y < vTop || d.y > vBottom) continue;
         renderQueue.push({
           y: d.y,
@@ -1418,7 +1624,8 @@ export function renderWorld(ctx, G, VW, VH, now) {
         });
       }
 
-      for (const t of (G.props || [])) {
+      const visibleProps = querySpatialGrid(G.props, true, vLeft, vRight, vTop, vBottom);
+      for (const t of visibleProps) {
         if (t.x < vLeft - 100 || t.x > vRight + 100 || t.y < vTop - 100 || t.y > vBottom + 100) continue;
         const w = t.drawW || 96;
         const h = t.drawH || 104;
@@ -1980,6 +2187,23 @@ export function renderWorld(ctx, G, VW, VH, now) {
 
     drawSkillTelegraph(ctx, G, now);
     drawFX(ctx, G.FX, { cx: camCX, cy: camCY }, VW, VH, zoom);
+    if (!dg && !G.inCelestialRealm && !G.inHomestead && !G.inSect && !panoramic) {
+      drawWorldClimateEffects(ctx, vLeft, vRight, vTop, vBottom);
+      if ((P.shockTimer || 0) > 0) {
+        ctx.save();
+        ctx.strokeStyle = '#7dd3fc';
+        ctx.lineWidth = 2.4;
+        for (let k = 0; k < 3; k++) {
+          const a = now * 14 + k * 2.1;
+          ctx.beginPath();
+          ctx.moveTo(P.x + Math.cos(a) * 18, P.y - 14 + Math.sin(a) * 14);
+          ctx.lineTo(P.x + Math.cos(a + 0.8) * 6, P.y + Math.sin(a + 0.8) * 6);
+          ctx.lineTo(P.x + Math.cos(a + 1.9) * 20, P.y + 10 + Math.sin(a + 1.9) * 12);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
     renderInWorldFishing(ctx, G, now);
     // Hover / Click-to-interact NPC Selection Ring
     const selNpc = G.hoveredNpc || G.pendingNpcInteract;
@@ -2054,6 +2278,7 @@ export function renderWorld(ctx, G, VW, VH, now) {
     const syncedWeather = getSyncedWeatherAt(curReg ? curReg.id : 0);
     const syncWaveT = getSyncedOceanCycle().waveTimeSec;
     drawWeatherParticles(ctx, curReg, VW, VH, syncWaveT, syncedWeather);
+    drawScreenClimateOverlay(ctx, VW, VH, G.envState, syncWaveT);
     drawDayNightTint(ctx, VW, VH, G.worldClock, syncedWeather);
   }
 

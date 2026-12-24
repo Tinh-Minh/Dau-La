@@ -154,6 +154,9 @@ const SPRITE_KEYS = [
   'pillrec_001', 'pillrec_002', 'pillrec_003', 'pillrec_004', 'pillrec_005', 'pillrec_006', 'pillrec_007', 'pillrec_008', 'pillrec_009', 'pillrec_010', 'pillrec_011', 'pillrec_012', 'pillrec_013', 'pillrec_014', 'pillrec_015', 'pillrec_016', 'pillrec_017', 'pillrec_018', 'pillrec_019', 'pillrec_020', 'pillrec_021', 'pillrec_022', 'pillrec_023', 'pillrec_024', 'pillrec_025', 'pillrec_026', 'pillrec_027', 'pillrec_028', 'pillrec_029', 'pillrec_030', 'pillrec_031', 'pillrec_032', 'pillrec_033', 'pillrec_034', 'pillrec_035', 'pillrec_036', 'pillrec_037', 'pillrec_038', 'pillrec_039', 'pillrec_040', 'pillrec_041', 'pillrec_042', 'pillrec_043', 'pillrec_044', 'pillrec_045', 'pillrec_046', 'pillrec_047', 'pillrec_048', 'pillrec_049', 'pillrec_050', 'pillrec_051', 'pillrec_052', 'pillrec_053', 'pillrec_054', 'pillrec_055', 'pillrec_056', 'pillrec_057', 'pillrec_058', 'pillrec_059', 'pillrec_060', 'pillrec_061', 'pillrec_062', 'pillrec_063', 'pillrec_064', 'pillrec_065', 'pillrec_066', 'pillrec_067', 'pillrec_068', 'pillrec_069', 'pillrec_070', 'pillrec_071', 'pillrec_072', 'pillrec_073', 'pillrec_074', 'pillrec_075', 'pillrec_076', 'pillrec_077', 'pillrec_078', 'pillrec_079', 'pillrec_080', 'pillrec_081', 'pillrec_082', 'pillrec_083', 'pillrec_084', 'pillrec_085', 'pillrec_086', 'pillrec_087', 'pillrec_088', 'pillrec_089', 'pillrec_090', 'pillrec_091', 'pillrec_092', 'pillrec_093', 'pillrec_094', 'pillrec_095', 'pillrec_096', 'pillrec_097', 'pillrec_098', 'pillrec_099', 'pillrec_100', 'pillrec_101', 'pillrec_102', 'pillrec_103', 'pillrec_104', 'pillrec_105', 'pillrec_106', 'pillrec_107', 'pillrec_108',
   // Sơn Môn & Gia Viên scenic props (Nano Banana)
   'prop_incense_burner', 'prop_sect_banner', 'prop_sword_rack', 'prop_training_dummy', 'prop_stone_railing', 'prop_cloud_cliff', 'prop_pill_cauldron_outdoor', 'prop_stone_steps', 'prop_bamboo_fence_h', 'prop_bamboo_fence_v', 'prop_farm_soil_empty', 'prop_farm_soil_watered', 'prop_tea_table', 'prop_rockery_bonsai', 'prop_fishing_pier', 'prop_spirit_vein_lotus',
+  // Upgrade 1 (v1.8.4): Living Biomes, Sub-Biomes & World Landmarks Sprites
+  'bldg_village_cottage', 'bldg_ancient_shrine', 'bldg_watchtower', 'bldg_ancient_ruins', 'bldg_bandit_camp',
+  'prop_boat_pier', 'prop_flower_meadow', 'prop_swamp_tree', 'prop_spirit_crystal', 'prop_ancient_bones',
 ];
 
 export const WALK_SHEET_MAP = {
@@ -289,6 +292,7 @@ const CORE_EXACT = new Set([
   'node_ore_vein', 'node_spirit_timber',
   'prop_tree_green', 'prop_tree_ancient', 'prop_tree_pine', 'prop_tree_bamboo',
   'prop_grass_tuft', 'prop_bush_green', 'prop_flowers', 'prop_rock_cluster',
+  'prop_boat_pier', 'prop_flower_meadow', 'prop_swamp_tree', 'prop_spirit_crystal', 'prop_ancient_bones',
   'beast_green_wolf', 'beast_spirit_deer', 'beast_silver_wolf_king',
   'boss_como',
 ]);

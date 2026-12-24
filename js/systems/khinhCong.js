@@ -152,7 +152,10 @@ export function updateKhinhCong(G, dt) {
       return;
     }
     const overWater = onOverworld && isPointInAnyWater(P.x, P.y, 6);
-    const drain = overWater ? KHINH_CONG_DRAIN_SEA : KHINH_CONG_DRAIN_LAND;
+    const envDrainMult = (onOverworld && G.envState && Number.isFinite(G.envState.khinhCongDrainMult))
+      ? G.envState.khinhCongDrainMult
+      : 1.0;
+    const drain = (overWater ? KHINH_CONG_DRAIN_SEA : KHINH_CONG_DRAIN_LAND) * envDrainMult;
     P.khinhCong = Math.max(0, P.khinhCong - drain * dt);
 
     // Graceful wind ribbon & cloud trail while soaring

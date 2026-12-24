@@ -5,7 +5,8 @@ import { WW, WH, MAX_LV, realmLabel, xpNeed } from '../config/constants.js';
 import { SECT_W, SECT_H, SECT_LOCS, SECT_POND, SECT_BRIDGES, HOMESTEAD_W, HOMESTEAD_H, HS_LOCS } from './privateMaps.js';
 import { CELESTIAL_W, CELESTIAL_H, CELESTIAL_ISLANDS } from '../systems/celestialRealm.js';
 import { MAIN_QUESTS } from '../config/quests.js';
-import { NPCS, REGIONS, SEA_ISLETS, WATERS, ROADS, PORTALS } from '../config/worldData.js';
+import { NPCS, REGIONS, SEA_ISLETS, WATERS, RIVERS, RIVER_BRIDGES, ROADS, PORTALS } from '../config/worldData.js';
+import { getActiveEnvState } from '../systems/biomeWeather.js';
 import { getVisibleRemotePlayers } from '../services/realtimeMultiplayer.js';
 import { guardMax, computeDaoHanh } from '../entities/player.js';
 import { getQuestObjective } from '../systems/story.js';
@@ -341,6 +342,25 @@ function drawPlayerRadarMinimap(ctx, G, innerX, innerY, innerW, innerH, now, obj
       if (w.x + w.w < vLeft || w.x > vRight || w.y + w.h < vTop || w.y > vBottom) continue;
       ctx.fillRect(toX(w.x), toY(w.y), Math.max(1.5, w.w * scale), Math.max(1.5, w.h * scale));
     }
+
+    // Inland Rivers & Walkable Bridges on Radar Minimap
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (const riv of (RIVERS || [])) {
+      if (riv.maxX < vLeft || riv.minX > vRight || riv.maxY < vTop || riv.minY > vBottom) continue;
+      ctx.strokeStyle = riv.color || '#2498ba';
+      ctx.lineWidth = Math.max(2, riv.width * scale);
+      ctx.beginPath();
+      riv.pts.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(toX(pt[0]), toY(pt[1])) : ctx.lineTo(toX(pt[0]), toY(pt[1]))));
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#fde047';
+    for (const br of (RIVER_BRIDGES || [])) {
+      if (br.x < vLeft || br.x > vRight || br.y < vTop || br.y > vBottom) continue;
+      ctx.fillRect(toX(br.x) - 2.5, toY(br.y) - 2.5, 5, 5);
+    }
+    ctx.restore();
 
     ctx.strokeStyle = 'rgba(214, 188, 138, 0.72)';
     ctx.lineWidth = Math.max(1.4, 54 * scale);
@@ -687,6 +707,34 @@ function drawMobileHUD(ctx, G, VW, VH, now) {
   ctx.fillText(ellipsizeText(ctx, qSub, qw - 18), qx + 10, qy + 30);
   ctx.restore();
 
+  // Cream-Gold WCAG AAA Environmental Indicator Pill on Mobile (below Quest Card, zero overlap!)
+  const envM = getActiveEnvState(G);
+  if (envM) {
+    const epx = left;
+    const epy = qy + qh + 4;
+    const epw = qw;
+    const eph = 20;
+    const isDanger = envM.lightningActive || envM.toxicActive;
+    const isCold = envM.coldActive;
+    const isHeat = envM.heatActive;
+    ctx.save();
+    ctx.fillStyle = '#FFFBE2';
+    ctx.strokeStyle = isDanger ? '#A31616' : isCold ? '#104B8C' : isHeat ? '#B34700' : '#A88032';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.roundRect(epx, epy, epw, eph, 6);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#1D1409';
+    ctx.font = '800 9.5px system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(ellipsizeText(ctx, envM.hudPillText, epw - 12), epx + 6, epy + 13.5);
+    ctx.restore();
+    G._envPillRect = { x: epx, y: epy, w: epw, h: eph };
+  } else {
+    G._envPillRect = null;
+  }
+
   // 3. REGION 2: TOP-RIGHT CIRCULAR RADAR MINIMAP (Player-Centered)
   const mm = getMinimapRect(VW, VH, G);
   const cx = mm.x + mm.r;
@@ -1019,6 +1067,68 @@ export function drawHUD(ctx, G, VW, VH, now) {
   ctx.font = '700 11px system-ui, sans-serif';
   ctx.textAlign = 'left';
   ctx.fillText(`📜 ${qt.length > 35 ? qt.slice(0, 34) + '…' : qt}`, px + 8, nextTopY + 16);
+
+  // 4B. CREAM-GOLD WCAG AAA ENVIRONMENTAL & CLIMATE INDICATOR PILL (PC HUD — hover for full modifiers!)
+  const envPC = getActiveEnvState(G);
+  if (envPC) {
+    const epx = px;
+    const epy = nextTopY + 29;
+    const epw = pw;
+    const eph = 24;
+    const isDanger = envPC.lightningActive || envPC.toxicActive;
+    const isCold = envPC.coldActive;
+    const isHeat = envPC.heatActive;
+    ctx.save();
+    const eg = ctx.createLinearGradient(epx, epy, epx, epy + eph);
+    eg.addColorStop(0, '#FFFCE0');
+    eg.addColorStop(1, '#F5E5A4');
+    ctx.fillStyle = eg;
+    ctx.strokeStyle = isDanger ? '#A31616' : isCold ? '#104B8C' : isHeat ? '#B34700' : '#A88032';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.roundRect(epx, epy, epw, eph, 6);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#1D1409';
+    ctx.font = '800 11px system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(ellipsizeText(ctx, envPC.hudPillText, epw - 16), epx + 8, epy + 16);
+    ctx.restore();
+    G._envPillRect = { x: epx, y: epy, w: epw, h: eph };
+
+    // Hover Tooltip Detail Card (WCAG AAA Cream-Gold #FFFDF4 + #1D1409 ink)
+    const ms = G.input && G.input.mouse;
+    const hovering = ms && ms.x >= epx && ms.x <= epx + epw && ms.y >= epy && ms.y <= epy + eph;
+    if (hovering && envPC.activeEffects && envPC.activeEffects.length > 0) {
+      const tipW = Math.max(epw, 310);
+      const lines = [];
+      for (const eff of envPC.activeEffects) {
+        lines.push(`${eff.icon} ${eff.short}: ${eff.detail}`);
+      }
+      const tipH = 26 + lines.length * 20;
+      const ty = epy + eph + 4;
+      ctx.save();
+      ctx.fillStyle = '#FFFDF4';
+      ctx.strokeStyle = '#A88032';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.roundRect(epx, ty, tipW, tipH, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#3B1E06';
+      ctx.font = '800 11px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(`🌍 Môi Trường: ${envPC.zoneTitle} (${envPC.weather.label})`, epx + 10, ty + 17);
+      ctx.fillStyle = '#1D1409';
+      ctx.font = '600 10.5px system-ui, sans-serif';
+      lines.forEach((ln, idx) => {
+        ctx.fillText(ellipsizeText(ctx, ln, tipW - 18), epx + 10, ty + 35 + idx * 18);
+      });
+      ctx.restore();
+    }
+  } else {
+    G._envPillRect = null;
+  }
 
   // 5. Wild Spirit Vein contest HUD banner when standing inside one
   const wv = getPlayerWildVein(G);
