@@ -203,8 +203,8 @@ export function openSettingsUI(G) {
             audio.playUI();
             if (msgEl) msgEl.textContent = 'Đang kiểm tra phiên bản mới (OTA)...';
             const otaRes = await checkAndApplyOtaUpdate(G, { manual: true });
-            if (otaRes && otaRes.ok && (otaRes.status === 'updating_and_reloading' || otaRes.status === 'reload_guarded')) {
-              if (msgEl) msgEl.textContent = `✨ Đã tìm thấy bản mới v${otaRes.remote?.version} — đang áp dụng cập nhật nóng!`;
+            if (otaRes && otaRes.ok && (otaRes.status === 'update_ready_nonblocking' || otaRes.status === 'updating_and_reloading' || otaRes.status === 'reload_guarded')) {
+              if (msgEl) msgEl.textContent = `✨ Đã có bản cập nhật mới v${otaRes.remote?.version} — tải lại trang để áp dụng!`;
               return;
             }
             if (otaRes && otaRes.status === 'shell_upgrade_required') {

@@ -4,9 +4,9 @@ import android.content.Intent;
 import android.net.Uri;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
-import android.webkit.WebViewClient;
 
 import com.getcapacitor.Bridge;
 import com.getcapacitor.BridgeActivity;
@@ -18,19 +18,23 @@ import org.json.JSONObject;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
- * ShellHardeningHelper — Android APK WebView Hardening for Đấu Tu Đại Lục
- * 1. Disables browser-level pinch/text zoom so only in-game camera zoom (0.10x..3.0x) works.
- * 2. Injects frozen window.__DTDL_SHELL__ = { platform: 'android', shellVersion } for 2-tier OTA.
- * 3. Restricts in-WebView navigation strictly to allowedOrigins from config/live-release.json;
- *    external https:// URLs open safely in the system browser.
- * 4. Shows friendly cream-gold offline error screen with Retry button if remote Live URL fails
- *    and fallbackLocal is disabled.
+ * ShellHardeningHelper — Pure Remote-URL Android WebView Thin Shell (v2) for Đấu Tu Đại Lục.
+ * 1. Always loads liveGameUrl (https://dau-tu-dai-luc.pages.dev/game.html) — ZERO local game fallback.
+ * 2. On network/HTTP error on main frame, opens ONLY offline-error.html with a Retry button pointing
+ *    directly back to liveGameUrl.
+ * 3. Locks browser pinch/text zoom so only in-game camera zoom (0.10x..3.0x) works.
+ * 4. Injects frozen window.__DTDL_SHELL__ = { platform: 'android', shellVersion: 2, mode: 'thin-shell' }.
+ * 5. Ensures cold start revalidates HTML/JS cleanly against Cloudflare Pages headers.
  */
 public final class ShellHardeningHelper {
-    public static final int DEFAULT_SHELL_VERSION = 1;
+    public static final int DEFAULT_SHELL_VERSION = 2;
+    public static final String DEFAULT_LIVE_URL = "https://dau-tu-dai-luc.pages.dev/game.html";
+    private static final String OFFLINE_ERROR_ASSET = "file:///android_asset/public/offline-error.html";
 
     private ShellHardeningHelper() {}
 
@@ -43,21 +47,24 @@ public final class ShellHardeningHelper {
 
         final ReleaseConfig cfg = loadReleaseConfig(activity);
 
-        // 1. Lock down WebView zoom controls so pinch-zoom never breaks the HUD/canvas frame
+        // 1. Lock WebView zoom & configure HTTP cache revalidation (honors no-store/must-revalidate from Cloudflare)
         WebSettings settings = webView.getSettings();
         settings.setSupportZoom(false);
         settings.setBuiltInZoomControls(false);
         settings.setDisplayZoomControls(false);
         settings.setTextZoom(100);
-        settings.setAllowFileAccess(true);
         settings.setDomStorageEnabled(true);
+        settings.setCacheMode(WebSettings.LOAD_DEFAULT);
+
+        // Clear stale in-memory cache on cold start so updated HTML/JS from Cloudflare Pages loads immediately
+        webView.clearCache(false);
 
         String ua = settings.getUserAgentString();
         if (ua != null && !ua.contains("DTDL-AndroidShell/")) {
             settings.setUserAgentString(ua + " DTDL-AndroidShell/" + cfg.shellVersion);
         }
 
-        // 2. Enforce origin allowlist + shell identity injection + offline retry fallback
+        // 2. Enforce pure remote-URL allowlist + thin-shell identity + offline-error.html ONLY on failure
         webView.setWebViewClient(new BridgeWebViewClient(bridge) {
             @Override
             public void onPageFinished(WebView view, String url) {
@@ -71,50 +78,60 @@ public final class ShellHardeningHelper {
                 if (uri == null) return true;
                 String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase() : "";
 
-                // Allow Capacitor local bridge / file bundle
-                if ("capacitor".equals(scheme) || "file".equals(scheme)) {
-                    return super.shouldOverrideUrlLoading(view, request);
+                // Allow ONLY our offline error screen asset locally
+                if ("file".equals(scheme)) {
+                    String s = uri.toString();
+                    return !s.startsWith(OFFLINE_ERROR_ASSET);
                 }
 
-                // Allow only explicitly configured game origins inside WebView
-                if ("https".equals(scheme) || "http".equals(scheme)) {
+                if ("https".equals(scheme)) {
                     String origin = scheme + "://" + uri.getHost() + (uri.getPort() > 0 ? (":" + uri.getPort()) : "");
-                    if (isAllowedOrigin(origin, cfg.allowedOrigins) || "localhost".equalsIgnoreCase(uri.getHost())) {
-                        return super.shouldOverrideUrlLoading(view, request);
+                    if (isAllowedOrigin(origin, cfg.allowedOrigins)) {
+                        return false;
                     }
                     // External https:// links open safely in system browser
-                    if ("https".equals(scheme)) {
-                        try {
-                            Intent external = new Intent(Intent.ACTION_VIEW, uri);
-                            external.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                            activity.startActivity(external);
-                        } catch (Exception ignored) {}
-                    }
+                    try {
+                        Intent external = new Intent(Intent.ACTION_VIEW, uri);
+                        external.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        activity.startActivity(external);
+                    } catch (Exception ignored) {}
                     return true;
                 }
 
-                // Block unknown/unsafe schemes (javascript:, intent:, content:, etc.)
+                // Block insecure http://, javascript:, intent:, content:, etc.
                 return true;
             }
 
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 if (request != null && request.isForMainFrame()) {
-                    String failingUrl = request.getUrl() != null ? request.getUrl().toString() : "";
-                    if (failingUrl.startsWith("http://") || failingUrl.startsWith("https://")) {
-                        if (cfg.fallbackLocal) {
-                            view.loadUrl("https://localhost/index.html");
-                        } else {
-                            view.loadUrl("file:///android_asset/public/offline-error.html?retry=" + Uri.encode(failingUrl));
-                        }
+                    String failingUrl = request.getUrl() != null ? request.getUrl().toString() : cfg.liveGameUrl;
+                    if (!failingUrl.startsWith(OFFLINE_ERROR_ASSET)) {
+                        view.loadUrl(OFFLINE_ERROR_ASSET + "?retry=" + Uri.encode(cfg.liveGameUrl));
                         return;
                     }
                 }
                 super.onReceivedError(view, request, error);
             }
+
+            @Override
+            public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse errorResponse) {
+                if (request != null && request.isForMainFrame() && errorResponse != null && errorResponse.getStatusCode() >= 500) {
+                    String failingUrl = request.getUrl() != null ? request.getUrl().toString() : cfg.liveGameUrl;
+                    if (!failingUrl.startsWith(OFFLINE_ERROR_ASSET)) {
+                        view.loadUrl(OFFLINE_ERROR_ASSET + "?retry=" + Uri.encode(cfg.liveGameUrl));
+                        return;
+                    }
+                }
+                super.onReceivedHttpError(view, request, errorResponse);
+            }
         });
 
-        // Inject immediately in case initial page already committed
+        // 3. Always load the live remote URL directly on cold start with no-cache validation header
+        Map<String, String> freshHeaders = new HashMap<>();
+        freshHeaders.put("Cache-Control", "no-cache");
+        freshHeaders.put("Pragma", "no-cache");
+        webView.loadUrl(cfg.liveGameUrl, freshHeaders);
         injectShellIdentity(webView, cfg.shellVersion);
     }
 
@@ -122,7 +139,7 @@ public final class ShellHardeningHelper {
         String js = "(function(){"
             + "if(!window.__DTDL_SHELL__){"
             + "Object.defineProperty(window,'__DTDL_SHELL__',{"
-            + "value:Object.freeze({platform:'android',shellVersion:" + shellVersion + ",supportsNativeApkUpdate:true}),"
+            + "value:Object.freeze({platform:'android',shellVersion:" + shellVersion + ",mode:'thin-shell'}),"
             + "writable:false,configurable:false});"
             + "}"
             + "})();";
@@ -145,32 +162,31 @@ public final class ShellHardeningHelper {
             int read = in.read(data);
             if (read > 0) {
                 JSONObject json = new JSONObject(new String(data, 0, read, StandardCharsets.UTF_8));
-                cfg.liveGameUrl = json.optString("liveGameUrl", cfg.liveGameUrl);
-                cfg.fallbackLocal = json.optBoolean("fallbackLocal", true);
-                cfg.shellVersion = Math.max(1, json.optInt("shellVersion", DEFAULT_SHELL_VERSION));
+                String url = json.optString("liveGameUrl", "").trim();
+                if (url.startsWith("https://")) cfg.liveGameUrl = url;
+                cfg.shellVersion = Math.max(DEFAULT_SHELL_VERSION, json.optInt("shellVersion", DEFAULT_SHELL_VERSION));
                 JSONArray arr = json.optJSONArray("allowedOrigins");
-                if (arr != null) {
+                if (arr != null && arr.length() > 0) {
                     cfg.allowedOrigins.clear();
                     for (int i = 0; i < arr.length(); i++) {
                         String o = arr.optString(i, "").trim();
-                        if (!o.isEmpty()) cfg.allowedOrigins.add(o);
+                        if (o.startsWith("https://")) cfg.allowedOrigins.add(o);
                     }
                 }
             }
         } catch (Exception ignored) {
-            // Fall back to safe defaults
+            // Safe remote-only defaults already set
         }
         return cfg;
     }
 
     private static final class ReleaseConfig {
-        String liveGameUrl = "https://dau-tu-dai-luc.pages.dev/game.html";
-        boolean fallbackLocal = true;
+        String liveGameUrl = DEFAULT_LIVE_URL;
         int shellVersion = DEFAULT_SHELL_VERSION;
         final List<String> allowedOrigins = new ArrayList<>();
         ReleaseConfig() {
             allowedOrigins.add("https://dau-tu-dai-luc.pages.dev");
-            allowedOrigins.add("https://tinh-minh.github.io");
+            allowedOrigins.add("https://challenges.cloudflare.com");
         }
     }
 }

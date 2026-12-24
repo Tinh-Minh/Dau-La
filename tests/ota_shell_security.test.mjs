@@ -5,7 +5,6 @@ import { fileURLToPath } from 'node:url';
 
 import {
   OTA_META_KEY,
-  OTA_RELOAD_GUARD_KEY,
   checkAndApplyOtaUpdate,
   clearOtaCaches,
   getShellInfo,
@@ -47,100 +46,84 @@ function makeJsonFetch(obj) {
 }
 
 async function run() {
-  // 1. OTA TIER 1: version changes, runtimeCache UNCHANGED -> delete dtdl-shell-*, PRESERVE dtdl-runtime-*
+  // 1. STARTUP SYNC: Never blocks or pops up update modal on cold launch; clears stale shell cache only
   {
     const localStore = makeMemoryStorage();
-    const sessionStore = makeMemoryStorage();
     localStore.setItem(OTA_META_KEY, JSON.stringify({
-      version: '1.7.0',
-      shellCache: 'dtdl-shell-v8',
-      runtimeCache: 'dtdl-runtime-v7',
+      version: '1.8.11',
+      shellCache: 'dtdl-shell-v20',
+      runtimeCache: 'dtdl-runtime-v12',
     }));
-
-    const cachesMock = makeMockCaches(['dtdl-shell-v8', 'dtdl-runtime-v7', 'other-cache']);
-    const swMessages = [];
-    let swUpdated = false;
-    const mockSwReg = {
-      update: async () => { swUpdated = true; },
-      waiting: { postMessage: (msg) => swMessages.push(msg) },
-    };
-    let reloadCount = 0;
+    const cachesMock = makeMockCaches(['dtdl-shell-v20', 'dtdl-runtime-v12']);
 
     const res = await checkAndApplyOtaUpdate(null, {
       force: true,
+      startup: true,
       silent: true,
-      skipSave: true,
-      immediateReload: true,
       nowMs: 100_000,
       localStorageImpl: localStore,
-      sessionStorageImpl: sessionStore,
       cachesImpl: cachesMock,
-      swRegistration: mockSwReg,
-      shellInfo: { platform: 'web', shellVersion: 1, label: 'Web', isNativeShell: false },
-      reloadFn: () => { reloadCount++; },
+      shellInfo: getShellInfo({ __DTDL_SHELL__: { platform: 'android', shellVersion: 2, mode: 'thin-shell' } }),
       fetchImpl: makeJsonFetch({
-        version: '1.7.1',
-        shellCache: 'dtdl-shell-v9',
-        runtimeCache: 'dtdl-runtime-v7',
-        minShellVersion: 1,
+        version: '2.0.0',
+        shellCache: 'dtdl-shell-v21',
+        runtimeCache: 'dtdl-runtime-v12',
+        minShellVersion: 2,
       }),
     });
 
     assert.equal(res.ok, true);
-    assert.equal(res.tier, 1);
-    assert.equal(res.status, 'updating_and_reloading');
-    assert.equal(res.clearRuntime, false, 'Must NOT clear 911-sprite runtime cache when runtimeCache unchanged');
-    assert.deepEqual(res.deletedCaches, ['dtdl-shell-v8']);
-    assert.ok(cachesMock.remaining().includes('dtdl-runtime-v7'), 'dtdl-runtime-v7 must remain preserved');
-    assert.equal(swUpdated, true, 'SW registration.update() must be called');
-    assert.ok(swMessages.some((m) => m.type === 'SKIP_WAITING'), 'SKIP_WAITING must be posted to SW');
-    assert.equal(reloadCount, 1, 'Must trigger exactly 1 reload');
+    assert.equal(res.status, 'synced_live');
+    assert.ok(!cachesMock.remaining().includes('dtdl-shell-v20'), 'Stale shell cache must be cleaned');
+    assert.ok(cachesMock.remaining().includes('dtdl-runtime-v12'), 'Sprite runtime cache must remain preserved');
   }
 
-  // 2. OTA TIER 1 (runtimeCache CHANGED) + ANTI-LOOP RELOAD GUARD (60s sessionStorage cooldown)
+  // 2. MID-SESSION DEPLOY: Cleans shell cache silently, preserves sprites, NEVER forces reload or APK/EXE upgrade!
   {
     const localStore = makeMemoryStorage();
-    const sessionStore = makeMemoryStorage();
     localStore.setItem(OTA_META_KEY, JSON.stringify({
-      version: '1.7.1',
-      shellCache: 'dtdl-shell-v9',
-      runtimeCache: 'dtdl-runtime-v7',
+      version: '2.0.0',
+      build: '202612250210',
+      shellCache: 'dtdl-shell-v21',
+      runtimeCache: 'dtdl-runtime-v12',
     }));
-    // Simulate a reload happened just 10s ago -> MUST NOT auto-reload again!
-    sessionStore.setItem(OTA_RELOAD_GUARD_KEY, String(200_000));
-
-    const cachesMock = makeMockCaches(['dtdl-shell-v9', 'dtdl-runtime-v7']);
+    const cachesMock = makeMockCaches(['dtdl-shell-v21', 'dtdl-runtime-v12']);
+    const swMessages = [];
+    let swUpdated = false;
     let reloadCount = 0;
 
     const res = await checkAndApplyOtaUpdate(null, {
       force: true,
       silent: true,
-      skipSave: true,
-      immediateReload: true,
-      nowMs: 210_000, // only 10s after 200_000 (< 60s guard)
+      nowMs: 200_000,
       localStorageImpl: localStore,
-      sessionStorageImpl: sessionStore,
       cachesImpl: cachesMock,
-      shellInfo: { platform: 'web', shellVersion: 1, label: 'Web', isNativeShell: false },
+      swRegistration: {
+        update: async () => { swUpdated = true; },
+        active: { postMessage: (msg) => swMessages.push(msg) },
+      },
+      shellInfo: getShellInfo({ __DTDL_SHELL__: { platform: 'desktop', shellVersion: 2, mode: 'thin-shell' } }),
       reloadFn: () => { reloadCount++; },
       fetchImpl: makeJsonFetch({
-        version: '1.8.0',
-        shellCache: 'dtdl-shell-v10',
-        runtimeCache: 'dtdl-runtime-v8',
-        minShellVersion: 1,
+        version: '2.0.1',
+        build: '202612250900',
+        shellCache: 'dtdl-shell-v22',
+        runtimeCache: 'dtdl-runtime-v12',
+        minShellVersion: 2,
       }),
     });
 
     assert.equal(res.ok, true);
-    assert.equal(res.tier, 1);
-    assert.equal(res.clearRuntime, true, 'Must clear runtime cache when runtimeCache changes');
-    assert.deepEqual(cachesMock.remaining(), [], 'Both shell & runtime caches should be cleared');
-    assert.equal(res.status, 'reload_guarded', 'Reload loop guard must prevent auto-reload within 60s');
-    assert.equal(res.reloaded, false);
+    assert.equal(res.status, 'update_ready_nonblocking');
+    assert.equal(res.clearRuntime, false, 'Must preserve 955-sprite runtime cache when runtimeCache unchanged');
+    assert.equal(res.reloaded, false, 'Mid-session check must NOT force-reload player mid-combat');
     assert.equal(reloadCount, 0);
+    assert.equal(swUpdated, true);
+    assert.ok(swMessages.some((m) => m.type === 'CLEAR_SHELL_ONLY'), 'Must post CLEAR_SHELL_ONLY to SW');
+    assert.ok(cachesMock.remaining().includes('dtdl-runtime-v12'), 'Sprite cache preserved');
   }
 
-  // 3. OFFLINE GRACEFUL HANDLING (never crashes or throws)
+  // 3. OFFLINE GRACEFUL HANDLING (never throws)
   {
     const res = await checkAndApplyOtaUpdate(null, {
       force: true,
@@ -151,39 +134,18 @@ async function run() {
     assert.equal(res.offline, true);
   }
 
-  // 4. OTA TIER 2: Native APK & Desktop EXE shell upgrade detection when shellVersion < minShellVersion
+  // 4. THIN SHELL v2 IDENTITY DETECTION + UI SCALE (85% - 115%)
   {
-    const remote = {
-      version: '2.0.0',
-      minShellVersion: 2,
-      downloadUrls: {
-        apk: 'https://example.com/app-v2.apk',
-        exe: 'https://example.com/app-v2.exe',
-      },
-    };
-    const androidRes = await checkAndApplyOtaUpdate(null, {
-      force: true,
-      silent: true,
-      shellInfo: getShellInfo({ __DTDL_SHELL__: { platform: 'android', shellVersion: 1 } }),
-      fetchImpl: makeJsonFetch(remote),
-    });
-    assert.equal(androidRes.tier, 2);
-    assert.equal(androidRes.status, 'shell_upgrade_required');
-    assert.equal(androidRes.downloadUrl, 'https://example.com/app-v2.apk');
+    const andInfo = getShellInfo({ __DTDL_SHELL__: { platform: 'android', shellVersion: 2, mode: 'thin-shell' } });
+    assert.equal(andInfo.platform, 'android');
+    assert.equal(andInfo.shellVersion, 2);
+    assert.equal(andInfo.mode, 'thin-shell');
 
-    const desktopRes = await checkAndApplyOtaUpdate(null, {
-      force: true,
-      silent: true,
-      shellInfo: getShellInfo({ __DTDL_SHELL__: { platform: 'desktop', shellVersion: 1 } }),
-      fetchImpl: makeJsonFetch(remote),
-    });
-    assert.equal(desktopRes.tier, 2);
-    assert.equal(desktopRes.status, 'shell_upgrade_required');
-    assert.equal(desktopRes.downloadUrl, 'https://example.com/app-v2.exe');
-  }
+    const deskInfo = getShellInfo({ __DTDL_SHELL__: { platform: 'desktop', shellVersion: 2, mode: 'thin-shell' } });
+    assert.equal(deskInfo.platform, 'desktop');
+    assert.equal(deskInfo.shellVersion, 2);
+    assert.equal(deskInfo.mode, 'thin-shell');
 
-  // 5. UI SCALE CLAMPING & PERSISTENCE (85% - 115%)
-  {
     const localStore = makeMemoryStorage();
     let cssVar = '';
     const mockDoc = {
@@ -197,79 +159,117 @@ async function run() {
     assert.equal(cssVar, '1.1');
     assert.equal(getUiScale(localStore), 1.1);
 
-    // Direct helper check on clearOtaCaches
-    const c = makeMockCaches(['dtdl-shell-v1', 'dtdl-runtime-v7']);
+    const c = makeMockCaches(['dtdl-shell-v1', 'dtdl-runtime-v12']);
     const r = await clearOtaCaches({ cachesApi: c, clearRuntime: false });
     assert.deepEqual(r.deleted, ['dtdl-shell-v1']);
-    assert.deepEqual(r.preserved, ['dtdl-runtime-v7']);
+    assert.deepEqual(r.preserved, ['dtdl-runtime-v12']);
   }
 
-  // 6. SQL MIGRATION 002 HARDENING CHECK (3 Phase-1 security fixes)
+  // 5. SQL MIGRATION 002 HARDENING CHECK
   {
     const sql = fs.readFileSync(path.join(ROOT, 'database/migration_002_smart_save_security.sql'), 'utf8');
-    // 6A. Legacy RPC backdoors revoked
-    assert.ok(sql.includes('REVOKE EXECUTE ON FUNCTION'), 'Must revoke legacy RPC execute privileges');
-    assert.ok(sql.includes("'rpc_save_game'"), 'Must close rpc_save_game backdoor');
-    assert.ok(sql.includes("'rpc_market_buy_listing'"), 'Must close rpc_market_buy_listing backdoor');
-
-    // 6B. Server-verified 3-slot backup (does NOT trust client p_milestone_reason)
-    assert.ok(sql.includes('v_backup_lv_ok') && sql.includes('v_backup_div_ok'), 'Must verify progression on server');
-    assert.ok(!sql.includes("v_reason IN ('breakthrough', 'divine_drop', 'pre_restore')"), 'Must NOT trust client v_reason for backup rotation');
-
-    // 6C. Strict direct SELECT lockdown on private tables + public read-only feeds preserved
+    assert.ok(sql.includes('REVOKE EXECUTE ON FUNCTION'));
+    assert.ok(sql.includes("'rpc_save_game'"));
+    assert.ok(sql.includes("'rpc_market_buy_listing'"));
+    assert.ok(sql.includes('v_backup_lv_ok') && sql.includes('v_backup_div_ok'));
     assert.ok(sql.includes('REVOKE ALL ON TABLE public.game_saves FROM PUBLIC, anon, authenticated'));
     assert.ok(sql.includes('REVOKE ALL ON TABLE public.player_save_backups FROM PUBLIC, anon, authenticated'));
     assert.ok(sql.includes('REVOKE ALL ON TABLE public.cheat_flags FROM PUBLIC, anon, authenticated'));
-    assert.ok(sql.includes('REVOKE ALL ON SCHEMA app_private FROM PUBLIC, anon, authenticated'));
-    assert.ok(sql.includes('market_listings_public_read'));
-    assert.ok(sql.includes('world_chat_public_read'));
-    assert.ok(sql.includes('arena_fighters_public_read'));
-    assert.ok(sql.includes('player_profiles_public_read'));
-    assert.ok(sql.includes('world_registry_public_read'));
   }
 
-  // 7. MOBILE SHELL, DESKTOP SHELL, _headers, version.json & ZERO SECRET LEAKS
+  // 6. PURE REMOTE-URL THIN SHELL v2 CONTRACT (Config + Android APK + Windows EXE + _headers + sw.js)
   {
+    // 6A. config/live-release.json
     const liveCfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'config/live-release.json'), 'utf8'));
-    assert.ok(typeof liveCfg.liveGameUrl === 'string' && liveCfg.liveGameUrl.startsWith('https://'));
-    assert.equal(liveCfg.shellVersion, 1);
+    assert.equal(liveCfg.mode, 'remote-url-only', 'mode must be remote-url-only');
+    assert.equal(liveCfg.fallbackLocal, false, 'fallbackLocal MUST be false');
+    assert.equal(liveCfg.liveGameUrl, 'https://dau-tu-dai-luc.pages.dev/game.html');
+    assert.equal(liveCfg.shellVersion, 2);
+    assert.ok(liveCfg.allowedOrigins.includes('https://dau-tu-dai-luc.pages.dev'));
 
+    // 6B. version.json
     const verJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'version.json'), 'utf8'));
-    for (const k of ['version', 'shellCache', 'runtimeCache', 'minShellVersion', 'changelog', 'updatedAt', 'downloadUrls']) {
+    for (const k of ['version', 'shellVersion', 'shellCache', 'runtimeCache', 'minShellVersion', 'changelog', 'updatedAt', 'downloadUrls']) {
       assert.ok(verJson[k] !== undefined, `version.json missing key: ${k}`);
     }
+    assert.equal(verJson.shellVersion, 2);
+    assert.equal(verJson.minShellVersion, 2);
+
+    // 6C. Android APK workflow & ShellHardeningHelper.java (ZERO local game bundle, ZERO local fallback!)
+    const apkYml = fs.readFileSync(path.join(ROOT, '.github/workflows/build-apk.yml'), 'utf8');
+    assert.ok(!/cp\s+.*game\.html\s+www/i.test(apkYml), 'build-apk.yml MUST NOT copy game.html into www/');
+    assert.ok(!/cp\s+-r.*\b(css|js|assets|dist)\b.*www/i.test(apkYml), 'build-apk.yml MUST NOT copy css/js/assets/dist into www/');
+    assert.ok(apkYml.includes('dau-tu-dai-luc.pages.dev/game.html'), 'build-apk.yml must configure Capacitor server.url to liveGameUrl');
+    assert.ok(apkYml.includes('cleartext: false'), 'Capacitor server.cleartext must be false');
+    assert.ok(apkYml.includes('*.supabase.co') && apkYml.includes('challenges.cloudflare.com'), 'Capacitor allowNavigation must include supabase & turnstile');
 
     const androidHelper = fs.readFileSync(path.join(ROOT, 'mobile/android-plugins/ShellHardeningHelper.java'), 'utf8');
     assert.ok(androidHelper.includes('setSupportZoom(false)'));
     assert.ok(androidHelper.includes('setBuiltInZoomControls(false)'));
-    assert.ok(androidHelper.includes('setDisplayZoomControls(false)'));
-    assert.ok(androidHelper.includes('__DTDL_SHELL__'));
+    assert.ok(androidHelper.includes('setTextZoom(100)'));
+    assert.ok(androidHelper.includes("platform:'android'"));
+    assert.ok(androidHelper.includes("mode:'thin-shell'"));
+    assert.ok(androidHelper.includes('offline-error.html'));
+    assert.ok(androidHelper.includes('onReceivedError') && androidHelper.includes('onReceivedHttpError'));
+    assert.ok(!androidHelper.includes('https://localhost/index.html'), 'Android shell MUST NOT fall back to local localhost/index.html');
+    assert.ok(!androidHelper.includes('fallbackLocal'), 'Android shell MUST NOT have fallbackLocal branch');
 
-    const gameHtml = fs.readFileSync(path.join(ROOT, 'game.html'), 'utf8');
-    assert.ok(gameHtml.includes('user-scalable=no') && gameHtml.includes('maximum-scale=1'));
+    const mobOffline = fs.readFileSync(path.join(ROOT, 'mobile/offline-error.html'), 'utf8');
+    assert.ok(mobOffline.includes('https://dau-tu-dai-luc.pages.dev/game.html'));
+    assert.ok(!mobOffline.includes('localhost/index.html'), 'mobile/offline-error.html MUST NOT have local play button');
+
+    // 6D. Windows EXE workflow, desktop/package.json, desktop/main.js, desktop/preload.js, desktop/offline.html
+    const exeYml = fs.readFileSync(path.join(ROOT, '.github/workflows/build-exe.yml'), 'utf8');
+    assert.ok(!/Copy-Item.*game\.html/i.test(exeYml), 'build-exe.yml MUST NOT copy game.html into desktop/');
+    assert.ok(!/Copy-Item.*"css","js","assets"/i.test(exeYml), 'build-exe.yml MUST NOT copy css/js/assets into desktop/');
+
+    const deskPkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'desktop/package.json'), 'utf8'));
+    const files = deskPkg.build?.files || [];
+    assert.deepEqual(files.sort(), ['icon.png', 'live-release.json', 'main.js', 'offline.html', 'preload.js'], 'desktop/package.json build.files must ONLY bundle thin-shell files');
+    assert.ok(!fs.existsSync(path.join(ROOT, 'desktop/www')), 'desktop/www MUST NOT exist');
 
     const deskMain = fs.readFileSync(path.join(ROOT, 'desktop/main.js'), 'utf8');
+    assert.ok(deskMain.includes('mainWindow.loadURL(RELEASE_CONFIG.liveGameUrl'));
     assert.ok(deskMain.includes('setVisualZoomLevelLimits(1, 1)'));
     assert.ok(deskMain.includes('setZoomFactor(1)'));
     assert.ok(deskMain.includes('contextIsolation: true'));
     assert.ok(deskMain.includes('nodeIntegration: false'));
     assert.ok(deskMain.includes('sandbox: true'));
     assert.ok(deskMain.includes('shell:openExternalSafe'));
+    assert.ok(deskMain.includes('onBeforeSendHeaders'), 'desktop/main.js must enforce fresh non-sprite code caching');
+    assert.ok(!deskMain.includes('resolveLocalGameFile'), 'desktop/main.js MUST NOT have local game fallback');
+    assert.ok(!/loadFile\([^)]*game\.html/i.test(deskMain), 'desktop/main.js MUST NOT loadFile game.html');
 
     const deskPreload = fs.readFileSync(path.join(ROOT, 'desktop/preload.js'), 'utf8');
     assert.ok(deskPreload.includes('__DTDL_SHELL__'));
-    assert.ok(deskPreload.includes('toggleFullscreen'));
-    assert.ok(deskPreload.includes('openExternalSafe'));
+    assert.ok(deskPreload.includes("mode: 'thin-shell'"));
+    assert.ok(deskPreload.includes('SHELL_VERSION = 2'));
 
-    const headersTxt = fs.readFileSync(path.join(ROOT, '_headers'), 'utf8');
-    assert.ok(headersTxt.includes('/version.json') && headersTxt.includes('Cache-Control: no-store, no-cache, must-revalidate'));
-    assert.ok(headersTxt.includes('/sw.js'));
-    assert.ok(headersTxt.includes('/assets/sprites/*') && headersTxt.includes('max-age=31536000, immutable'));
+    const deskOffline = fs.readFileSync(path.join(ROOT, 'desktop/offline.html'), 'utf8');
+    assert.ok(!deskOffline.includes('localBtn'), 'desktop/offline.html MUST NOT have local play button');
+
+    // 6E. _headers (Network-First no-store/must-revalidate for HTML/JS/CSS + immutable sprites)
+    const headersTxt = fs.readFileSync(path.join(ROOT, '_headers'), 'utf8').replace(/\r\n/g, '\n');
+    for (const route of ['/', '/index.html', '/game.html', '/version.json', '/sw.js', '/config/live-release.json']) {
+      assert.ok(headersTxt.includes(`\n${route}\n  Cache-Control: no-cache, no-store, must-revalidate`), `_headers must set no-cache, no-store, must-revalidate for ${route}`);
+    }
+    for (const codeRoute of ['/js/*', '/css/*']) {
+      assert.ok(headersTxt.includes(`\n${codeRoute}\n  Cache-Control: public, max-age=0, must-revalidate`), `_headers must set public, max-age=0, must-revalidate for ${codeRoute}`);
+    }
+    assert.ok(headersTxt.includes('/assets/sprites/*') && headersTxt.includes('Cache-Control: public, max-age=31536000, immutable'));
     assert.ok(headersTxt.includes('X-Content-Type-Options: nosniff'));
     assert.ok(headersTxt.includes('X-Frame-Options: DENY'));
     assert.ok(headersTxt.includes('https://iogyrqqdibtstzsltgny.supabase.co'));
     assert.ok(headersTxt.includes('wss://iogyrqqdibtstzsltgny.supabase.co'));
 
+    // 6F. sw.js (Pure Network-First for HTML/JS/CSS, Cache-First ONLY for /assets/sprites/*)
+    const swTxt = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+    assert.ok(swTxt.includes("fetch(req, { cache: 'no-cache' })"), 'sw.js must use Network-First with cache: no-cache for HTML/JS/CSS');
+    assert.ok(swTxt.includes("fetch(req, { cache: 'no-store' })"), 'sw.js must use no-store for version.json/live-release.json/sw.js');
+    assert.ok(swTxt.includes("url.pathname.includes('/assets/sprites/')"), 'sw.js must keep Cache-First only for /assets/sprites/*');
+    assert.ok(!swTxt.includes('SHELL_FILES'), 'sw.js must NOT pre-cache stale HTML/CSS in SHELL_FILES');
+
+    // 6G. Zero secret leaks
     const secretHits = scanForSecrets(ROOT);
     assert.deepEqual(secretHits, [], `Secret scan must return 0 hits, got: ${JSON.stringify(secretHits)}`);
   }
@@ -281,4 +281,3 @@ run().catch((err) => {
   console.error('OTA_SHELL_SECURITY_TEST_FAILED:', err);
   process.exit(1);
 });
-

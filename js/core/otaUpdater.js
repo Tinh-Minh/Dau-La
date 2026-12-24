@@ -1,12 +1,10 @@
-// 2-Tier OTA Hot-Updater + Shell Detector + UI Scale Manager for Đấu Tu Đại Lục
-// - Tier 1 (99% updates): fetches version.json?t=<ts> (no-store), clears ONLY dtdl-shell-* caches
-//   while PRESERVING dtdl-runtime-* (911 sprites) when runtimeCache is unchanged, sends SKIP_WAITING
-//   to sw.js, and reloads once (protected by 60s sessionStorage anti-loop guard).
-// - Tier 2 (rare native shell upgrades): when shellVersion < remote.minShellVersion, shows a
-//   Cream-Gold WCAG modal with direct APK/EXE download links.
-// - Also manages UI Scale (85%–115%) via CSS variable --ui-scale & safe Fullscreen toggle.
+// Silent Live-URL Sync + Shell Detector + UI Scale Manager for Đấu Tu Đại Lục (Thin Shell v2)
+// - Because _headers & sw.js enforce Network-First for HTML/JS/CSS, opening the Web / APK / EXE
+//   already loads the latest code straight from Cloudflare Pages — ZERO blocking update popups on launch!
+// - If a new release deploys mid-session while the game is already open, silently cleans legacy
+//   dtdl-shell-* caches (preserving dtdl-runtime-* sprite cache) and optionally shows a tiny
+//   non-blocking notice ("Đã có bản cập nhật mới — tải lại trang để áp dụng").
 
-import { saveGameState } from './saveSystem.js';
 import { escapeHtml } from './sanitize.js';
 
 export const OTA_META_KEY = 'dtdl_ota_meta_v1';
@@ -30,32 +28,34 @@ let _latestRemote = null;
 
 export function getShellInfo(win = typeof window !== 'undefined' ? window : null) {
   if (!win) {
-    return { platform: 'web', shellVersion: 1, label: 'Web', isNativeShell: false };
+    return { platform: 'web', shellVersion: 2, mode: 'web', label: 'Web', isNativeShell: false };
   }
   const bridge = win.__DTDL_SHELL__;
   if (bridge && typeof bridge === 'object') {
     const platform = bridge.platform === 'android' || bridge.platform === 'desktop' ? bridge.platform : 'web';
-    const shellVersion = Math.max(1, Number(bridge.shellVersion) || 1);
-    const label = platform === 'android' ? `APK v${shellVersion}` : (platform === 'desktop' ? `EXE v${shellVersion}` : 'Web');
-    return { platform, shellVersion, label, isNativeShell: platform !== 'web' };
+    const shellVersion = Math.max(1, Number(bridge.shellVersion) || 2);
+    const mode = String(bridge.mode || (platform === 'web' ? 'web' : 'thin-shell'));
+    const label = platform === 'android'
+      ? `APK Thin Shell v${shellVersion}`
+      : (platform === 'desktop' ? `EXE Thin Shell v${shellVersion}` : 'Web');
+    return { platform, shellVersion, mode, label, isNativeShell: platform !== 'web' };
   }
 
   const ua = String(win.navigator?.userAgent || '');
   const androidMatch = ua.match(/DTDL-AndroidShell\/(\d+)/i);
   if (androidMatch || win.Capacitor?.getPlatform?.() === 'android') {
-    const v = androidMatch ? Math.max(1, parseInt(androidMatch[1], 10) || 1) : 1;
-    return { platform: 'android', shellVersion: v, label: `APK v${v}`, isNativeShell: true };
+    const v = androidMatch ? Math.max(1, parseInt(androidMatch[1], 10) || 2) : 1;
+    return { platform: 'android', shellVersion: v, mode: 'thin-shell', label: `APK Thin Shell v${v}`, isNativeShell: true };
   }
   if (/Electron/i.test(ua) || win.desktopUpdater) {
-    return { platform: 'desktop', shellVersion: 1, label: 'EXE v1', isNativeShell: true };
+    return { platform: 'desktop', shellVersion: 2, mode: 'thin-shell', label: 'EXE Thin Shell v2', isNativeShell: true };
   }
-  return { platform: 'web', shellVersion: 1, label: 'Web', isNativeShell: false };
+  return { platform: 'web', shellVersion: 2, mode: 'web', label: 'Web', isNativeShell: false };
 }
 
 export function clampUiScale(val) {
   const n = Number(val);
   if (!Number.isFinite(n)) return 1;
-  // Accept either percentage (85..115) or ratio (0.85..1.15)
   const ratio = n > 2 ? n / 100 : n;
   return Math.round(Math.min(1.15, Math.max(0.85, ratio)) * 100) / 100;
 }
@@ -118,7 +118,7 @@ export function writeOtaMeta(meta, storage = typeof localStorage !== 'undefined'
       build: String(meta.build || ''),
       shellCache: String(meta.shellCache || ''),
       runtimeCache: String(meta.runtimeCache || ''),
-      minShellVersion: Number(meta.minShellVersion || 1),
+      minShellVersion: Number(meta.minShellVersion || 2),
       updatedAt: Date.now(),
     }));
   } catch { /* ignore */ }
@@ -171,21 +171,12 @@ export async function clearOtaCaches({
   return { deleted, preserved };
 }
 
-function openDownloadUrlSafe(url) {
-  if (typeof window === 'undefined' || !/^https:\/\//i.test(String(url || ''))) return;
-  if (typeof window.__DTDL_SHELL__?.openExternalSafe === 'function') {
-    window.__DTDL_SHELL__.openExternalSafe(url).catch(() => {});
-    return;
-  }
-  window.open(url, '_blank', 'noopener,noreferrer');
-}
-
 function removeOtaToast() {
   if (typeof document === 'undefined') return;
   document.getElementById('otaUpdateToast')?.remove();
 }
 
-export function showOtaCreamNotice({ title, body, actionLabel = null, onAction = null, dismissible = false } = {}) {
+export function showOtaCreamNotice({ title, body, actionLabel = null, onAction = null, dismissible = true } = {}) {
   if (typeof document === 'undefined') return null;
   removeOtaToast();
 
@@ -194,30 +185,29 @@ export function showOtaCreamNotice({ title, body, actionLabel = null, onAction =
   box.setAttribute('role', 'status');
   box.style.cssText = [
     'position:fixed',
-    'top:14px',
-    'left:50%',
-    'transform:translateX(-50%)',
+    'bottom:14px',
+    'right:14px',
     'z-index:2600',
-    'max-width:min(92vw, 520px)',
-    'padding:12px 16px',
-    'border-radius:4px',
+    'max-width:min(92vw, 400px)',
+    'padding:10px 14px',
+    'border-radius:6px',
     'background:var(--popup-bg, linear-gradient(135deg, #FFFCE0 0%, #FFF7BC 42%, #FEF1A0 74%, #FFFBE2 100%))',
-    'border:2px solid var(--popup-header-border, #A88032)',
-    'box-shadow:0 10px 28px rgba(40, 22, 4, 0.42)',
+    'border:1.5px solid var(--popup-header-border, #A88032)',
+    'box-shadow:0 8px 22px rgba(40, 22, 4, 0.34)',
     'color:var(--popup-text, #1D1409)',
-    'font:600 13px/1.45 Tahoma, "Segoe UI", Arial, sans-serif',
+    'font:600 12.5px/1.4 Tahoma, "Segoe UI", Arial, sans-serif',
     'display:flex',
     'flex-direction:column',
-    'gap:8px',
+    'gap:6px',
   ].join(';');
 
   box.innerHTML = `
-    <div style="font-family:'Times New Roman',Georgia,serif;font-size:15.5px;font-weight:700;color:var(--popup-title-accent, #7C1D12)">${escapeHtml(title || 'Cập nhật Đấu Tu Đại Lục')}</div>
+    <div style="font-size:13.5px;font-weight:700;color:var(--popup-title-accent, #7C1D12)">${escapeHtml(title || 'Cập nhật Đấu Tu Đại Lục')}</div>
     <div style="color:var(--popup-text, #1D1409);font-weight:500">${escapeHtml(body || '')}</div>
     ${(actionLabel || dismissible) ? `
       <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
-        ${actionLabel ? `<button type="button" id="otaActionBtn" style="padding:6px 14px;border-radius:4px;border:1.5px solid #5C2E06;background:#8A4B0E;color:#FFFFFF;font-weight:700;cursor:pointer">${escapeHtml(actionLabel)}</button>` : ''}
-        ${dismissible ? `<button type="button" id="otaDismissBtn" style="padding:6px 12px;border-radius:4px;border:1.5px solid #8F6B29;background:#FFF9DC;color:#1D1409;font-weight:700;cursor:pointer">Đóng</button>` : ''}
+        ${actionLabel ? `<button type="button" id="otaActionBtn" style="padding:5px 12px;border-radius:4px;border:1.5px solid #5C2E06;background:#8A4B0E;color:#FFFFFF;font-weight:700;cursor:pointer;font-size:12px">${escapeHtml(actionLabel)}</button>` : ''}
+        ${dismissible ? `<button type="button" id="otaDismissBtn" style="padding:5px 10px;border-radius:4px;border:1.5px solid #8F6B29;background:#FFF9DC;color:#1D1409;font-weight:700;cursor:pointer;font-size:12px">Đóng</button>` : ''}
       </div>
     ` : ''}
   `;
@@ -239,7 +229,6 @@ export async function checkAndApplyOtaUpdate(G = _boundG, opts = {}) {
   _checking = true;
   const fetchImpl = opts.fetchImpl || (typeof fetch === 'function' ? fetch.bind(globalThis) : null);
   const localStore = opts.localStorageImpl || (typeof localStorage !== 'undefined' ? localStorage : null);
-  const sessionStore = opts.sessionStorageImpl || (typeof sessionStorage !== 'undefined' ? sessionStorage : null);
   const cachesApi = opts.cachesImpl || (typeof caches !== 'undefined' ? caches : null);
   const swReg = opts.swRegistration !== undefined ? opts.swRegistration : _swRegistration;
   const shellInfo = opts.shellInfo || getShellInfo();
@@ -268,66 +257,29 @@ export async function checkAndApplyOtaUpdate(G = _boundG, opts = {}) {
     _lastCheckedAt = nowMs;
     _latestRemote = remote;
 
-    const minShell = Math.max(1, Number(remote.minShellVersion || 1));
-    // TIER 2: Native APK/EXE shell version is too old -> prompt shell upgrade
-    if (shellInfo.isNativeShell && shellInfo.shellVersion < minShell) {
-      const urls = { ...DEFAULT_FALLBACK_DOWNLOADS, ...(remote.downloadUrls || {}) };
-      const dlUrl = shellInfo.platform === 'android' ? urls.apk : urls.exe;
-      if (!opts.silent) {
-        showOtaCreamNotice({
-          title: `⚠️ Cần nâng cấp ứng dụng (${shellInfo.label} → v${minShell})`,
-          body: `Phiên bản mới v${remote.version} yêu cầu vỏ ứng dụng tối thiểu v${minShell}. Dữ liệu nhân vật của bạn sẽ được giữ nguyên sau khi cài đè.`,
-          actionLabel: shellInfo.platform === 'android' ? '⬇ Tải bản APK mới' : '⬇ Tải bản EXE mới',
-          onAction: () => openDownloadUrlSafe(dlUrl),
-          dismissible: true,
-        });
-      }
-      return {
-        ok: true,
-        tier: 2,
-        status: 'shell_upgrade_required',
-        shellVersion: shellInfo.shellVersion,
-        minShellVersion: minShell,
-        downloadUrl: dlUrl,
-        remote,
-      };
-    }
-
     const localMeta = readOtaMeta(localStore);
-    // First visit on this device/browser -> baseline current version without unnecessary reload
-    if (!localMeta) {
+    // On cold startup (or first visit): Network-First ALREADY loaded the newest HTML/JS from Cloudflare Pages!
+    // Record version silently and NEVER pop up a version update modal on launch!
+    if (opts.startup || !localMeta) {
+      await clearOtaCaches({ cachesApi, clearRuntime: false });
       writeOtaMeta(remote, localStore);
-      return { ok: true, tier: 0, status: 'initialized', remote };
+      return { ok: true, tier: 0, status: 'synced_live', remote };
     }
 
     const versionChanged =
       String(remote.version) !== String(localMeta.version) ||
       Boolean(remote.build && localMeta.build && String(remote.build) !== String(localMeta.build));
     if (!versionChanged) {
-      // Keep metadata fresh (e.g. if runtimeCache/build label updated cleanly)
       writeOtaMeta(remote, localStore);
       return { ok: true, tier: 0, status: 'up_to_date', remote };
     }
 
-    // TIER 1: Hot-update game code while preserving 911-sprite runtime cache unless runtimeCache changed
+    // Mid-session deploy detected: silently clean shell cache (preserving 955-sprite runtime cache unless changed)
     const clearRuntime = Boolean(
       remote.runtimeCache &&
       localMeta.runtimeCache &&
       String(remote.runtimeCache) !== String(localMeta.runtimeCache)
     );
-
-    if (!opts.silent) {
-      showOtaCreamNotice({
-        title: `✨ Phát hiện phiên bản mới v${remote.version}`,
-        body: clearRuntime
-          ? 'Đang tải cập nhật mới (bao gồm tài nguyên đồ họa)...'
-          : 'Đang tải cập nhật mới (giữ nguyên bộ đệm ảnh để tiết kiệm 4G)...',
-      });
-    }
-
-    try {
-      if (G && G.P && !opts.skipSave) await saveGameState(G);
-    } catch { /* non-blocking save before reload */ }
 
     const cacheResult = await clearOtaCaches({ cachesApi, clearRuntime });
 
@@ -340,48 +292,31 @@ export async function checkAndApplyOtaUpdate(G = _boundG, opts = {}) {
           targetWorker.postMessage({ type: 'SKIP_WAITING' });
         }
       }
-    } catch { /* ignore SW errors on file:// or private browsing */ }
+    } catch { /* ignore SW errors */ }
 
     writeOtaMeta(remote, localStore);
 
-    const canReload = canTriggerAutoReload(sessionStore, nowMs);
-    if (canReload) {
-      markAutoReloadTriggered(sessionStore, nowMs);
-      if (opts.immediateReload) {
-        reloadFn();
-      } else if (typeof setTimeout === 'function') {
-        setTimeout(() => reloadFn(), 900);
-      }
-      return {
-        ok: true,
-        tier: 1,
-        status: 'updating_and_reloading',
-        clearRuntime,
-        deletedCaches: cacheResult.deleted,
-        preservedCaches: cacheResult.preserved,
-        reloaded: true,
-        remote,
-      };
-    }
-
-    // Protected against reload loop within 60 seconds
+    // Non-blocking lightweight notice ONLY — NEVER blocks gameplay, NEVER forces APK/EXE re-download!
     if (!opts.silent) {
       showOtaCreamNotice({
-        title: `✨ Đã tải sẵn phiên bản v${remote.version}`,
-        body: 'Bản cập nhật đã sẵn sàng. Nhấn Tải lại để áp dụng (đã bật chống tải lại liên tục).',
+        title: `✨ Đã có bản cập nhật mới v${remote.version}`,
+        body: 'Đã có bản cập nhật mới — tải lại trang để áp dụng (không cần cài lại app).',
         actionLabel: '🔄 Tải lại ngay',
         onAction: () => reloadFn(),
         dismissible: true,
       });
     }
+
     return {
       ok: true,
       tier: 1,
-      status: 'reload_guarded',
+      status: 'update_ready_nonblocking',
       clearRuntime,
       deletedCaches: cacheResult.deleted,
       preservedCaches: cacheResult.preserved,
       reloaded: false,
+      shellVersion: shellInfo.shellVersion,
+      downloadUrl: DEFAULT_FALLBACK_DOWNLOADS.web,
       remote,
     };
   } finally {
@@ -393,11 +328,11 @@ export function getOtaStatus() {
   const meta = readOtaMeta();
   const shell = getShellInfo();
   return {
-    version: _latestRemote?.version || meta?.version || '1.7.0',
+    version: _latestRemote?.version || meta?.version || '2.0.0',
     build: _latestRemote?.build || meta?.build || '',
-    shellCache: _latestRemote?.shellCache || meta?.shellCache || 'dtdl-shell-v9',
-    runtimeCache: _latestRemote?.runtimeCache || meta?.runtimeCache || 'dtdl-runtime-v7',
-    minShellVersion: _latestRemote?.minShellVersion || meta?.minShellVersion || 1,
+    shellCache: _latestRemote?.shellCache || meta?.shellCache || 'dtdl-shell-v21',
+    runtimeCache: _latestRemote?.runtimeCache || meta?.runtimeCache || 'dtdl-runtime-v12',
+    minShellVersion: _latestRemote?.minShellVersion || meta?.minShellVersion || 2,
     shell,
     uiScale: getUiScale(),
     lastCheckedAt: _lastCheckedAt,
@@ -414,12 +349,12 @@ export function initOtaUpdater(G) {
       .catch(() => {});
   }
 
-  // Initial check shortly after startup (silent if up-to-date or offline)
+  // Silent startup sync: records freshly loaded live version with ZERO blocking popup
   setTimeout(() => {
-    checkAndApplyOtaUpdate(_boundG, { manual: false }).catch(() => {});
-  }, 1800);
+    checkAndApplyOtaUpdate(_boundG, { startup: true, silent: true }).catch(() => {});
+  }, 1200);
 
-  // Periodic background check every 10 minutes
+  // Mid-session background check every 10 minutes (cleans stale shell cache + gentle non-blocking toast)
   if (_otaTimer) clearInterval(_otaTimer);
   _otaTimer = setInterval(() => {
     checkAndApplyOtaUpdate(_boundG, { manual: false }).catch(() => {});
