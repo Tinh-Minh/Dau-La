@@ -20,15 +20,9 @@ const ATTR_META = [
 
 const RESET_FEE = 80;
 
-export function openProfile(G, pendingAlloc = null) {
-  const { P, sp } = G;
-  if (!P) return;
-
-  const draft = pendingAlloc || { str: 0, spi: 0, con: 0, agi: 0, men: 0 };
+function computePreviewStats(P, draft) {
   const draftSum = Object.values(draft).reduce((a, b) => a + b, 0);
   const availPts = Math.max(0, (P.statPts || 0) - draftSum);
-
-  // Preview stats with pending draft applied
   const previewP = {
     ...P,
     attrs: {
@@ -40,7 +34,25 @@ export function openProfile(G, pendingAlloc = null) {
     },
   };
   recalcStats(previewP);
-  const st = getDetailedStats(previewP);
+  return { draftSum, availPts, st: getDetailedStats(previewP) };
+}
+
+export function openProfile(G, pendingAlloc = null) {
+  const { P, sp } = G;
+  if (!P) return;
+
+  const draft = pendingAlloc
+    ? {
+        str: pendingAlloc.str || 0,
+        spi: pendingAlloc.spi || 0,
+        con: pendingAlloc.con || 0,
+        agi: pendingAlloc.agi || 0,
+        men: pendingAlloc.men || 0,
+      }
+    : { str: 0, spi: 0, con: 0, agi: 0, men: 0 };
+
+  const initCalc = computePreviewStats(P, draft);
+  const { draftSum, availPts, st } = initCalc;
 
   const heroSprite = getPlayerOutfitSprite(P, G.gender, G.appearance);
   const wpnSprite = getPlayerWeaponSprite(P, sp.id);
@@ -79,13 +91,13 @@ export function openProfile(G, pendingAlloc = null) {
   const attrRows = ATTR_META.map((m) => {
     const baseVal = P.attrs[m.k] || 5;
     const addVal = draft[m.k] || 0;
-    return `<div class="ui-stat-row">
+    return `<div class="ui-stat-row" data-stat-row="${m.k}">
       <div style="min-width:0;flex:1">
         <div style="font-size:13px;font-weight:800;color:#3d240f">${m.name}</div>
         <div style="font-size:11.5px;color:#6e4e2e">${m.desc}</div>
       </div>
-      <div style="font-size:15px;font-weight:800;color:#2b1d11;min-width:56px;text-align:right">
-        ${baseVal}${addVal > 0 ? `<span style="color:#146630;margin-left:3px">+${addVal}</span>` : ''}
+      <div style="font-size:15px;font-weight:800;color:#2b1d11;min-width:68px;text-align:right">
+        <span id="profAttrBase_${m.k}">${baseVal}</span><span id="profAttrAdd_${m.k}" style="color:#146630;margin-left:3px">${addVal > 0 ? `+${addVal}` : ''}</span>
       </div>
       <div style="display:flex;gap:5px;flex-shrink:0">
         <button type="button" class="ui-btn ui-btn-xs ui-btn-gold" data-add="${m.k}:1"${availPts < 1 ? ' disabled' : ''}>+1</button>
@@ -95,11 +107,11 @@ export function openProfile(G, pendingAlloc = null) {
   }).join('');
 
   const bodyHtml = `
-    <div class="ui-cols-2-left">
+    <div class="ui-cols-2-left" id="profRootGrid">
       <section class="ui-panel">
         <div class="ui-panel-title">
           <span>👤 ${escapeHtml(P.name || 'Tu Sĩ')} · ${realmLabel(P.lv)}</span>
-          <span style="font-size:12px;color:#9a540c">Đạo Hạnh: <b>${st.daoHanh.toLocaleString('vi-VN')}</b></span>
+          <span style="font-size:12px;color:#9a540c">Đạo Hạnh: <b id="profDaoHanh">${st.daoHanh.toLocaleString('vi-VN')}</b></span>
         </div>
         <div class="ui-scroll" style="display:flex;flex-direction:column;gap:10px">
           <div class="xx-preview-stage prof-stage" style="min-height:175px;margin:0">
@@ -144,16 +156,16 @@ export function openProfile(G, pendingAlloc = null) {
 
       <section class="ui-panel">
         <div class="ui-panel-title">
-          <span>✨ Cộng Điểm Tiềm Năng (Khả dụng: <b style="color:#b45309">${availPts}</b>)</span>
+          <span>✨ Cộng Điểm Tiềm Năng (Khả dụng: <b id="profAvailPts" style="color:#b45309">${availPts}</b>)</span>
           <div style="display:flex;gap:6px;flex-wrap:wrap">
-            <button type="button" class="ui-btn ui-btn-xs ui-btn-gold" data-confirm="1"${draftSum === 0 ? ' disabled' : ''}>Xác nhận (+${draftSum})</button>
-            <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" data-clear-draft="1"${draftSum === 0 ? ' disabled' : ''}>Hủy chọn</button>
-            <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" data-reset-stats="1" title="Tẩy toàn bộ điểm đã cộng (${RESET_FEE} LT)">Tẩy Điểm (${RESET_FEE} LT)</button>
+            <button type="button" class="ui-btn ui-btn-xs ui-btn-gold" id="profConfirmBtn" data-confirm="1"${draftSum === 0 ? ' disabled' : ''}>Xác nhận (+${draftSum})</button>
+            <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" id="profClearBtn" data-clear-draft="1"${draftSum === 0 ? ' disabled' : ''}>Hủy chọn</button>
+            <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" id="profResetBtn" data-reset-stats="1" title="Tẩy toàn bộ điểm đã cộng (${RESET_FEE} LT)">Tẩy Điểm (${RESET_FEE} LT)</button>
           </div>
         </div>
 
         <div class="ui-scroll" style="display:flex;flex-direction:column;gap:10px">
-          <div>${attrRows}</div>
+          <div id="profAttrList">${attrRows}</div>
 
           <div>
             <div style="font-size:12.5px;font-weight:800;color:#5c3718;margin-bottom:6px">
@@ -161,16 +173,16 @@ export function openProfile(G, pendingAlloc = null) {
             </div>
             ${hasActivePillBuff ? `<div class="ui-status-banner ui-status-ok" style="margin-bottom:6px">🧪 <b>Buff Đan / Đan Lô đang hiệu lực:</b> ${activeBuffBadges.join(' · ')}</div>` : ''}
             <div class="ui-combat-grid">
-              <div class="ui-combat-cell"><span>Máu tối đa</span><span>${st.hp.base} + ${st.hp.attr} + ${st.hp.eq} = <b>${st.hp.total}</b></span></div>
-              <div class="ui-combat-cell"><span>Nội Năng</span><span>${st.mp.base} + ${st.mp.attr} + ${st.mp.eq} = <b>${st.mp.total}</b> (+${st.mpRegen}/s)</span></div>
-              <div class="ui-combat-cell"><span>Cương Khí</span><span>${st.guard.base} + ${st.guard.attr} + ${st.guard.eq} = <b>${st.guard.total}</b></span></div>
-              <div class="ui-combat-cell"><span>Công Vật Lý</span><span>${st.atk.base} + ${st.atk.attr} + ${st.atk.eq}${pb.atk && pb.atk.t > 0 ? ` ×${(pb.atk.mult || 1).toFixed(2)}` : ''} = <b>${st.atk.total}</b></span></div>
-              <div class="ui-combat-cell"><span>Công Hồn Kỹ</span><span>${st.skillAtk.base} + ${st.skillAtk.attr} + ${st.skillAtk.eq} = <b>${st.skillAtk.total}</b></span></div>
-              <div class="ui-combat-cell"><span>Phòng Thủ</span><span>${st.def.base} + ${st.def.attr} + ${st.def.eq}${pb.def && pb.def.t > 0 ? ` (+${Math.round((pb.def.pct || 0) * 100)}% giảm ST)` : ''} = <b>${st.def.total}</b></span></div>
-              <div class="ui-combat-cell"><span>Bạo Kích</span><span><b>${st.critChance}%</b> (ST ×${st.critDmg}%)</span></div>
-              <div class="ui-combat-cell"><span>Né Tránh / Tốc</span><span><b>${st.dodge}%</b> · <b>${st.moveSpd}</b> px/s</span></div>
-              <div class="ui-combat-cell"><span>Kháng Độ Kiếp</span><span>Giảm <b>${st.tribResist}%</b> ST Lôi Kiếp</span></div>
-              <div class="ui-combat-cell"><span>Kỹ năng đã học</span><span><b>${(P.learnedSkills || []).length}/15</b> kỹ năng</span></div>
+              <div class="ui-combat-cell"><span>Máu tối đa</span><span id="profStatHp">${st.hp.base} + ${st.hp.attr} + ${st.hp.eq} = <b>${st.hp.total}</b></span></div>
+              <div class="ui-combat-cell"><span>Nội Năng</span><span id="profStatMp">${st.mp.base} + ${st.mp.attr} + ${st.mp.eq} = <b>${st.mp.total}</b> (+${st.mpRegen}/s)</span></div>
+              <div class="ui-combat-cell"><span>Cương Khí</span><span id="profStatGuard">${st.guard.base} + ${st.guard.attr} + ${st.guard.eq} = <b>${st.guard.total}</b></span></div>
+              <div class="ui-combat-cell"><span>Công Vật Lý</span><span id="profStatAtk">${st.atk.base} + ${st.atk.attr} + ${st.atk.eq}${pb.atk && pb.atk.t > 0 ? ` ×${(pb.atk.mult || 1).toFixed(2)}` : ''} = <b>${st.atk.total}</b></span></div>
+              <div class="ui-combat-cell"><span>Công Hồn Kỹ</span><span id="profStatSkillAtk">${st.skillAtk.base} + ${st.skillAtk.attr} + ${st.skillAtk.eq} = <b>${st.skillAtk.total}</b></span></div>
+              <div class="ui-combat-cell"><span>Phòng Thủ</span><span id="profStatDef">${st.def.base} + ${st.def.attr} + ${st.def.eq}${pb.def && pb.def.t > 0 ? ` (+${Math.round((pb.def.pct || 0) * 100)}% giảm ST)` : ''} = <b>${st.def.total}</b></span></div>
+              <div class="ui-combat-cell"><span>Bạo Kích</span><span id="profStatCrit"><b>${st.critChance}%</b> (ST ×${st.critDmg}%)</span></div>
+              <div class="ui-combat-cell"><span>Né Tránh / Tốc</span><span id="profStatDodge"><b>${st.dodge}%</b> · <b>${st.moveSpd}</b> px/s</span></div>
+              <div class="ui-combat-cell"><span>Kháng Độ Kiếp</span><span id="profStatTrib">Giảm <b>${st.tribResist}%</b> ST Lôi Kiếp</span></div>
+              <div class="ui-combat-cell"><span>Kỹ năng đã học</span><span id="profStatSkills"><b>${(P.learnedSkills || []).length}/15</b> kỹ năng</span></div>
             </div>
           </div>
         </div>
@@ -198,6 +210,57 @@ export function openProfile(G, pendingAlloc = null) {
     `,
     reopen: () => openProfile(G, draft),
     onMount: (pageEl) => {
+      // Zero-flicker in-place DOM updater: mutates ONLY exact numeric spans & button disabled flags (NEVER rebuilds popup!)
+      const patchStatsInPlace = () => {
+        const calc = computePreviewStats(P, draft);
+        const curSt = calc.st;
+        const curPb = P.pillBuffs || {};
+
+        const setTxt = (id, val) => {
+          const el = pageEl.querySelector(`#${id}`);
+          if (el) el.textContent = String(val);
+        };
+        const setHtml = (id, val) => {
+          const el = pageEl.querySelector(`#${id}`);
+          if (el) el.innerHTML = val;
+        };
+
+        setTxt('profDaoHanh', curSt.daoHanh.toLocaleString('vi-VN'));
+        setTxt('profAvailPts', calc.availPts);
+
+        const confBtn = pageEl.querySelector('#profConfirmBtn');
+        if (confBtn) {
+          confBtn.textContent = `Xác nhận (+${calc.draftSum})`;
+          confBtn.disabled = calc.draftSum === 0;
+        }
+        const clrBtn = pageEl.querySelector('#profClearBtn');
+        if (clrBtn) clrBtn.disabled = calc.draftSum === 0;
+
+        for (const m of ATTR_META) {
+          setTxt(`profAttrBase_${m.k}`, P.attrs[m.k] || 5);
+          setTxt(`profAttrAdd_${m.k}`, draft[m.k] > 0 ? `+${draft[m.k]}` : '');
+          const b1 = pageEl.querySelector(`button[data-add="${m.k}:1"]`);
+          const b5 = pageEl.querySelector(`button[data-add="${m.k}:5"]`);
+          if (b1) b1.disabled = calc.availPts < 1;
+          if (b5) b5.disabled = calc.availPts < 5;
+        }
+
+        setHtml('profStatHp', `${curSt.hp.base} + ${curSt.hp.attr} + ${curSt.hp.eq} = <b>${curSt.hp.total}</b>`);
+        setHtml('profStatMp', `${curSt.mp.base} + ${curSt.mp.attr} + ${curSt.mp.eq} = <b>${curSt.mp.total}</b> (+${curSt.mpRegen}/s)`);
+        setHtml('profStatGuard', `${curSt.guard.base} + ${curSt.guard.attr} + ${curSt.guard.eq} = <b>${curSt.guard.total}</b>`);
+        setHtml('profStatAtk', `${curSt.atk.base} + ${curSt.atk.attr} + ${curSt.atk.eq}${curPb.atk && curPb.atk.t > 0 ? ` ×${(curPb.atk.mult || 1).toFixed(2)}` : ''} = <b>${curSt.atk.total}</b>`);
+        setHtml('profStatSkillAtk', `${curSt.skillAtk.base} + ${curSt.skillAtk.attr} + ${curSt.skillAtk.eq} = <b>${curSt.skillAtk.total}</b>`);
+        setHtml('profStatDef', `${curSt.def.base} + ${curSt.def.attr} + ${curSt.def.eq}${curPb.def && curPb.def.t > 0 ? ` (+${Math.round((curPb.def.pct || 0) * 100)}% giảm ST)` : ''} = <b>${curSt.def.total}</b>`);
+        setHtml('profStatCrit', `<b>${curSt.critChance}%</b> (ST ×${curSt.critDmg}%)`);
+        setHtml('profStatDodge', `<b>${curSt.dodge}%</b> · <b>${curSt.moveSpd}</b> px/s`);
+        setHtml('profStatTrib', `Giảm <b>${curSt.tribResist}%</b> ST Lôi Kiếp`);
+        setHtml('profStatSkills', `<b>${(P.learnedSkills || []).length}/15</b> kỹ năng`);
+
+        // Also update top-bar gold display in-place if reset spent Linh Thạch
+        const goldEl = pageEl.querySelector('.ui-gold-pill, [data-ui-gold]');
+        if (goldEl && goldEl.dataset.uiGold != null) goldEl.textContent = (P.gold || 0).toLocaleString('vi-VN');
+      };
+
       pageEl.onclick = (ev) => {
         const b = ev.target.closest('button');
         if (!b || b.dataset.uitab || b.dataset.uiClose || b.dataset.uiBack || b.dataset.pageClose) return;
@@ -205,7 +268,7 @@ export function openProfile(G, pendingAlloc = null) {
 
         if (b.dataset.ctrlmode) {
           G.toggleControlMode();
-          openProfile(G, draft);
+          b.textContent = G.controlMode === 'pc' ? '🖥 Chế độ PC' : '📱 Chế độ Mobile';
           return;
         }
         if (b.dataset.logout) {
@@ -215,30 +278,36 @@ export function openProfile(G, pendingAlloc = null) {
         }
         if (b.dataset.add) {
           const [k, amtStr] = b.dataset.add.split(':');
-          const amt = Math.min(availPts, +amtStr);
+          const curSum = Object.values(draft).reduce((a, c) => a + c, 0);
+          const curAvail = Math.max(0, (P.statPts || 0) - curSum);
+          const amt = Math.min(curAvail, +amtStr);
           if (amt > 0) {
             draft[k] = (draft[k] || 0) + amt;
-            openProfile(G, draft);
+            patchStatsInPlace();
           }
           return;
         }
         if (b.dataset.clearDraft) {
-          openProfile(G, { str: 0, spi: 0, con: 0, agi: 0, men: 0 });
+          draft.str = 0; draft.spi = 0; draft.con = 0; draft.agi = 0; draft.men = 0;
+          patchStatsInPlace();
           return;
         }
-        if (b.dataset.confirm && draftSum > 0) {
+        if (b.dataset.confirm) {
+          const curSum = Object.values(draft).reduce((a, c) => a + c, 0);
+          if (curSum <= 0) return;
           for (const k of Object.keys(draft)) {
             P.attrs[k] = (P.attrs[k] || 5) + draft[k];
           }
-          P.statPts = Math.max(0, (P.statPts || 0) - draftSum);
-          P.spentPts = (P.spentPts || 0) + draftSum;
+          P.statPts = Math.max(0, (P.statPts || 0) - curSum);
+          P.spentPts = (P.spentPts || 0) + curSum;
           recalcStats(P);
           P.hp = Math.min(P.mhp, P.hp + draft.con * 14);
           P.mp = Math.min(P.mmp, P.mp + draft.spi * 8);
-          audio.playBreakthrough();
-          G.say(`Đã cộng ${draftSum} điểm thuộc tính! Đạo Hạnh tăng lên ${getDetailedStats(P).daoHanh.toLocaleString('vi-VN')}.`, 3.5);
+          draft.str = 0; draft.spi = 0; draft.con = 0; draft.agi = 0; draft.men = 0;
+          audio.playUI();
+          G.say(`Đã cộng ${curSum} điểm thuộc tính! Đạo Hạnh tăng lên ${getDetailedStats(P).daoHanh.toLocaleString('vi-VN')}.`, 3.5);
           G.autoSave();
-          openProfile(G);
+          patchStatsInPlace();
           return;
         }
         if (b.dataset.resetStats) {
@@ -254,16 +323,17 @@ export function openProfile(G, pendingAlloc = null) {
           P.statPts = (P.statPts || 0) + P.spentPts;
           P.spentPts = 0;
           P.attrs = { str: 5, spi: 5, con: 5, agi: 5, men: 5 };
+          draft.str = 0; draft.spi = 0; draft.con = 0; draft.agi = 0; draft.men = 0;
           const removed = unequipInvalidGear(P);
           recalcStats(P);
-          audio.playSkill();
+          audio.playUI();
           if (removed.length > 0) {
             G.say(`Đã Tẩy Điểm! Tự động tháo về túi ${removed.length} món không còn đủ chỉ số: ${removed.join(', ')}.`, 4.5);
           } else {
             G.say('Đã Tẩy Điểm thành công! Toàn bộ điểm tiềm năng đã được hoàn trả.', 3.5);
           }
           G.autoSave();
-          openProfile(G);
+          patchStatsInPlace();
         }
       };
     },
