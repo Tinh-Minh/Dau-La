@@ -1,4 +1,5 @@
 import { WW, WH, realmLabel, ringTierFromAge } from '../config/constants.js';
+import { getSyncedPatrolSlot } from '../core/worldClock.js';
 import {
   GUARD_WAYPOINTS,
   REGIONS,
@@ -11,6 +12,8 @@ import {
   GUARD_SPRITES,
   isPointInWater,
   isPointInDeepSea,
+  isSafeInteriorLand,
+  snapToSafeInteriorLand,
   getBlockingCityRect,
 } from '../config/worldData.js';
 
@@ -57,20 +60,12 @@ export function resetOverworldMonstersToHome(enemies) {
     if (!e || e.dead) continue;
     if (e.t === 'guard' || (e.t === 'npc' && !e.hostile)) continue;
 
-    // Ensure a valid natural home outside any city safe zone
-    if (typeof e.homeX !== 'number' || typeof e.homeY !== 'number' || getBlockingCityRect(e.homeX, e.homeY, 130)) {
+    // Ensure a valid natural home strictly inside dry interior land outside any city safe zone
+    if (typeof e.homeX !== 'number' || typeof e.homeY !== 'number' || getBlockingCityRect(e.homeX, e.homeY, 130) || isPointInDeepSea(e.homeX, e.homeY, 180)) {
       const r = REGIONS[Math.max(0, Math.min(REGIONS.length - 1, e.regionId ?? 0))] || REGIONS[0];
-      let hx = r.x + Math.round(r.w * 0.62);
-      let hy = r.y + Math.round(r.h * 0.58);
-      for (let i = 0; i < 20; i++) {
-        const cx = r.x + 240 + ((i * 197) % Math.max(200, r.w - 480));
-        const cy = r.y + 240 + ((i * 251) % Math.max(200, r.h - 480));
-        if (!getBlockingCityRect(cx, cy, 160) && !isPointInWater(cx, cy, 65) && !isPointInDeepSea(cx, cy, 220)) {
-          hx = cx; hy = cy; break;
-        }
-      }
-      e.homeX = hx;
-      e.homeY = hy;
+      const safe = snapToSafeInteriorLand(r.id, r.safeCenterX + 1200, r.safeCenterY + 900, 380, 260, 75);
+      e.homeX = safe.x;
+      e.homeY = safe.y;
     }
 
     const distHome = Math.hypot(e.x - e.homeX, e.y - e.homeY);
@@ -137,16 +132,21 @@ export function spawnBeast(forcedRegionId = null, forcedElite = false) {
     ? REGIONS[Math.max(0, Math.min(REGIONS.length - 1, forcedRegionId))]
     : REGIONS[rI(REGIONS.length)];
 
-  let x = r.x + 2100;
-  let y = r.y + 1400;
   const cityPad = forcedElite ? 520 : 380;
+  let x = r.safeCenterX + 1100;
+  let y = r.safeCenterY + 850;
+  let foundDry = false;
   for (let i = 0; i < 36; i++) {
-    const cx = r.x + 220 + rI(r.w - 440);
-    const cy = r.y + 220 + rI(r.h - 440);
+    const cx = r.x + 220 + rI(Math.max(400, r.w - 440));
+    const cy = r.y + 220 + rI(Math.max(400, r.h - 440));
     if (getBlockingCityRect(cx, cy, cityPad)) continue;
-    if (isPointInWater(cx, cy, 65) || isPointInDeepSea(cx, cy, 220)) continue;
-    x = cx; y = cy;
+    if (!isSafeInteriorLand(cx, cy, 320) || isPointInWater(cx, cy, 65)) continue;
+    x = cx; y = cy; foundDry = true;
     break;
+  }
+  if (!foundDry) {
+    const snapped = snapToSafeInteriorLand(r.id, x, y, 380, cityPad, 70);
+    x = snapped.x; y = snapped.y;
   }
 
   const beasts = r.beasts && r.beasts.length ? r.beasts : [['beast_green_wolf', 'Sói Hồn Thú Xanh', 0]];
@@ -217,7 +217,8 @@ export function spawnDungeonBoss(bossDef) {
 
 export function spawnBossHacY() {
   const r = REGIONS[1];
-  const b = makeEnemyBase('rival', r.x + 2400, r.y + 1350);
+  const pos = snapToSafeInteriorLand(1, r.safeCenterX + 1650, r.safeCenterY - 1250, 480, 420, 90);
+  const b = makeEnemyBase('rival', pos.x, pos.y);
   Object.assign(b, {
     boss: 1,
     lv: 12,
@@ -248,13 +249,17 @@ export function spawnRival(x, y, lv = null) {
 export function spawnGuards() {
   const list = [];
   for (let k = 0; k < 9; k++) {
-    const l = 38 + rI(12);
-    const w = GUARD_WAYPOINTS[k % GUARD_WAYPOINTS.length];
-    const g = makeEnemyBase('guard', w[0] + (k % 3 - 1) * 40, w[1] + (Math.floor(k / 3) - 1) * 35);
+    const l = 38 + (k * 3) % 12;
+    const slot = getSyncedPatrolSlot(GUARD_WAYPOINTS.length, 45, k);
+    const w0 = GUARD_WAYPOINTS[slot.index];
+    const w1 = GUARD_WAYPOINTS[slot.nextIndex];
+    const gx = Math.round(w0[0] + (w1[0] - w0[0]) * slot.progress + (k % 3 - 1) * 32);
+    const gy = Math.round(w0[1] + (w1[1] - w0[1]) * slot.progress + (Math.floor(k / 3) - 1) * 28);
+    const g = makeEnemyBase('guard', gx, gy);
     Object.assign(g, {
       lv: l, hp: 220 + l * 30, mhp: 220 + l * 30,
       sp: 64, r: 17, ar: 6, xp: 180 + l * 8,
-      wi: (k + 1) % GUARD_WAYPOINTS.length,
+      wi: slot.nextIndex,
       sprite: pickNext(GUARD_SPRITES, 'guard'),
       nm: `Lính Canh (${realmLabel(l)})`,
     });
@@ -266,14 +271,18 @@ export function spawnGuards() {
 export function spawnWanderingNPC(inCityFlag) {
   const r = inCityFlag ? REGIONS[0] : REGIONS[rI(REGIONS.length)];
   const c = r.cityRect;
-  let x = inCityFlag ? c.x + 240 : r.x + 1900;
-  let y = inCityFlag ? c.y + 240 : r.y + 1300;
-  for (let i = 0; i < 16; i++) {
-    const cx = inCityFlag ? c.x + 140 + rI(c.w - 280) : r.x + 260 + rI(r.w - 520);
-    const cy = inCityFlag ? c.y + 140 + rI(c.h - 280) : r.y + 260 + rI(r.h - 520);
-    if (!inCityFlag && (isPointInWater(cx, cy, 65) || isPointInDeepSea(cx, cy, 220))) continue;
-    x = cx; y = cy;
-    break;
+  let x = inCityFlag ? c.x + 240 : r.safeCenterX + 900;
+  let y = inCityFlag ? c.y + 240 : r.safeCenterY + 600;
+  let placed = false;
+  for (let i = 0; i < 24; i++) {
+    const cx = inCityFlag ? c.x + 140 + rI(c.w - 280) : r.x + 260 + rI(Math.max(400, r.w - 520));
+    const cy = inCityFlag ? c.y + 140 + rI(c.h - 280) : r.y + 260 + rI(Math.max(400, r.h - 520));
+    if (!inCityFlag && (!isSafeInteriorLand(cx, cy, 300) || isPointInWater(cx, cy, 65))) continue;
+    x = cx; y = cy; placed = true; break;
+  }
+  if (!inCityFlag && !placed) {
+    const safe = snapToSafeInteriorLand(r.id, x, y, 360, 0, 70);
+    x = safe.x; y = safe.y;
   }
   const l = inCityFlag
     ? (Math.random() < 0.22 ? 19 + rI(30) : 1 + rI(12))

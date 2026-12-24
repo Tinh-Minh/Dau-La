@@ -1,7 +1,39 @@
-// Async Auth Service with LocalStorageAdapter (ready to swap to ApiDatabaseAdapter)
+// Async Auth Service — STRICT RAM-ONLY SESSION (Zero persistent login/token in localStorage/sessionStorage/cookies)
 
 const USERS_KEY = 'dtdl_users_v1';
-const SESSION_KEY = 'dtdl_session_v1';
+const LEGACY_AUTH_STORAGE_KEYS = [
+  'dtdl_session_v1',
+  'dtdl_cloud_token_v1',
+  'dtdl_cloud_token_owner_v1',
+  'dtdl_cloud_mig_hint_v1',
+  'dtdl_active_slot_v1',
+];
+
+let _ramSession = null;
+
+export function purgeLegacyAuthStorage() {
+  for (const k of LEGACY_AUTH_STORAGE_KEYS) {
+    try { if (typeof localStorage !== 'undefined') localStorage.removeItem(k); } catch {}
+    try { if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(k); } catch {}
+  }
+}
+
+export function setRamSessionUser(user) {
+  if (!user || !user.id) {
+    _ramSession = null;
+    return;
+  }
+  _ramSession = {
+    id: user.id,
+    username: user.username,
+    displayName: user.displayName,
+    isGuest: !!user.isGuest,
+    isCloud: !!user.isCloud,
+  };
+}
+
+// Immediately purge any legacy persisted session/token on module boot
+purgeLegacyAuthStorage();
 
 const PBKDF2_ITERATIONS = 120000;
 
@@ -107,70 +139,18 @@ function writeUsers(list) {
 }
 
 function readSession() {
-  try {
-    // 1) Tab-isolated sessionStorage ALWAYS takes precedence so 2 tabs with 2 different accounts NEVER clobber each other
-    const tabRaw = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(SESSION_KEY) : null;
-    if (tabRaw) return JSON.parse(tabRaw);
-    // 2) First-time open of a brand-new tab: copy remembered account from localStorage into this tab's own sessionStorage
-    const rememberedRaw = typeof localStorage !== 'undefined' ? localStorage.getItem(SESSION_KEY) : null;
-    if (rememberedRaw) {
-      try { if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(SESSION_KEY, rememberedRaw); } catch {}
-      return JSON.parse(rememberedRaw);
-    }
-    return null;
-  } catch {
-    return null;
-  }
+  return _ramSession ? { ..._ramSession } : null;
 }
 
-function writeSession(user, remember = true) {
-  const payload = JSON.stringify({
-    id: user.id,
-    username: user.username,
-    displayName: user.displayName,
-    isGuest: !!user.isGuest,
-  });
-  try {
-    if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(SESSION_KEY, payload);
-    if (typeof localStorage !== 'undefined') {
-      if (remember) localStorage.setItem(SESSION_KEY, payload);
-      else {
-        // Only clear localStorage hint if it belonged to the same account (never erase another tab's remembered nick)
-        try {
-          const cur = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
-          if (cur && cur.id === user.id) localStorage.removeItem(SESSION_KEY);
-        } catch {}
-      }
-    }
-  } catch {
-    // ignore
-  }
+function writeSession(user) {
+  setRamSessionUser(user);
+  // Guarantee zero persistence across new tabs / reloads
+  purgeLegacyAuthStorage();
 }
 
 function clearSession() {
-  try {
-    let tabUserId = null;
-    if (typeof sessionStorage !== 'undefined') {
-      try { tabUserId = JSON.parse(sessionStorage.getItem(SESSION_KEY) || 'null')?.id || null; } catch {}
-      sessionStorage.removeItem(SESSION_KEY);
-    }
-    if (typeof localStorage !== 'undefined') {
-      if (!tabUserId) {
-        localStorage.removeItem(SESSION_KEY);
-      } else {
-        try {
-          const remembered = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
-          if (!remembered || remembered.id === tabUserId) {
-            localStorage.removeItem(SESSION_KEY);
-          }
-        } catch {
-          localStorage.removeItem(SESSION_KEY);
-        }
-      }
-    }
-  } catch {
-    // ignore
-  }
+  _ramSession = null;
+  purgeLegacyAuthStorage();
 }
 
 export const LocalStorageAuthAdapter = {
@@ -209,11 +189,11 @@ export const LocalStorageAuthAdapter = {
     };
     users.push(user);
     writeUsers(users);
-    writeSession(user, true);
+    writeSession(user);
     return { ok: true, user: { id: user.id, username: user.username, displayName: user.displayName, isGuest: false } };
   },
 
-  async login({ username, password, remember = true }) {
+  async login({ username, password }) {
     const u = (username || '').trim();
     if (!u) return { ok: false, field: 'username', error: 'Vui lòng nhập tên đăng nhập.' };
     if (!password) return { ok: false, field: 'password', error: 'Vui lòng nhập mật khẩu.' };
@@ -232,7 +212,7 @@ export const LocalStorageAuthAdapter = {
     }
     found.lastLoginAt = Date.now();
     writeUsers(users);
-    writeSession(found, remember);
+    writeSession(found);
     return { ok: true, user: { id: found.id, username: found.username, displayName: found.displayName, isGuest: false } };
   },
 
@@ -243,7 +223,7 @@ export const LocalStorageAuthAdapter = {
       displayName: 'Tán Tu Vô Danh',
       isGuest: true,
     };
-    writeSession(guest, true);
+    writeSession(guest);
     return { ok: true, user: guest };
   },
 

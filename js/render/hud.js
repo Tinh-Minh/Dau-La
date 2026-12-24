@@ -5,13 +5,14 @@ import { WW, WH, MAX_LV, realmLabel, xpNeed } from '../config/constants.js';
 import { SECT_W, SECT_H, SECT_LOCS, SECT_POND, SECT_BRIDGES, HOMESTEAD_W, HOMESTEAD_H, HS_LOCS } from './privateMaps.js';
 import { CELESTIAL_W, CELESTIAL_H, CELESTIAL_ISLANDS } from '../systems/celestialRealm.js';
 import { MAIN_QUESTS } from '../config/quests.js';
-import { NPCS, REGIONS, WATERS, ROADS, PORTALS } from '../config/worldData.js';
+import { NPCS, REGIONS, SEA_ISLETS, WATERS, ROADS, PORTALS } from '../config/worldData.js';
 import { getVisibleRemotePlayers } from '../services/realtimeMultiplayer.js';
 import { guardMax, computeDaoHanh } from '../entities/player.js';
 import { getQuestObjective } from '../systems/story.js';
 import { getPlayerWildVein, WILD_CAPTURE_TIME, WILD_MAX_SLOTS } from '../systems/spiritVein.js';
 import { assets, getPlayerOutfitSprite } from '../core/assetLoader.js';
-import { getWorldClockInfo } from '../systems/worldClock.js';
+import { getWorldClockInfo, getSyncedWeatherAt } from '../core/worldClock.js';
+import { getRegionAt } from '../config/worldData.js';
 import { getSmartSaveStatus } from '../core/smartSaveManager.js';
 import { audio } from '../core/audio.js';
 
@@ -323,16 +324,33 @@ function drawPlayerRadarMinimap(ctx, G, innerX, innerY, innerW, innerH, now, obj
       }
     }
 
+    // Stepping-Stone & Coastal Islets on Radar Minimap
+    for (const isl of (SEA_ISLETS || [])) {
+      if (isl.cx + isl.rx < vLeft || isl.cx - isl.rx > vRight || isl.cy + isl.ry < vTop || isl.cy - isl.ry > vBottom) continue;
+      ctx.fillStyle = '#ead496';
+      ctx.strokeStyle = 'rgba(72, 206, 228, 0.72)';
+      ctx.lineWidth = Math.max(1.5, 45 * scale);
+      ctx.beginPath();
+      ctx.ellipse(toX(isl.cx), toY(isl.cy), Math.max(2.6, isl.rx * scale), Math.max(2.6, isl.ry * scale), 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
     ctx.fillStyle = '#1b8ab3';
     for (const w of (WATERS || [])) {
       if (w.x + w.w < vLeft || w.x > vRight || w.y + w.h < vTop || w.y > vBottom) continue;
       ctx.fillRect(toX(w.x), toY(w.y), Math.max(1.5, w.w * scale), Math.max(1.5, w.h * scale));
     }
 
-    ctx.fillStyle = 'rgba(214, 188, 138, 0.72)';
+    ctx.strokeStyle = 'rgba(214, 188, 138, 0.72)';
+    ctx.lineWidth = Math.max(1.4, 54 * scale);
+    ctx.lineCap = 'round';
     for (const rd of (ROADS || [])) {
-      if (rd.x + rd.w < vLeft || rd.x > vRight || rd.y + rd.h < vTop || rd.y > vBottom) continue;
-      ctx.fillRect(toX(rd.x), toY(rd.y), Math.max(1.5, rd.w * scale), Math.max(1.5, rd.h * scale));
+      if (Math.max(rd.x1, rd.x2) < vLeft || Math.min(rd.x1, rd.x2) > vRight || Math.max(rd.y1, rd.y2) < vTop || Math.min(rd.y1, rd.y2) > vBottom) continue;
+      ctx.beginPath();
+      ctx.moveTo(toX(rd.x1), toY(rd.y1));
+      ctx.lineTo(toX(rd.x2), toY(rd.y2));
+      ctx.stroke();
     }
 
     for (const r of REGIONS) {
@@ -598,12 +616,14 @@ function drawMobileHUD(ctx, G, VW, VH, now) {
   const ringsCount = ringsArr.filter(Boolean).length;
   const maxRings = ringsArr.length || 7;
   const ci = getWorldClockInfo(G.worldClock);
+  const wxRegM = getRegionAt(P.x, P.y);
+  const wxInfoM = getSyncedWeatherAt(wxRegM ? wxRegM.id : 0);
   const ssHudM = getSmartSaveStatus();
   const syncIcoM = ssHudM.syncStatus === 'cloud_synced' ? '☁️' : ssHudM.syncStatus === 'offline_pending' ? '📴' : ssHudM.syncStatus === 'session_replaced' ? '🔒' : ssHudM.syncStatus === 'revision_conflict' ? '⚠️' : '💾';
   ctx.fillStyle = '#e9dcc4';
   ctx.font = '700 10px system-ui, sans-serif';
   ctx.textAlign = 'left';
-  ctx.fillText(ellipsizeText(ctx, `ĐH ${computeDaoHanh(P).toLocaleString('vi-VN')} · 💎${P.gold} · HH ${ringsCount}/${maxRings} · ${ci.icon}${ci.timeText} ${syncIcoM}`, bw), bx, 106);
+  ctx.fillText(ellipsizeText(ctx, `ĐH ${computeDaoHanh(P).toLocaleString('vi-VN')} · 💎${P.gold} · HH ${ringsCount}/${maxRings} · ${ci.icon}${ci.timeText}${wxInfoM.icon} ${syncIcoM}`, bw), bx, 106);
   ctx.restore();
 
   // Active buff pill row + Translucent Quest Card below PC-style Status Plate
@@ -956,9 +976,11 @@ export function drawHUD(ctx, G, VW, VH, now) {
   ctx.font = '700 10.5px system-ui, sans-serif';
   ctx.textAlign = 'left';
   const ci = getWorldClockInfo(G.worldClock);
+  const wxReg = getRegionAt(P.x, P.y);
+  const wxInfo = getSyncedWeatherAt(wxReg ? wxReg.id : 0);
   const ssHud = getSmartSaveStatus();
   const syncTag = ssHud.syncStatus === 'cloud_synced' ? '☁️' : ssHud.syncStatus === 'offline_pending' ? '📴Offline' : ssHud.syncStatus === 'session_replaced' ? '🔒Khóa' : ssHud.syncStatus === 'revision_conflict' ? '⚠️Xung đột' : '💾Khách';
-  ctx.fillText(`ĐH ${computeDaoHanh(P).toLocaleString('vi-VN')} · 💎${P.gold} · 🔮${P.spiritCrystal || 0} · ${ci.icon}N${ci.day} ${ci.timeText} · ${syncTag}`, bx, py + 107);
+  ctx.fillText(`ĐH ${computeDaoHanh(P).toLocaleString('vi-VN')} · 💎${P.gold} · 🔮${P.spiritCrystal || 0} · ${ci.icon}${ci.timeText} ${wxInfo.icon} · ${syncTag}`, bx, py + 107);
 
   // 3. ACTIVE BUFF & STATUS PILL ROW (Directly below Portrait Plate)
   let nextTopY = py + ph + 5;

@@ -42,9 +42,9 @@ for (const p of PORTALS) assert.ok(!isPointInDeepSea(p.x, p.y, 0), `Portal ${p.i
 for (const tp of THUNDER_PILLARS) assert.ok(!isPointInDeepSea(tp.x, tp.y, 0), `Thunder pillar ${tp.id} in deep sea!`);
 assert.ok(!isPointInDeepSea(ASCENSION_ALTAR.x, ASCENSION_ALTAR.y, 0), 'Ascension altar in deep sea!');
 
-// Legacy save in mid-sea (open strait y=7200 away from islets) auto-rescued to nearest shore
-const midSeaX = REGIONS[0].x + ZONE_W + 480;
-const midSeaY = REGIONS[0].y + 7200;
+// Legacy save in mid-sea (vast open Great Ocean between Continent 0 and Continent 1) auto-rescued to nearest shore/islet
+const midSeaX = REGIONS[0].x + REGIONS[0].w + 2600;
+const midSeaY = REGIONS[0].y + 8500;
 assert.ok(isPointInDeepSea(midSeaX, midSeaY, 0), 'Strait midpoint must be deep sea');
 const migrated = migrateLoadedData({ v: 19, P: { x: midSeaX, y: midSeaY, lv: 10, bag: [], khinhCong: 0 } });
 assert.ok(!isPointInDeepSea(migrated.P.x, migrated.P.y, 0), 'Migrated save must land on dry beach');

@@ -9,7 +9,7 @@ import { notifyHiddenQuestEnemyKilled } from '../systems/hiddenQuests.js';
 import { getAllOverworldNpcs } from '../entities/npc.js';
 import { WW, WH, realmLabel } from '../config/constants.js';
 import { SOULS, APPEARANCES } from '../config/souls.js';
-import { REGIONS, BUILDINGS, CITY_WALLS, CHASM_RECTS, BRIDGE_RAILS, WATER_RECTS, LINH_MACH, ML, generateOverworldProps, getRegionAt, inCity, zoneName } from '../config/worldData.js';
+import { REGIONS, BUILDINGS, CITY_WALLS, CHASM_RECTS, BRIDGE_RAILS, WATER_RECTS, LINH_MACH, ML, generateOverworldProps, getRegionAt, inCity, zoneName, snapToSafeInteriorLand } from '../config/worldData.js';
 import { assets, getClassHeroSprite, getClassWeaponSprite, getPlayerOutfitSprite, getPlayerWeaponSprite } from './assetLoader.js';
 import {
   MAX_CHARACTER_SLOTS,
@@ -28,7 +28,7 @@ import { audio } from './audio.js';
 import { bindInput } from './input.js';
 import { resolveEntityCollisions, pointInRect } from './collision.js';
 import { hasSave, saveGameState, loadGameState, saveRawAccountPayload, clearSave } from './saveSystem.js';
-import { authService } from '../services/authService.js';
+import { authService, purgeLegacyAuthStorage } from '../services/authService.js';
 import { initSupabaseCloud, getCloudStatus } from '../services/supabaseCloud.js';
 import { initRealtimeMultiplayer, updateRealtimeMultiplayer, stopRealtimeMultiplayer, getSelfPlayerId } from '../services/realtimeMultiplayer.js';
 import { grantTeleportGrace } from '../services/antiCheat.js';
@@ -516,7 +516,10 @@ function spawnInitialWorld() {
   G.E.push(spawnBossHacY());
   for (let k = 0; k < 22; k++) {
     const r = k < 12 ? REGIONS[0] : REGIONS[1];
-    G.H.push({ x: r.x + 1700 + Math.random() * 1800, y: r.y + 300 + Math.random() * 2000, t: 0 });
+    const prefX = k < 12 ? (1800 + ((k * 379) % 2400)) : (r.safeCenterX - 1800 + ((k * 431) % 3600));
+    const prefY = k < 12 ? (420 + ((k * 293) % 2000)) : (r.safeCenterY - 1400 + ((k * 317) % 2800));
+    const hPos = snapToSafeInteriorLand(r.id, prefX, prefY, 320, 260, 70);
+    G.H.push({ x: hPos.x, y: hPos.y, t: 0 });
   }
   // GTA VI-style streaming: only populate & load sprites for current region + predicted neighbors
   initMapStreamer(G);
@@ -608,7 +611,8 @@ function applyLoadedSaveData(data, forcedSlot = null) {
   G.sideActive = slotData.sideActive || [];
   G.sideDone = slotData.sideDone || [];
   G.dungeonsCleared = slotData.dungeonsCleared || {}; G.hiddenDungeonsCleared = slotData.hiddenDungeonsCleared || {}; G.thunderPillarsLit = Array.isArray(slotData.thunderPillarsLit) ? slotData.thunderPillarsLit : []; G.portalStates = (slotData.portalStates && typeof slotData.portalStates === 'object') ? slotData.portalStates : {}; ensurePortalStates(G); G.inCelestialRealm = false; G.inHomestead = false;
-  G.worldClock = createWorldClockState(slotData.worldClock);
+  // Unified Global World Clock: ALWAYS sync with server clock, NEVER overwrite from personal save file!
+  G.worldClock = createWorldClockState();
   if (slotData.P.relationships) G.P.relationships = slotData.P.relationships;
   if (slotData.P.homestead) G.P.homestead = slotData.P.homestead;
   if (slotData.P.lifeSkills) G.P.lifeSkills = slotData.P.lifeSkills;
@@ -671,20 +675,20 @@ function showAuthScreen(tab = 'login', errObj = null) {
 
     <div class="auth-field">
       <label for="authUser">Tên đăng nhập (4–20 ký tự không dấu)</label>
-      <input id="authUser" type="text" autocomplete="username" placeholder="vd: hanlap2026" maxlength="20">
+      <input id="authUser" type="text" autocomplete="off" value="" placeholder="vd: hanlap2026" maxlength="20">
       <div class="auth-err">${errUser}</div>
     </div>
 
     ${isReg ? `
     <div class="auth-field">
       <label for="authDisplay">Tên Đạo Hiệu hiển thị (tùy chọn)</label>
-      <input id="authDisplay" type="text" placeholder="vd: Hàn Lập" maxlength="24">
+      <input id="authDisplay" type="text" autocomplete="off" value="" placeholder="vd: Hàn Lập" maxlength="24">
     </div>` : ''}
 
     <div class="auth-field">
       <label for="authPass">Mật khẩu (tối thiểu 6 ký tự)</label>
       <div class="auth-input-wrap">
-        <input id="authPass" type="password" autocomplete="${isReg ? 'new-password' : 'current-password'}" placeholder="••••••">
+        <input id="authPass" type="password" autocomplete="new-password" value="" placeholder="••••••">
         <button type="button" class="auth-eye" data-eye="authPass" title="Hiện/Ẩn mật khẩu">👁</button>
       </div>
       <div class="auth-err">${errPass}</div>
@@ -694,18 +698,24 @@ function showAuthScreen(tab = 'login', errObj = null) {
     <div class="auth-field">
       <label for="authConf">Xác nhận mật khẩu</label>
       <div class="auth-input-wrap">
-        <input id="authConf" type="password" autocomplete="new-password" placeholder="Nhập lại mật khẩu">
+        <input id="authConf" type="password" autocomplete="new-password" value="" placeholder="Nhập lại mật khẩu">
         <button type="button" class="auth-eye" data-eye="authConf" title="Hiện/Ẩn mật khẩu">👁</button>
       </div>
       <div class="auth-err">${errConf}</div>
     </div>` : `
-    <label class="auth-check">
-      <input id="authRem" type="checkbox" checked> Ghi nhớ đăng nhập trên thiết bị này
-    </label>`}
+    <div class="auth-note" style="font-size:12px;color:#4D391F;background:#F3E7C9;border:1px solid #C29F52;border-radius:6px;padding:6px 9px;margin:2px 0 4px">
+      🔒 Bảo mật tài khoản: phiên đăng nhập chỉ tồn tại trong tab hiện tại. Mở tab mới luôn yêu cầu đăng nhập lại.
+    </div>`}
 
     <button type="button" data-submit="${isReg ? 'register' : 'login'}">${isReg ? '✨ Tạo Tài Khoản & Bắt Đầu' : '⚔ Đăng Nhập Vào Đại Lục'}</button>
     <button type="button" data-guest="1" class="btn-sec">⚡ Chơi nhanh (Khách / Offline)</button>
   </div>`;
+
+  // Explicitly clear inputs after DOM mount to defeat browser autofill on new tabs
+  const uInp = document.getElementById('authUser');
+  const pInp = document.getElementById('authPass');
+  if (uInp) uInp.value = '';
+  if (pInp) pInp.value = '';
 
   menu.onclick = async (e) => {
     const b = e.target.closest('button');
@@ -729,8 +739,7 @@ function showAuthScreen(tab = 'login', errObj = null) {
     if (b.dataset.submit === 'login') {
       const username = document.getElementById('authUser')?.value || '';
       const password = document.getElementById('authPass')?.value || '';
-      const remember = !!document.getElementById('authRem')?.checked;
-      const res = await authService.login({ username, password, remember });
+      const res = await authService.login({ username, password, remember: false });
       if (!res.ok) { showAuthScreen('login', res); return; }
       G.user = res.user;
       await showPostLoginScreen();
@@ -1833,13 +1842,10 @@ if (typeof window !== 'undefined') {
   window.addEventListener('pagehide', flushOnLeave);
 }
 (async () => {
-  const existingUser = await authService.getCurrentUser();
-  if (existingUser) {
-    G.user = existingUser;
-    await showPostLoginScreen();
-  } else {
-    showAuthScreen('login');
-  }
+  // Strict RAM-only auth: scrub any legacy persisted token/session on fresh boot & always show blank Login screen
+  purgeLegacyAuthStorage();
+  await authService.logout().catch(() => {});
+  showAuthScreen('login');
 })();
 requestAnimationFrame(loop);
 

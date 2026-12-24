@@ -8,7 +8,7 @@ import { evictChunksOutsideRegions } from '../render/renderer.js';
 import { spawnBeast } from '../entities/enemy.js';
 
 export const MAX_LOADED_REGIONS = 3; // Active region + up to 2 prefetched neighbors
-export const PREFETCH_MARGIN = 1100; // Start streaming neighbor ahead when within 1100px of its border
+export const PREFETCH_MARGIN = 4200; // Start streaming neighbor ahead across the Great Ocean before arrival
 const CHECK_INTERVAL = 0.35; // Run streaming evaluation ~3x/sec (zero per-frame overhead)
 const MIN_BEASTS_PER_ACTIVE_REGION = 5;
 

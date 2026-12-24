@@ -1,7 +1,7 @@
 import { getEquippedSkill } from '../systems/skillLoadout.js';
 import { getAllOverworldNpcs } from '../entities/npc.js';
 import { getNpcPersonality, getPersonalityRevealState } from '../systems/npcPersonality.js';
-import { drawDayNightTint } from '../systems/worldClock.js';
+import { drawDayNightTint, getSyncedWeatherAt, getSyncedOceanCycle, getWorldClockInfo } from '../core/worldClock.js';
 import { SECT_OVERWORLD_GATE, renderSectWorld } from '../systems/sectSystem.js';
 import { HOMESTEAD_OVERWORLD_GATE, renderHomesteadWorld } from '../systems/homestead.js';
 import { renderGatherNodes, renderInWorldFishing } from '../systems/lifeSkills.js';
@@ -778,23 +778,36 @@ function drawNaturalWater(ctx, w, now, lowDetail = false) {
   }
 }
 
-function drawWeatherParticles(ctx, region, VW, VH, now) {
-  const mode = region.weather;
+function drawWeatherParticles(ctx, region, VW, VH, now, syncedWeather = null) {
+  const mode = (syncedWeather && syncedWeather.particleMode) || (region && region.weather) || null;
   if (!mode) return;
-  const count = mode === 'snow' || mode === 'sand' ? 28 : 16;
+  const count = mode === 'rain' || mode === 'storm' ? 44 : mode === 'snow' || mode === 'sand' ? 28 : mode === 'spirit_surge' ? 24 : 16;
   ctx.save();
   for (let i = 0; i < count; i++) {
     const seed = i * 97.3;
-    const x = ((seed * 13.7 + now * (mode === 'sand' ? 95 : mode === 'snow' ? 26 : 18)) % (VW + 40)) - 20;
-    let y = ((seed * 23.1 + now * (mode === 'ember' ? -38 : mode === 'snow' ? 42 : mode === 'petal' ? 24 : 12)) % (VH + 40)) - 20;
-    if (y < -20) y += VH + 40;
+    const speedX = mode === 'storm' ? -145 : mode === 'rain' ? -45 : mode === 'sand' ? 95 : mode === 'snow' ? 26 : 18;
+    const speedY = mode === 'storm' ? 420 : mode === 'rain' ? 320 : mode === 'ember' || mode === 'spirit_surge' ? -38 : mode === 'snow' ? 42 : mode === 'petal' ? 24 : 12;
+    let x = ((seed * 13.7 + now * speedX) % (VW + 60));
+    if (x < -30) x += VW + 60;
+    let y = ((seed * 23.1 + now * speedY) % (VH + 60));
+    if (y < -30) y += VH + 60;
 
-    if (mode === 'firefly') {
+    if (mode === 'rain' || mode === 'storm') {
+      ctx.strokeStyle = mode === 'storm' ? 'rgba(186, 224, 255, 0.52)' : 'rgba(165, 215, 250, 0.44)';
+      ctx.lineWidth = mode === 'storm' ? 1.5 : 1.1;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + (mode === 'storm' ? -7 : -3), y + (mode === 'storm' ? 18 : 13));
+      ctx.stroke();
+    } else if (mode === 'spirit_surge') {
+      ctx.fillStyle = `rgba(128, 255, 234, ${(0.36 + 0.44 * Math.abs(Math.sin(now * 3.1 + i))).toFixed(2)})`;
+      ctx.beginPath(); ctx.arc(x, y, 2.6 + (i % 2), 0, Math.PI * 2); ctx.fill();
+    } else if (mode === 'firefly') {
       ctx.fillStyle = `rgba(220, 255, 130, ${0.28 + 0.48 * Math.abs(Math.sin(now * 2.5 + i))})`;
       ctx.beginPath(); ctx.arc(x, y, 2.2, 0, Math.PI * 2); ctx.fill();
     } else if (mode === 'mist') {
-      ctx.fillStyle = 'rgba(186, 104, 200, 0.08)';
-      ctx.beginPath(); ctx.arc(x, y, 26 + (i % 3) * 10, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(210, 224, 238, 0.11)';
+      ctx.beginPath(); ctx.arc(x, y, 30 + (i % 3) * 14, 0, Math.PI * 2); ctx.fill();
     } else if (mode === 'petal') {
       ctx.fillStyle = 'rgba(255, 182, 193, 0.65)';
       ctx.fillRect(x, y, 5, 3);
@@ -811,6 +824,10 @@ function drawWeatherParticles(ctx, region, VW, VH, now) {
       ctx.fillStyle = mode === 'divine' ? 'rgba(224, 170, 255, 0.55)' : 'rgba(128, 222, 234, 0.5)';
       ctx.fillRect(x, y, 3, 3);
     }
+  }
+  if (mode === 'storm' && Math.sin(now * 2.3) > 0.975) {
+    ctx.fillStyle = 'rgba(210, 235, 255, 0.14)';
+    ctx.fillRect(0, 0, VW, VH);
   }
   ctx.restore();
 }
@@ -1114,10 +1131,13 @@ export function renderWorld(ctx, G, VW, VH, now) {
       }
     }
 
-    // 2. Animated Coastal Surf Foam & Ocean Sunlight Sparkles (viewport-culled, replaces dark chasms!)
+    // 2. Animated Coastal Surf Foam & Ocean Sunlight Sparkles (100% synced via global ocean wave/tide cycle!)
     if (!panoramic) {
       ctx.save();
-      const foamPulse = Math.sin(now * 2.4);
+      const oceanCycle = getSyncedOceanCycle();
+      const syncWaveT = oceanCycle.waveTimeSec;
+      const foamPulse = Math.sin(syncWaveT * 2.4);
+      const tideShift = oceanCycle.tidePhase * 6;
       ctx.strokeStyle = `rgba(230, 252, 255, ${(0.34 + 0.14 * foamPulse).toFixed(2)})`;
       ctx.lineWidth = 4.5;
       ctx.lineCap = 'round';
@@ -1130,8 +1150,7 @@ export function renderWorld(ctx, G, VW, VH, now) {
           const b = poly[(i + 1) % poly.length];
           if (Math.max(a[0], b[0]) < vLeft - 140 || Math.min(a[0], b[0]) > vRight + 140 ||
               Math.max(a[1], b[1]) < vTop - 140 || Math.min(a[1], b[1]) > vBottom + 140) continue;
-          // Draw animated foaming surf along inter-continent coastlines
-          const shift = Math.sin(now * 2.2 + i * 0.9) * 8;
+          const shift = Math.sin(syncWaveT * 2.2 + i * 0.9) * 8 + tideShift;
           ctx.beginPath();
           ctx.moveTo(a[0] + shift * 0.35, a[1] + shift * 0.35);
           ctx.lineTo(b[0] + shift * 0.35, b[1] + shift * 0.35);
@@ -1375,6 +1394,7 @@ export function renderWorld(ctx, G, VW, VH, now) {
         ctx.restore();
       }
 
+      const clockLanternAlpha = getWorldClockInfo(G.worldClock).lanternAlpha || 0;
       for (const d of (G.groundDetails || [])) {
         if (d.onWater || d.x < vLeft || d.x > vRight || d.y < vTop || d.y > vBottom) continue;
         renderQueue.push({
@@ -1382,6 +1402,18 @@ export function renderWorld(ctx, G, VW, VH, now) {
           draw: () => {
             const sway = d.sway ? Math.sin(now * 2.4 + d.x * 0.02 + d.y * 0.015) * 0.09 : 0;
             assets.drawSwayingSprite(ctx, d.sprite, d.x, d.y + 4, d.drawW, d.drawH, d.flipX, sway);
+            if (clockLanternAlpha > 0.04 && d.sprite === 'prop_stone_lantern') {
+              ctx.save();
+              const pulse = 0.88 + 0.12 * Math.sin(now * 4 + d.x);
+              const gRad = ctx.createRadialGradient(d.x, d.y - 14, 4, d.x, d.y - 14, 68 * pulse);
+              gRad.addColorStop(0, `rgba(255, 224, 130, ${(0.52 * clockLanternAlpha).toFixed(3)})`);
+              gRad.addColorStop(1, 'rgba(255, 170, 60, 0)');
+              ctx.fillStyle = gRad;
+              ctx.beginPath();
+              ctx.arc(d.x, d.y - 14, 68 * pulse, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.restore();
+            }
           },
         });
       }
@@ -2018,8 +2050,11 @@ export function renderWorld(ctx, G, VW, VH, now) {
   ctx.restore();
 
   if (!dg && !G.inCelestialRealm && !G.inHomestead && !G.inSect && !panoramic) {
-    drawWeatherParticles(ctx, getRegionAt(P.x, P.y), VW, VH, now);
-    drawDayNightTint(ctx, VW, VH, G.worldClock);
+    const curReg = getRegionAt(P.x, P.y);
+    const syncedWeather = getSyncedWeatherAt(curReg ? curReg.id : 0);
+    const syncWaveT = getSyncedOceanCycle().waveTimeSec;
+    drawWeatherParticles(ctx, curReg, VW, VH, syncWaveT, syncedWeather);
+    drawDayNightTint(ctx, VW, VH, G.worldClock, syncedWeather);
   }
 
   if (G.tribulation && G.tribulation.skyAlpha > 0) {

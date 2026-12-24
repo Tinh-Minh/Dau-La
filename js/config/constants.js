@@ -1,15 +1,19 @@
-// Locked 10-Region Continental World Dimensions (5 columns × 2 rows)
+// Organic 10-Continent Great Ocean World Dimensions (Deterministic WORLD_SEED layout)
 export const COLS = 5;
 export const ROWS = 2;
 
+// Baseline minimum playable land area reference per continent (NEVER shrunk: every organic continent area >= ZONE_W * ZONE_H!)
 export const ZONE_W = 29700; // 50x larger area than original 4200x2800! (NEVER shrunk)
 export const ZONE_H = 19800; // 50x larger area than original 4200x2800! (NEVER shrunk)
-export const SEA_CHANNEL_W = 960; // Wide Genshin-style Great Ocean strait between continents
-export const CHASM_W = SEA_CHANNEL_W; // Compatibility alias (expanded 320 -> 960, strictly larger world!)
+export const MIN_CONTINENT_LAND_AREA = ZONE_W * ZONE_H; // 588,060,000 px² minimum land per continent
+
+// Vast real-scale Great Ocean separating the 10 organic continents (traversed via Flying Mount or Khinh Công island-hopping)
+export const SEA_CHANNEL_W = 7200;
+export const CHASM_W = SEA_CHANNEL_W; // Compatibility alias
 export const BRIDGE_W = 220; // Legacy compatibility export
 
-export const WORLD_W = COLS * ZONE_W + (COLS - 1) * SEA_CHANNEL_W; // 152340 (>= previous 149780)
-export const WORLD_H = ROWS * ZONE_H + (ROWS - 1) * SEA_CHANNEL_W; // 40560 (>= previous 39920)
+export const WORLD_W = 248000; // Expanded Great Ocean world width (>> previous 152,340)
+export const WORLD_H = 112000; // Expanded Great Ocean world height (>> previous 40,560)
 export const CW = 1600; // Thiên Thành full original size inside Thảo Nguyên
 
 // Compatibility aliases

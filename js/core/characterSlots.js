@@ -1,10 +1,10 @@
 // 3-Slot Character Manager for Đấu Tu Đại Lục
 // - Enforces hard limit MAX_CHARACTER_SLOTS = 3 per account (client + server validated).
 // - 100% backward-compatible with legacy single-character v20 saves (auto-mapped into Slot 0).
-// - Tab-isolated active slot tracking in sessionStorage.
+// - Strict RAM-only per-tab active slot tracking (zero sessionStorage/localStorage persistence).
 
 export const MAX_CHARACTER_SLOTS = 3;
-const TAB_ACTIVE_SLOT_KEY = 'dtdl_active_slot_v1';
+let _ramActiveSlot = null;
 
 export function clampSlotIndex(idx) {
   const n = Number(idx);
@@ -13,22 +13,13 @@ export function clampSlotIndex(idx) {
 }
 
 export function getTabActiveSlot(fallback = 0) {
-  try {
-    if (typeof sessionStorage !== 'undefined') {
-      const raw = sessionStorage.getItem(TAB_ACTIVE_SLOT_KEY);
-      if (raw != null && raw !== '') return clampSlotIndex(Number(raw));
-    }
-  } catch { /* ignore */ }
+  if (_ramActiveSlot != null) return clampSlotIndex(_ramActiveSlot);
   return clampSlotIndex(fallback);
 }
 
 export function setTabActiveSlot(slotIdx) {
   const safe = clampSlotIndex(slotIdx);
-  try {
-    if (typeof sessionStorage !== 'undefined') {
-      sessionStorage.setItem(TAB_ACTIVE_SLOT_KEY, String(safe));
-    }
-  } catch { /* ignore */ }
+  _ramActiveSlot = safe;
   return safe;
 }
 
