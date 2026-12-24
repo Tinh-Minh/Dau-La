@@ -207,7 +207,7 @@ function drawPlayerRadarMinimap(ctx, G, innerX, innerY, innerW, innerH, now, obj
     : G.inSect
       ? 1050
       : dungeon
-        ? 820
+        ? Math.max(1550, Math.round((dungeon.w || 3600) * 0.42))
         : G.inCelestialRealm
           ? 1450
           : (circular ? 1850 : 2150);
@@ -277,26 +277,72 @@ function drawPlayerRadarMinimap(ctx, G, innerX, innerY, innerW, innerH, now, obj
       ctx.stroke();
     }
   } else if (dungeon) {
-    ctx.fillStyle = '#1c1528';
+    ctx.fillStyle = '#120e1b';
     ctx.fillRect(innerX, innerY, innerW, innerH);
-    ctx.fillStyle = '#382a4c';
+    ctx.fillStyle = '#241c33';
     ctx.fillRect(toX(0), toY(0), mapW * scale, mapH * scale);
-    ctx.strokeStyle = 'rgba(206, 147, 216, 0.55)';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(toX(0), toY(0), mapW * scale, mapH * scale);
+
+    // Draw carved rooms & connecting corridors clearly on minimap!
+    for (const c of (dungeon.corridors || [])) {
+      ctx.fillStyle = '#3c3152';
+      ctx.fillRect(toX(c.x), toY(c.y), Math.max(2, c.w * scale), Math.max(2, c.h * scale));
+    }
+    for (const rm of (dungeon.rooms || [])) {
+      ctx.fillStyle = rm.kind === 'boss' ? '#4a2a38' : '#43365c';
+      ctx.fillRect(toX(rm.x), toY(rm.y), Math.max(3, rm.w * scale), Math.max(3, rm.h * scale));
+      ctx.strokeStyle = rm.kind === 'boss' ? '#f59e0b' : 'rgba(218, 192, 132, 0.55)';
+      ctx.lineWidth = 0.9;
+      ctx.strokeRect(toX(rm.x), toY(rm.y), Math.max(3, rm.w * scale), Math.max(3, rm.h * scale));
+    }
+    // Solid stone divider walls
+    ctx.fillStyle = '#140f1d';
+    for (const wl of (dungeon.walls || [])) {
+      ctx.fillRect(toX(wl.x), toY(wl.y), Math.max(1, wl.w * scale), Math.max(1, wl.h * scale));
+    }
+    // Cyan Exit-to-City portal on West Start Sanctuary
+    if (dungeon.exit) {
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.arc(toX(dungeon.exit.x), toY(dungeon.exit.y), 3.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Golden Next-Floor Teleport Gate on Boss Arena once Boss dies!
+    if (dungeon.nextFloorGate && dungeon.nextFloorGate.open) {
+      const gx = toX(dungeon.nextFloorGate.x), gy = toY(dungeon.nextFloorGate.y);
+      ctx.fillStyle = Math.sin(now * 7) > 0 ? '#fde047' : '#f59e0b';
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(gx, gy, 4.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    // Unopened Treasure Chests
     if (Array.isArray(dungeon.chests)) {
       for (const ch of dungeon.chests) {
         if (ch.opened) continue;
         ctx.fillStyle = '#ffd54f';
-        ctx.fillRect(toX(ch.x) - 2.5, toY(ch.y) - 2.5, 5, 5);
+        ctx.fillRect(toX(ch.x) - 2, toY(ch.y) - 2, 4, 4);
       }
     }
+    // Monsters (red dots) & Floor/Final Boss (bright skull/crimson beacon!)
     for (const e of (G.E || [])) {
       if (!e || e.dead) continue;
-      ctx.fillStyle = e.boss ? '#ff6e40' : '#ef5350';
-      ctx.beginPath();
-      ctx.arc(toX(e.x), toY(e.y), e.boss ? 3.4 : 2.1, 0, Math.PI * 2);
-      ctx.fill();
+      if (e.boss) {
+        const bx = toX(e.x), by = toY(e.y);
+        ctx.fillStyle = '#ef4444';
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(bx, by, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = e.elite ? '#fb923c' : '#ef5350';
+        ctx.beginPath();
+        ctx.arc(toX(e.x), toY(e.y), e.elite ? 2.2 : 1.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
   } else {
     // OVERWORLD: Deep Ocean + Genshin Coastlines/Beaches + Continents + Rivers + Roads + Cities + Portals + Entities
@@ -1240,16 +1286,19 @@ export function drawHUD(ctx, G, VW, VH, now) {
       : G.inCelestialRealm
         ? '☁️ Thánh Thiên Giới'
         : dungeon
-          ? `🌀 ${dungeon.name}`
+          ? `${dungeon.baseName || dungeon.name} (T${dungeon.floor || 1}/${dungeon.maxFloors || 8})`
           : (G.zn || 'Đại Lục');
   ctx.fillStyle = '#ffe39c';
-  ctx.font = '700 10px system-ui, sans-serif';
+  ctx.font = dungeon ? '700 9.5px system-ui, sans-serif' : '700 10px system-ui, sans-serif';
   ctx.textAlign = 'left';
-  ctx.fillText(zoneTitle.length > 16 ? zoneTitle.slice(0, 15) + '…' : zoneTitle, mx + 7, my + 14);
-  ctx.fillStyle = '#cbbba0';
-  ctx.font = '600 9.5px monospace';
-  ctx.textAlign = 'right';
-  ctx.fillText(`${Math.round(P.x / 10)},${Math.round(P.y / 10)}`, mx + mw - 6, my + 14);
+  const maxTitleW = dungeon ? (mw - 14) : (mw - 56);
+  ctx.fillText(ellipsizeText(ctx, zoneTitle, maxTitleW), mx + 7, my + 14);
+  if (!dungeon) {
+    ctx.fillStyle = '#cbbba0';
+    ctx.font = '600 9.5px monospace';
+    ctx.textAlign = 'right';
+    ctx.fillText(`${Math.round(P.x / 10)},${Math.round(P.y / 10)}`, mx + mw - 6, my + 14);
+  }
 
   // Minimap Body (Player-Centered Radar — click minimap or press Tab/M for Full World Map!)
   const innerX = mx + 4, innerY = mapY + 2, innerW = mw - 8, innerH = mapHpx - 6;

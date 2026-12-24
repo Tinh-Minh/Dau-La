@@ -7,6 +7,7 @@ import { rollDivineFurnaceDiscovery } from '../config/furnaces.js';
 import { SECT_OVERWORLD_GATE, SECT_LOCS, enterSectMap, interactSectMap, openSectModal } from './sectSystem.js';
 import { openNpcInteractionModal, getNpcShopDiscount } from './relationship.js';
 import { HOMESTEAD_OVERWORLD_GATE, HS_LOCS, enterHomestead, interactHomestead, openHomesteadManageModal, openLivestockModal } from './homestead.js';
+import { tryInteractDungeon100 } from './dungeonEngine.js';
 import { openSeedShopUI } from './farming.js';
 import { findNearestGatherNode, gatherFromNode, openCookingUI, openCaravanUI, openRodShopUI, rollLifeSkillRareDrops } from './lifeSkills.js';
 import { MAIN_QUESTS, SIDE_QUESTS } from '../config/quests.js';
@@ -113,9 +114,10 @@ export function interact(G) {
     return;
   }
 
-  // 1. Dungeon exit portal
+  // 1. Dungeon Next-Floor Gate & Exit Portal
   if (G.dungeon) {
-    if (Math.hypot(G.P.x - G.dungeon.exit.x, G.P.y - G.dungeon.exit.y) < 64) {
+    if (tryInteractDungeon100(G)) return;
+    if (Math.hypot(G.P.x - G.dungeon.exit.x, G.P.y - G.dungeon.exit.y) < 76) {
       G.exitDungeon();
       return;
     }

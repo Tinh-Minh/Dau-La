@@ -35,7 +35,7 @@ import { drawNaturalRiverInChunk, drawLiveWaterfallsAndRiverLife } from '../worl
 import { drawAmbientWorldLife } from '../world/dioramaClusters.js';
 import { drawWorldClimateEffects, drawScreenClimateOverlay } from '../systems/biomeWeather.js';
 import { renderOpenWorldSects } from '../systems/openWorldSect.js';
-import { renderDungeon100World, renderDungeon100Overlay } from '../systems/dungeonEngine.js';
+import { renderDungeonWorldRich, renderDungeon100Overlay } from '../systems/dungeonEngine.js';
 import { getActiveGlobalPortalBanner } from '../systems/dungeonPortalScheduler.js';
 import { TRIB_RADIUS } from '../systems/tribulation.js';
 import { renderCelestialRealm } from '../systems/celestialRealm.js';
@@ -1679,34 +1679,8 @@ export function renderWorld(ctx, G, VW, VH, now) {
       ctx.beginPath(); ctx.arc(P.x, P.y, 95, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     }
   } else {
-    // DUNGEON MAP
-    ctx.fillStyle = dg.floorAccent;
-    ctx.fillRect(36, 36, dg.w - 72, dg.h - 72);
-    ctx.fillStyle = '#4e3f5e';
-    ctx.strokeStyle = '#9575cd';
-    ctx.lineWidth = 2;
-    for (const w of dg.walls) { ctx.fillRect(w.x, w.y, w.w, w.h); ctx.strokeRect(w.x, w.y, w.w, w.h); }
-    assets.drawSprite(ctx, 'prop_portal', dg.exit.x, dg.exit.y, 84, 84, false, () => {
-      ctx.fillStyle = '#4dd0e1'; ctx.beginPath(); ctx.arc(dg.exit.x, dg.exit.y, 26, 0, Math.PI * 2); ctx.fill();
-    });
-    ctx.fillStyle = '#e0f7fa';
-    ctx.font = '700 11px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('[E] Về Thiên Thành', dg.exit.x, dg.exit.y - 46);
-    for (const tr of dg.traps) {
-      ctx.fillStyle = tr.type === 'fire' ? 'rgba(255,87,34,0.38)' : 'rgba(200,200,220,0.32)';
-      ctx.strokeStyle = tr.type === 'fire' ? '#ff7043' : '#cfd8dc';
-      ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(tr.x, tr.y, tr.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    }
-    for (const ch of dg.chests) {
-      ctx.fillStyle = ch.opened ? '#5d4037' : '#ffb300';
-      ctx.fillRect(ch.x - 16, ch.y - 12, 32, 24);
-      ctx.strokeStyle = '#3e2723';
-      ctx.strokeRect(ch.x - 16, ch.y - 12, 32, 24);
-      if (!ch.opened) { ctx.fillStyle = '#ffe082'; ctx.fillText('Rương Báu', ch.x, ch.y - 18); }
-    }
-    if (dg.isDungeon100) renderDungeon100World(ctx, G, now);
+    // UNIFIED 2.5D LAYERED MULTI-FLOOR DUNGEON MAP (Offscreen-cached stonework, pillars, torches, traps & gates!)
+    renderDungeonWorldRich(ctx, G, now, vLeft, vRight, vTop, vBottom);
   }
 
   if (!panoramic || dg) {
@@ -2307,8 +2281,8 @@ export function renderWorld(ctx, G, VW, VH, now) {
     renderDungeon100Overlay(ctx, G, VW, VH, now);
   }
 
-  // Global 15-Min Timed Portal Broadcast Banner (Cream-Gold / Crimson WCAG AAA, clickable -> opens 100 Dungeons Lobby!)
-  const portalBanner = !G.pause ? getActiveGlobalPortalBanner() : null;
+  // Global 15-Min Timed Portal Broadcast Banner (shown on Overworld only so it NEVER overlaps Dungeon HUD!)
+  const portalBanner = (!G.pause && !dg) ? getActiveGlobalPortalBanner() : null;
   if (portalBanner) {
     ctx.save();
     const isMob = G.controlMode === 'mobile';
