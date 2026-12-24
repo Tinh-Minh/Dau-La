@@ -20,6 +20,7 @@ let _ramCloudToken = '';
 let _ramCloudTokenOwner = null;
 
 let _chatBroadcastHook = null;
+let _openWorldSectsSchemaReady = false;
 export function setChatRealtimeBroadcaster(fn) {
   _chatBroadcastHook = typeof fn === 'function' ? fn : null;
 }
@@ -614,6 +615,10 @@ export async function pullCloudWorldRegistryIntoLocal() {
       divinePools: { divine_manuals: {}, divine_furnaces: {} },
     };
     for (const r of rows) {
+      if (r.category === 'system_schema' && r.item_id === 'open_world_sects') {
+        _openWorldSectsSchemaReady = true;
+        continue;
+      }
       if (r.category === 'divine_lock' && r.unlock_at) {
         local.divineLocks[r.item_id] = {
           itemId: r.item_id,
@@ -749,9 +754,11 @@ export function initSupabaseCloud() {
   });
   setOpenWorldSectTransport({
     async fetchAllSects() {
+      if (!_openWorldSectsSchemaReady) return [];
       return sbFetch('/rest/v1/open_world_sects?select=*&order=created_at.asc&limit=100', { timeoutMs: 5500 });
     },
     async claimLand({ sectName, zoneId, centerX, centerY, radius }) {
+      if (!_openWorldSectsSchemaReady) return null;
       const token = getCloudToken();
       if (!token) return { ok: false, code: 'NO_TOKEN', error: 'Chưa đăng nhập.' };
       return sbFetch('/rest/v1/rpc/rpc_sect_claim_land', {
@@ -760,6 +767,7 @@ export function initSupabaseCloud() {
       });
     },
     async upgradeTerritory({ sectId, upgradeType }) {
+      if (!_openWorldSectsSchemaReady) return null;
       const token = getCloudToken();
       if (!token) return { ok: false, code: 'NO_TOKEN', error: 'Chưa đăng nhập.' };
       return sbFetch('/rest/v1/rpc/rpc_sect_upgrade_territory', {
@@ -768,6 +776,7 @@ export function initSupabaseCloud() {
       });
     },
     async damageGate({ sectId, damage }) {
+      if (!_openWorldSectsSchemaReady) return null;
       const token = getCloudToken();
       if (!token) return { ok: false, code: 'NO_TOKEN' };
       return sbFetch('/rest/v1/rpc/rpc_sect_damage_gate', {
@@ -776,6 +785,7 @@ export function initSupabaseCloud() {
       });
     },
     async reportDefenderWiped({ sectId, reason }) {
+      if (!_openWorldSectsSchemaReady) return null;
       const token = getCloudToken();
       if (!token) return { ok: false, code: 'NO_TOKEN' };
       return sbFetch('/rest/v1/rpc/rpc_sect_report_defender_wiped', {
@@ -784,6 +794,7 @@ export function initSupabaseCloud() {
       });
     },
     async startCapture({ sectId }) {
+      if (!_openWorldSectsSchemaReady) return null;
       const token = getCloudToken();
       if (!token) return { ok: false, code: 'NO_TOKEN' };
       return sbFetch('/rest/v1/rpc/rpc_sect_start_capture', {
@@ -792,6 +803,7 @@ export function initSupabaseCloud() {
       });
     },
     async cancelCapture({ sectId }) {
+      if (!_openWorldSectsSchemaReady) return null;
       const token = getCloudToken();
       if (!token) return { ok: false, code: 'NO_TOKEN' };
       return sbFetch('/rest/v1/rpc/rpc_sect_cancel_capture', {
@@ -800,6 +812,7 @@ export function initSupabaseCloud() {
       });
     },
     async resolveCapture({ sectId, choice }) {
+      if (!_openWorldSectsSchemaReady) return null;
       const token = getCloudToken();
       if (!token) return { ok: false, code: 'NO_TOKEN' };
       return sbFetch('/rest/v1/rpc/rpc_sect_resolve_capture', {

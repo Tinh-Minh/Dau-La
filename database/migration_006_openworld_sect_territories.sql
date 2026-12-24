@@ -854,4 +854,29 @@ GRANT EXECUTE ON FUNCTION public.rpc_sect_cancel_capture(uuid, text) TO anon, au
 REVOKE ALL ON FUNCTION public.rpc_sect_resolve_capture(uuid, text, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.rpc_sect_resolve_capture(uuid, text, text) TO anon, authenticated;
 
+-- Register schema readiness marker in public.world_global_registry (if table exists)
+-- so clients discover Migration 006 via HTTP 200 without ever probing with 404s.
+DO $$
+DECLARE
+  v_key_col text;
+BEGIN
+  IF to_regclass('public.world_global_registry') IS NOT NULL THEN
+    SELECT column_name INTO v_key_col
+      FROM information_schema.columns
+     WHERE table_schema = 'public'
+       AND table_name = 'world_global_registry'
+       AND column_name IN ('key', 'registry_key')
+     LIMIT 1;
+
+    IF v_key_col IS NOT NULL THEN
+      EXECUTE format(
+        'INSERT INTO public.world_global_registry (%I, category, item_id, owner_name, permanently_locked, metadata) ' ||
+        'VALUES ($1, $2, $3, $4, true, $5) ON CONFLICT (%I) DO UPDATE SET metadata = EXCLUDED.metadata',
+        v_key_col, v_key_col
+      ) USING 'schema_migration_006_open_world_sects', 'system_schema', 'open_world_sects', 'system',
+              jsonb_build_object('migration', '006', 'table', 'open_world_sects', 'applied_at', now());
+    END IF;
+  END IF;
+END $$;
+
 COMMIT;
