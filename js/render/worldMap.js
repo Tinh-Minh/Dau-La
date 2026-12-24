@@ -1,5 +1,5 @@
 import { WW, WH } from '../config/constants.js';
-import { REGIONS, BRIDGES, SEA_ISLETS, SEA_LANE_PATHS, WATERS, PORTALS } from '../config/worldData.js';
+import { REGIONS, BRIDGES, SEA_ISLETS, SEA_LANE_PATHS, WATERS, RIVERS, RIVER_BRIDGES, SUB_BIOMES, PORTALS } from '../config/worldData.js';
 import { isPortalClosed, getPortalCoords, getPortalRemainingSec } from '../systems/portalManager.js';
 import { getRegionMonsterCamps } from '../systems/monsterCamps.js';
 import {
@@ -163,6 +163,35 @@ function drawContinentMap(wcv, G) {
     ctx.fill();
     ctx.stroke();
   }
+
+  // Sub-Biomes organic patches inside continents (Flower Hills, Dark Forests, Swamps, Oases, Sanctuaries)
+  for (const sb of (SUB_BIOMES || [])) {
+    ctx.save();
+    ctx.fillStyle = sb.mapTint || 'rgba(255,255,255,0.12)';
+    ctx.globalAlpha = 0.42;
+    ctx.beginPath();
+    ctx.ellipse(tx(sb.cx), ty(sb.cy), Math.max(4, sb.rx * sx), Math.max(4, sb.ry * sy), 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Inland Freshwater Rivers & Walkable Bridges
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (const riv of (RIVERS || [])) {
+    if (!riv.pts || riv.pts.length < 2) continue;
+    ctx.strokeStyle = riv.color || '#28a6c7';
+    ctx.lineWidth = Math.max(1.8, riv.width * sx * 1.4);
+    ctx.beginPath();
+    riv.pts.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(tx(pt[0]), ty(pt[1])) : ctx.lineTo(tx(pt[0]), ty(pt[1]))));
+    ctx.stroke();
+  }
+  for (const br of (RIVER_BRIDGES || [])) {
+    ctx.fillStyle = '#fde047';
+    ctx.fillRect(tx(br.x) - 2, ty(br.y) - 2, 4, 4);
+  }
+  ctx.restore();
 
   // Waters
   for (const w of WATERS) {

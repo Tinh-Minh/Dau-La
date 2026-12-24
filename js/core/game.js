@@ -9,7 +9,7 @@ import { notifyHiddenQuestEnemyKilled } from '../systems/hiddenQuests.js';
 import { getAllOverworldNpcs } from '../entities/npc.js';
 import { WW, WH, realmLabel } from '../config/constants.js';
 import { SOULS, APPEARANCES } from '../config/souls.js';
-import { REGIONS, BUILDINGS, CITY_WALLS, CHASM_RECTS, BRIDGE_RAILS, WATER_RECTS, LINH_MACH, ML, generateOverworldProps, getRegionAt, inCity, zoneName, snapToSafeInteriorLand } from '../config/worldData.js';
+import { REGIONS, BUILDINGS, CITY_WALLS, CHASM_RECTS, BRIDGE_RAILS, WATER_RECTS, LINH_MACH, ML, generateOverworldProps, getRegionAt, inCity, zoneName, snapToSafeInteriorLand, isPointInRiver } from '../config/worldData.js';
 import { assets, getClassHeroSprite, getClassWeaponSprite, getPlayerOutfitSprite, getPlayerWeaponSprite } from './assetLoader.js';
 import {
   MAX_CHARACTER_SLOTS,
@@ -77,6 +77,7 @@ import { openWorldMapModal } from '../render/worldMap.js';
 import { initUIManager, openLegacyModal, closeAllPages } from './uiManager.js';
 import { openSettingsUI } from '../systems/settingsUI.js';
 import { toggleKhinhCong, updateKhinhCong, canCrossDeepSea, isKhinhCongFlying, enforceDeepSeaShorelineBlock } from '../systems/khinhCong.js';
+import { updateBiomeWeather } from '../systems/biomeWeather.js';
 import {
   claimCloudSessionForUser,
   saveLocalSmart,
@@ -1283,6 +1284,13 @@ G.input = bindInput(cv, () => ({ VW, VH }), {
         openWorldMapModal(G);
         return true;
       }
+      const ep = G._envPillRect;
+      if (ep && q.x >= ep.x && q.x <= ep.x + ep.w && q.y >= ep.y && q.y <= ep.y + ep.h && G.envState) {
+        audio.playUI();
+        const effStr = (G.envState.activeEffects || []).map((e) => `${e.icon} ${e.detail}`).join(' | ');
+        G.say(effStr || `🌍 ${G.envState.zoneTitle} · ${G.envState.weather.label} — Khí hậu ôn hòa, không có hiệu ứng bất lợi.`, 4.2);
+        return true;
+      }
       if (G.controlMode === 'mobile') {
         const { avatarRect, questRect } = getMobileHudHitRects(VW, VH, G);
         if (Math.hypot(q.x - avatarRect.cx, q.y - avatarRect.cy) <= avatarRect.r) {
@@ -1404,6 +1412,7 @@ function update(dt) {
   for (let i = 0; i < 7; i++) P.cd[i] = Math.max(0, (P.cd[i] || 0) - dt);
   P.ca -= dt; P.cdash -= dt; P.inv -= dt; P.buff -= dt;
   if (P.mountCombatLock > 0) P.mountCombatLock = Math.max(0, P.mountCombatLock - dt);
+  updateBiomeWeather(G, dt);
   updateKhinhCong(G, dt);
   const flyingNow = !dg && !inCel && !inHs && !inSc && canCrossDeepSea(P);
   const playerRects = inSc ? getSectColliders() : (inHs ? getHomesteadColliders(G) : (inCel ? [] : (dg ? dg.walls : (flyingNow ? OVERWORLD_FLY_COLLIDERS : OVERWORLD_COLLIDERS))));
@@ -1430,7 +1439,12 @@ function update(dt) {
       }
     }
   }
-  if (P.dt > 0) {
+  const isShocked = (P.shockTimer || 0) > 0;
+  if (isShocked) {
+    P.vx = 0;
+    P.vy = 0;
+    P.st = Math.min(100, P.st + 16 * dt);
+  } else if (P.dt > 0) {
     P.dt -= dt;
     const steps = 4;
     for (let s = 0; s < steps; s++) {
@@ -1438,13 +1452,23 @@ function update(dt) {
       P.x += (P.dv.x * dt) / steps;
       P.y += (P.dv.y * dt) / steps;
       resolveEntityCollisions(P, 14, mapW, mapH, playerRects, playerProps);
-      if (!flyingNow) enforceDeepSeaShorelineBlock(G, prevDashX, prevDashY);
+      if (!flyingNow) {
+        enforceDeepSeaShorelineBlock(G, prevDashX, prevDashY);
+        if (!dg && !inCel && !inHs && !inSc && isPointInRiver(P.x, P.y, 6)) {
+          if (!isPointInRiver(P.x, prevDashY, 6)) P.y = prevDashY;
+          else if (!isPointInRiver(prevDashX, P.y, 6)) P.x = prevDashX;
+          else { P.x = prevDashX; P.y = prevDashY; }
+        }
+      }
     }
   } else if (mv.mag > 0.1) {
     P.med = false;
     if (P.absorbing) { P.absorbing = null; G.say('Di chuyển làm gián đoạn hấp thụ!', 2); }
     const prevPX = P.x, prevPY = P.y;
-    const moveSpd = playerMoveSpeed(P);
+    const envSpdMult = (!dg && !inCel && !inHs && !inSc && G.envState && Number.isFinite(G.envState.moveSpeedMult))
+      ? G.envState.moveSpeedMult
+      : 1.0;
+    const moveSpd = playerMoveSpeed(P) * envSpdMult;
     P.vx = mv.dx * moveSpd;
     P.vy = mv.dy * moveSpd;
     P.x += P.vx * dt;
@@ -1457,7 +1481,14 @@ function update(dt) {
     if (inCel) clampToCelestialGround(P, prevPX, prevPY);
     else {
       resolveEntityCollisions(P, 14, mapW, mapH, playerRects, playerProps);
-      if (!flyingNow) enforceDeepSeaShorelineBlock(G, prevPX, prevPY);
+      if (!flyingNow) {
+        enforceDeepSeaShorelineBlock(G, prevPX, prevPY);
+        if (!dg && !inCel && !inHs && !inSc && isPointInRiver(P.x, P.y, 6)) {
+          if (!isPointInRiver(P.x, prevPY, 6)) P.y = prevPY;
+          else if (!isPointInRiver(prevPX, P.y, 6)) P.x = prevPX;
+          else { P.x = prevPX; P.y = prevPY; }
+        }
+      }
     }
 
     if (P.animTimer <= 0) P.animState = 'walk';
@@ -1536,7 +1567,10 @@ function update(dt) {
   const inCityVein = !dg && !inCel && !inHs && !inSc && !!getActiveCityVein(P);
 
   const spiRegen = getDetailedStats(P).mpRegen;
-  const mpRate = P.med ? (inCapturedWild ? 22 + spiRegen : 14 + spiRegen) : (1.5 + spiRegen);
+  const envMpMult = (!dg && !inCel && !inHs && !inSc && G.envState && Number.isFinite(G.envState.mpRegenMult))
+    ? G.envState.mpRegenMult
+    : 1.0;
+  const mpRate = (P.med ? (inCapturedWild ? 22 + spiRegen : 14 + spiRegen) : (1.5 + spiRegen)) * envMpMult;
   P.mp = Math.min(P.mmp, P.mp + mpRate * dt);
 
   if (!dg && !inCel && !inHs && !inSc) {
@@ -1561,7 +1595,10 @@ function update(dt) {
     } else {
       const inCelVein = inCel && Math.hypot(P.x - CELESTIAL_VEIN.x, P.y - CELESTIAL_VEIN.y) < CELESTIAL_VEIN.r;
       const mult = inCelVein ? 5.0 : inCapturedWild ? 3.0 : (hsVeinMult > 1 ? hsVeinMult : (inCityVein ? 1.5 : 1.0));
-      G.gainXP(dt * 9 * mult * getRootBonePenalties(P).meditationMult);
+      const envMedMult = (!dg && !inCel && !inHs && !inSc && G.envState && Number.isFinite(G.envState.meditationXpMult))
+        ? G.envState.meditationXpMult
+        : 1.0;
+      G.gainXP(dt * 9 * mult * envMedMult * getRootBonePenalties(P).meditationMult);
       P.hp = Math.min(P.mhp, P.hp + (inCapturedWild ? 7 : 4) * dt);
       if ((inCityVein || (!dg && !inCel && !inHs && !inSc && Math.hypot(P.x - LINH_MACH.x, P.y - LINH_MACH.y) < LINH_MACH.r)) && (G.vt += dt) >= 1) {
         G.vt = 0; checkQuestProgress(G, 'vein');
