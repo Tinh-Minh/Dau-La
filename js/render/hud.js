@@ -563,6 +563,60 @@ function drawPlayerRadarMinimap(ctx, G, innerX, innerY, innerW, innerH, now, obj
     }
   }
 
+  // Active GTA World Map Waypoint on Minimap Radar (pulsing pin in view OR golden rim arrow!)
+  if (G.mapWaypoint && !G.inSect && !G.inHomestead && !G.inCelestialRealm && !dungeon && Number.isFinite(G.mapWaypoint.x) && Number.isFinite(G.mapWaypoint.y)) {
+    const wx = toX(G.mapWaypoint.x);
+    const wy = toY(G.mapWaypoint.y);
+    const dx = wx - cx;
+    const dy = wy - cy;
+    const maxRx = innerW / 2 - 6;
+    const maxRy = innerH / 2 - 6;
+    const inView = circular
+      ? Math.hypot(dx, dy) <= Math.min(maxRx, maxRy)
+      : (Math.abs(dx) <= maxRx && Math.abs(dy) <= maxRy);
+    if (inView) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(250, 204, 21, 0.72)';
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(pScreenX, pScreenY);
+      ctx.lineTo(wx, wy);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#FACC15';
+      ctx.strokeStyle = '#7C1D12';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.arc(wx, wy, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    } else {
+      const ang = Math.atan2(dy, dx);
+      const rad = circular
+        ? Math.min(maxRx, maxRy)
+        : Math.min(maxRx / Math.max(0.01, Math.abs(Math.cos(ang))), maxRy / Math.max(0.01, Math.abs(Math.sin(ang))));
+      const ex = cx + Math.cos(ang) * Math.max(8, rad - 2);
+      const ey = cy + Math.sin(ang) * Math.max(8, rad - 2);
+      ctx.save();
+      ctx.translate(ex, ey);
+      ctx.rotate(ang);
+      ctx.fillStyle = '#FACC15';
+      ctx.strokeStyle = '#7C1D12';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(5.6, 0);
+      ctx.lineTo(-4.0, -4.0);
+      ctx.lineTo(-1.8, 0);
+      ctx.lineTo(-4.0, 4.0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
   // Player directional beacon (always dead-center!)
   const faceAng = Number.isFinite(P.face) ? P.face : 0;
   ctx.save();
@@ -584,6 +638,66 @@ function drawPlayerRadarMinimap(ctx, G, innerX, innerY, innerW, innerH, now, obj
   ctx.restore();
 }
 
+function drawMapWaypointEdgeArrow(ctx, G, VW, VH, now) {
+  const wp = G.mapWaypoint;
+  if (!wp || !G.P || G.dungeon || G.inSect || G.inHomestead || G.inCelestialRealm) return;
+  const d = Math.hypot(wp.x - G.P.x, wp.y - G.P.y);
+  const sx = wp.x - G.cam.x;
+  const sy = wp.y - G.cam.y - 26 + Math.sin(now * 5) * 4;
+  ctx.save();
+  if (sx > 28 && sx < VW - 28 && sy > 28 && sy < VH - 28) {
+    ctx.fillStyle = '#FACC15';
+    ctx.strokeStyle = '#7C1D12';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(sx, sy - 8, 7, Math.PI * 0.85, Math.PI * 2.15);
+    ctx.lineTo(sx, sy + 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.font = '700 10.5px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#FEF08A';
+    ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+    ctx.lineWidth = 2.6;
+    const lbl = `📍 ${wp.label} · ${Math.floor(d / 10)}m`;
+    ctx.strokeText(lbl, sx, sy - 20);
+    ctx.fillText(lbl, sx, sy - 20);
+  } else {
+    const a = Math.atan2(sy - VH / 2, sx - VW / 2);
+    const k = Math.min((VW / 2 - 36) / Math.abs(Math.cos(a) || 1e-6), (VH / 2 - 36) / Math.abs(Math.sin(a) || 1e-6));
+    const ex = VW / 2 + Math.cos(a) * k;
+    const ey = VH / 2 + Math.sin(a) * k;
+    ctx.save();
+    ctx.translate(ex, ey);
+    ctx.rotate(a);
+    ctx.fillStyle = '#FACC15';
+    ctx.strokeStyle = '#7C1D12';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(13, 0);
+    ctx.lineTo(-9, -8);
+    ctx.lineTo(-5, 0);
+    ctx.lineTo(-9, 8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    const lx = ex - Math.cos(a) * 34;
+    const ly = ey - Math.sin(a) * 28 + 4;
+    const txt = `📍 ${Math.floor(d / 10)}m`;
+    ctx.font = '800 11px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.strokeStyle = 'rgba(20, 12, 4, 0.9)';
+    ctx.lineWidth = 3;
+    ctx.strokeText(txt, lx, ly);
+    ctx.fillStyle = '#FEF08A';
+    ctx.fillText(txt, lx, ly);
+  }
+  ctx.restore();
+}
+
 function drawMobileHUD(ctx, G, VW, VH, now) {
   const { P, sp, cam, dungeon } = G;
   if (!P) return;
@@ -591,7 +705,8 @@ function drawMobileHUD(ctx, G, VW, VH, now) {
   const left = Math.max(10, sa.left + 8);
   const top = Math.max(8, sa.top + 6);
 
-  // 1. Objective compass arrow
+  // 1. Objective compass arrow + GTA Waypoint arrow
+  drawMapWaypointEdgeArrow(ctx, G, VW, VH, now);
   const o = getQuestObjective(G);
   if (o && !G.inSect && !G.inHomestead) {
     const d = Math.hypot(o.x - P.x, o.y - P.y);
@@ -1004,7 +1119,8 @@ export function drawHUD(ctx, G, VW, VH, now) {
     return;
   }
 
-  // 1. Objective compass arrow
+  // 1. Objective compass arrow + GTA Waypoint arrow
+  drawMapWaypointEdgeArrow(ctx, G, VW, VH, now);
   const o = getQuestObjective(G);
   if (o && !G.inSect && !G.inHomestead) {
     const d = Math.hypot(o.x - P.x, o.y - P.y);

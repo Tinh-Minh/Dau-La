@@ -79,6 +79,7 @@ import { updateFX } from '../render/vfx.js';
 import { renderWorld } from '../render/renderer.js';
 import { syncSkillButtons, getMinimapRect, getMobileHudHitRects } from '../render/hud.js';
 import { openWorldMapModal } from '../render/worldMap.js';
+import { checkWorldMapWaypointArrival } from '../render/worldMapCamera.js';
 import { initUIManager, openLegacyModal, closeAllPages } from './uiManager.js';
 import { openSettingsUI } from '../systems/settingsUI.js';
 import { toggleKhinhCong, updateKhinhCong, canCrossDeepSea, isKhinhCongFlying, enforceDeepSeaShorelineBlock } from '../systems/khinhCong.js';
@@ -1668,6 +1669,7 @@ function update(dt) {
   updateArena(G, dt);
   if (dg) updateDungeon(G, dt);
   tickDungeonPortalScheduler(G);
+  checkWorldMapWaypointArrival(G);
   updateCompanions(G, dt);
   updateSectSystem(G, dt);
   if (!dg && !inCel && !inHs && !inSc) {
