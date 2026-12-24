@@ -1,17 +1,18 @@
 {
   "version": "1.8.1",
-  "build": "202612240910",
+  "build": "202612241005",
   "channel": "stable",
-  "shellCache": "dtdl-shell-v9",
+  "shellCache": "dtdl-shell-v10",
   "runtimeCache": "dtdl-runtime-v7",
   "minShellVersion": 1,
-  "notes": "Bản vá v1.8.1: Đồng bộ chính xác cột token_hash & market_payouts cho Migration 002 trên Supabase Live và sửa hoàn toàn luồng build Windows PC EXE (electron-builder --publish never) trên GitHub Actions.",
+  "notes": "Bản cập nhật v1.8.1: Chat Thế Giới Realtime tức thì (<1s + dự phòng 3.5s), sửa 2 tab 2 nick không tự offline (cô lập sessionStorage + Web Worker heartbeat), bỏ sạch nhấp nháy khi cộng điểm thuộc tính, và đại tu 3 Slot nhân vật + trang chọn Class cầm vũ khí & thẻ mô tả kỹ năng rõ ràng.",
   "changelog": [
-    "Khớp 100% schema Supabase Live (app_private.account_sessions.token_hash & market_payouts)",
-    "Sửa lỗi build Windows PC EXE (NSIS + electron-updater) trên GitHub Actions",
-    "Phát hành trực tuyến trên Cloudflare Pages (https://dau-tu-dai-luc.pages.dev)"
+    "Chat Thế Giới Realtime tức thì (WebSocket + postgres_changes + smart polling 3.5s)",
+    "Mở 2 tab chơi 2 nick khác nhau online song song (sessionStorage cô lập + Web Worker heartbeat)",
+    "Bỏ sạch 100% nhấp nháy màn hình khi cộng điểm thuộc tính (cập nhật DOM tại chỗ)",
+    "Hệ thống 3 Slot nhân vật (tối đa 3/3) & trang Chọn Class hiển thị nhân vật cầm vũ khí + thẻ Skill rõ ràng"
   ],
-  "updatedAt": "2026-12-24T09:10:00+07:00",
+  "updatedAt": "2026-12-24T10:05:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",

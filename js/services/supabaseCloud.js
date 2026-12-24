@@ -296,56 +296,17 @@ export const HybridSupabaseAuthAdapter = {
 };
 
 // ============================================================================
-// 2. HYBRID SAVE ADAPTER (Instant Local Write + Throttled Supabase Cloud Sync)
+// 2. HYBRID SAVE ADAPTER (Instant Local Write; Cloud Sync flows strictly via smart_save_player)
 // ============================================================================
-let _pendingCloudSaveTimer = null;
-let _latestSavePayload = null;
-
-async function pushCloudSaveNow(payload) {
-  const token = getCloudToken();
-  if (!token || !payload) return false;
-  try {
-    const res = await sbFetch('/rest/v1/rpc/rpc_save_game', {
-      method: 'POST',
-      body: { p_token: token, p_payload: payload },
-    });
-    if (res && res.ok) {
-      cloudState.lastSyncAt = Date.now();
-      cloudState.mode = 'cloud';
-      return true;
-    }
-  } catch { /* offline fallback */ }
-  return false;
-}
-
 async function flushPendingCloudSave() {
-  if (_pendingCloudSaveTimer) {
-    clearTimeout(_pendingCloudSaveTimer);
-    _pendingCloudSaveTimer = null;
-  }
-  if (_latestSavePayload) {
-    const p = _latestSavePayload;
-    _latestSavePayload = null;
-    await pushCloudSaveNow(p);
-  }
+  // Cloud sync is owned exclusively by smartSaveManager (smart_save_player RPC).
+  // Legacy rpc_save_game was intentionally revoked in Migration 002 to prevent bypassing session_token & sanity checks.
+  return true;
 }
 
 export const HybridSupabaseSaveAdapter = {
   async saveGameState(userId, payload) {
-    const localOk = await LocalStorageSaveAdapter.saveGameState(userId, payload);
-    const token = getCloudToken();
-    if (token && userId && userId !== 'guest_offline' && payload) {
-      _latestSavePayload = payload;
-      if (!_pendingCloudSaveTimer) {
-        _pendingCloudSaveTimer = setTimeout(() => {
-          _pendingCloudSaveTimer = null;
-          const p = _latestSavePayload;
-          _latestSavePayload = null;
-          pushCloudSaveNow(p);
-        }, 900);
-      }
-    }
-    return localOk;
+    return LocalStorageSaveAdapter.saveGameState(userId, payload);
   },
 
   async loadGameState(userId) {

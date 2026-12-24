@@ -485,3 +485,18 @@
 - **Phát hành trực tuyến `v1.8.0` trên Cloudflare Pages (`https://dau-tu-dai-luc.pages.dev`):**
   - Tạo dự án Cloudflare Pages `dau-tu-dai-luc`, cập nhật URL thật vào `config/live-release.json`, nâng `version.json` lên `v1.8.0`, đồng bộ fallback URL vào `desktop/main.js`, `mobile/android-plugins/ShellHardeningHelper.java`, `js/core/otaUpdater.js`, và tạo script deploy 1 chạm `scripts/deploy_cloudflare.mjs`.
   - Kiểm chứng thực tế trên link live `https://dau-tu-dai-luc.pages.dev/game.html` bằng Google Chrome thật: HTTP `200` toàn bộ endpoints, `/version.json` & `/sw.js` trả `Cache-Control: no-store, no-cache, must-revalidate`, `Content-Security-Policy` + `X-Frame-Options: DENY` hoạt động chuẩn, **`0` lỗi CSP, `0` consoleError, `0` pageError, `0` ảnh 404**.
+
+
+## Cập Nhật OTA `v1.8.1` — Chat Realtime Tức Thì, 2 Tab 2 Nick, Bỏ Nhấp Nháy Thuộc Tính & 3 Slot Nhân Vật + Trang Chọn Class (`V181_FIX_REPORT.md`)
+- **Lỗi 1 — Chat Thế Giới Realtime tức thì:**
+  - Tạo [database/migration_003_realtime_chat_and_3slots.sql](file:///G:/Dau_LA/dau-tu-dai-luc-full/dau-tu-dai-luc/database/migration_003_realtime_chat_and_3slots.sql) bổ sung `public.world_chat_messages` vào publication `supabase_realtime` và ràng buộc server-side tối đa `3` slot nhân vật (`SLOT_LIMIT_EXCEEDED`).
+  - Nâng cấp `js/services/chatService.js`, `js/services/supabaseCloud.js`, `js/services/realtimeMultiplayer.js`, `js/systems/chatUI.js`: kết hợp `postgres_changes` (`INSERT` trên `world_chat_messages`) + Realtime Broadcast `chat_msg` (khử trùng lặp theo `id`, phát qua trường `msgId` chuẩn antiCheat) + smart polling dự phòng mỗi `3.5s` (chỉ cập nhật khi có tin mới, không làm mất chữ đang gõ ở `#fcInput`).
+- **Lỗi 2 — 2 Tab chơi 2 Nick khác nhau không tự offline:**
+  - Cô lập phiên theo từng tab bằng `sessionStorage` trong `authService.js` và `supabaseCloud.js` (`CLOUD_TOKEN_OWNER_KEY`, chặn hoàn toàn việc Nick B ở Tab 2 ghi đè hay xóa token của Nick A ở Tab 1; vẫn giữ nguyên `SESSION_REPLACED` khi cùng 1 nick mở 2 tab).
+  - Thêm bộ nhịp tim **Blob Web Worker (`startBackgroundHeartbeatWorker`)** trong `realtimeMultiplayer.js` (cập nhật `_headers` thêm `worker-src 'self' blob:`) gửi heartbeat mỗi `2s` & `phoenix heartbeat` mỗi `20s` ngay cả khi tab bị chuyển xuống nền.
+- **Lỗi 3A — Bỏ sạch 100% nhấp nháy màn hình khi cộng điểm thuộc tính:**
+  - Viết lại luồng cộng/hủy/xác nhận/tẩy điểm trong `js/systems/profileUI.js` dùng `patchStatsInPlace()` cập nhật cục bộ từng `textContent` & trạng thái `disabled` — **0 rebuild DOM, 0 chạy lại animation `uiPageIn`, 0 chớp nháy ảnh nhân vật**.
+- **Lỗi 3B — Hệ thống 3 Slot Nhân Vật & Trang Chọn Class Cầm Vũ Khí + Skill Cards:**
+  - Tạo `js/core/characterSlots.js` (khóa cứng tối đa `3/3` slot, tương thích ngược 100% save cũ `v20` tự đặt vào Slot 1), mở rộng `getClassHeroSprite` đủ ngoại hình đa dạng Nam/Nữ cho 23 phái, thêm nút **🔄 Đổi Nhân Vật (3 Slot)** trong `settingsUI.js`.
+  - Tân trang màn hình **Chọn Nhân Vật 3 Slot** (nút Tạo Mới bị `disabled` cứng khi đủ `3/3`) và **Trang Chọn Class 2 cột** (nền vàng kem WCAG AAA, hiển thị **Nhân Vật Cầm Vũ Khí** theo giới tính Nam/Nữ + 4 thanh chỉ số + 8 Thẻ Kỹ Năng có icon thật & thông số rõ ràng).
+- **Kiểm chứng:** `106/106` `node --check` (`0` lỗi), `11/11` bộ test `tests/*.mjs` PASS (gồm `v181_chat_multitab_3slots.test.mjs` và `browser_e2e_full.mjs` `10/10` cụm), kiểm chứng Chrome thật 4 luồng trên cả Local lẫn Cloudflare Pages Live (`dtdl-shell-v10`, `0` lỗi CSP/Console/404/WCAG).

@@ -573,6 +573,8 @@ function startNewGame(soulIdx, gender, charName, targetSlot = null) {
   ]);
   claimPendingMarketPayouts(G, true);
   arenaService.registerPlayerSnapshot({ userId: G.user ? G.user.id : 'guest_offline', displayName: G.P.name, P: G.P, soulIdx: G.soulIdx, soulName: G.sp.n, sprite: getClassHeroSprite(G.sp.id, G.gender) });
+  // Persist newly created character slot locally IMMEDIATELY so rapid slot switching never loses it while Cloud claims session
+  saveGameState(G).catch(() => {});
   claimCloudSessionForUser(G.user).then(() => saveNowMilestone(G, 'new_character'));
   initRealtimeMultiplayer(G);
 }

@@ -1886,6 +1886,7 @@ body.mode-pc #c { cursor: crosshair; }
    ========================================================================== */
 #ov {
   background: var(--popup-bg, linear-gradient(135deg, #FFFCE0 0%, #FFF7BC 42%, #FEF1A0 74%, #FFFBE2 100%)) !important;
+  background-color: #FFF7BC !important;
   color: var(--popup-text, #1D1409) !important;
   font-family: Tahoma, "Segoe UI", Arial, sans-serif !important;
 }

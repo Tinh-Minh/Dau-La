@@ -167,7 +167,7 @@ function sanitizePlayerDisplay(text, maxLen = 28) {
 export function broadcastChatMessage(msg) {
   if (!msg || !msg.id) return false;
   return broadcastGameEvent('chat_msg', {
-    id: String(msg.id),
+    msgId: String(msg.id),
     channel: msg.channel || 'world',
     fromId: String(msg.senderId || getSelfPlayerId(activeG) || 'guest'),
     senderId: String(msg.senderId || getSelfPlayerId(activeG) || 'guest'),
@@ -290,7 +290,7 @@ function handleIncomingBroadcast(G, evt, payload) {
       });
       if (!mod.ok) return;
       const added = ingestIncomingChatMessage({
-        id: payload.id || `rt_${senderId}_${payload.ts || Date.now()}`,
+        id: payload.msgId || `rt_${senderId}_${payload.ts || Date.now()}`,
         channel: mod.channel,
         senderId,
         sender: mod.sender,

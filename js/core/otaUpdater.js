@@ -300,7 +300,9 @@ export async function checkAndApplyOtaUpdate(G = _boundG, opts = {}) {
       return { ok: true, tier: 0, status: 'initialized', remote };
     }
 
-    const versionChanged = String(remote.version) !== String(localMeta.version);
+    const versionChanged =
+      String(remote.version) !== String(localMeta.version) ||
+      Boolean(remote.build && localMeta.build && String(remote.build) !== String(localMeta.build));
     if (!versionChanged) {
       // Keep metadata fresh (e.g. if runtimeCache/build label updated cleanly)
       writeOtaMeta(remote, localStore);
