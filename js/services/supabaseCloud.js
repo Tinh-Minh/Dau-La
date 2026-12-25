@@ -832,7 +832,7 @@ export function initSupabaseCloud() {
     async fetchAllSects() {
       // CRITICAL ANTI-VANISH FIX: return null (NOT []) when schema marker is not yet ready so client NEVER wipes local/cached sects!
       if (!_openWorldSectsSchemaReady) return null;
-      return sbFetch('/rest/v1/open_world_sects?select=*&order=created_at.asc&limit=100', { timeoutMs: 5500 });
+      return sbFetch('/rest/v1/open_world_sects?select=*&status=in.(active,under_siege)&land_status=eq.active&flag_alive=eq.true&order=created_at.asc&limit=100', { timeoutMs: 5500 });
     },
     async getMySectStatus() {
       if (!_openWorldSectsSchemaReady) return null;
@@ -994,6 +994,15 @@ export function initSupabaseCloud() {
       return sbFetch('/rest/v1/rpc/rpc_sect_resolve_capture', {
         method: 'POST',
         body: { p_sect_id: sectId, p_choice: choice, p_token: token },
+      });
+    },
+    async disbandSect({ sectId }) {
+      if (!_openWorldSectsSchemaReady) return null;
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'NO_TOKEN', error: 'Chưa đăng nhập.' };
+      return sbFetch('/rest/v1/rpc/rpc_sect_disband', {
+        method: 'POST',
+        body: { p_sect_id: sectId, p_token: token },
       });
     },
   });

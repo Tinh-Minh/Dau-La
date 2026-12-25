@@ -22,6 +22,7 @@ import {
   SECT_INNER_GATE_DEFAULT_HP,
   SECT_CAPTURE_CIRCLE_RADIUS,
   clearOpenWorldSectsCache,
+  setOpenWorldSectsForTest,
   setOpenWorldSectTransport,
   executeSectClaimLand,
   setSectGatePolicy,
@@ -327,6 +328,25 @@ await test('5. Anti-cheat Flag Circle + Breaking Tier 4 Gate + Progress Climbs I
 });
 
 await test('6. Owner Repair Gates RPC parity & Offline Defense Report delivered to System Chat upon login', async () => {
+  // In v2.9.3 conquered sects immediately release land & vanish from active map, so seed an active damaged sect for repair test!
+  setOpenWorldSectsForTest([{
+    id: 'sect_repair_qa_280',
+    sect_name: 'Thanh Vân Kiếm Tông',
+    leader_user_id: 'usr_owner_a',
+    leader_name: 'Tông Chủ A',
+    zone_id: '0',
+    center_x: 12000,
+    center_y: 10000,
+    radius: 1400,
+    gate_hp: 1000,
+    gate_max_hp: 5000,
+    inner_gate_hp: 0,
+    inner_gate_max_hp: 15000,
+    flag_alive: true,
+    status: 'under_siege',
+    land_status: 'active',
+    defense_logs: [{ ts: new Date().toISOString(), event: 'outer_gate_breached', actor_id: 'usr_attacker_b', actor_name: 'Địch B', detail: 'Trong lúc bạn offline: Địch B đã đánh vỡ Cổng Chính!' }],
+  }]);
   const sect = getAllOpenWorldSects()[0];
   const gOwnerA = makeMockG('usr_owner_a', 'Tông Chủ A', sect.center_x, sect.center_y, 9000, false);
 

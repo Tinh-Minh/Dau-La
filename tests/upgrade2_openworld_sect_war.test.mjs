@@ -130,7 +130,7 @@ await test('3. Claim Land: deducts 1 Flag + 1,000 LT, blocks city/sea/overlap & 
   const gOverlap = makeMockG('usr_other', 'Địch B', spotA.x + 700, spotA.y, 4000, true);
   const resOverlap = await executeSectClaimLand(gOverlap, 'Bạch Hổ Giáo', SECT_DEFAULT_RADIUS);
   assert.equal(resOverlap.ok, false);
-  assert.equal(resOverlap.code, 'TERRITORY_OVERLAP');
+  assert.equal(resOverlap.code, 'LAND_ALREADY_OCCUPIED');
 
   // Reject same leader trying to claim a 2nd sect far away
   const spotFar = snapToSafeInteriorLand(1, REGIONS[1].safeCenterX + 3500, REGIONS[1].safeCenterY + 3500, 1400, 2000, 800);

@@ -1,17 +1,17 @@
 {
-  "version": "2.9.2",
-  "build": "202612252025",
+  "version": "2.9.3",
+  "build": "202612252115",
   "channel": "stable",
   "shellVersion": 2,
-  "shellCache": "dtdl-shell-v38",
+  "shellCache": "dtdl-shell-v39",
   "runtimeCache": "dtdl-runtime-v19",
   "minShellVersion": 2,
-  "notes": "Bản nâng cấp trải nghiệm v2.9.2 (Triệt Tiêu 100% Nháy Chớp Trên Toàn Bộ Popup & Chuyển Tab PC/Mobile): (1) Xóa bỏ hoàn toàn mọi CSS animation/transition gây chớp opacity 0->1 (@keyframes uiPageIn, jxEquipFlash, equipFlash, filter: brightness, backdrop-filter blur) và bổ sung -webkit-tap-highlight-color: transparent trên toàn bộ nút/tab/ô đồ popup; (2) Tái kiến trúc uiManager.js sang Khung Vỏ Cố Định (Persistent .ui-page Shell) + Hoán Đổi DOM Nguyên Tử (replaceChildrenAtomic) — giữ nguyên lớp nền tối backdrop, thanh tiêu đề, icon tiền tệ và thanh Tab khi chuyển tab/chuyển popup (cấm đóng-trước-mở-sau); (3) Giữ tĩnh 100% khung PersonalHubShell (thanh đỉnh, dải tiền tệ, cột 7 Tab Dọc bên phải và ảnh chân dung toàn thân đã decode giữa Bối Bao <-> Nhân Vật), đảm bảo chuyển qua lại mọi cửa sổ và tab đứng hình êm ru 0 nháy trên PC lẫn Mobile APK/Web.",
+  "notes": "Bản nâng cấp Sơn Môn Thống Nhất & Luật Đất Không Chồng Lấn v2.9.3: (1) Hợp nhất 100% 2 giao diện Sơn Môn (nút thanh chức năng HUD & tương tác [E] Đại Điện Chính) về DUY NHẤT 1 cửa sổ thống nhất openUnifiedSectUI (id='sect_unified', 4 tab: Tổng Quan | Đệ Tử & Chức Vụ | Khu Công Năng | Thủ Thành & Cửa, dùng chung dữ liệu, hỗ trợ Khách xem chỉ-đọc và Chưa có Sơn Môn); (2) Khóa cứng chống cắm cờ / dựng Sơn Môn đè hoặc chồng mép lên khu đất đang có Sơn Môn khác cả ở Database Supabase (Migration 014: AABB footprint_min/max + đệm an toàn 120px + pg_advisory_xact_lock chống race-condition, 0 lệnh DROP/DELETE/TRUNCATE) lẫn Client (hiển thị vòng Xanh/Đỏ trực quan và khóa nút cắm cờ); (3) Giải phóng đất về trạng thái vô chủ ngay lập tức (soft-release land_status='disbanded'/'conquered', đồng bộ Realtime xóa ngay cho mọi người chơi) khi giải tán Sơn Môn hoặc bị đánh chiếm mất cờ 100%, cho phép người chơi khác xây Sơn Môn mới ngay lập tức tại vị trí đó.",
   "changelog": [
-    "Gỡ Sạch 100% CSS Animation, Transition & Tap Flash Trên Toàn Bộ Popup (css/ui-pages.css, css/inventory-visual.css, css/style.css): Xóa bỏ @keyframes uiPageIn, jxEquipFlash, equipFlash, jxArrayPulse, bỏ transition opacity/transform/filter trên khung vỏ modal/tab/nút bấm, tắt backdrop-filter blur trên lớp nền tối (thay bằng lớp scrim tĩnh tránh chớp đen 1 frame trên Android WebView), cố định màu nền tĩnh dưới gradient và bật -webkit-tap-highlight-color: transparent cho toàn bộ nút/tab/ô vật phẩm",
-    "Khung Vỏ Cố Định & Hoán Đổi DOM Nguyên Tử 0 Nháy (js/core/uiManager.js, js/core/personalHubShell.js, js/systems/inventoryUI.js, js/systems/shopBag.js, js/systems/chatUI.js): Giữ nguyên cùng 1 DOM node .ui-page, .ui-nav-tabs, PersonalHubShell (.jx-hub-root / .jx-hub-header / .jx-hub-vrail) và ảnh nhân vật .jx-hero-portrait đã decode khi đổi tab hoặc nhảy popup; hoán đổi nội dung trong 1 nhịp đồng bộ bằng replaceChildrenAtomic(); gỡ toàn bộ lời gọi closeAllPages() trước khi mở popup kế tiếp"
+    "Hợp Nhất Duy Nhất 1 Cửa Sổ Sơn Môn Thống Nhất (js/systems/openWorldSect.js, js/systems/sectSystem.js): Xóa bỏ hoàn toàn giao diện Sơn Môn cũ phân mảnh trong sectSystem.js (chuyển tiếp 100% sang openUnifiedSectUI); mở từ HUD hay bấm [E] Đại Điện Chính đều trả về đúng 1 cấu trúc 4 tab thống nhất (Tổng Quan, Đệ Tử & Chức Vụ có phân trang Mobile 0-scroll, Khu Công Năng, Thủ Thành & Cửa), hỗ trợ chế độ Khách chỉ-đọc và hướng dẫn Cắm Cờ trực tiếp khi chưa có Sơn Môn",
+    "Khóa Cứng Chống Cắm Cờ Đè Đất & Giải Phóng Đất Vô Chủ Tức Thì (database/migration_014_sect_non_overlap_and_land_release.sql, js/services/supabaseCloud.js, js/systems/openWorldSect.js): Áp dụng Migration 014 (thuần additive, 0 DROP/DELETE/TRUNCATE) trực tiếp lên Supabase Live — bổ sung AABB footprint_min_x/max_x/min_y/max_y, đệm an toàn 120px, khóa đồng thời pg_advisory_xact_lock trong rpc_sect_claim_land trả về LAND_ALREADY_OCCUPIED, bổ sung rpc_sect_disband và cập nhật rpc_sect_flag_circle_tick giải phóng mềm ngay lập tức (status='fallen', land_status='disbanded'/'conquered', flag_alive=false, giải phóng UNIQUE leader_user_id) để người khác cắm cờ xây mới được ngay tại chỗ"
   ],
-  "updatedAt": "2026-12-25T20:25:00+07:00",
+  "updatedAt": "2026-12-25T21:15:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",
