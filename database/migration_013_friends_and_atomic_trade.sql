@@ -821,3 +821,4 @@ GRANT EXECUTE ON FUNCTION public.rpc_trade_execute_atomic(uuid, text) TO anon, a
 GRANT EXECUTE ON FUNCTION public.rpc_trade_cancel(uuid, text) TO anon, authenticated;
 
 COMMIT;
+

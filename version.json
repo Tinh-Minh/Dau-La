@@ -1,16 +1,18 @@
 {
-  "version": "2.8.1",
-  "build": "202612251925",
+  "version": "2.9.0",
+  "build": "202612251945",
   "channel": "stable",
   "shellVersion": 2,
-  "shellCache": "dtdl-shell-v35",
-  "runtimeCache": "dtdl-runtime-v18",
+  "shellCache": "dtdl-shell-v36",
+  "runtimeCache": "dtdl-runtime-v19",
   "minShellVersion": 2,
-  "notes": "Bản tinh chỉnh thị giác v2.8.1 (Hào Quang Tia Sáng Mảnh & Hạt Tinh Quang Thanh Thoát): Xóa sạch 100% lớp vầng bầu dục màu vàng to và mảng lửa đa giác đặc sau lưng trong cultivationAuraSystem.js để nền cỏ/địa hình quanh nhân vật luôn trong trẻo; chỉ giữ các tia sáng mảnh (1.0px-2.2px) kéo đuôi mờ dần bốc thẳng lên cùng hạt linh quang nhỏ (1.5px-3.0px) phân hóa 7 bậc cảnh giới từ Luyện Khí đến Độ Kiếp/Tiên Thần (vàng kim xen ngân quang) & Tầng 1-9, đồng bộ cho cả nhân vật chính, Multiplayer, NPC/Boss cảnh giới cao, bệ đứng Bối Bao và giữ nguyên 100% công tắc Cài Đặt.",
+  "notes": "Bản cập nhật v2.9.0 (Che Thông Tin ****** Tuyệt Đối & Nối Thật 100% 7 Chức Năng Popup Tương Tác Người Chơi): (1) Che toàn bộ Level, Cảnh Giới, Đạo Hạnh, HP/MaxHP (thanh HP trung tính) và Môn Phái thành ****** khi đối phương bật Ẩn trong Cài Đặt, tự cập nhật tức thì khi bật/tắt; (2) Thu gọn khung Popup Tương Tác & Giao Dịch 1-1 vừa khít nội dung (PC 428x418, Mobile 418x313, 0 khoảng trống thừa, 0 scroll); (3) Nối thật 100% cả 7 nút chức năng gồm Tỉ Thí 1v1 (đếm ngược 3-2-1, vòng ranh giới, dừng ở 1 HP không phạt PK), Bật/Tắt PK Đỏ (cấm vùng an toàn, hồi chiêu 10s, không bắn trúng đồng đội), Tổ Đội 5 người (HUD mini, miễn sát thương đồng đội, chia EXP), Giao Dịch 1-1 Nguyên Tử 2 chữ ký (Khóa/Xác Nhận chống tráo đồ, tự mở khóa khi sửa đồ/tiền, trao đổi nguyên tử trên Supabase DB), Kết Bạn (bảng public.friendships + 4 RPC bảo mật RLS), Vẫy Chào (hồi chiêu 3s + bóng thoại + hiệu ứng 👋 đồng bộ) và Nhắn Mật 1-1 (lưu bảng public.private_messages + đẩy Realtime tức thì).",
   "changelog": [
-    "Tinh Chỉnh Hào Quang Nhân Vật — Xóa Sạch Vầng Elip Vàng & Khối Đặc (js/render/cultivationAuraSystem.js, js/systems/inventoryUI.js): Gỡ bỏ hoàn toàn radialGradient bầu dục trùm thân và mảng ngọn lửa đa giác đáy phẳng sau lưng; chỉ vẽ hệ thống tia sáng mảnh (1.0px-2.2px, alpha 0.42-0.85) kéo đuôi mờ mượt + hạt linh quang nhỏ (1.5px-3.0px) tránh mặt nhân vật, phân hóa sắc màu & mật độ tinh tế qua 7 bậc cảnh giới (Luyện Khí trắng ngà -> Trúc Cơ lam nhạt -> Kim Đan vàng ấm -> Nguyên Anh tím lam -> Hóa Thần/Luyện Hư bạc lam -> Hợp Thể/Đại Thừa vàng trắng -> Độ Kiếp/Tiên Thần vàng kim xen ngân quang), đồng bộ toàn diện cho Local, Multiplayer, bệ đứng Bối Bao và tôn trọng 100% công tắc Cài Đặt"
+    "Che Thông Tin ****** Tuyệt Đối Trên Popup Tương Tác & Tự Cập Nhật Tức Thì (js/systems/playerInteractionSystem.js, js/systems/playerInteractionUI.js, js/services/realtimeMultiplayer.js): Che chính xác Lv.******, Cảnh Giới ******, ĐH: ******, HP: ****** / ****** (thanh HP xám trung tính) và Hệ phái ****** khi người chơi mục tiêu bật công tắc Ẩn trong Cài Đặt",
+    "Thu Gọn Khung Popup Tương Tác & Giao Dịch 1-1 (css/ui-pages.css, css/mobile-popups.css): Xóa sạch khoảng trống dư trên PC (428x418) và Mobile 800x360 (418x313, ẩn footer ESC, 0 scroll, giữ nguyên 3 nút Khóa/Xác nhận/Hủy Giao Dịch trên Mobile)",
+    "Nối Thật 100% Cả 7 Chức Năng Tương Tác + Supabase Live Migration 013 & 009 (database/migration_013_friends_and_atomic_trade.sql, js/systems/directTradeUI.js, js/systems/playerInteractionSystem.js, js/services/supabaseCloud.js): Triển khai bảng public.friendships, public.trade_sessions, public.trade_logs, public.private_messages (bật RLS 100% + 14 RPC SECURITY DEFINER); sửa lỗi onBind -> onMount khiến nút giả trước đó không ăn sự kiện; nối thật Tỉ Thí 1v1, PK Đỏ, Tổ Đội 5 người + Party HUD, Giao Dịch 1-1 2 chữ ký chống tráo đồ, Kết Bạn, Vẫy Chào và Nhắn Mật 1-1"
   ],
-  "updatedAt": "2026-12-25T19:25:00+07:00",
+  "updatedAt": "2026-12-25T19:45:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",
