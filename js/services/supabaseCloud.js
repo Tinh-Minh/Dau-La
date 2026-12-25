@@ -24,7 +24,7 @@ let _ramActiveSessionToken = '';
 let _globalSessionReplacedHandler = null;
 
 let _chatBroadcastHook = null;
-let _openWorldSectsSchemaReady = false;
+let _openWorldSectsSchemaReady = true; // Migration 006/008/011 is live on Supabase; always allow public sect listing on join!
 let _dungeons100SchemaReady = false;
 let _privateMessagesSchemaReady = false;
 let _worldClockSchemaReady = false;

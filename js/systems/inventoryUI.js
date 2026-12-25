@@ -30,6 +30,7 @@ import {
 import { realmLabel } from '../config/constants.js';
 import { recalcStats, computeDaoHanh, getDetailedStats } from '../entities/player.js';
 import { getHeroShowcaseSpriteKey } from './locomotion8Dir.js';
+import { normalizeVisibilityPrefs } from '../render/cultivationAuraSystem.js';
 import { findDivineFurnaceHolder, findAnyFurnaceHolder, detachFurnaceOwnership } from './companionAlchemy.js';
 import { learnPillRecipe } from '../config/pillRecipes100.js';
 import { FURNACES_32_BY_ID } from '../config/furnaces.js';
@@ -402,6 +403,7 @@ function saveInventoryChange(G, reason = 'inventory_action') {
   recalcStats(G.P);
   syncQuickUseBar(G, true);
   G.refreshSkillButtons?.();
+  G.broadcastAppearanceUpdate?.();
   if (typeof G.scheduleDebouncedSave === 'function') {
     G.scheduleDebouncedSave(reason, 1200);
   } else if (typeof G.autoSave === 'function') {
@@ -585,6 +587,9 @@ export function renderVisualInventory(G) {
       </div>`
     : '';
 
+  const vis = normalizeVisibilityPrefs(P.visibilityPrefs);
+  const classLine = vis.showRealm ? `${esc(sp?.n || 'Tán Tu')} · ${esc(realmLabel(P.lv || 1))}` : `${esc(sp?.n || 'Tán Tu')}`;
+
   const bodyHtml = `
         <!-- LEFT HALF (~48%): PAPER-DOLL HERO STAGE -->
         <section class="jx-paperdoll-panel" style="position:relative">
@@ -596,7 +601,7 @@ export function renderVisualInventory(G) {
             <div class="jx-hero-stage">
               <div class="jx-hero-nameplate">
                 <div class="jx-hero-name">${esc(P.name || 'Tu Sĩ')}</div>
-                <div class="jx-hero-class">${esc(sp?.n || 'Tán Tu')} · ${esc(realmLabel(P.lv || 1))}</div>
+                <div class="jx-hero-class">${classLine}</div>
               </div>
 
               <div class="jx-hero-figure-wrap">

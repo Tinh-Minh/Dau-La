@@ -6,6 +6,7 @@ import { isPointInDeepSea, isPointInWater, findNearestSafeShore, getRegionAt } f
 import { getActiveSectId, ensureSectIdentityAndDisciples } from '../systems/discipleMastery.js';
 import { sanitizeEntityName } from './sanitize.js';
 import { MAX_CHARACTER_SLOTS, clampSlotIndex, extractAccountSlots, mergeActiveSlotIntoPayload, stripNestedSlots } from './characterSlots.js';
+import { normalizeVisibilityPrefs } from '../render/cultivationAuraSystem.js';
 
 export function buildSavePayload(G) {
   if (!G || !G.P) return null;
@@ -60,6 +61,7 @@ export function buildSavePayload(G) {
       compactAllyFx: !!G.compactAllyFx,
       pkMode: G.pkMode || 'peace',
     },
+    visibilityPrefs: normalizeVisibilityPrefs(P.visibilityPrefs),
     sectId: getActiveSectId(P),
     sectName: P.sect?.founded ? (P.sect.name || null) : null,
     sectRole: P.sect?.founded ? (P.sect.role || 'leader') : null,
@@ -138,6 +140,7 @@ export function buildSavePayload(G) {
       companionAlchemyJobs: Array.isArray(P.companionAlchemyJobs) ? P.companionAlchemyJobs : [],
       quickSlots: Array.isArray(P.quickSlots) ? P.quickSlots : [null, null, null, null],
       shopStockState: P.shopStockState || {},
+      visibilityPrefs: normalizeVisibilityPrefs(P.visibilityPrefs),
       friends: Array.isArray(P.friends) ? P.friends : [],
       privateMessages: Array.isArray(P.privateMessages) ? P.privateMessages.slice(-300) : [],
     },

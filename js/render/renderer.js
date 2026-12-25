@@ -6,7 +6,7 @@ import { SECT_OVERWORLD_GATE, renderSectWorld } from '../systems/sectSystem.js';
 import { HOMESTEAD_OVERWORLD_GATE, renderHomesteadWorld } from '../systems/homestead.js';
 import { renderGatherNodes, renderInWorldFishing } from '../systems/lifeSkills.js';
 import { isPortalClosed, getPortalCoords } from '../systems/portalManager.js';
-import { getVisibleRemotePlayers } from '../services/realtimeMultiplayer.js';
+import { getVisibleRemotePlayers, getVisibleRemoteCompanions } from '../services/realtimeMultiplayer.js';
 import {
   REGIONS,
   BRIDGES,
@@ -54,6 +54,8 @@ import { drawFX, drawPlayerSpiritRings, drawGroundRing, drawRootedVines } from '
 import { drawHUD, getMobileHudSafeZone } from './hud.js';
 import { renderLocomotionEffects } from '../systems/locomotion8Dir.js';
 import { drawHero8Dir } from './hero8DirRenderer.js';
+import { drawCultivationAuraBack } from './cultivationAuraSystem.js';
+import { drawCharacterUnified, formatCharacterOverheadLabel } from './unifiedCharacterRenderer.js';
 import { SOULS } from '../config/souls.js';
 
 const CHUNK_SIZE = 512;
@@ -434,83 +436,10 @@ function getChunk(cx, cy) {
 }
 
 
-// Soft Organic 4-Tier High-Realm Sparkling Aura (Vầng Sáng Lấp Lánh — NO plastic circles!)
+// Ultra Instinct style rising energy aura for high-realm NPCs & Bosses (ZERO dashed yellow circles, ZERO '+' crosses!)
 function drawHighRealmAura(ctx, lv, x, y, feetY, now, isDeity = false) {
   if (!isDeity && (!lv || lv < 19)) return;
-  const tier = isDeity || lv >= 82 ? 4 : lv >= 64 ? 3 : lv >= 37 ? 2 : 1;
-  ctx.save();
-
-  // Tier 2+: Soft radiant back-glow behind body
-  if (tier >= 2) {
-    const glowR = tier === 4 ? 52 : tier === 3 ? 42 : 34;
-    const grad = ctx.createRadialGradient(x, y - 4, 4, x, y - 4, glowR);
-    if (tier === 4) {
-      grad.addColorStop(0, 'rgba(255, 241, 118, 0.36)');
-      grad.addColorStop(0.55, 'rgba(255, 213, 74, 0.16)');
-      grad.addColorStop(1, 'rgba(255, 213, 74, 0)');
-    } else if (tier === 3) {
-      grad.addColorStop(0, 'rgba(206, 147, 216, 0.30)');
-      grad.addColorStop(0.6, 'rgba(255, 224, 130, 0.14)');
-      grad.addColorStop(1, 'rgba(255, 224, 130, 0)');
-    } else {
-      grad.addColorStop(0, 'rgba(128, 222, 234, 0.24)');
-      grad.addColorStop(0.6, 'rgba(255, 235, 150, 0.10)');
-      grad.addColorStop(1, 'rgba(128, 222, 234, 0)');
-    }
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.arc(x, y - 4, glowR, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Tier 3 & 4: Delicate rotating Immortal / God Halo behind head
-  if (tier >= 3) {
-    ctx.save();
-    ctx.translate(x, y - 24);
-    ctx.rotate(now * (tier === 4 ? 0.65 : 0.42));
-    ctx.strokeStyle = tier === 4 ? 'rgba(255, 215, 64, 0.78)' : 'rgba(225, 190, 231, 0.62)';
-    ctx.lineWidth = tier === 4 ? 2.2 : 1.5;
-    ctx.shadowColor = tier === 4 ? '#ffd740' : '#ce93d8';
-    ctx.shadowBlur = tier === 4 ? 12 : 7;
-    ctx.setLineDash(tier === 4 ? [8, 4] : [5, 5]);
-    ctx.beginPath();
-    ctx.arc(0, 0, tier === 4 ? 22 : 17, 0, Math.PI * 2);
-    ctx.stroke();
-    if (tier === 4) {
-      ctx.rotate(-now * 1.15);
-      ctx.strokeStyle = 'rgba(255, 249, 196, 0.65)';
-      ctx.lineWidth = 1.3;
-      ctx.setLineDash([4, 6]);
-      ctx.beginPath();
-      ctx.arc(0, 0, 28, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    ctx.setLineDash([]);
-    ctx.restore();
-  }
-
-  // Sparkling star motes drifting softly upward (all 4 tiers)
-  const moteCount = tier === 4 ? 10 : tier === 3 ? 7 : tier === 2 ? 5 : 4;
-  const cols = tier === 4
-    ? ['#fff59d', '#ffd740', '#80deea', '#ffffff']
-    : tier === 3
-      ? ['#ffe082', '#e1bee7', '#ffffff']
-      : ['#ffe082', '#80deea'];
-  for (let i = 0; i < moteCount; i++) {
-    const phase = (now * (0.7 + (i % 3) * 0.25) + i * 1.37) % 1;
-    const ang = i * 2.1 + now * 0.9;
-    const rad = 12 + (i % 3) * 8;
-    const mx = x + Math.cos(ang) * rad;
-    const my = feetY - 6 - phase * 48;
-    const alpha = Math.sin(phase * Math.PI) * (tier === 4 ? 0.92 : 0.72);
-    const sz = tier >= 3 ? 2.6 : 2.0;
-    ctx.fillStyle = cols[i % cols.length];
-    ctx.globalAlpha = alpha;
-    // 4-point star sparkle
-    ctx.fillRect(mx - sz, my - 0.6, sz * 2, 1.2);
-    ctx.fillRect(mx - 0.6, my - sz, 1.2, sz * 2);
-  }
-  ctx.restore();
+  drawCultivationAuraBack(ctx, x, feetY, lv, now, { ascended: !!isDeity, scale: 0.92, showAura: true });
 }
 
 function drawShadow(ctx, x, y, rx, ry) {
@@ -1706,65 +1635,103 @@ export function renderWorld(ctx, G, VW, VH, now) {
       drawGroundRing(ctx, r, now);
     }
 
-    // Real-time online players (Supabase Realtime Broadcast)
+    // Real-time online players (Unified Character Pipeline — 100% synced outfits, weapons, mounts, Spirit Rings, Ultra Instinct Aura & visibilityPrefs!)
     const remotePlayers = getVisibleRemotePlayers(G);
     for (let i = 0; i < remotePlayers.length; i++) {
       const rp = remotePlayers[i];
-      if (!rp || rp.x < vLeft - 80 || rp.x > vRight + 80 || rp.y < vTop - 80 || rp.y > vBottom + 80) continue;
-      const feetY = rp.y + 20;
+      if (!rp || rp.x < vLeft - 100 || rp.x > vRight + 100 || rp.y < vTop - 100 || rp.y > vBottom + 100) continue;
+      const feetY = rp.y + 22;
       const rdx = rp.x - (rp._px ?? rp.x);
       if (Math.abs(rdx) > 0.25) rp._facingX = rdx < 0 ? -1 : 1;
       else if (rp._facingX == null) rp._facingX = Math.cos(rp.face || 0) < 0 ? -1 : 1;
       const rMoving = Math.abs(rdx) > 0.35 || Math.abs(rp.y - (rp._py ?? rp.y)) > 0.35;
       rp._px = rp.x; rp._py = rp.y;
-      const rpSprite = getPlayerOutfitSprite({ wp: 0, ar: 0, eq: {} }, rp.gender || 'male', null);
+      const rpSoul = SOULS[rp.soulIdx || 0] || SOULS[0];
+      const rpOutfit = rp.outfitKey || getPlayerOutfitSprite({ wp: 0, ar: 0, eq: {} }, rp.gender || 'male', null);
       const isDuelTarget = G.activeDuel && G.activeDuel.targetId === rp.id;
       const isRedPk = rp.pkMode === 'pk';
+      const rpAtkActive = (rp._atkAnimTimer || 0) > 0;
+      const rpPhase = now * (rMoving ? 7.2 : 2.6) + (rp.id || '').length * 0.7;
+
       renderQueue.push({
         y: feetY,
         draw: () => {
-          if (isDuelTarget || isRedPk) {
-            ctx.save();
-            ctx.strokeStyle = isDuelTarget ? '#ffd54a' : '#ff5252';
-            ctx.lineWidth = 2.2;
-            ctx.beginPath();
-            ctx.ellipse(rp.x, feetY, 20, 8, 0, 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.restore();
-          }
-          drawShadow(ctx, rp.x, feetY, 15, 6);
-          const rpPhase = now * (rMoving ? 7.2 : 2.6) + (rp.id || '').length * 0.7;
-          const rpState = rp.animState || (rp.isMounted || rp.mounted ? 'mounted' : (rMoving ? 'run' : 'idle'));
-          const drewRp8 = drawHero8Dir(ctx, {
+          drawCharacterUnified(ctx, {
             x: rp.x,
+            y: rp.y,
             feetY,
-            outfitKey: rpSprite,
+            lv: rp.lv || 1,
+            ascended: !!rp.ascended,
             gender: rp.gender || 'male',
+            classId: rp.classId || rpSoul?.id || 'lamnganthao',
+            classColor: rpSoul?.c || '#80deea',
+            outfitKey: rpOutfit,
+            weaponSprite: rp.weaponSprite || null,
+            weaponType: rp.weaponType || null,
+            weaponItem: (rp.weaponRarity || rp.weaponEnh) ? { t: rp.weaponRarity || 0, enh: rp.weaponEnh || 0 } : null,
+            mounted: Boolean(rp.isMounted ?? rp.mounted),
+            mountId: rp.mountId || 'wind_wolf',
+            khinhCongActive: !!rp.khinhCongActive,
             dir8: Number.isInteger(rp.dir8) ? rp.dir8 : 0,
             facingX: rp._facingX || 1,
-            animState: rpState,
+            moving: rMoving,
+            animState: rp.animState || (rp.isMounted || rp.mounted ? 'mounted' : (rMoving ? 'run' : 'idle')),
             animPhase: rpPhase,
-            mounted: Boolean(rp.isMounted ?? rp.mounted),
-            inShallowWater: false,
-            worldScale: 0.92,
+            attacking: rpAtkActive,
+            animProgress: rpAtkActive ? (1 - rp._atkAnimTimer / 0.28) : 0,
+            atkAngle: rp._atkAngle ?? rp.face ?? 0,
+            comboStep: rp._comboStep || 0,
+            rings: Array.isArray(rp.rings) ? rp.rings : [],
+            visibilityPrefs: rp.visibilityPrefs || null,
+          }, {
             now,
+            isLocal: false,
+            worldScale: 0.96,
+            duelRingColor: isDuelTarget ? '#ffd54a' : (isRedPk ? '#ff5252' : null),
           });
-          if (!drewRp8) {
-            assets.drawAnimatedEntity(ctx, rpSprite, rp.x, feetY, 58, 58, {
-              flipX: shouldFlipSprite(rpSprite, rp._facingX),
-              moving: rMoving,
-              now,
-              phase: (rp.id || '').length * 0.7,
-            });
-          }
         },
       });
       labels.push({
         x: rp.x,
-        y: rp.y - 34,
-        text: `${isRedPk ? '💀 ' : '🟢 '}${rp.name} (Lv.${rp.lv || 1})`,
+        y: rp.y - 42,
+        text: formatCharacterOverheadLabel({
+          name: rp.name,
+          lv: rp.lv || 1,
+          realm: rp.realm,
+          prefix: isRedPk ? '💀 ' : '🟢 ',
+          visibilityPrefs: rp.visibilityPrefs,
+        }),
         color: isRedPk ? '#ff8a80' : '#86efac',
         hpRatio: Math.max(0, Math.min(1, (rp.hp || 0) / Math.max(1, rp.mhp || 1))),
+        isComp: true,
+      });
+    }
+
+    // Real-time online players' synced Đệ Tử Thân Truyền / Con Cái / Đồng Hành!
+    const remoteComps = getVisibleRemoteCompanions(G);
+    for (let i = 0; i < remoteComps.length; i++) {
+      const rc = remoteComps[i];
+      if (!rc || rc.x < vLeft - 80 || rc.x > vRight + 80 || rc.y < vTop - 80 || rc.y > vBottom + 80) continue;
+      const rcFeetY = rc.y + 20;
+      const rcSz = rc.kind === 'child' ? 48 : 54;
+      const rcSprite = rc.sprite || 'disciple_mortal';
+      renderQueue.push({
+        y: rcFeetY,
+        draw: () => {
+          drawShadow(ctx, rc.x, rcFeetY, 14, 5.5);
+          assets.drawAnimatedEntity(ctx, rcSprite, rc.x, rcFeetY, rcSz, rcSz, {
+            flipX: shouldFlipSprite(rcSprite, (rc.dir8 >= 5) ? -1 : 1),
+            moving: rc.animState === 'run',
+            now,
+            phase: 1.7 + i,
+          });
+        },
+      });
+      labels.push({
+        x: rc.x,
+        y: rc.y - 34,
+        text: `${rc.kind === 'child' ? '👶' : '⚔️'} ${rc.name} (${rc.ownerName})`,
+        color: rc.kind === 'child' ? '#fde68a' : '#7dd3fc',
         isComp: true,
       });
     }
@@ -1896,136 +1863,65 @@ export function renderWorld(ctx, G, VW, VH, now) {
     const stairLift = (!isFlying && Number.isFinite(P.zVisualLiftPx) && P.onSectStairs) ? Math.min(18, Math.round((P.zVisualLiftPx % 16) * 0.65)) : 0;
     const pFeetY = P.y + 22 - stairLift;
 
+    const pAnimProg = (P.animTimer > 0 && P.animDuration > 0) ? Math.max(0, Math.min(1, 1 - P.animTimer / P.animDuration)) : 0;
+    const pIsAttacking = P.animTimer > 0 && P.animDuration > 0 && P.animState === 'attack';
+    const pIsCasting = P.animTimer > 0 && P.animDuration > 0 && P.animState === 'cast';
+
     renderQueue.push({
       // Flying mounts soar cleanly above trees, rocks & props!
       y: isFlying ? pFeetY + 600 : pFeetY,
       draw: () => {
-        if (P.med || P.absorbing) {
-          ctx.save();
-          ctx.translate(P.x, pFeetY - 2);
-          ctx.scale(1, 0.45);
-          ctx.rotate(now * (P.absorbing ? 2.6 : 1.4));
-          ctx.strokeStyle = P.absorbing ? 'rgba(255, 213, 74, 0.72)' : 'rgba(128, 222, 234, 0.65)';
-          ctx.lineWidth = 2.5;
-          ctx.setLineDash([10, 6]);
-          ctx.beginPath(); ctx.arc(0, 0, 34, 0, Math.PI * 2); ctx.stroke();
-          ctx.setLineDash([]);
-          ctx.restore();
-        }
-
-        drawHighRealmAura(ctx, P.lv, P.x, P.y, pFeetY, now, !!P.ascended);
-        drawPlayerSpiritRings(ctx, P, now);
-
-        let heroX = P.x;
-        let heroFeetY = pFeetY;
-        let heroAnchorY = P.y;
-        let riderTilt = 0;
-
-        if (activeMount && G.mountAnim) {
-          // v10: Biological Mount Animation + Dynamic Ground Shadow + Elastic Rider Sync
-          const sync = drawAnimatedMount(ctx, activeMount, G.mountAnim, P.x, pFeetY, desiredFacingX, pMoving);
-          heroX = sync.riderX;
-          heroFeetY = sync.riderFeetY;
-          heroAnchorY = heroFeetY - 22;
-          riderTilt = sync.riderTilt || 0;
-        } else if (kcAlt > 1) {
-          // Khinh Công flight: softened ground/sea shadow below + cyan wind aura ring + elevated cultivator
-          const altRatio = Math.min(1, kcAlt / 28);
-          ctx.save();
-          ctx.globalAlpha = 0.28 - altRatio * 0.10;
-          drawShadow(ctx, P.x, pFeetY, 17 - altRatio * 5, 6.5 - altRatio * 2);
-          ctx.restore();
-          // Swirling Qinggong wind & cloud wisp beneath feet
-          ctx.save();
-          ctx.translate(P.x, pFeetY - kcAlt + 2);
-          ctx.scale(1, 0.38);
-          ctx.rotate(now * 3.6);
-          ctx.strokeStyle = 'rgba(103, 232, 249, 0.65)';
-          ctx.lineWidth = 2.6;
-          ctx.setLineDash([12, 8]);
-          ctx.beginPath();
-          ctx.arc(0, 0, 24 + Math.sin(now * 6) * 2, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.setLineDash([]);
-          ctx.restore();
-          heroFeetY = pFeetY - kcAlt;
-          heroAnchorY = P.y - kcAlt;
-        } else {
-          drawShadow(ctx, P.x, pFeetY, P.med || extraLift > 4 ? 14 : 18, 7);
-        }
-
-        const heroMoving = !activeMount && !kcActive && pMoving;
-
-        // Seamless Pants (Quần) Luminous Foot-Aura (NO pasted pants icon!)
-        const eqPants = P.eq && P.eq.pants;
-        if (eqPants) {
-          const pCol = eqPants.auraColor || ITEM_COLORS[eqPants.t] || '#69f0ae';
-          const higherThanArmor = eqPants.t > (P.eq.armor ? P.eq.armor.t : -1);
-          ctx.save();
-          ctx.translate(heroX, heroFeetY - 2);
-          ctx.scale(1, 0.42);
-          const pulse = 0.34 + Math.sin(now * 4.2) * 0.1;
-          ctx.strokeStyle = pCol;
-          ctx.globalAlpha = higherThanArmor ? pulse + 0.25 : pulse;
-          ctx.lineWidth = higherThanArmor ? 3.2 : 2.0;
-          ctx.shadowColor = pCol;
-          ctx.shadowBlur = higherThanArmor ? 14 : 8;
-          ctx.beginPath();
-          ctx.arc(0, 0, higherThanArmor ? 22 : 18, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.restore();
-        }
-
-        ctx.save();
-        ctx.globalAlpha = P.inv > 0 ? 0.62 : 1;
-        // Authentic Original Illustrated Hero with real whole-body multi-frame walk cycle (ZERO stick-figure, ZERO leg-slicing!)
-        const drewHero8 = !kcActive && drawHero8Dir(ctx, {
-          x: heroX + lungeX * 0.6,
-          feetY: heroFeetY + lungeY * 0.45 - extraLift,
-          outfitKey: baseOutfitSprite,
+        drawCharacterUnified(ctx, {
+          ...P,
+          x: P.x,
+          y: P.y,
+          feetY: pFeetY,
           gender: G.gender || 'male',
+          appearance: G.appearance || null,
+          classId: sp.id,
+          classColor: sp.c,
+          outfitKey: baseOutfitSprite,
+          mounted: !!activeMount,
+          mountObj: activeMount,
+          khinhCongActive: kcActive,
+          khinhCongAlt: kcAlt,
           dir8: Number.isInteger(P.dir8) ? P.dir8 : 0,
           facingX: desiredFacingX,
-          animState: P.locomotion?.animState || (activeMount ? 'mounted' : (heroMoving ? 'run' : 'idle')),
+          moving: pMoving,
+          animState: P.locomotion?.animState || (activeMount ? 'mounted' : (pMoving ? 'run' : 'idle')),
           animPhase: P.locomotion?.animPhase || 0,
-          mounted: !!activeMount,
-          meditating: !!(P.med || P.absorbing),
-          inShallowWater: !!P.inShallowWater,
-          weaponItem: P.eq?.weapon || null,
-          worldScale: activeMount ? 0.92 : 1.0,
-          extraRot: extraRot + riderTilt,
+          attacking: pIsAttacking,
+          casting: pIsCasting,
+          animProgress: pAnimProg,
           hitFlash: P.inv > 0.18,
-          alpha: P.inv > 0 ? 0.62 : 1,
+          alpha: P.inv > 0 ? 0.62 : 1.0,
+          visibilityPrefs: P.visibilityPrefs || null,
+        }, {
           now,
+          isLocal: true,
+          mountAnim: G.mountAnim,
+          guardShieldFn: (c2, gx, gy) => drawGuardShieldFX(c2, P, gx, gy, 16, true, now),
+          lungeX,
+          lungeY,
+          extraLift,
+          extraRot,
+          walkSpeedScale,
+          worldScale: 1.0,
         });
-        if (!drewHero8) {
-          // Khinh Công Aerial Flight Sprite or original static outfit sprite while loading (NEVER stick figure!)
-          assets.drawAnimatedEntity(ctx, pSprite, heroX, heroFeetY, kcActive ? 70 : 66, kcActive ? 70 : 66, {
-            flipX, moving: heroMoving, now, phase: 0,
-            meditating: !!(P.med || P.absorbing),
-            khinhCong: kcActive,
-            speedScale: walkSpeedScale,
-            lungeX, lungeY, extraLift, extraRot: extraRot + riderTilt,
-            hitFlash: P.inv > 0.18,
-          });
-        }
-        ctx.restore();
-
-        // Layer 4: Authentic Equipped / Class Handheld Weapon naturally held by the original hero!
-        drawHeldWeapon(ctx, P, sp, now, desiredFacingX, heroX, heroAnchorY, { moving: heroMoving, lungeX, lungeY, extraLift, extraRot: extraRot + riderTilt });
-        drawGuardShieldFX(ctx, P, heroX, heroAnchorY, 16, true, now);
-
-        if (P.med || P.absorbing) {
-          ctx.fillStyle = P.absorbing ? '#ffd54a' : '#80deea';
-          for (let i = 0; i < 6; i++) {
-            const a = now * (P.absorbing ? 3.5 : 2.1) + i * 1.047;
-            const rad = 28 + Math.sin(now * 4 + i) * 5;
-            ctx.beginPath();
-            ctx.arc(heroX + Math.cos(a) * rad, heroAnchorY - 6 + Math.sin(a) * (rad * 0.45) - ((now * 18 + i * 7) % 18), 2.8, 0, Math.PI * 2);
-            ctx.fill();
-          }
-        }
       },
+    });
+
+    // Local Player Overhead Nameplate honoring Visibility Settings (showLevel & showRealm)!
+    labels.push({
+      x: P.x,
+      y: pFeetY - 74 - (activeMount ? 20 : 0) - kcAlt,
+      text: formatCharacterOverheadLabel({
+        name: P.name || 'Tu Sĩ',
+        lv: P.lv || 1,
+        visibilityPrefs: P.visibilityPrefs,
+      }),
+      color: '#fef08a',
+      isComp: true,
     });
 
     renderQueue.sort((a, b) => a.y - b.y);

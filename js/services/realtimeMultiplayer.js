@@ -7,6 +7,9 @@ import { ingestIncomingChatMessage } from './chatService.js';
 import { setPrivateDmBroadcaster, ingestIncomingPrivateDm } from './privateChatService.js';
 import { realmLabel } from '../config/constants.js';
 import { getRegionAt, inCity } from '../config/worldData.js';
+import { getPlayerOutfitSprite, getPlayerWeaponSprite } from '../core/assetLoader.js';
+import { getEquippedWeaponType } from '../config/items.js';
+import { normalizeVisibilityPrefs } from '../render/cultivationAuraSystem.js';
 import { openRemotePlayerMenu, openIncomingDuelPrompt, openIncomingPartyPrompt } from '../systems/playerInteractionUI.js';
 import { computeDaoHanh, playerAtk } from '../entities/player.js';
 import {
@@ -203,18 +206,169 @@ export function broadcastGameEvent(eventName, payload) {
   });
 }
 
+function buildCompactCompanions(G) {
+  const out = [];
+  const ownerId = getSelfId(G);
+  const ownerName = G?.P?.name || 'Tu Sĩ';
+  const pushEnt = (c, kindFallback) => {
+    if (!c || c.downTimer > 0 || out.length >= 6) return;
+    out.push({
+      id: String(c.id || `${kindFallback}_${out.length}`),
+      ownerId,
+      ownerName: String(ownerName).slice(0, 24),
+      kind: c.kind || kindFallback,
+      templateId: c.templateId || null,
+      sprite: String(c.sprite || 'disciple_mortal').slice(0, 48),
+      name: String(c.nm || c.name || 'Đồng Hành').slice(0, 28),
+      lv: Math.max(1, Math.min(120, Number(c.lv) || 1)),
+      x: Math.round(Number(c.x) || 0),
+      y: Math.round(Number(c.y) || 0),
+      dir8: Number.isInteger(c.dir8) ? c.dir8 : 0,
+      animState: c.animState || 'idle',
+      isAttacking: Boolean((c.atkAnim || 0) > 0 || (c.animTimer || 0) > 0),
+    });
+  };
+  if (Array.isArray(G?.retinue)) {
+    for (let i = 0; i < G.retinue.length; i++) pushEnt(G.retinue[i], G.retinue[i]?.kind || 'disciple');
+  }
+  if (Array.isArray(G?.companions)) {
+    for (let i = 0; i < G.companions.length; i++) pushEnt(G.companions[i], 'companion');
+  }
+  return out;
+}
+
+export function buildAppearanceSnapshot(G) {
+  const P = G?.P;
+  if (!P) return null;
+  const classId = G.sp?.id || 'lamnganthao';
+  const eqW = P.eq?.weapon || P.eq?.w || null;
+  const rings = Array.isArray(P.rings)
+    ? P.rings.slice(0, 7).map((r) => (r ? { tier: Number(r.tier) || 0, age: Number(r.age) || 0 } : null))
+    : [];
+  return {
+    id: getSelfId(G),
+    classId,
+    soulIdx: G.soulIdx || 0,
+    soulName: G.sp?.n || 'Tán Tu',
+    gender: G.gender === 'female' ? 'female' : 'male',
+    outfitKey: getPlayerOutfitSprite(P, G.gender || 'male', G.appearance || null),
+    armorTier: P.eq?.armor ? Number(P.eq.armor.t || 0) : -1,
+    weaponId: eqW ? String(eqW.id || eqW.n || '') : null,
+    weaponSprite: getPlayerWeaponSprite(P, classId),
+    weaponType: getEquippedWeaponType(P) || null,
+    weaponRarity: eqW ? Number(eqW.t || 0) : 0,
+    weaponEnh: eqW ? Number(eqW.enh || 0) : 0,
+    mountId: P.activeMountId || 'wind_wolf',
+    isMounted: !!P.mounted,
+    khinhCongActive: !!P.khinhCongActive,
+    lv: P.lv || 1,
+    realm: realmLabel(P.lv || 1),
+    realmLayer: (((P.lv || 1) - 1) % 9) + 1,
+    ascended: !!P.ascended,
+    rings,
+    visibilityPrefs: normalizeVisibilityPrefs(P.visibilityPrefs),
+    sectName: P.sect?.name || '',
+  };
+}
+
+export function broadcastAppearanceUpdate(G = activeG) {
+  const snap = buildAppearanceSnapshot(G);
+  if (!snap) return false;
+  lastSentSig = '';
+  return broadcastGameEvent('player_appearance_update', snap);
+}
+
+export function broadcastSkillVfx(G = activeG, vfx = {}) {
+  const P = G?.P;
+  if (!P) return false;
+  return broadcastGameEvent('skill_vfx_broadcast', {
+    casterId: getSelfId(G),
+    skillId: String(vfx.skillId || 'basic').slice(0, 48),
+    kind: String(vfx.kind || 'slash').slice(0, 32),
+    weaponType: vfx.weaponType ? String(vfx.weaponType).slice(0, 20) : null,
+    elemColor: String(vfx.elemColor || '#80deea').slice(0, 24),
+    elemColor2: String(vfx.elemColor2 || '#ffffff').slice(0, 24),
+    originX: Math.round(Number(vfx.originX ?? P.x) || 0),
+    originY: Math.round(Number(vfx.originY ?? P.y) || 0),
+    targetX: Math.round(Number(vfx.targetX ?? P.x) || 0),
+    targetY: Math.round(Number(vfx.targetY ?? P.y) || 0),
+    angle: Number.isFinite(Number(vfx.angle)) ? +Number(vfx.angle).toFixed(3) : +(P.face || 0).toFixed(3),
+    dir8: Number.isInteger(P.dir8) ? P.dir8 : 0,
+    range: Math.max(20, Math.min(800, Math.round(Number(vfx.range) || 110))),
+    radius: Math.max(16, Math.min(400, Math.round(Number(vfx.radius) || 90))),
+    step: Number(vfx.step) || 0,
+    rarity: Number(vfx.rarity) || 0,
+    castAt: Date.now(),
+  });
+}
+
+function applyAppearanceToRemote(target, snap) {
+  if (!target || !snap) return;
+  if (snap.classId) target.classId = String(snap.classId).slice(0, 32);
+  if (snap.soulIdx != null) target.soulIdx = Number(snap.soulIdx) || 0;
+  if (snap.soulName) target.soulName = sanitizePlayerDisplay(snap.soulName, 28);
+  if (snap.gender) target.gender = snap.gender === 'female' ? 'female' : 'male';
+  if (snap.outfitKey) target.outfitKey = String(snap.outfitKey).slice(0, 48);
+  if (snap.weaponSprite) target.weaponSprite = String(snap.weaponSprite).slice(0, 48);
+  if (snap.weaponType !== undefined) target.weaponType = snap.weaponType ? String(snap.weaponType).slice(0, 20) : null;
+  if (snap.weaponRarity != null) target.weaponRarity = Math.max(0, Math.min(5, Number(snap.weaponRarity) || 0));
+  if (snap.weaponEnh != null) target.weaponEnh = Math.max(0, Math.min(15, Number(snap.weaponEnh) || 0));
+  if (snap.mountId) target.mountId = String(snap.mountId).slice(0, 32);
+  if (snap.isMounted != null) { target.isMounted = !!snap.isMounted; target.mounted = !!snap.isMounted; }
+  if (snap.khinhCongActive != null) target.khinhCongActive = !!snap.khinhCongActive;
+  if (snap.lv != null) target.lv = Math.max(1, Math.min(120, Number(snap.lv) || 1));
+  if (snap.realm) target.realm = sanitizePlayerDisplay(snap.realm, 32);
+  if (snap.ascended != null) target.ascended = !!snap.ascended;
+  if (Array.isArray(snap.rings)) {
+    target.rings = snap.rings.slice(0, 7).map((r) => (r ? { tier: Math.max(0, Math.min(5, Number(r.tier) || 0)), age: Number(r.age) || 0 } : null));
+  }
+  if (snap.visibilityPrefs && typeof snap.visibilityPrefs === 'object') {
+    target.visibilityPrefs = normalizeVisibilityPrefs(snap.visibilityPrefs);
+  }
+  if (snap.sectName !== undefined) target.sectName = sanitizePlayerDisplay(snap.sectName || '', 32);
+}
+
+function spawnRemoteSkillVfx(G, payload) {
+  if (!G || !Array.isArray(G.FX) || !payload) return;
+  const ox = Number(payload.originX) || 0;
+  const oy = Number(payload.originY) || 0;
+  const tx = Number(payload.targetX ?? ox) || ox;
+  const ty = Number(payload.targetY ?? oy) || oy;
+  const ang = Number.isFinite(Number(payload.angle)) ? Number(payload.angle) : Math.atan2(ty - oy, tx - ox);
+  const c1 = String(payload.elemColor || '#80deea');
+  const c2 = String(payload.elemColor2 || '#ffffff');
+  const kind = String(payload.kind || 'slash');
+  const rad = Math.max(24, Math.min(360, Number(payload.radius) || 95));
+
+  if (kind === 'aoe' || kind === 'circle' || kind === 'self_aoe') {
+    G.FX.push({ k: 'r', x: tx, y: ty, r: rad, c: c1, life: 0.48, m: 0.48 });
+    G.FX.push({ k: 'cast_sigil', x: tx, y: ty, r: rad * 0.45, a: ang, c: c1, c2, life: 0.42, m: 0.42 });
+  } else if (kind === 'dash') {
+    G.FX.push({ k: 'r', x: ox, y: oy, r: 42, c: c1, life: 0.28, m: 0.28 });
+    G.FX.push({ k: 'p', x: ox, y: oy, vx: Math.cos(ang) * 90, vy: Math.sin(ang) * 90, c: c2, r: 4, life: 0.30, m: 0.30 });
+  } else if (kind === 'heal' || kind === 'buff') {
+    G.FX.push({ k: 'r', x: ox, y: oy, r: 70, c: '#69f0ae', life: 0.55, m: 0.55 });
+  } else if (kind === 'blade_cleave' || kind === 'hammer_smash' || kind === 'spear_thrust' || kind === 'fan_sweep' || kind === 'claw_slash' || kind === 'vine_whip') {
+    G.FX.push({ k: kind, x: ox, y: oy, a: ang, step: payload.step || 0, range: payload.range || 100, c: c1, c2, life: 0.28, m: 0.28 });
+  } else {
+    // Ranged projectile / sword wave burst
+    G.FX.push({ k: 'slash', x: ox, y: oy, a: ang, c: c1, life: 0.28, m: 0.28 });
+    G.FX.push({ k: 'cast_sigil', x: ox + Math.cos(ang) * 26, y: oy + Math.sin(ang) * 26, r: 20, a: ang, c: c1, c2, life: 0.30, m: 0.30 });
+    if (Math.hypot(tx - ox, ty - oy) > 36) {
+      G.FX.push({ k: 'r', x: tx, y: ty, r: Math.min(110, rad * 0.7), c: c1, life: 0.34, m: 0.34 });
+    }
+  }
+}
+
 function buildSelfSnapshot(G) {
   const P = G.P;
   if (!P) return null;
   const r = getRegionAt(P.x, P.y);
+  const app = buildAppearanceSnapshot(G);
   return {
+    ...app,
     id: getSelfId(G),
     name: P.name || G.user?.displayName || 'Tu Sĩ',
-    lv: P.lv || 1,
-    realm: realmLabel(P.lv || 1),
-    soulIdx: G.soulIdx || 0,
-    soulName: G.sp?.n || 'Tán Tu',
-    gender: G.gender || 'male',
     x: Math.round(P.x),
     y: Math.round(P.y),
     face: +(P.face || 0).toFixed(2),
@@ -233,8 +387,8 @@ function buildSelfSnapshot(G) {
     inCelestial: !!G.inCelestialRealm,
     inHomestead: !!G.inHomestead,
     inSect: !!G.inSect,
-    sectName: P.sect?.name || '',
     safe: !!G.isSafe?.(),
+    companions: buildCompactCompanions(G),
   };
 }
 
@@ -332,8 +486,10 @@ function handleIncomingBroadcast(G, evt, payload) {
   // 2. Per-sender rate limit
   if (evt === 'pos') {
     if (!checkRateLimit(`rt_pos:${senderId}`, 18, 1000)) return;
-  } else if (evt === 'pk_hit') {
-    if (!checkRateLimit(`rt_pk:${senderId}`, 8, 1000)) return;
+  } else if (evt === 'pk_hit' || evt === 'skill_vfx_broadcast') {
+    if (!checkRateLimit(`rt_vfx:${senderId}`, 12, 1000)) return;
+  } else if (evt === 'player_appearance_update' || evt === 'companions_sync') {
+    if (!checkRateLimit(`rt_app:${senderId}`, 10, 1000)) return;
   } else {
     if (!checkRateLimit(`rt_evt:${senderId}`, 5, 2000)) {
       recordViolation(senderId, 'broadcast_spam', evt);
@@ -344,8 +500,46 @@ function handleIncomingBroadcast(G, evt, payload) {
   if (!G.remotePlayers) G.remotePlayers = new Map();
 
   switch (evt) {
+    case 'sect_sync': {
+      ingestRealtimeSectChange(G, payload);
+      break;
+    }
+
     case 'dungeon_portal_opened': {
       ingestRealtimeDungeonInstanceChange(G, { eventType: 'INSERT', new: payload });
+      break;
+    }
+
+    case 'player_appearance_update': {
+      const existing = G.remotePlayers.get(senderId);
+      if (existing) {
+        applyAppearanceToRemote(existing, payload);
+        existing.lastSeen = Date.now();
+      }
+      break;
+    }
+
+    case 'skill_vfx_broadcast': {
+      const rp = G.remotePlayers.get(senderId);
+      if (rp && !isSameLayer(G, rp)) return;
+      if (rp) {
+        rp._atkAnimTimer = 0.28;
+        rp._atkAngle = Number.isFinite(Number(payload.angle)) ? Number(payload.angle) : (rp.face || 0);
+        rp._comboStep = Number(payload.step) || 0;
+        rp.lastSeen = Date.now();
+      }
+      if (!G.compactAllyFx) {
+        spawnRemoteSkillVfx(G, payload);
+      }
+      break;
+    }
+
+    case 'companions_sync': {
+      const existing = G.remotePlayers.get(senderId);
+      if (existing && Array.isArray(payload.companions)) {
+        existing.companions = payload.companions.slice(0, 6);
+        existing.lastSeen = Date.now();
+      }
       break;
     }
 
@@ -369,10 +563,20 @@ function handleIncomingBroadcast(G, evt, payload) {
         existing.lv = safeLv;
         existing.realm = sanitizePlayerDisplay(payload.realm || 'Phàm Nhân', 32);
         existing.name = safeName;
-        existing.soulIdx = Number(payload.soulIdx) || 0;
-        existing.soulName = sanitizePlayerDisplay(payload.soulName || 'Tán Tu', 28);
-        existing.gender = payload.gender === 'female' ? 'female' : 'male';
-        existing.mounted = !!payload.mounted;
+        applyAppearanceToRemote(existing, payload);
+        if (Array.isArray(payload.companions)) {
+          const prevMap = new Map((existing.companions || []).map((c) => [c.id, c]));
+          existing.companions = payload.companions.slice(0, 6).map((c) => {
+            const old = prevMap.get(c.id);
+            return {
+              ...c,
+              x: old ? old.x : Number(c.x) || moveCheck.x,
+              y: old ? old.y : Number(c.y) || moveCheck.y,
+              tx: Number(c.x) || moveCheck.x,
+              ty: Number(c.y) || moveCheck.y,
+            };
+          });
+        }
         existing.pkMode = payload.pkMode === 'pk' ? 'pk' : 'peace';
         existing.duelTargetId = payload.duelTargetId ? String(payload.duelTargetId) : null;
         existing.regionId = Number(payload.regionId) || 0;
@@ -380,13 +584,12 @@ function handleIncomingBroadcast(G, evt, payload) {
         existing.inCelestial = !!payload.inCelestial;
         existing.inHomestead = !!payload.inHomestead;
         existing.inSect = !!payload.inSect;
-        existing.sectName = sanitizePlayerDisplay(payload.sectName || '', 32);
         existing.daoHanh = Math.max(0, Number(payload.daoHanh) || 0);
         existing.atk = Math.max(5, Math.min(50000, Number(payload.atk) || 20));
         existing.safe = !!payload.safe;
         existing.lastSeen = Date.now();
       } else {
-        G.remotePlayers.set(senderId, {
+        const rec = {
           ...payload,
           id: senderId,
           name: safeName,
@@ -400,8 +603,13 @@ function handleIncomingBroadcast(G, evt, payload) {
           dir8: Number.isInteger(payload.dir8) ? ((payload.dir8 % 8) + 8) % 8 : 0,
           animState: typeof payload.animState === 'string' ? payload.animState : (payload.mounted ? 'mounted' : 'idle'),
           isMounted: Boolean(payload.isMounted ?? payload.mounted),
+          companions: Array.isArray(payload.companions)
+            ? payload.companions.slice(0, 6).map((c) => ({ ...c, tx: Number(c.x) || moveCheck.x, ty: Number(c.y) || moveCheck.y }))
+            : [],
           lastSeen: Date.now(),
-        });
+        };
+        applyAppearanceToRemote(rec, payload);
+        G.remotePlayers.set(senderId, rec);
       }
       realtimeState.onlineCount = 1 + G.remotePlayers.size;
       break;
@@ -642,6 +850,19 @@ export function getVisibleRemotePlayers(G) {
   const out = [];
   for (const rp of G.remotePlayers.values()) {
     if (isSameLayer(G, rp)) out.push(rp);
+  }
+  return out;
+}
+
+export function getVisibleRemoteCompanions(G) {
+  if (!G || !G.remotePlayers) return [];
+  const out = [];
+  for (const rp of G.remotePlayers.values()) {
+    if (!isSameLayer(G, rp) || !Array.isArray(rp.companions)) continue;
+    for (let i = 0; i < rp.companions.length; i++) {
+      const c = rp.companions[i];
+      if (c) out.push({ ...c, ownerName: rp.name || c.ownerName || 'Tu Sĩ' });
+    }
   }
   return out;
 }
@@ -904,7 +1125,7 @@ export function updateRealtimeMultiplayer(G, dt) {
   if (!G || !G.P) return;
   if (!G.remotePlayers) G.remotePlayers = new Map();
 
-  // 1. Interpolate remote players smoothly & prune stale ones
+  // 1. Interpolate remote players & their companions smoothly, tick remote attack anims & prune stale ones
   const now = Date.now();
   const lerp = Math.min(1, dt * 12);
   let removed = false;
@@ -916,15 +1137,25 @@ export function updateRealtimeMultiplayer(G, dt) {
     }
     rp.x += (rp.tx - rp.x) * lerp;
     rp.y += (rp.ty - rp.y) * lerp;
+    if ((rp._atkAnimTimer || 0) > 0) rp._atkAnimTimer = Math.max(0, rp._atkAnimTimer - dt);
+    if (Array.isArray(rp.companions)) {
+      for (let ci = 0; ci < rp.companions.length; ci++) {
+        const c = rp.companions[ci];
+        if (!c) continue;
+        if (c.tx != null) c.x += (c.tx - c.x) * lerp;
+        if (c.ty != null) c.y += (c.ty - c.y) * lerp;
+      }
+    }
   }
   if (removed) realtimeState.onlineCount = 1 + G.remotePlayers.size;
 
-  // 2. Broadcast local player position (throttled 10 Hz + idle keepalive)
+  // 2. Broadcast local player position & full visual presence (throttled 10 Hz + idle keepalive)
   if (!joined) return;
   if (now - lastBroadcastAt < SYNC_INTERVAL_MS) return;
   const snap = buildSelfSnapshot(G);
   if (!snap) return;
-  const sig = `${snap.x}|${snap.y}|${snap.hp}|${snap.mounted ? 1 : 0}|${snap.pkMode}|${snap.duelTargetId || ''}|${snap.inDungeon || ''}|${snap.inCelestial ? 1 : 0}|${snap.inHomestead ? 1 : 0}|${snap.inSect ? 1 : 0}`;
+  const vis = snap.visibilityPrefs || {};
+  const sig = `${snap.x}|${snap.y}|${snap.hp}|${snap.mounted ? 1 : 0}|${snap.outfitKey}|${snap.weaponSprite}|${snap.mountId}|${snap.lv}|${snap.companions?.length || 0}|${vis.showRealm ? 1 : 0}${vis.showSpiritRings ? 1 : 0}${vis.showAura ? 1 : 0}${vis.showLevel ? 1 : 0}|${snap.pkMode}|${snap.duelTargetId || ''}|${snap.inDungeon || ''}|${snap.inCelestial ? 1 : 0}|${snap.inHomestead ? 1 : 0}|${snap.inSect ? 1 : 0}`;
   if (sig === lastSentSig && (now - lastBroadcastAt) < IDLE_HEARTBEAT_POS_MS) return;
 
   lastSentSig = sig;

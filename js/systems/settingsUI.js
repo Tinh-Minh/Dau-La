@@ -3,6 +3,7 @@ import { getAppVersionInfo, checkForGameUpdate, promptInstallMobileApp } from '.
 import { getOtaStatus, checkAndApplyOtaUpdate, getUiScale, applyUiScale, toggleAppFullscreen } from '../core/otaUpdater.js';
 import { getCloudStatus } from '../services/supabaseCloud.js';
 import { getSmartSaveStatus, saveNowMilestone } from '../core/smartSaveManager.js';
+import { normalizeVisibilityPrefs, areAllVisibilityHidden } from '../render/cultivationAuraSystem.js';
 import { escapeHtml } from '../core/sanitize.js';
 import { openPage, closeAllPages, getCharacterNavTabs, handleCharacterNavTab, isMobilePopupViewport } from '../core/uiManager.js';
 import { openPersonalHubPage } from '../core/personalHubShell.js';
@@ -40,6 +41,9 @@ export function openSettingsUI(G) {
     const ver = ota.version || appV.version;
     const cs = getCloudStatus();
     const ss = getSmartSaveStatus();
+    const vis = normalizeVisibilityPrefs(G.P.visibilityPrefs);
+    G.P.visibilityPrefs = vis;
+    const allHidden = areAllVisibilityHidden(vis);
     const rowsHtml = KEYBINDING_ROWS.map((r) => `
       <tr>
         <td style="width:42%"><span class="ui-kbd">${r.keys}</span></td>
@@ -50,26 +54,31 @@ export function openSettingsUI(G) {
     const bodyHtml = isMob ? `
       <div class="mob-settings-grid">
         <div class="mob-setting-card">
-          <div class="mob-setting-card-head">🎮 Chế Độ Điều Khiển</div>
-          <div class="mob-setting-card-sub">${G.controlMode === 'pc' ? 'PC (Chuột & Phím)' : 'Mobile (Joystick & Kéo chiêu)'}</div>
-          <div class="mob-setting-card-act">
-            <button type="button" class="ui-btn ui-btn-gold ui-btn-sm" id="setToggleCtrl" style="flex:1">${G.controlMode === 'pc' ? '🖥 PC' : '📱 Mobile'}</button>
+          <div class="mob-setting-card-head">🎮 Điều Khiển &amp; 🔊 Âm Thanh</div>
+          <div class="mob-setting-card-act" style="margin-top:auto">
+            <button type="button" class="ui-btn ui-btn-gold ui-btn-xs" id="setToggleCtrl" style="flex:1">${G.controlMode === 'pc' ? '🖥 PC' : '📱 Mobile'}</button>
+            <button type="button" class="ui-btn ui-btn-sec ui-btn-xs" id="setToggleMute" style="flex:1">${isMuted ? '🔇 Tắt' : '🔊 Bật'}</button>
           </div>
         </div>
 
-        <div class="mob-setting-card">
-          <div class="mob-setting-card-head">🔊 Âm Thanh &amp; Hiệu Ứng</div>
-          <div class="mob-setting-card-sub">${isMuted ? 'Đang tắt tiếng' : 'Đang bật âm thanh'}</div>
-          <div class="mob-setting-card-act">
-            <button type="button" class="ui-btn ui-btn-sec ui-btn-sm" id="setToggleMute" style="flex:1">${isMuted ? '🔇 Đang tắt' : '🔊 Đang bật'}</button>
+        <div class="mob-setting-card" style="grid-column:span 1">
+          <div class="mob-setting-card-head" style="display:flex;justify-content:space-between;align-items:center">
+            <span>✨ Ẩn Thực Lực</span>
+            <button type="button" class="ui-btn ui-btn-xs ${allHidden ? 'ui-btn-gold' : 'ui-btn-sec'}" id="setVisMasterBtn" style="padding:1px 6px;height:20px;font-size:9.5px">${allHidden ? 'Hiện Hết' : 'Ẩn Hết'}</button>
+          </div>
+          <div class="mob-setting-card-act" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;margin-top:auto">
+            <button type="button" class="ui-btn ui-btn-xs ${vis.showRealm ? 'ui-btn-gold' : 'ui-btn-sec'}" data-vis-key="showRealm" style="height:21px;font-size:9.5px;padding:0 3px">${vis.showRealm ? '✓' : '✕'} Tu Vi</button>
+            <button type="button" class="ui-btn ui-btn-xs ${vis.showSpiritRings ? 'ui-btn-gold' : 'ui-btn-sec'}" data-vis-key="showSpiritRings" style="height:21px;font-size:9.5px;padding:0 3px">${vis.showSpiritRings ? '✓' : '✕'} Hồn Hoàn</button>
+            <button type="button" class="ui-btn ui-btn-xs ${vis.showAura ? 'ui-btn-gold' : 'ui-btn-sec'}" data-vis-key="showAura" style="height:21px;font-size:9.5px;padding:0 3px">${vis.showAura ? '✓' : '✕'} Hào Quang</button>
+            <button type="button" class="ui-btn ui-btn-xs ${vis.showLevel ? 'ui-btn-gold' : 'ui-btn-sec'}" data-vis-key="showLevel" style="height:21px;font-size:9.5px;padding:0 3px">${vis.showLevel ? '✓' : '✕'} Level</button>
           </div>
         </div>
 
         <div class="mob-setting-card">
           <div class="mob-setting-card-head">🔍 Tỷ Lệ UI &amp; Toàn Màn Hình</div>
           <div class="mob-setting-card-act" style="margin-top:auto">
-            <input type="range" id="setUiScaleRange" min="85" max="115" step="5" value="${Math.round(getUiScale() * 100)}" aria-label="Tỷ lệ giao diện" style="flex:1;min-width:60px;accent-color:#8A4B0E;cursor:pointer">
-            <span id="setUiScaleVal" style="font-weight:800;font-size:11px;min-width:34px;color:#1D1409">${Math.round(getUiScale() * 100)}%</span>
+            <input type="range" id="setUiScaleRange" min="85" max="115" step="5" value="${Math.round(getUiScale() * 100)}" aria-label="Tỷ lệ giao diện" style="flex:1;min-width:50px;accent-color:#8A4B0E;cursor:pointer">
+            <span id="setUiScaleVal" style="font-weight:800;font-size:10.5px;min-width:32px;color:#1D1409">${Math.round(getUiScale() * 100)}%</span>
             <button type="button" class="ui-btn ui-btn-sec ui-btn-xs" id="setFullscreenBtn">🖥️ Full</button>
           </div>
         </div>
@@ -87,7 +96,7 @@ export function openSettingsUI(G) {
           <div class="mob-setting-card-head">☁️ Máy Chủ Trực Tuyến</div>
           <div class="mob-setting-card-sub">${ss.syncStatus === 'disconnected' ? '🔴 Mất kết nối' : `🟢 Đã kết nối · #${ss.saveRevision} · Tự lưu ngầm`}</div>
           <div class="mob-setting-card-act">
-            <span class="ui-page-pill active" style="width:auto;padding:2px 8px;height:24px;font-size:10.5px;display:inline-flex;align-items:center">${escapeHtml(ss.label)}</span>
+            <span class="ui-page-pill active" style="width:auto;padding:2px 8px;height:22px;font-size:10px;display:inline-flex;align-items:center">${escapeHtml(ss.label)}</span>
           </div>
         </div>
 
@@ -105,6 +114,22 @@ export function openSettingsUI(G) {
         <section class="ui-panel">
           <div class="ui-panel-title">⚙️ Tùy Chỉnh & Hệ Thống</div>
           <div class="ui-scroll" style="display:flex;flex-direction:column;gap:10px">
+            <div class="ui-city-item" style="flex-direction:column;align-items:stretch;gap:8px;background:#FFFDF4;border:1.5px solid #C89B4B">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+                <div>
+                  <div class="ui-city-name">✨ Hiển Thị &amp; Ẩn Thực Lực (Đồng Bộ Multiplayer &amp; Cloud)</div>
+                  <div class="ui-city-sub">Ẩn Tu Vi, Hồn Hoàn, Hào Quang Bản Năng Vô Cực hoặc Level khỏi cả góc nhìn của người chơi khác</div>
+                </div>
+                <button type="button" class="ui-btn ${allHidden ? 'ui-btn-gold' : 'ui-btn-sec'} ui-btn-sm" id="setVisMasterBtn">${allHidden ? '👁 Hiện Toàn Bộ' : '🙈 Ẩn Toàn Bộ Tu Vi & Hào Quang'}</button>
+              </div>
+              <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px">
+                <button type="button" class="ui-btn ui-btn-sm ${vis.showRealm ? 'ui-btn-gold' : 'ui-btn-sec'}" data-vis-key="showRealm">${vis.showRealm ? '✅' : '⬜'} Hiển thị Tu Vi (Cảnh Giới)</button>
+                <button type="button" class="ui-btn ui-btn-sm ${vis.showSpiritRings ? 'ui-btn-gold' : 'ui-btn-sec'}" data-vis-key="showSpiritRings">${vis.showSpiritRings ? '✅' : '⬜'} Hiển thị Linh Khí / Hồn Hoàn</button>
+                <button type="button" class="ui-btn ui-btn-sm ${vis.showAura ? 'ui-btn-gold' : 'ui-btn-sec'}" data-vis-key="showAura">${vis.showAura ? '✅' : '⬜'} Hiển thị Hào Quang Linh Khí</button>
+                <button type="button" class="ui-btn ui-btn-sm ${vis.showLevel ? 'ui-btn-gold' : 'ui-btn-sec'}" data-vis-key="showLevel">${vis.showLevel ? '✅' : '⬜'} Hiển thị Level Nhân Vật</button>
+              </div>
+            </div>
+
             <div class="ui-city-item">
               <div class="ui-city-info">
                 <div class="ui-city-name">Chế độ điều khiển</div>
@@ -205,6 +230,33 @@ export function openSettingsUI(G) {
       reopen: () => openSettingsUI(G),
       onMount: (pageEl) => {
         const msgEl = pageEl.querySelector('#setStatusMsg');
+        const applyVisibilityUpdate = (nextPrefs, note) => {
+          G.P.visibilityPrefs = normalizeVisibilityPrefs(nextPrefs);
+          G.broadcastAppearanceUpdate?.();
+          G.scheduleDebouncedSave?.('visibility_prefs', 800);
+          if (msgEl && note) msgEl.textContent = note;
+          render();
+        };
+        const visMasterBtn = pageEl.querySelector('#setVisMasterBtn');
+        if (visMasterBtn) {
+          visMasterBtn.onclick = () => {
+            audio.playUI();
+            const showNext = areAllVisibilityHidden(G.P.visibilityPrefs);
+            applyVisibilityUpdate(
+              { showRealm: showNext, showSpiritRings: showNext, showAura: showNext, showLevel: showNext },
+              showNext ? '✓ Đã bật hiển thị toàn bộ Tu Vi, Hồn Hoàn, Hào Quang & Level.' : '🙈 Đã ẩn toàn bộ Tu Vi, Hồn Hoàn, Hào Quang & Level (đồng bộ sang người chơi khác).'
+            );
+          };
+        }
+        pageEl.querySelectorAll('[data-vis-key]').forEach((btn) => {
+          btn.onclick = () => {
+            audio.playUI();
+            const key = btn.dataset.visKey;
+            const cur = normalizeVisibilityPrefs(G.P.visibilityPrefs);
+            cur[key] = !cur[key];
+            applyVisibilityUpdate(cur, '✓ Đã cập nhật hiển thị & đồng bộ lên Cloud.');
+          };
+        });
         const ctrlBtn = pageEl.querySelector('#setToggleCtrl');
         if (ctrlBtn) {
           ctrlBtn.onclick = () => {
