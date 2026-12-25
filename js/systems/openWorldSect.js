@@ -95,6 +95,20 @@ export const SECT_WALL_THICKNESS = 32;
 export const SECT_SHIELD_MS = 15 * 60 * 1000;   // 15-min newbie shield
 export const SECT_CREATION_GRACE_MS = 22_000;   // >= 20s anti-vanish protection after claiming!
 
+// 5-Level 2.5D Concrete/Stone Terraced Elevation Architecture (Elevation 0 -> 4):
+//   Elevation 0: Natural ground outside Main Gate (0px)
+//   Elevation 1: Tier 1 Sơn Môn concrete/stone platform (+56px vertical retaining wall)
+//   Elevation 2: Tier 2 Đệ Tử Viện & 6+ Production Facilities (+64px vertical retaining wall)
+//   Elevation 3: Tier 3 Trưởng Lão Viện, Tàng Kinh Các & Chấp Pháp Đường (+72px vertical retaining wall)
+//   Elevation 4: Tier 4 Đại Điện Chưởng Môn Imperial Terrace (+88px vertical retaining wall)
+export const SECT_TIER_ELEVATIONS = [
+  { elevation: 0, tier: 0, name: 'Tầng Trệt', stepHeight: 0, cumHeight: 0 },
+  { elevation: 1, tier: 1, name: 'Sơn Môn', stepHeight: 56, cumHeight: 56 },
+  { elevation: 2, tier: 2, name: 'Đệ Tử Viện', stepHeight: 64, cumHeight: 120 },
+  { elevation: 3, tier: 3, name: 'Trưởng Lão Viện', stepHeight: 72, cumHeight: 192 },
+  { elevation: 4, tier: 4, name: 'Đại Điện Chưởng Môn', stepHeight: 88, cumHeight: 280 },
+];
+
 export const SECT_ROLE_LABELS = {
   leader: 'Tông Chủ (Chưởng Môn)',
   elder: 'Sư Phụ / Trưởng Lão',
@@ -333,6 +347,72 @@ export function getSectGateCoords(sect) {
   };
 }
 
+/**
+ * Computes exact 2.5D elevation (`0..4`, smoothly interpolated on staircases!),
+ * cumulative terrace height (`0..280px`), and visual climb lift for any (x, y) point.
+ */
+export function getSectElevationAt(x, y, sectsList = null) {
+  const list = Array.isArray(sectsList) ? sectsList : [..._sectsById.values()];
+  for (const sect of list) {
+    const z = getSectTierZones(sect);
+    const b = z.bounds;
+    const h1 = SECT_TIER_ELEVATIONS[1].stepHeight; // 56
+    const h2 = SECT_TIER_ELEVATIONS[2].stepHeight; // 64
+    const h3 = SECT_TIER_ELEVATIONS[3].stepHeight; // 72
+    const h4 = SECT_TIER_ELEVATIONS[4].stepHeight; // 88
+
+    if (x < b.left - 24 || x > b.right + 24 || y < b.top - 24 || y > b.bottom + h1 + 24) continue;
+
+    const onStairX = Math.abs(x - b.cx) <= SECT_STAIRS_HALF_WIDTH + 10;
+
+    // Outside South entry stairs (Elevation 0 -> 1)
+    if (y > b.bottom && y <= b.bottom + h1) {
+      if (onStairX) {
+        const u = Math.max(0, Math.min(1, (b.bottom + h1 - y) / h1));
+        return { elevation: u, heightPx: u * h1, visualLiftPx: Math.round(u * 14), onStairs: true, tier: u >= 0.5 ? 1 : 0, sect };
+      }
+      return { elevation: 0, heightPx: 0, visualLiftPx: 0, onStairs: false, tier: 0, sect };
+    }
+    if (y > b.bottom + h1) {
+      return { elevation: 0, heightPx: 0, visualLiftPx: 0, onStairs: false, tier: 0, sect: null };
+    }
+    if (x < b.left || x > b.right || y < b.top) {
+      return { elevation: 0, heightPx: 0, visualLiftPx: 0, onStairs: false, tier: 0, sect: null };
+    }
+
+    // Staircase Tier 1 -> Tier 2 (yWall12 .. yWall12 + h2)
+    if (y >= z.yWall12 && y <= z.yWall12 + h2 && onStairX) {
+      const u = Math.max(0, Math.min(1, (z.yWall12 + h2 - y) / h2));
+      return { elevation: 1 + u, heightPx: 56 + u * h2, visualLiftPx: Math.round(6 + u * 16), onStairs: true, tier: u >= 0.5 ? 2 : 1, sect };
+    }
+    // Tier 1 plateau
+    if (y > z.yWall12) {
+      return { elevation: 1, heightPx: 56, visualLiftPx: 6, onStairs: false, tier: 1, sect };
+    }
+    // Staircase Tier 2 -> Tier 3 (yWall23 .. yWall23 + h3)
+    if (y >= z.yWall23 && y <= z.yWall23 + h3 && onStairX) {
+      const u = Math.max(0, Math.min(1, (z.yWall23 + h3 - y) / h3));
+      return { elevation: 2 + u, heightPx: 120 + u * h3, visualLiftPx: Math.round(12 + u * 16), onStairs: true, tier: u >= 0.5 ? 3 : 2, sect };
+    }
+    // Tier 2 plateau
+    if (y > z.yWall23) {
+      return { elevation: 2, heightPx: 120, visualLiftPx: 12, onStairs: false, tier: 2, sect };
+    }
+    // Staircase Tier 3 -> Tier 4 (yWall34 .. yWall34 + h4)
+    if (y >= z.yWall34 && y <= z.yWall34 + h4 && onStairX) {
+      const u = Math.max(0, Math.min(1, (z.yWall34 + h4 - y) / h4));
+      return { elevation: 3 + u, heightPx: 192 + u * h4, visualLiftPx: Math.round(18 + u * 18), onStairs: true, tier: u >= 0.5 ? 4 : 3, sect };
+    }
+    // Tier 3 plateau
+    if (y > z.yWall34) {
+      return { elevation: 3, heightPx: 192, visualLiftPx: 18, onStairs: false, tier: 3, sect };
+    }
+    // Tier 4 summit plateau (Đại Điện Chưởng Môn!)
+    return { elevation: 4, heightPx: 280, visualLiftPx: 24, onStairs: false, tier: 4, sect };
+  }
+  return { elevation: 0, heightPx: 0, visualLiftPx: 0, onStairs: false, tier: 0, sect: null };
+}
+
 export function getSectFlagCoords(sect) {
   return getSectTierZones(sect).flagAltar;
 }
@@ -569,29 +649,57 @@ export function enforceOpenWorldSectBarrier(G, prevX, prevY, entity = null) {
       }
     }
 
-    // --- B. INTERNAL TIER DIVIDER WALLS & ROLE-BASED ACCESS (Tier 2->3 & Tier 3->4) ---
+    // --- B. ALL 3 INTERNAL CONCRETE/STONE RETAINING WALLS (T1<->T2, T2<->T3, T3<->T4) ---
+    // Walking / ground mounts CANNOT clip through vertical terrace retaining walls;
+    // MUST climb via the central stone staircase (or fly over with Khinh Công / Flying Mount when authorized)!
     if (nowInside && wasInside) {
-      const checkInternalDivider = (wallY, upperTierNum) => {
-        const crossedUp = prevY >= wallY && P.y < wallY;
-        const crossedDown = prevY < wallY && P.y >= wallY;
-        if (!crossedUp && !crossedDown) return false;
-
+      const isPlayerFlying = Boolean(P.khinhCongActive || (P.activeMountId && P.ridingMount && G?._isFlyingMount));
+      const checkInternalDivider = (wallY, stepH, upperTierNum, requiresRoleAuth) => {
+        const wallBottom = wallY + stepH;
         const onStairs = Math.abs(P.x - b.cx) <= SECT_STAIRS_HALF_WIDTH;
+
+        // Crossing across the solid retaining wall band [wallY .. wallBottom]
+        const wasBelow = prevY >= wallBottom;
+        const wasAbove = prevY < wallY;
+        const nowInsideWallBand = P.y >= wallY && P.y < wallBottom;
+        const crossedUp = prevY >= wallY && P.y < wallY;
+        const crossedDown = prevY < wallBottom && P.y >= wallBottom;
+        const enteredWallSideways = !onStairs && (nowInsideWallBand || (wasBelow && P.y < wallBottom) || (wasAbove && P.y >= wallY));
+
+        if (!enteredWallSideways && !crossedUp && !crossedDown) return false;
+
         if (!onStairs) {
-          // Solid internal stone courtyard divider wall -> must walk through central stone staircase!
-          P.y = crossedUp ? wallY + 6 : wallY - 6;
+          if (isPlayerFlying) {
+            // Flying mounts / Khinh Công can soar over internal retaining walls IF role/siege permits upper tier!
+            if (requiresRoleAuth && (crossedUp || (wasBelow && P.y < wallBottom))) {
+              const acc = canUserAccessSectTier(sect, selfId, upperTierNum);
+              if (!acc.allowed) {
+                P.y = wallBottom + 8;
+                blocked = true;
+                if (now - _lastBarrierToastAt > 2400) {
+                  _lastBarrierToastAt = now;
+                  audio.playUI?.();
+                  G.say?.(acc.reason, 4.0);
+                }
+                return true;
+              }
+            }
+            return false;
+          }
+          // Solid vertical concrete/stone retaining wall blocks ground walking 100%!
+          P.y = wasAbove ? (wallY - 6) : (wallBottom + 6);
           blocked = true;
           if (now - _lastBarrierToastAt > 2200) {
             _lastBarrierToastAt = now;
-            G.say?.('🪨 Hãy đi qua Bậc Thang Đá trung tâm để lên/xuống tầng Tông Môn!', 2.6);
+            G.say?.('🧱 Vách nền nâng tầng cao — hãy đi qua Cầu Thang Đá trung tâm hoặc dùng Khinh Công để lên tầng!', 2.8);
           }
           return true;
         }
 
-        if (crossedUp) {
+        if (requiresRoleAuth && (crossedUp || (wasBelow && P.y < wallY + stepH * 0.4))) {
           const acc = canUserAccessSectTier(sect, selfId, upperTierNum);
           if (!acc.allowed) {
-            P.y = wallY + 12;
+            P.y = wallBottom + 10;
             blocked = true;
             if (Array.isArray(G.FX)) {
               G.FX.push({ k: 'r', x: P.x, y: wallY, r: 46, c: '#fbbf24', life: 0.4, m: 0.4 });
@@ -607,12 +715,21 @@ export function enforceOpenWorldSectBarrier(G, prevX, prevY, entity = null) {
         return false;
       };
 
-      // Check Tier 2 -> Tier 3 (Trưởng Lão Viện) & Tier 3 -> Tier 4 (Đại Điện Chưởng Môn)
-      if (!checkInternalDivider(z.yWall23, 3)) {
-        checkInternalDivider(z.yWall34, 4);
+      // Check T1->T2 (+64px retaining wall), T2->T3 (+72px), and T3->T4 (+88px)
+      if (!checkInternalDivider(z.yWall12, SECT_TIER_ELEVATIONS[2].stepHeight, 2, false)) {
+        if (!checkInternalDivider(z.yWall23, SECT_TIER_ELEVATIONS[3].stepHeight, 3, true)) {
+          checkInternalDivider(z.yWall34, SECT_TIER_ELEVATIONS[4].stepHeight, 4, true);
+        }
       }
     }
   }
+
+  // Update real-time Player 2.5D Elevation & Stair Climbing Visual Lift!
+  const elev = getSectElevationAt(P.x, P.y);
+  P.zElevation = elev.elevation;
+  P.zHeightPx = elev.heightPx;
+  P.zVisualLiftPx = elev.visualLiftPx;
+  P.onSectStairs = elev.onStairs;
 
   return blocked;
 }
@@ -2292,6 +2409,219 @@ function drawCloudBelt(ctx, left, right, y, now, vLeft, vRight, vTop, vBottom, d
   ctx.restore();
 }
 
+/**
+ * Renders ONE complete 2.5D Concrete/Stone Elevated Retaining Terrace Face (`stepHeight` = 56/64/72/88px):
+ *   1) Deep drop shadow cast southward onto tier k-1
+ *   2) Thick vertical concrete/ashlar-stone retaining wall with block courses, structural buttresses, weathering & mossy base
+ *   3) Bright sunlit coping stone ledge separating horizontal deck above from vertical wall face
+ *   4) Carved stone balustrade / parapet running along both sides of the central staircase
+ *   5) Exact-height matching grand stone staircase with individual treads/risers, mid-landing (T3/T4),
+ *      sloping stone stringer handrails hugging the retaining wall, and ornate newel posts!
+ */
+function drawTerracedConcreteRetainingWall(ctx, left, right, cx, wallY, stepHeight, tierNum, stairHalfW, vLeft, vRight, vTop, vBottom, lockedWard = false) {
+  const wallBottom = wallY + stepHeight;
+  if (wallBottom + 60 < vTop || wallY - 40 > vBottom) return;
+
+  const segLeftEnd = cx - stairHalfW;
+  const segRightStart = cx + stairHalfW;
+  const drawSegments = [
+    [left, segLeftEnd],
+    [segRightStart, right],
+  ];
+
+  ctx.save();
+
+  // 1. DEEP DROP SHADOW cast southward onto lower terrace k-1
+  const shadowH = Math.round(stepHeight * 0.48 + 14);
+  const shGrad = ctx.createLinearGradient(0, wallBottom, 0, wallBottom + shadowH);
+  shGrad.addColorStop(0, 'rgba(14, 10, 5, 0.56)');
+  shGrad.addColorStop(0.55, 'rgba(14, 10, 5, 0.24)');
+  shGrad.addColorStop(1, 'rgba(14, 10, 5, 0)');
+  ctx.fillStyle = shGrad;
+  for (const [sx0, sx1] of drawSegments) {
+    const x0 = Math.max(sx0, vLeft - 60);
+    const x1 = Math.min(sx1, vRight + 60);
+    if (x1 > x0) ctx.fillRect(x0, wallBottom, x1 - x0, shadowH);
+  }
+
+  // 2. VERTICAL CONCRETE / ASHLAR-STONE RETAINING WALL (Exact thickness = stepHeight: 56/64/72/88px!)
+  const wallPalettes = {
+    1: ['#8c8475', '#676054', '#4a453c'], // T1 Cast concrete / weathered stone
+    2: ['#978e7c', '#6f6759', '#4f493e'], // T2 Reinforced dressed stone
+    3: ['#a79b83', '#7d725d', '#584f3f'], // T3 Elder granite masonry
+    4: ['#c0af88', '#8e7d58', '#625438'], // T4 Imperial golden-granite foundation
+  };
+  const pal = wallPalettes[tierNum] || wallPalettes[1];
+  const wallGrad = ctx.createLinearGradient(0, wallY, 0, wallBottom);
+  wallGrad.addColorStop(0, pal[0]);
+  wallGrad.addColorStop(0.52, pal[1]);
+  wallGrad.addColorStop(1, pal[2]);
+
+  for (const [sx0, sx1] of drawSegments) {
+    const x0 = Math.max(sx0, vLeft - 80);
+    const x1 = Math.min(sx1, vRight + 80);
+    if (x1 <= x0) continue;
+
+    // Base retaining concrete face
+    ctx.fillStyle = wallGrad;
+    ctx.fillRect(x0, wallY, x1 - x0, stepHeight);
+
+    // Horizontal ashlar masonry courses (every 14px) & staggered vertical block mortar joints
+    const courseH = 14;
+    const blockW = 46;
+    ctx.strokeStyle = 'rgba(32, 26, 18, 0.42)';
+    ctx.lineWidth = 1.2;
+    for (let cy = wallY + courseH; cy < wallBottom; cy += courseH) {
+      ctx.beginPath();
+      ctx.moveTo(x0, cy);
+      ctx.lineTo(x1, cy);
+      ctx.stroke();
+      const rowIdx = Math.floor((cy - wallY) / courseH);
+      const offset = (rowIdx % 2) * (blockW * 0.5);
+      const firstBx = Math.floor((x0 - left - offset) / blockW) * blockW + left + offset;
+      for (let bx = firstBx; bx <= x1; bx += blockW) {
+        if (bx <= x0 || bx >= x1) continue;
+        ctx.beginPath();
+        ctx.moveTo(bx, cy - courseH);
+        ctx.lineTo(bx, cy);
+        ctx.stroke();
+      }
+    }
+
+    // Structural concrete buttress pilasters spaced evenly every 140px
+    const pilPitch = 140;
+    const firstPil = Math.floor((x0 - left) / pilPitch) * pilPitch + left;
+    for (let px = firstPil; px <= x1; px += pilPitch) {
+      if (px < sx0 + 18 || px > sx1 - 18) continue;
+      // Pilaster side shadow
+      ctx.fillStyle = 'rgba(20, 15, 9, 0.34)';
+      ctx.fillRect(px + 9, wallY + 6, 7, stepHeight - 6);
+      // Raised concrete buttress body
+      ctx.fillStyle = pal[0];
+      ctx.fillRect(px - 8, wallY + 4, 17, stepHeight - 4);
+      // Sunlit left bevel
+      ctx.fillStyle = 'rgba(255, 248, 228, 0.34)';
+      ctx.fillRect(px - 8, wallY + 4, 3, stepHeight - 4);
+      // Base plinth foot
+      ctx.fillStyle = pal[2];
+      ctx.fillRect(px - 11, wallBottom - 8, 23, 8);
+    }
+
+    // Subtle rain weathering vertical streaks & damp green moss clinging to wall foot
+    const mossH = Math.min(14, Math.round(stepHeight * 0.20));
+    const mossGrad = ctx.createLinearGradient(0, wallBottom - mossH, 0, wallBottom);
+    mossGrad.addColorStop(0, 'rgba(54, 92, 46, 0)');
+    mossGrad.addColorStop(1, 'rgba(46, 84, 38, 0.54)');
+    ctx.fillStyle = mossGrad;
+    ctx.fillRect(x0, wallBottom - mossH, x1 - x0, mossH);
+
+    // 3. BRIGHT SUNLIT COPING LEDGE (10px thick top lip separating floor above from wall below!)
+    ctx.fillStyle = tierNum === 4 ? '#FFF3CC' : '#EAE1CC';
+    ctx.fillRect(x0, wallY - 5, x1 - x0, 6);
+    ctx.fillStyle = tierNum === 4 ? '#C9A85C' : '#B5A98E';
+    ctx.fillRect(x0, wallY + 1, x1 - x0, 5);
+    ctx.fillStyle = 'rgba(24, 18, 10, 0.52)';
+    ctx.fillRect(x0, wallY + 6, x1 - x0, 3);
+
+    // 4. CARVED STONE BALUSTRADE / LOW PARAPET along the upper edge (open ONLY at stairs!)
+    const railTopY = wallY - 17;
+    ctx.fillStyle = tierNum === 4 ? '#D6B972' : '#C8BDA4';
+    ctx.strokeStyle = '#4B3E2A';
+    ctx.lineWidth = 1.2;
+    ctx.fillRect(x0, railTopY, x1 - x0, 5);
+    ctx.strokeRect(x0, railTopY, x1 - x0, 5);
+    // Recessed balustrade shadow strip below handrail
+    ctx.fillStyle = 'rgba(42, 34, 22, 0.34)';
+    ctx.fillRect(x0, railTopY + 5, x1 - x0, 7);
+
+    // Balustrade stone posts every 52px
+    const postPitch = 52;
+    const firstPost = Math.floor((x0 - left) / postPitch) * postPitch + left;
+    for (let bx = firstPost; bx <= x1; bx += postPitch) {
+      if (bx < sx0 + 6 || bx > sx1 - 6) continue;
+      ctx.fillStyle = tierNum === 4 ? '#F5E4B0' : '#DED4BC';
+      ctx.fillRect(bx - 4, railTopY - 3, 8, 16);
+      ctx.strokeRect(bx - 4, railTopY - 3, 8, 16);
+    }
+  }
+
+  // 5. EXACT-HEIGHT MATCHING GRAND STONE STAIRCASE (height === stepHeight!)
+  if (cx + stairHalfW + 40 >= vLeft && cx - stairHalfW - 40 <= vRight) {
+    const stLeft = cx - stairHalfW;
+    const stW = stairHalfW * 2;
+    const stepCount = tierNum === 1 ? 7 : tierNum === 2 ? 8 : tierNum === 3 ? 9 : 11;
+    const hasMidLanding = tierNum >= 3;
+    const stepH = stepHeight / stepCount;
+
+    // Staircase base shadow onto lower courtyard
+    ctx.fillStyle = 'rgba(14, 10, 5, 0.42)';
+    ctx.fillRect(stLeft - 14, wallBottom, stW + 28, 14);
+
+    // Draw each carved granite tread + riser shadow from top (wallY) to bottom (wallBottom)
+    for (let i = 0; i < stepCount; i++) {
+      const sy = wallY + i * stepH;
+      const isLanding = hasMidLanding && i === Math.floor(stepCount / 2);
+      const bright = isLanding ? 14 : (i % 2 === 0 ? 6 : 0);
+      const baseR = (tierNum === 4 ? 236 : 214) + bright;
+      const baseG = (tierNum === 4 ? 220 : 204) + bright;
+      const baseB = (tierNum === 4 ? 176 : 182) + bright;
+      // Sunlit horizontal tread
+      ctx.fillStyle = `rgb(${Math.min(255, baseR)},${Math.min(255, baseG)},${Math.min(255, baseB)})`;
+      ctx.fillRect(stLeft, sy, stW, Math.max(2, stepH - 2.4));
+      // Vertical riser shadow line for unmistakable 3D stair depth
+      ctx.fillStyle = tierNum === 4 ? '#8A6F38' : '#6A5F4D';
+      ctx.fillRect(stLeft, sy + Math.max(2, stepH - 2.4), stW, 2.4);
+      // Subtle center imperial carpet/runner inlay on Tier 3 & 4 grand stairs
+      if (tierNum >= 3) {
+        ctx.fillStyle = tierNum === 4 ? 'rgba(168, 36, 26, 0.42)' : 'rgba(180, 128, 36, 0.30)';
+        ctx.fillRect(cx - 28, sy, 56, Math.max(1.5, stepH - 2));
+      }
+    }
+
+    // Twin sloping concrete/stone stringer handrails hugging BOTH sides of the staircase
+    for (const side of [-1, 1]) {
+      const rx = side < 0 ? (stLeft - 14) : (cx + stairHalfW);
+      // Outer rail shadow
+      ctx.fillStyle = 'rgba(18, 13, 8, 0.42)';
+      ctx.fillRect(rx + (side < 0 ? -3 : 14), wallY - 8, 4, stepHeight + 12);
+      // Sloping carved stone balustrade ramp
+      const rg = ctx.createLinearGradient(0, wallY - 12, 0, wallBottom + 4);
+      rg.addColorStop(0, tierNum === 4 ? '#FFF0C2' : '#E5DCC6');
+      rg.addColorStop(1, tierNum === 4 ? '#A88946' : '#8C816C');
+      ctx.fillStyle = rg;
+      ctx.fillRect(rx, wallY - 10, 14, stepHeight + 12);
+      ctx.strokeStyle = '#4B3E2A';
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(rx, wallY - 10, 14, stepHeight + 12);
+
+      // Ornate top & bottom stone newel posts
+      for (const py of [wallY - 16, wallBottom - 6]) {
+        ctx.fillStyle = tierNum === 4 ? '#F5D67B' : '#EAE0C8';
+        ctx.fillRect(rx - 2, py, 18, 14);
+        ctx.strokeRect(rx - 2, py, 18, 14);
+        ctx.fillStyle = tierNum === 4 ? '#B45309' : '#8C6D32';
+        ctx.beginPath();
+        ctx.arc(rx + 7, py + 7, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Optional golden ward line across locked stairs when Assembly closed in peace mode
+    if (lockedWard) {
+      ctx.strokeStyle = 'rgba(245, 158, 11, 0.85)';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      ctx.moveTo(stLeft, wallY + 4);
+      ctx.lineTo(stLeft + stW, wallY + 4);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
+
+  ctx.restore();
+}
+
 export function renderOpenWorldSects(ctx, G, vLeft, vRight, vTop, vBottom, now, renderQueue) {
   const nowMs = getSyncedWorldNowMs();
   const selfId = getSelfPlayerId(G);
@@ -2346,30 +2676,68 @@ export function renderOpenWorldSects(ctx, G, vLeft, vRight, vTop, vBottom, now, 
     const gate = z.gate;
     const flag = z.flagAltar;
 
-    // 1. Layered Warm Golden-Stone Terraced Courtyard Ground (4 escalating shades South -> North!)
+    // 1. SOLID 2.5D CONCRETE / GRANITE TERRACED COURTYARD DECKS (4 Distinct Escalating Platforms!)
     ctx.save();
-    const tierFills = [
-      'rgba(210, 194, 158, 0.44)', // T1 Sơn Môn
-      'rgba(226, 210, 170, 0.50)', // T2 Đệ Tử Viện
-      'rgba(240, 224, 180, 0.56)', // T3 Trưởng Lão Viện
-      'rgba(255, 240, 192, 0.66)', // T4 Đại Điện Chưởng Môn (Imperial Gold)
+    const tierDeckFills = [
+      '#CFC7B0', // T1 Sơn Môn — Cast Concrete & Limestone Plaza (+56px above Ground)
+      '#DBD2B8', // T2 Đệ Tử Viện — Dressed Stone Terrace (+120px)
+      '#E6DCBF', // T3 Trưởng Lão Viện — Refined Granite Platform (+192px)
+      '#F3E6BE', // T4 Đại Điện Chưởng Môn — Imperial Golden Granite Summit (+280px)
+    ];
+    const tierTileStrokes = [
+      'rgba(104, 96, 78, 0.24)',
+      'rgba(116, 102, 76, 0.24)',
+      'rgba(132, 112, 68, 0.26)',
+      'rgba(168, 126, 44, 0.30)',
     ];
     z.tiers.forEach((t, idx) => {
-      if (t.bottom < vTop || t.top > vBottom) return;
-      ctx.fillStyle = tierFills[idx];
-      ctx.fillRect(t.left + 12, t.top, (t.right - t.left) - 24, t.bottom - t.top);
-      // Warm carved terrace stone edge border
-      ctx.strokeStyle = idx === 3 ? 'rgba(180, 128, 36, 0.72)' : 'rgba(150, 122, 72, 0.48)';
+      if (t.bottom + 100 < vTop || t.top - 40 > vBottom) return;
+      const x0 = Math.max(t.left + 8, vLeft - 120);
+      const x1 = Math.min(t.right - 8, vRight + 120);
+      const y0 = Math.max(t.top, vTop - 120);
+      const y1 = Math.min(t.bottom, vBottom + 120);
+      if (x1 <= x0 || y1 <= y0) return;
+
+      // Solid opaque paved concrete/stone slab surface (ZERO flat transparent smudge!)
+      ctx.fillStyle = tierDeckFills[idx];
+      ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+
+      // Subtle architectural concrete/granite slab grid (84x84px paved flagstones)
+      ctx.strokeStyle = tierTileStrokes[idx];
+      ctx.lineWidth = 1.2;
+      const tileStep = 84;
+      const gxStart = Math.floor((x0 - t.left) / tileStep) * tileStep + t.left;
+      const gyStart = Math.floor((y0 - t.top) / tileStep) * tileStep + t.top;
+      ctx.beginPath();
+      for (let gx = gxStart; gx <= x1; gx += tileStep) {
+        ctx.moveTo(gx, y0);
+        ctx.lineTo(gx, y1);
+      }
+      for (let gy = gyStart; gy <= y1; gy += tileStep) {
+        ctx.moveTo(x0, gy);
+        ctx.lineTo(x1, gy);
+      }
+      ctx.stroke();
+
+      // Side terrace concrete edge bevels (East & West perimeter drop edges)
+      ctx.strokeStyle = idx === 3 ? '#B48024' : '#7E725A';
       ctx.lineWidth = 3;
-      ctx.strokeRect(t.left + 14, t.top + 2, (t.right - t.left) - 28, (t.bottom - t.top) - 4);
+      ctx.strokeRect(t.left + 10, t.top + 2, (t.right - t.left) - 20, (t.bottom - t.top) - 4);
     });
 
     // Grand Imperial Axial Processional Avenue (South Main Gate -> Tier 4 Master Palace!)
-    ctx.fillStyle = 'rgba(244, 232, 198, 0.72)';
-    ctx.fillRect(b.cx - 82, z.masterPalace.y + 40, 164, b.bottom - (z.masterPalace.y + 40));
-    ctx.strokeStyle = 'rgba(168, 128, 50, 0.55)';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(b.cx - 82, z.masterPalace.y + 40, 164, b.bottom - (z.masterPalace.y + 40));
+    ctx.fillStyle = 'rgba(250, 241, 214, 0.84)';
+    ctx.fillRect(b.cx - 86, z.masterPalace.y + 40, 172, b.bottom - (z.masterPalace.y + 40));
+    ctx.strokeStyle = 'rgba(168, 128, 50, 0.65)';
+    ctx.lineWidth = 2.2;
+    ctx.strokeRect(b.cx - 86, z.masterPalace.y + 40, 172, b.bottom - (z.masterPalace.y + 40));
+
+    // Render ALL 4 2.5D Concrete/Stone Terraced Retaining Walls + Coping Ledges + Balustrades + Exact-Height Staircases!
+    const peaceLocked = sect.gate_hp > 0 && !sect.assembly_open;
+    drawTerracedConcreteRetainingWall(ctx, b.left + 8, b.right - 8, b.cx, b.bottom, SECT_TIER_ELEVATIONS[1].stepHeight, 1, SECT_GATE_HALF_WIDTH, vLeft, vRight, vTop, vBottom, false);
+    drawTerracedConcreteRetainingWall(ctx, b.left + 8, b.right - 8, b.cx, z.yWall12, SECT_TIER_ELEVATIONS[2].stepHeight, 2, SECT_STAIRS_HALF_WIDTH, vLeft, vRight, vTop, vBottom, false);
+    drawTerracedConcreteRetainingWall(ctx, b.left + 8, b.right - 8, b.cx, z.yWall23, SECT_TIER_ELEVATIONS[3].stepHeight, 3, SECT_STAIRS_HALF_WIDTH, vLeft, vRight, vTop, vBottom, peaceLocked);
+    drawTerracedConcreteRetainingWall(ctx, b.left + 8, b.right - 8, b.cx, z.yWall34, SECT_TIER_ELEVATIONS[4].stepHeight, 4, SECT_STAIRS_HALF_WIDTH, vLeft, vRight, vTop, vBottom, peaceLocked);
 
     // Tier 2 Central Diễn Võ Trường (Wide Martial Sparring Arena!)
     const arenaY = z.tier2.cy + 40;
@@ -2546,17 +2914,8 @@ export function renderOpenWorldSects(ctx, G, vLeft, vRight, vTop, vBottom, now, 
       }
     }
 
-    // 4. Grand Stone Staircases connecting Tier 1->2, Tier 2->3, and Tier 3->4
-    for (const sy of [z.yWall12, z.yWall23, z.yWall34]) {
-      if (sy < vTop - 160 || sy > vBottom + 160 || b.cx < vLeft - 180 || b.cx > vRight + 180) continue;
-      const stairY = sy;
-      renderQueue.push({
-        y: stairY - 6,
-        draw: () => {
-          assets.drawSprite(ctx, 'sect_stone_stairs', b.cx, stairY, 210, 132, false);
-        },
-      });
-    }
+    // 4. Elevated Staircases are rendered cleanly inside `drawTerracedConcreteRetainingWall`
+    //    matching exact retaining-wall heights (56px / 64px / 72px / 88px) with zero sprite clipping!
 
     // 5. TIER 1 ARCHITECTURE: Grand Triple-Arch Mountain Gate (Sơn Môn), Flanking Watchtowers & Stele
     if (gate.y >= vTop - 200 && gate.y <= vBottom + 200 && gate.x >= vLeft - 260 && gate.x <= vRight + 260) {

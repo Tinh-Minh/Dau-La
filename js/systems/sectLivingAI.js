@@ -713,6 +713,19 @@ export function updateSectLivingAI(G, dt, sectsList, isMemberFn) {
         npc.state = 'working';
       }
 
+      // Update real-time 2.5D terrace elevation on every Sect NPC (matches Tier 1..4 staircases!)
+      const yW12 = Math.round(b.cy + b.halfH * 0.60);
+      const yW23 = Math.round(b.cy - b.halfH * 0.24);
+      const yW34 = Math.round(b.cy - b.halfH * 0.64);
+      const onStX = Math.abs(npc.x - b.cx) <= 125;
+      if (npc.y < yW34) { npc.zElevation = 4; npc.onSectStairs = false; npc.zVisualLiftPx = 24; }
+      else if (npc.y <= yW34 + 88 && onStX) { const u = (yW34 + 88 - npc.y) / 88; npc.zElevation = 3 + u; npc.onSectStairs = true; npc.zVisualLiftPx = Math.round(18 + u * 18); }
+      else if (npc.y < yW23) { npc.zElevation = 3; npc.onSectStairs = false; npc.zVisualLiftPx = 18; }
+      else if (npc.y <= yW23 + 72 && onStX) { const u = (yW23 + 72 - npc.y) / 72; npc.zElevation = 2 + u; npc.onSectStairs = true; npc.zVisualLiftPx = Math.round(12 + u * 16); }
+      else if (npc.y < yW12) { npc.zElevation = 2; npc.onSectStairs = false; npc.zVisualLiftPx = 12; }
+      else if (npc.y <= yW12 + 64 && onStX) { const u = (yW12 + 64 - npc.y) / 64; npc.zElevation = 1 + u; npc.onSectStairs = true; npc.zVisualLiftPx = Math.round(6 + u * 16); }
+      else { npc.zElevation = 1; npc.onSectStairs = false; npc.zVisualLiftPx = 6; }
+
       // Periodic ambient speech bubble
       npc.speechCooldown = Math.max(0, sNum(npc.speechCooldown, 5) - safeDt);
       if (npc.speechCooldown <= 0) {

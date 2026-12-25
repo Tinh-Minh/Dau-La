@@ -30,8 +30,9 @@ import {
   ASCENSION_ALTAR,
   getRegionAt,
 } from '../config/worldData.js';
-import { drawOrganicRoadInChunk, drawDetailedRiverBridge } from '../world/roadAndBridgeSystem.js';
-import { drawNaturalRiverInChunk, drawLiveWaterfallsAndRiverLife } from '../world/mountainAndWaterSystem.js';
+import { drawMergedRoadsMultiPassInChunk, drawDetailedRiverBridge } from '../world/roadAndBridgeSystem.js';
+import { drawNaturalRiverInChunk } from '../world/mountainAndWaterSystem.js';
+import { renderContinuousWaterSystems, drawContinuousWaterfall, isBoxInViewport } from './waterAnimationSystem.js';
 import { drawAmbientWorldLife } from '../world/dioramaClusters.js';
 import { drawWorldClimateEffects, drawScreenClimateOverlay } from '../systems/biomeWeather.js';
 import { renderOpenWorldSects } from '../systems/openWorldSect.js';
@@ -50,7 +51,7 @@ import { drawAnimatedMount } from '../systems/mountAnimator.js';
 import { getWeaponAuraProfile } from '../systems/forging.js';
 import { guardMax } from '../entities/player.js';
 import { drawFX, drawPlayerSpiritRings, drawGroundRing, drawRootedVines } from './vfx.js';
-import { drawHUD } from './hud.js';
+import { drawHUD, getMobileHudSafeZone } from './hud.js';
 
 const CHUNK_SIZE = 512;
 const TILE_SIZE = 128;
@@ -361,10 +362,8 @@ function getChunk(cx, cy) {
 
     const roadImg = assets.getImage('tile_road_cobble');
     const roadPattern = roadImg ? g.createPattern(roadImg, 'repeat') : null;
-    for (const rd of ROADS) {
-      if (rd.regionId !== r.id) continue;
-      drawOrganicRoadInChunk(g, rd, wx, wy, CHUNK_SIZE, roadPattern);
-    }
+    const regionRoads = ROADS.filter((rd) => rd.regionId === r.id);
+    drawMergedRoadsMultiPassInChunk(g, regionRoads, wx, wy, CHUNK_SIZE, roadPattern);
 
     const ct = r.cityRect;
     if (ct.x + ct.w > wx && ct.x < wx + CHUNK_SIZE && ct.y + ct.h > wy && ct.y < wy + CHUNK_SIZE) {
@@ -1302,9 +1301,9 @@ export function renderWorld(ctx, G, VW, VH, now) {
 
     if (!panoramic) {
       const bridgeLanternAlpha = getWorldClockInfo(G.worldClock).lanternAlpha || 0;
-      drawLiveWaterfallsAndRiverLife(
+      renderContinuousWaterSystems(
         ctx,
-        { rivers: RIVERS, waterfalls: WATERFALLS, mountainRanges: MOUNTAIN_RANGES },
+        { rivers: RIVERS, waterfalls: [], mountainRanges: MOUNTAIN_RANGES },
         vLeft, vRight, vTop, vBottom, now
       );
       for (let bi = 0; bi < (RIVER_BRIDGES || []).length; bi++) {
@@ -1421,6 +1420,18 @@ export function renderWorld(ctx, G, VW, VH, now) {
 
       // Grand Lôi Đài Tỉ Thí & Live Spectator Fighters
       renderArenaStageAndFighters(ctx, G, vLeft, vRight, vTop, vBottom, now);
+
+      // Enqueue continuous dual-layer animated Waterfalls into Y-sort right ON TOP of Ban Gioc cliff faces!
+      if (Array.isArray(WATERFALLS)) {
+        for (let wi = 0; wi < WATERFALLS.length; wi++) {
+          const wf = WATERFALLS[wi];
+          if (!isBoxInViewport(wf.x - 220, wf.x + 220, (wf.topY || wf.y) - 140, wf.y + 220, vLeft, vRight, vTop, vBottom, 80)) continue;
+          renderQueue.push({
+            y: wf.y + 8,
+            draw: () => drawContinuousWaterfall(ctx, wf, now),
+          });
+        }
+      }
 
       // Upgrade 2: Open-World Sect Territories (Perimeter Walls, Main Gate, Buildings, Flag & 5-Min Siege Ring)
       renderOpenWorldSects(ctx, G, vLeft, vRight, vTop, vBottom, now, renderQueue);
@@ -1864,7 +1875,8 @@ export function renderWorld(ctx, G, VW, VH, now) {
         extraRot = Math.sin(prog * Math.PI * 2) * 0.14;
       }
     }
-    const pFeetY = P.y + 22;
+    const stairLift = (!isFlying && Number.isFinite(P.zVisualLiftPx) && P.onSectStairs) ? Math.min(18, Math.round((P.zVisualLiftPx % 16) * 0.65)) : 0;
+    const pFeetY = P.y + 22 - stairLift;
 
     renderQueue.push({
       // Flying mounts soar cleanly above trees, rocks & props!
@@ -2290,10 +2302,11 @@ export function renderWorld(ctx, G, VW, VH, now) {
   if (portalBanner) {
     ctx.save();
     const isMob = G.controlMode === 'mobile';
-    const bw = Math.min(VW - 28, isMob ? 460 : 680);
+    const safeMob = isMob ? getMobileHudSafeZone(VW, VH, G) : null;
+    const bw = isMob ? Math.max(180, Math.min(356, safeMob.safeWidth)) : Math.min(680, VW - 28);
     const bh = isMob ? 30 : 34;
-    const bx = Math.round((VW - bw) / 2);
-    const by = isMob ? 48 : 54;
+    const bx = isMob ? Math.round(safeMob.safeLeft + (safeMob.safeWidth - bw) / 2) : Math.round((VW - bw) / 2);
+    const by = isMob ? 8 : 54;
     const closeSize = isMob ? 22 : 24;
     const cx = bx + bw - closeSize - 6;
     const cy = by + Math.round((bh - closeSize) / 2);
