@@ -6,6 +6,10 @@
    ============================================================================ */
 
 .ui-page.jx-hub-page {
+  width: var(--hub-w, clamp(920px, 78vw, 1180px)) !important;
+  height: var(--hub-h, clamp(580px, 82vh, 720px)) !important;
+  max-width: var(--popup-max-w, calc(95vw / var(--ui-scale, 1))) !important;
+  max-height: var(--popup-max-h, calc(92dvh / var(--ui-scale, 1))) !important;
   padding: 0 !important;
   overflow: hidden !important;
   display: flex !important;
@@ -13,6 +17,11 @@
   background-color: #FFF9D2 !important;
   background-image: linear-gradient(135deg, #FFFCE0 0%, #FFF7BC 44%, #FEF1A0 78%, #FFFBE2 100%) !important;
   color: #2C1F14 !important;
+}
+
+.ui-page.jx-hub-page .jx-inv-header {
+  flex: 0 0 var(--hub-header-h, 44px);
+  height: var(--hub-header-h, 44px);
 }
 
 .ui-page.jx-hub-page > .ui-header {
@@ -45,7 +54,7 @@ body:not(.is-mobile) .ui-page.jx-hub-page > .ui-footer {
   flex: 1 1 auto;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 62px;
+  grid-template-columns: minmax(0, 1fr) var(--hub-rail-w, 78px);
   gap: 8px;
   padding: 8px 6px 8px 8px;
   overflow: hidden;
@@ -61,10 +70,10 @@ body:not(.is-mobile) .ui-page.jx-hub-page > .ui-footer {
   overflow: hidden;
 }
 
-/* Inventory 2-column split inside .jx-hub-content */
+/* Inventory 2-column split inside .jx-hub-content (~48% Paper-Doll | ~52% 5-Col Bag) */
 .jx-hub-content.jx-inv-split {
   display: grid;
-  grid-template-columns: minmax(0, 51fr) minmax(0, 49fr);
+  grid-template-columns: minmax(0, 48fr) minmax(0, 52fr);
   gap: 8px;
 }
 
@@ -287,12 +296,19 @@ body:not(.is-mobile) .ui-page.jx-hub-page > .ui-footer {
    Zero overflow · Zero nested scroll · 7-Tab Rail fits cleanly inside 320px H!
    ============================================================================ */
 @media (max-height: 520px), (max-width: 960px) {
+  .ui-page.jx-hub-page {
+    width: min(96vw, calc(100vw - var(--safe-left, 0px) - var(--safe-right, 0px) - 8px)) !important;
+    height: min(94dvh, calc(100dvh - var(--safe-top, 0px) - var(--safe-bottom, 0px) - 8px)) !important;
+    max-width: 96vw !important;
+    max-height: 94dvh !important;
+  }
+
   .ui-page.jx-hub-page > .ui-footer {
     display: none !important;
   }
 
   .jx-hub-main {
-    grid-template-columns: minmax(0, 1fr) 50px;
+    grid-template-columns: minmax(0, 1fr) var(--hub-rail-w, 52px);
     gap: 5px;
     padding: 5px;
   }

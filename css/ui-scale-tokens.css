@@ -1,0 +1,194 @@
+/* ============================================================================
+   ĐẤU TU ĐẠI LỤC — UNIFIED RESPONSIVE UI SCALE TOKENS (css/ui-scale-tokens.css)
+   Single Source of Truth for Safe Area, Typography, HUD Corridors & Popups
+   Devices:
+     - Mobile Compact Landscape : <= 380px H or <= 700px W (667x375, 800x360)
+     - Mobile Standard Landscape: <= 960px W or (<= 520px H & coarse) (844x390, 915x412)
+     - Tablet Landscape         : 961px .. 1199px (1024x768)
+     - Desktop HD & Full HD     : >= 1200px (1280x720, 1920x1080)
+   100% compatible with --ui-scale (0.85 .. 1.15) & Zero-Flash architecture.
+   ============================================================================ */
+
+:root {
+  /* 1. Safe Area Insets (Notch / Cutout / Home Indicator) */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+
+  /* Backward-compatible aliases */
+  --sa-top: var(--safe-top);
+  --sa-right: var(--safe-right);
+  --sa-bottom: var(--safe-bottom);
+  --sa-left: var(--safe-left);
+
+  /* User-configurable UI Scale (85% - 115%) */
+  --ui-scale: 1;
+
+  /* 2. Typography Scale (Desktop HD & Full HD baseline — WCAG AAA readable) */
+  --ui-font-xs: clamp(10.5px, 0.78vw, 12px);
+  --ui-font-sm: clamp(11.5px, 0.88vw, 13px);
+  --ui-font-md: clamp(13px, 0.98vw, 14.5px);
+  --ui-font-lg: clamp(15px, 1.15vw, 17px);
+  --ui-font-title: clamp(16px, 1.35vw, 20px);
+
+  /* 3. HUD Corridor & Spacing Tokens (Desktop HD & FHD) */
+  --hud-edge-gap: clamp(10px, 1.1vw, 16px);
+  --hud-left-w: 358px;
+  --hud-right-w: 210px;
+  --hud-top-bar-h: 44px;
+  --hud-mm-size: clamp(112px, 14dvh, 136px);
+
+  /* Mobile touch controls baseline (overridden in mobile breakpoints) */
+  --mm-size: clamp(72px, 18dvh, 96px);
+  --joy-zone-size: clamp(108px, 28dvh, 136px);
+  --joy-base-size: clamp(76px, 21dvh, 96px);
+  --joy-knob-size: clamp(32px, 8.6dvh, 40px);
+  --atk-size: clamp(54px, 14.2dvh, 70px);
+  --sk-size: clamp(36px, 9.6dvh, 45px);
+  --sub-size: clamp(34px, 8.8dvh, 42px);
+
+  /* 4. Standard Popup & PersonalHubShell Frame Tokens (Desktop >= 1200px) */
+  --popup-w: clamp(920px, 82vw, 1260px);
+  --popup-h: clamp(560px, 84vh, 780px);
+  --popup-max-w: calc(95vw / var(--ui-scale, 1));
+  --popup-max-h: calc(92dvh / var(--ui-scale, 1));
+  --popup-header-h: 50px;
+  --popup-pad: 12px;
+  --popup-gap: 10px;
+
+  --hub-w: clamp(920px, 78vw, 1180px);
+  --hub-h: clamp(580px, 82vh, 720px);
+  --hub-header-h: 44px;
+  --hub-rail-w: 78px;
+
+  /* Compact dialogs (Player Interaction, Timed Invites, System Alerts) */
+  --compact-w: clamp(320px, 44vw, 448px);
+  --compact-trade-w: clamp(560px, 60vw, 680px);
+}
+
+/* ============================================================================
+   TABLET LANDSCAPE (961px .. 1199px — e.g., 1024x768)
+   ============================================================================ */
+@media (min-width: 961px) and (max-width: 1199px) {
+  :root {
+    --ui-font-xs: 10.5px;
+    --ui-font-sm: 11.5px;
+    --ui-font-md: 12.5px;
+    --ui-font-lg: 14.5px;
+    --ui-font-title: 16px;
+
+    --hud-edge-gap: 10px;
+    --hud-left-w: 356px;
+    --hud-right-w: 204px;
+    --hud-top-bar-h: 40px;
+    --hud-mm-size: 112px;
+
+    --popup-w: 92vw;
+    --popup-h: 88dvh;
+    --popup-header-h: 44px;
+    --popup-pad: 10px;
+    --popup-gap: 8px;
+
+    --hub-w: 90vw;
+    --hub-h: 88dvh;
+    --hub-header-h: 42px;
+    --hub-rail-w: 70px;
+
+    --compact-w: clamp(340px, 48vw, 440px);
+    --compact-trade-w: min(660px, 90vw);
+  }
+}
+
+/* ============================================================================
+   MOBILE STANDARD / TALL-ASPECT LANDSCAPE (844x390, 915x412, <= 960px W)
+   ============================================================================ */
+@media (max-width: 960px), (max-height: 520px) and (pointer: coarse) {
+  :root {
+    --ui-font-xs: clamp(9.5px, 2.3dvh, 10.5px);
+    --ui-font-sm: clamp(10.5px, 2.6dvh, 11.5px);
+    --ui-font-md: clamp(11.5px, 2.9dvh, 12.5px);
+    --ui-font-lg: clamp(12.5px, 3.3dvh, 14px);
+    --ui-font-title: clamp(13px, 3.6dvh, 15px);
+
+    --hud-edge-gap: 8px;
+    --hud-top-bar-h: 34px;
+
+    --mm-size: clamp(72px, 19.5dvh, 88px);
+    --joy-zone-size: clamp(108px, 28dvh, 128px);
+    --joy-base-size: clamp(78px, 21dvh, 92px);
+    --joy-knob-size: clamp(32px, 8.8dvh, 38px);
+
+    --atk-size: clamp(54px, 14.5dvh, 64px);
+    --sk-size: clamp(36px, 9.8dvh, 42px);
+    --sub-size: clamp(34px, 8.8dvh, 40px);
+
+    --popup-w: calc(96vw - var(--safe-left) - var(--safe-right));
+    --popup-h: calc(94dvh - var(--safe-top) - var(--safe-bottom));
+    --popup-max-w: 96vw;
+    --popup-max-h: 94dvh;
+    --popup-header-h: 36px;
+    --popup-pad: 6px;
+    --popup-gap: 6px;
+
+    --hub-w: calc(96vw - var(--safe-left) - var(--safe-right));
+    --hub-h: calc(94dvh - var(--safe-top) - var(--safe-bottom));
+    --hub-header-h: 36px;
+    --hub-rail-w: 54px;
+
+    --compact-w: clamp(320px, 56vw, 430px);
+    --compact-trade-w: min(650px, 95vw);
+  }
+}
+
+/* ============================================================================
+   MOBILE COMPACT LANDSCAPE (667x375, 800x360 — <= 380px H or <= 700px W)
+   Extra-tight proportions guaranteeing >= 6px HUD corridors & 0 scroll popups
+   ============================================================================ */
+@media (max-height: 380px), (max-width: 700px) {
+  :root {
+    --ui-font-xs: 9.5px;
+    --ui-font-sm: 10.5px;
+    --ui-font-md: 11.5px;
+    --ui-font-lg: 12.5px;
+    --ui-font-title: 13px;
+
+    --hud-edge-gap: 6px;
+    --mm-size: clamp(72px, 19dvh, 78px);
+    --joy-zone-size: clamp(108px, 28dvh, 114px);
+    --joy-base-size: 76px;
+    --joy-knob-size: 32px;
+
+    --atk-size: 52px;
+    --sk-size: 34px;
+    --sub-size: 32px;
+
+    --popup-header-h: 34px;
+    --popup-pad: 5px;
+    --popup-gap: 5px;
+
+    --hub-header-h: 32px;
+    --hub-rail-w: 50px;
+
+    --compact-w: min(410px, 92vw);
+    --compact-trade-w: min(620px, 95vw);
+  }
+}
+
+/* ============================================================================
+   DESKTOP FULL HD (>= 1600px — e.g., 1920x1080)
+   Caps HUD and Popup growth so controls remain crisp and visually anchored
+   ============================================================================ */
+@media (min-width: 1600px) {
+  :root {
+    --hud-edge-gap: 16px;
+    --popup-w: min(1280px, 76vw);
+    --popup-h: min(790px, 80vh);
+    --hub-w: clamp(1040px, 68vw, 1180px);
+    --hub-h: clamp(620px, 76vh, 720px);
+    --hub-header-h: 46px;
+    --hub-rail-w: 82px;
+    --compact-w: 448px;
+  }
+}
+

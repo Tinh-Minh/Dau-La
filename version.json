@@ -1,17 +1,17 @@
 {
-  "version": "2.9.3",
-  "build": "202612252115",
+  "version": "2.9.4",
+  "build": "202612252135",
   "channel": "stable",
   "shellVersion": 2,
-  "shellCache": "dtdl-shell-v39",
+  "shellCache": "dtdl-shell-v40",
   "runtimeCache": "dtdl-runtime-v19",
   "minShellVersion": 2,
-  "notes": "Bản nâng cấp Sơn Môn Thống Nhất & Luật Đất Không Chồng Lấn v2.9.3: (1) Hợp nhất 100% 2 giao diện Sơn Môn (nút thanh chức năng HUD & tương tác [E] Đại Điện Chính) về DUY NHẤT 1 cửa sổ thống nhất openUnifiedSectUI (id='sect_unified', 4 tab: Tổng Quan | Đệ Tử & Chức Vụ | Khu Công Năng | Thủ Thành & Cửa, dùng chung dữ liệu, hỗ trợ Khách xem chỉ-đọc và Chưa có Sơn Môn); (2) Khóa cứng chống cắm cờ / dựng Sơn Môn đè hoặc chồng mép lên khu đất đang có Sơn Môn khác cả ở Database Supabase (Migration 014: AABB footprint_min/max + đệm an toàn 120px + pg_advisory_xact_lock chống race-condition, 0 lệnh DROP/DELETE/TRUNCATE) lẫn Client (hiển thị vòng Xanh/Đỏ trực quan và khóa nút cắm cờ); (3) Giải phóng đất về trạng thái vô chủ ngay lập tức (soft-release land_status='disbanded'/'conquered', đồng bộ Realtime xóa ngay cho mọi người chơi) khi giải tán Sơn Môn hoặc bị đánh chiếm mất cờ 100%, cho phép người chơi khác xây Sơn Môn mới ngay lập tức tại vị trí đó.",
+  "notes": "Bản đại tu tỉ lệ & định vị UI End-to-End v2.9.4 (Strict Layout-Only, 0 thay đổi logic/database): (1) Xây dựng bảng biến tỉ lệ động duy nhất css/ui-scale-tokens.css chuẩn Safe-Area (tai thỏ/đục lỗ), đơn vị dvw/dvh/clamp() cho đủ 4 tầng thiết bị (Mobile Compact 667x375/800x360, Mobile Standard 844x390/915x412, Tablet 1024x768, Desktop HD/FHD 1280x720/1920x1080) tương thích tuyệt đối thanh trượt UI Scale 85%–115%; (2) Căn chỉnh toàn luồng Đăng Nhập -> Đăng Ký -> Tạo Nhân Vật (0 scroll trên 360px, cân đối 1920x1080) và 6 vùng HUD (khóa hành lang #dungeonHudBar 0 đè trên cả Tablet 1024x768, neo #partyHudBox & Top Cống Hiến gọn dưới Minimap, giữ 100% nút vòng cung #R tròn đều 1:1 cách #worldChat >= 10px và Joystick tỉ lệ ngón cái); (3) Chuẩn hóa tỉ lệ toàn bộ 17 popup/dialog (PersonalHubShell 7 tab dọc, Sơn Môn, 100 Bí Cảnh, Bản Đồ 72/28 PC, Chợ, Nhiệm Vụ, Lôi Đài, Gia Viên, Chat, Tương Tác Người Chơi, Giao Dịch 2 bên & Hộp thoại hệ thống) giữ nguyên 100% Zero-Flash & WCAG AAA.",
   "changelog": [
-    "Hợp Nhất Duy Nhất 1 Cửa Sổ Sơn Môn Thống Nhất (js/systems/openWorldSect.js, js/systems/sectSystem.js): Xóa bỏ hoàn toàn giao diện Sơn Môn cũ phân mảnh trong sectSystem.js (chuyển tiếp 100% sang openUnifiedSectUI); mở từ HUD hay bấm [E] Đại Điện Chính đều trả về đúng 1 cấu trúc 4 tab thống nhất (Tổng Quan, Đệ Tử & Chức Vụ có phân trang Mobile 0-scroll, Khu Công Năng, Thủ Thành & Cửa), hỗ trợ chế độ Khách chỉ-đọc và hướng dẫn Cắm Cờ trực tiếp khi chưa có Sơn Môn",
-    "Khóa Cứng Chống Cắm Cờ Đè Đất & Giải Phóng Đất Vô Chủ Tức Thì (database/migration_014_sect_non_overlap_and_land_release.sql, js/services/supabaseCloud.js, js/systems/openWorldSect.js): Áp dụng Migration 014 (thuần additive, 0 DROP/DELETE/TRUNCATE) trực tiếp lên Supabase Live — bổ sung AABB footprint_min_x/max_x/min_y/max_y, đệm an toàn 120px, khóa đồng thời pg_advisory_xact_lock trong rpc_sect_claim_land trả về LAND_ALREADY_OCCUPIED, bổ sung rpc_sect_disband và cập nhật rpc_sect_flag_circle_tick giải phóng mềm ngay lập tức (status='fallen', land_status='disbanded'/'conquered', flag_alive=false, giải phóng UNIQUE leader_user_id) để người khác cắm cờ xây mới được ngay tại chỗ"
+    "Hệ Thống Biến Tỉ Lệ Động Duy Nhất (css/ui-scale-tokens.css, game.html): Chuẩn hóa --safe-top/right/bottom/left, thang chữ --ui-font-xs..title, biến hành lang HUD (--hud-edge-gap, --mm-size, --joy-zone-size, --atk-size, --sk-size, --sub-size) và khung popup/PersonalHubShell (--popup-w/h, --hub-w/h, --hub-rail-w, --compact-w) tương thích an toàn --ui-scale 0.85..1.15 không tràn mép màn hình",
+    "Căn Chỉnh End-to-End Luồng Vào Game, 6 Vùng HUD & 17 Popup Trên 7 Kích Thước Thiết Bị (css/style.css, css/hud-jx2.css, css/mobile-ui.css, css/ui-pages.css, css/mobile-popups.css, css/personal-hub-unified.css, css/inventory-visual.css, js/render/hud.js, js/systems/dungeonEngine.js): Sửa tràn ô input Đăng Nhập trên 1920x1080 (box-sizing: border-box), khóa hành lang #dungeonHudBar trên Tablet 1024x768, neo #partyHudBox và Top Cống Hiến tránh đè cụm kỹ năng Mobile, ẩn cụm dock PC lạc khỏi Mobile HUD ngoài #mobileDrawerModules, giữ nguyên 0% thay đổi logic & database"
   ],
-  "updatedAt": "2026-12-25T21:15:00+07:00",
+  "updatedAt": "2026-12-25T21:35:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",

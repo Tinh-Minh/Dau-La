@@ -79,14 +79,16 @@ canvas {
   font-size: 16px;
 }
 
-/* Top Multi-Floor Dungeon Status Bar (DOM, WCAG AAA Cream-Gold, Zero-Overlap Safe Zone on Mobile & PC) */
+/* Top Multi-Floor Dungeon Status Bar (DOM, WCAG AAA Cream-Gold, Zero-Overlap Safe Zone on Mobile, Tablet & PC) */
 #dungeonHudBar {
   position: fixed;
-  top: 54px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(490px, calc(100vw - 560px));
-  max-width: calc(100vw - 560px);
+  top: 52px;
+  left: var(--mob-hud-left-w, 358px);
+  right: var(--mob-hud-right-w, 208px);
+  transform: none;
+  width: auto;
+  max-width: min(500px, calc(100vw - var(--mob-hud-left-w, 358px) - var(--mob-hud-right-w, 208px)));
+  margin-inline: auto;
   box-sizing: border-box;
   padding: 6px 10px 6px;
   border-radius: 9px;
@@ -100,6 +102,31 @@ canvas {
   display: flex;
   flex-direction: column;
   gap: 3px;
+}
+
+/* Party HUD Box (#partyHudBox — Safe Top-Right below Zoom / Minimap, never overlaps Quest/Joystick/Skills) */
+#partyHudBox {
+  left: auto !important;
+  right: var(--hud-edge-gap, 12px) !important;
+  top: 206px !important;
+  width: 186px !important;
+  max-height: calc(100dvh - 300px) !important;
+  overflow-y: auto !important;
+  box-sizing: border-box !important;
+}
+body.ui-page-open #partyHudBox {
+  display: none !important;
+}
+body.mode-mobile #partyHudBox,
+html.is-mobile #partyHudBox {
+  left: auto !important;
+  right: max(8px, var(--safe-right, 0px)) !important;
+  top: calc(max(8px, var(--safe-top, 0px)) + var(--mm-size, 76px) + 8px) !important;
+  width: 148px !important;
+  padding: 4px 6px !important;
+  font-size: 10px !important;
+  max-height: calc(100dvh - var(--mm-size, 76px) - var(--sk-size, 36px) * 3.1 - 76px) !important;
+  overflow-y: auto !important;
 }
 #dungeonHudBar[hidden],
 body.ui-page-open #dungeonHudBar {
@@ -338,21 +365,22 @@ html.is-mobile #netStabilizePill {
   font-size: 15px;
 }
 
-/* Overlay & Transparent Bag Modal */
+/* Overlay & Transparent Bag Modal — Centered proportionally on PC/Tablet & Safe-Area compliant */
 #ov {
   position: absolute;
   inset: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: flex-start;
+  justify-content: safe center;
   gap: 10px;
-  padding: 20px 14px 28px;
+  padding: max(16px, var(--safe-top, 0px)) max(16px, var(--safe-right, 0px)) max(18px, var(--safe-bottom, 0px)) max(16px, var(--safe-left, 0px));
   text-align: center;
   background: rgba(16, 13, 30, 0.88);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   overflow-y: auto;
+  box-sizing: border-box;
   z-index: 20;
 }
 
@@ -1270,15 +1298,17 @@ body.mode-pc #c { cursor: crosshair; }
    V7: XIANXIA AUTH SCREEN (LOGIN / REGISTER)
    ============================================================================ */
 .auth-card {
-  width: min(420px, 94vw);
+  width: min(440px, 92vw);
+  max-width: 440px;
   background: linear-gradient(160deg, rgba(28, 22, 42, 0.96), rgba(16, 12, 26, 0.98));
   border: 2px solid #d4a64e;
   border-radius: 14px;
-  padding: 16px;
+  padding: 18px 20px;
   box-shadow: 0 18px 44px rgba(0, 0, 0, 0.65);
   display: flex;
   flex-direction: column;
   gap: 10px;
+  box-sizing: border-box;
 }
 .auth-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .auth-field { display: flex; flex-direction: column; gap: 4px; text-align: left; }
@@ -1286,6 +1316,7 @@ body.mode-pc #c { cursor: crosshair; }
 .auth-input-wrap { position: relative; display: flex; align-items: center; }
 .auth-field input {
   width: 100%;
+  box-sizing: border-box;
   padding: 9px 11px;
   border-radius: 8px;
   border: 1.5px solid rgba(255, 209, 102, 0.35);
@@ -2544,16 +2575,104 @@ body.mode-pc #c { cursor: crosshair; }
   font-size: 13.5px !important;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 960px), (max-height: 520px) {
   .char-slots-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
   .char-slot-card { padding: 8px 6px; }
-  .slot-hero-stage { width: 78px; height: 78px; }
-  .slot-hero-stage .ah-body { width: 64px; height: 64px; }
-  .slot-hero-stage .ah-wpn { width: 32px; height: 38px; right: 2px; top: 18px; }
-  .creator-detail-grid { grid-template-columns: 230px minmax(0, 1fr); gap: 8px; }
-  .armed-hero-showcase { width: 112px; height: 108px; }
-  .armed-hero-showcase .ah-body { width: 92px; height: 92px; }
-  .armed-hero-showcase .ah-wpn { width: 46px; height: 54px; right: 4px; top: 24px; }
-  .creator-skills-scroll { grid-template-columns: 1fr; max-height: 190px; }
-  .creator-faction-strip { max-height: 104px; }
+  .slot-hero-stage { width: 72px; height: 72px; }
+  .slot-hero-stage .ah-body { width: 60px; height: 60px; }
+  .slot-hero-stage .ah-wpn { width: 30px; height: 36px; right: 2px; top: 16px; }
+
+  /* Compact 1-Screen 2-Column Character Creator on Mobile Landscape (0 clipped head/feet, 0 outer scroll) */
+  .creator-shell {
+    width: min(96vw, 880px);
+    max-height: calc(100dvh - max(12px, var(--safe-top, 0px)) - max(12px, var(--safe-bottom, 0px)) - 26px);
+    gap: 5px;
+    overflow: hidden;
+  }
+  .creator-top-bar {
+    padding: 5px 8px;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+  .slot-ribbon { display: none; }
+  .creator-controls-row {
+    gap: 6px;
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+  .creator-name-field {
+    flex: 1 1 140px;
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+  }
+  .creator-name-field label { font-size: 11px; white-space: nowrap; }
+  .creator-name-field input { padding: 4px 8px !important; font-size: 12px !important; min-height: 26px !important; }
+  .creator-controls-row button { padding: 4px 8px !important; font-size: 11px !important; min-height: 26px !important; }
+
+  .creator-faction-strip {
+    max-height: 72px;
+    padding: 4px;
+    grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)) !important;
+    gap: 5px !important;
+    flex-shrink: 0;
+  }
+  .creator-faction-strip .class-card {
+    min-height: 58px !important;
+    padding: 3px 4px !important;
+    gap: 2px !important;
+  }
+  .armed-hero-mini { width: 38px; height: 36px; }
+  .armed-hero-mini .ah-body { width: 32px; height: 32px; }
+  .armed-hero-mini .ah-wpn { width: 18px; height: 22px; right: 1px; top: 8px; }
+  .creator-faction-strip .class-card .c-title { font-size: 10.5px; line-height: 1.1; }
+  .creator-faction-strip .class-card small { display: none; }
+
+  .creator-detail-grid {
+    grid-template-columns: minmax(186px, 34%) minmax(0, 1fr);
+    gap: 6px;
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .creator-hero-col {
+    padding: 6px 8px;
+    gap: 4px;
+    overflow: hidden;
+    justify-content: space-between;
+  }
+  .armed-hero-showcase { width: 78px; height: 74px; flex-shrink: 0; }
+  .armed-hero-showcase .ah-body { width: 66px; height: 66px; }
+  .armed-hero-showcase .ah-wpn { width: 32px; height: 38px; right: 2px; top: 16px; }
+  .creator-class-title { font-size: 14px; line-height: 1.1; }
+  .cc-badge { font-size: 9.5px; padding: 1px 5px; }
+  .creator-class-lore { display: none; }
+  .creator-stat-bars { gap: 2px; }
+  .creator-stat-bar-row { grid-template-columns: 58px 1fr 22px; gap: 4px; font-size: 10px; }
+  .csb-track { height: 6px; }
+
+  .creator-skills-col {
+    padding: 6px 8px;
+    gap: 4px;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .creator-skills-header { font-size: 12px; padding-bottom: 3px; }
+  .creator-skills-scroll {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+    flex: 1 1 0;
+    max-height: none;
+    min-height: 0;
+    overflow-y: auto;
+  }
+  .creator-skill-card { padding: 4px 6px; gap: 5px; }
+  .csc-icon-box { width: 26px; height: 26px; }
+  .csc-icon-box img { width: 20px; height: 20px; }
+  .csc-name { font-size: 10.5px; }
+  .csc-role-tag, .csc-pill { font-size: 9px; padding: 0 4px; }
+  .csc-desc { font-size: 10px; line-height: 1.25; }
+
+  .creator-footer-bar { gap: 6px; flex-shrink: 0; }
+  .creator-footer-bar button { min-width: 118px; padding: 5px 12px !important; font-size: 12px !important; min-height: 30px !important; }
 }

@@ -95,9 +95,9 @@ body.mode-mobile .ui-header {
   align-items: center !important;
   justify-content: space-between !important;
   gap: 6px !important;
-  height: 38px !important;
-  min-height: 38px !important;
-  max-height: 38px !important;
+  height: var(--popup-header-h, 36px) !important;
+  min-height: var(--popup-header-h, 36px) !important;
+  max-height: var(--popup-header-h, 36px) !important;
   padding: 2px 6px !important;
   flex-shrink: 0 !important;
   overflow: hidden !important;
@@ -1047,6 +1047,11 @@ body.mode-mobile #ov #menu {
   width: min(94vw, 620px) !important;
   gap: 5px !important;
 }
+html.is-mobile #ov #menu:has(.creator-shell),
+body.is-mobile #ov #menu:has(.creator-shell),
+body.mode-mobile #ov #menu:has(.creator-shell) {
+  width: min(96vw, 880px) !important;
+}
 html.is-mobile #ov .auth-card,
 body.is-mobile #ov .auth-card,
 body.mode-mobile #ov .auth-card {
@@ -1194,8 +1199,8 @@ body.mode-mobile .ui-suboverlay-card {
 html.is-mobile .ui-page.ui-page-compact,
 body.is-mobile .ui-page.ui-page-compact,
 body.mode-mobile .ui-page.ui-page-compact {
-  width: min(418px, 94vw) !important;
-  max-width: 418px !important;
+  width: var(--compact-w, min(418px, 94vw)) !important;
+  max-width: min(430px, 94vw) !important;
   height: auto !important;
   max-height: 94dvh !important;
 }

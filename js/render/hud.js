@@ -62,7 +62,10 @@ export function getMinimapRect(VW, VH = 390, G = null) {
   );
   if (isMob) {
     const sa = getSafeInsets();
-    const mmSize = Math.round(Math.max(76, Math.min(96, (VH || 390) * 0.21)));
+    const compact = (VH || 390) <= 380 || VW <= 700;
+    const mmSize = compact
+      ? Math.round(Math.max(72, Math.min(78, (VH || 360) * 0.19)))
+      : Math.round(Math.max(72, Math.min(88, (VH || 390) * 0.195)));
     const mx = Math.round(VW - Math.max(10, sa.right + 8) - mmSize);
     const my = Math.round(Math.max(8, sa.top + 6));
     return { x: mx, y: my, w: mmSize, h: mmSize, circular: true, r: mmSize / 2 };
