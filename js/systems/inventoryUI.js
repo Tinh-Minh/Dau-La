@@ -30,7 +30,7 @@ import {
 import { realmLabel } from '../config/constants.js';
 import { recalcStats, computeDaoHanh, getDetailedStats } from '../entities/player.js';
 import { getHeroShowcaseSpriteKey } from './locomotion8Dir.js';
-import { normalizeVisibilityPrefs } from '../render/cultivationAuraSystem.js';
+import { normalizeVisibilityPrefs, getCultivationAuraProfile } from '../render/cultivationAuraSystem.js';
 import { findDivineFurnaceHolder, findAnyFurnaceHolder, detachFurnaceOwnership } from './companionAlchemy.js';
 import { learnPillRecipe } from '../config/pillRecipes100.js';
 import { FURNACES_32_BY_ID } from '../config/furnaces.js';
@@ -589,6 +589,16 @@ export function renderVisualInventory(G) {
 
   const vis = normalizeVisibilityPrefs(P.visibilityPrefs);
   const classLine = vis.showRealm ? `${esc(sp?.n || 'Tán Tu')} · ${esc(realmLabel(P.lv || 1))}` : `${esc(sp?.n || 'Tán Tu')}`;
+  const auraProf = vis.showAura ? getCultivationAuraProfile(P.lv || 1, !!P.ascended) : null;
+  const pedestalStreaksHtml = auraProf
+    ? `<div class="jx-pedestal-streaks" aria-hidden="true" style="position:absolute;inset:4px 8px 14px;pointer-events:none;overflow:hidden;z-index:2">${Array.from({ length: Math.min(8, auraProf.wispCount) }, (_, idx) => {
+        const leftPct = idx % 2 === 0 ? (8 + idx * 4) : (92 - idx * 4);
+        const topPct = 14 + ((idx * 19) % 52);
+        const col = idx % 2 === 0 ? auraProf.wispColor : auraProf.accentColor;
+        const hPx = 18 + (idx % 3) * 8;
+        return `<span style="position:absolute;left:${leftPct}%;top:${topPct}%;width:1.6px;height:${hPx}px;border-radius:2px;opacity:0.68;background:linear-gradient(to top,transparent,${col},transparent)"></span>`;
+      }).join('')}</div>`
+    : '';
 
   const bodyHtml = `
         <!-- LEFT HALF (~48%): PAPER-DOLL HERO STAGE -->
@@ -606,6 +616,7 @@ export function renderVisualInventory(G) {
 
               <div class="jx-hero-figure-wrap">
                 <div class="jx-hero-array"></div>
+                ${pedestalStreaksHtml}
                 <img class="jx-hero-portrait${flashCls}" src="assets/sprites/${showcaseKey}.png" alt="${esc(sp?.n || 'Nhân vật')}">
                 ${followerMiniHtml}
               </div>

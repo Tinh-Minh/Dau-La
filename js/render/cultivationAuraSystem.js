@@ -1,6 +1,8 @@
 // ============================================================================
-// CENTERED 2.5D SPIRIT RINGS (BACK/FRONT ARC) & ULTRA INSTINCT RISING AURA
-// (v2.7.0 — ZERO dashed yellow circles, ZERO floating '+' crosses!)
+// CENTERED 2.5D SPIRIT RINGS (BACK/FRONT ARC) & REFINED RISING STREAK AURA
+// (v2.8.1 — PURE thin rising light streaks & floating sparks ONLY:
+//           ZERO giant yellow oval glow, ZERO flat-bottomed dense flame blocks,
+//           ZERO dashed circles, ZERO floating '+' crosses!)
 //
 // Features:
 //   1. `DEFAULT_VISIBILITY_PREFS` & `normalizeVisibilityPrefs`:
@@ -8,11 +10,12 @@
 //   2. Centered 2.5D Isometric Spirit Rings (`offsetX === 0`, `ry = rx * 0.34`):
 //      - `drawSpiritRingsBack`  (PI -> 2*PI) rendered BEHIND hero body
 //      - `drawSpiritRingsFront` (0  -> PI)   rendered IN FRONT of hero legs
-//   3. Ultra Instinct Style Rising Organic Energy Aura (`cultivationAuraSystem`):
-//      - Distinct realm-by-realm progression from Luyện Khí -> Thần Cảnh
-//      - Subtle layer progression (Layer 1 -> Layer 9) within every realm
-//      - Soft surging heat waves + razor-sharp rising energy wisps & embers
-//      - Additive `lighter` compositing, zero GC allocation (deterministic phases)
+//   3. Airy Rising Light Streaks & Floating Sparks (`cultivationAuraSystem`):
+//      - Keeps surrounding grass/terrain 100% crystal clear (no radial haze!)
+//      - Thin vertical streaks (1.0px - 2.2px) with soft bottom-fading tail
+//      - Delicate rising spirit motes (1.5px - 3.0px) skirting the silhouette
+//        so the hero's face & outfit remain crisp and unobstructed
+//      - Distinct realm progression from Luyện Khí -> Thần Cảnh & Layer 1 -> 9
 // ============================================================================
 
 import { TIER_COLORS, TIER_STROKE } from '../config/constants.js';
@@ -42,132 +45,146 @@ export function areAllVisibilityHidden(prefs) {
 }
 
 // ============================================================================
-// REALM-TIERED ULTRA INSTINCT RISING AURA PROFILES (12 Realms x 9 Layers)
+// REALM-TIERED RISING STREAK & SPARK PROFILES (12 Realms x 9 Layers)
 // ============================================================================
 const REALM_AURA_PROFILES = [
-  // 0: Luyện Khí (Lv 1–9) — Delicate ivory rising mist
+  // 0: Luyện Khí (Lv 1–9) — Few slow ivory-white thin streaks
   {
     key: 'luyen_khi',
     label: 'Luyện Khí',
-    coreColor: 'rgba(248, 250, 252, 0.20)',
-    midColor: 'rgba(226, 232, 240, 0.14)',
     wispColor: '#F8FAFC',
-    accentColor: '#CBD5E1',
+    accentColor: '#E2E8F0',
     sparkColor: '#FFFFFF',
     wispCount: 4,
-    flameCount: 3,
+    sparkCount: 2,
     heightPx: 44,
-    speed: 1.0,
+    speed: 0.72,
+    minWidth: 1.0,
+    maxWidth: 1.35,
+    minAlpha: 0.42,
+    maxAlpha: 0.56,
     intensity: 0.42,
     ultraInstinct: false,
   },
-  // 1: Trúc Cơ (Lv 10–18) — Pale cyan-azure rising ribbons
+  // 1: Trúc Cơ (Lv 10–18) — Delicate sky-cyan thin streaks
   {
     key: 'truc_co',
     label: 'Trúc Cơ',
-    coreColor: 'rgba(186, 230, 253, 0.28)',
-    midColor: 'rgba(56, 189, 248, 0.20)',
-    wispColor: '#7DD3FC',
+    wispColor: '#BAE6FD',
     accentColor: '#38BDF8',
     sparkColor: '#E0F2FE',
     wispCount: 6,
-    flameCount: 4,
-    heightPx: 54,
-    speed: 1.25,
-    intensity: 0.56,
+    sparkCount: 3,
+    heightPx: 52,
+    speed: 0.90,
+    minWidth: 1.05,
+    maxWidth: 1.5,
+    minAlpha: 0.45,
+    maxAlpha: 0.64,
+    intensity: 0.54,
     ultraInstinct: false,
   },
-  // 2: Kim Đan (Lv 19–27) — Radiant warm golden surging qi
+  // 2: Kim Đan (Lv 19–27) — Warm golden thin streaks
   {
     key: 'kim_dan',
     label: 'Kim Đan',
-    coreColor: 'rgba(254, 240, 138, 0.34)',
-    midColor: 'rgba(245, 158, 11, 0.24)',
     wispColor: '#FDE047',
     accentColor: '#F59E0B',
     sparkColor: '#FFFBEB',
     wispCount: 8,
-    flameCount: 5,
-    heightPx: 62,
-    speed: 1.45,
-    intensity: 0.68,
+    sparkCount: 4,
+    heightPx: 58,
+    speed: 1.05,
+    minWidth: 1.1,
+    maxWidth: 1.65,
+    minAlpha: 0.46,
+    maxAlpha: 0.70,
+    intensity: 0.65,
     ultraInstinct: false,
   },
-  // 3: Nguyên Anh (Lv 28–36) — Violet-indigo ethereal spirit fire
+  // 3: Nguyên Anh (Lv 28–36) — Ethereal violet-indigo thin streaks
   {
     key: 'nguyen_anh',
     label: 'Nguyên Anh',
-    coreColor: 'rgba(233, 213, 255, 0.36)',
-    midColor: 'rgba(139, 92, 246, 0.28)',
     wispColor: '#C084FC',
     accentColor: '#818CF8',
     sparkColor: '#F3E8FF',
     wispCount: 10,
-    flameCount: 6,
-    heightPx: 70,
-    speed: 1.65,
-    intensity: 0.76,
+    sparkCount: 5,
+    heightPx: 65,
+    speed: 1.18,
+    minWidth: 1.1,
+    maxWidth: 1.75,
+    minAlpha: 0.48,
+    maxAlpha: 0.74,
+    intensity: 0.74,
     ultraInstinct: false,
   },
-  // 4–5: Hóa Thần / Luyện Hư (Lv 37–54) — Ultra Instinct Sign (Silver-Ice Blue Heat Envelope!)
+  // 4–5: Hóa Thần / Luyện Hư (Lv 37–54) — Silver-white & glacial ice-blue thin streaks
   {
     key: 'hoa_than_luyen_hu',
     label: 'Hóa Thần · Luyện Hư',
-    coreColor: 'rgba(240, 249, 255, 0.46)',
-    midColor: 'rgba(56, 189, 248, 0.34)',
-    wispColor: '#E0F2FE',
+    wispColor: '#F0F9FF',
     accentColor: '#38BDF8',
     sparkColor: '#FFFFFF',
-    wispCount: 13,
-    flameCount: 7,
-    heightPx: 80,
-    speed: 1.95,
-    intensity: 0.85,
+    wispCount: 12,
+    sparkCount: 6,
+    heightPx: 72,
+    speed: 1.32,
+    minWidth: 1.15,
+    maxWidth: 1.9,
+    minAlpha: 0.48,
+    maxAlpha: 0.78,
+    intensity: 0.83,
     ultraInstinct: true,
   },
-  // 6–7: Hợp Thể / Đại Thừa (Lv 55–72) — Imperial Gold-Platinum Surging Flame
+  // 6–7: Hợp Thể / Đại Thừa (Lv 55–72) — Imperial gold & bright white thin streaks
   {
     key: 'hop_the_dai_thua',
     label: 'Hợp Thể · Đại Thừa',
-    coreColor: 'rgba(255, 251, 235, 0.50)',
-    midColor: 'rgba(251, 191, 36, 0.38)',
     wispColor: '#FEF08A',
-    accentColor: '#F59E0B',
-    sparkColor: '#FFFFFF',
-    wispCount: 16,
-    flameCount: 8,
-    heightPx: 90,
-    speed: 2.2,
-    intensity: 0.92,
+    accentColor: '#FFFFFF',
+    sparkColor: '#FFFBEB',
+    wispCount: 14,
+    sparkCount: 7,
+    heightPx: 78,
+    speed: 1.45,
+    minWidth: 1.2,
+    maxWidth: 2.05,
+    minAlpha: 0.50,
+    maxAlpha: 0.82,
+    intensity: 0.91,
     ultraInstinct: true,
   },
-  // 8+: Độ Kiếp / Chân Tiên / Đại La Kim Tiên / Thần Cảnh (Lv 73–108 / Ascended) — Mastered Ultra Instinct!
+  // 8+: Độ Kiếp / Chân Tiên / Đại La / Thần Cảnh (Lv 73–108 / Ascended) — Graceful Gold & Silver-White Streaks
   {
     key: 'do_kiep_than_canh',
-    label: 'Độ Kiếp · Tiên Thần (Bản Năng Vô Cực)',
-    coreColor: 'rgba(255, 255, 255, 0.56)',
-    midColor: 'rgba(253, 224, 71, 0.40)',
-    wispColor: '#FFFFFF',
-    accentColor: '#FDE047',
+    label: 'Độ Kiếp · Tiên Thần (Kim Ngân Tinh Quang)',
+    wispColor: '#FCD34D',
+    accentColor: '#FFFFFF',
     sparkColor: '#E0F2FE',
-    wispCount: 20,
-    flameCount: 10,
-    heightPx: 102,
-    speed: 2.55,
+    wispCount: 16,
+    sparkCount: 8,
+    heightPx: 86,
+    speed: 1.60,
+    minWidth: 1.2,
+    maxWidth: 2.2,
+    minAlpha: 0.50,
+    maxAlpha: 0.85,
     intensity: 1.0,
     ultraInstinct: true,
   },
 ];
 
 /**
- * Resolve exact Ultra Instinct Aura profile based on player level (`1..108`) & ascended status.
- * Scales smoothly from Layer 1 -> Layer 9 inside every realm!
+ * Resolve exact Rising Streak Aura profile based on player level (`1..108`) & ascended status.
+ * Scales smoothly from Layer 1 -> Layer 9 inside every realm with ZERO oval haze or dense flame mass!
  */
 export function getCultivationAuraProfile(lv = 1, ascended = false) {
   const safeLv = Math.max(1, Math.min(108, Number(lv) || 1));
   const realmIdx = Math.floor((safeLv - 1) / 9); // 0..11
   const layer = ((safeLv - 1) % 9) + 1;          // 1..9
-  const layerScale = 0.88 + (layer - 1) * 0.032; // 0.88 -> 1.136 across layers 1..9
+  const layerScale = 0.88 + (layer - 1) * 0.03;  // 0.88 -> 1.12 across layers 1..9
 
   let profIdx = 0;
   if (ascended || realmIdx >= 8) profIdx = 6;
@@ -181,129 +198,123 @@ export function getCultivationAuraProfile(lv = 1, ascended = false) {
     realmIdx,
     layer,
     wispCount: Math.max(3, Math.round(base.wispCount * layerScale)),
-    flameCount: Math.max(2, Math.round(base.flameCount * layerScale)),
+    sparkCount: Math.max(2, Math.round(base.sparkCount * layerScale)),
     heightPx: Math.round(base.heightPx * layerScale),
     intensity: Math.min(1.0, +(base.intensity * layerScale).toFixed(3)),
+    hasEnvelopeGlow: false,
+    hasSolidFlameMass: false,
   };
 }
 
 /**
- * LAYER A (BEFORE HERO): Rising organic Ultra Instinct energy contour & heat flames behind body.
+ * Shared thin rising streak + floating spark emitter (pure lines & tiny motes, ZERO oval haze!).
+ * - `layer === 'back'`: draws behind the character torso (evenly fanned around silhouette).
+ * - `layer === 'front'`: draws in front, skirting the left/right edges so hero face & torso stay unobstructed!
  */
-export function drawCultivationAuraBack(ctx, x, feetY, lv, now = 0, { ascended = false, scale = 1.0, showAura = true } = {}) {
+function drawRisingStreaksAndSparks(ctx, x, feetY, lv, now, { ascended = false, scale = 1.0, showAura = true } = {}, layer = 'front') {
   if (!showAura) return false;
   const prof = getCultivationAuraProfile(lv, ascended);
   const h = prof.heightPx * scale;
-  const bodyCenterY = feetY - 28 * scale;
+  const isBack = layer === 'back';
 
-  ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
-
-  // 1. Soft vertical rising heat envelope hugging body silhouette
-  const envGrad = ctx.createRadialGradient(x, bodyCenterY, 4 * scale, x, bodyCenterY - h * 0.12, h * 0.62);
-  envGrad.addColorStop(0, prof.coreColor);
-  envGrad.addColorStop(0.52, prof.midColor);
-  envGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
-  ctx.fillStyle = envGrad;
-  ctx.beginPath();
-  ctx.ellipse(x, bodyCenterY - h * 0.08, 28 * scale * (0.9 + prof.intensity * 0.35), h * 0.56, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  // 2. Organic rising flame ribbons undulating upward from feet past crown
-  for (let i = 0; i < prof.flameCount; i++) {
-    const seed = i * 1.6180339;
-    const t = (now * prof.speed * (0.55 + (i % 3) * 0.12) + seed) % 1;
-    const spread = (i / Math.max(1, prof.flameCount - 1) - 0.5) * 34 * scale;
-    const sway = Math.sin(now * 4.2 + seed * 4.0) * 5.5 * scale;
-    const baseX = x + spread;
-    const baseY = feetY - 2 * scale;
-    const tipY = baseY - h * (0.55 + t * 0.52);
-    const tipX = baseX + sway * (0.5 + t * 0.8);
-    const width = (6.5 + (i % 2) * 3.5) * scale * (1 - t * 0.55);
-    const alpha = Math.sin(t * Math.PI) * (0.30 + prof.intensity * 0.34);
-
-    ctx.fillStyle = i % 2 === 0 ? prof.wispColor : prof.accentColor;
-    ctx.globalAlpha = Math.max(0, Math.min(0.85, alpha));
-    ctx.beginPath();
-    ctx.moveTo(baseX - width, baseY);
-    ctx.quadraticCurveTo(baseX - width * 0.4 + sway * 0.5, (baseY + tipY) * 0.5, tipX, tipY);
-    ctx.quadraticCurveTo(baseX + width * 0.4 + sway * 0.5, (baseY + tipY) * 0.5, baseX + width, baseY);
-    ctx.closePath();
-    ctx.fill();
-  }
-
-  // 3. Mastered Ultra Instinct outer silver-white shimmer contour (Hóa Thần+)
-  if (prof.ultraInstinct) {
-    const shimmer = 0.22 + Math.sin(now * 8.5) * 0.08;
-    ctx.strokeStyle = prof.wispColor;
-    ctx.globalAlpha = shimmer * prof.intensity;
-    ctx.lineWidth = 2.2 * scale;
-    ctx.beginPath();
-    for (let s = 0; s <= 12; s++) {
-      const u = s / 12;
-      const ang = -Math.PI + u * Math.PI;
-      const rx = (22 + Math.sin(now * 9 + s * 1.4) * 3.2) * scale;
-      const ry = (h * 0.62 + Math.cos(now * 7 + s * 1.9) * 3.5) * scale;
-      const px = x + Math.cos(ang) * rx;
-      const py = feetY - 8 * scale + Math.sin(ang) * ry;
-      if (s === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    }
-    ctx.stroke();
-  }
-
-  ctx.restore();
-  return true;
-}
-
-/**
- * LAYER B (AFTER HERO): Sharp Ultra Instinct rising energy needles, light streaks & ascending embers!
- */
-export function drawCultivationAuraFront(ctx, x, feetY, lv, now = 0, { ascended = false, scale = 1.0, showAura = true } = {}) {
-  if (!showAura) return false;
-  const prof = getCultivationAuraProfile(lv, ascended);
-  const h = prof.heightPx * scale;
+  // Split total wisps cleanly between back & front so streaks feel genuinely 3D around the hero without clumping
+  const backCount = Math.ceil(prof.wispCount * 0.5);
+  const startIdx = isBack ? 0 : backCount;
+  const endIdx = isBack ? backCount : prof.wispCount;
 
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
   ctx.lineCap = 'round';
 
-  for (let i = 0; i < prof.wispCount; i++) {
-    const seed = i * 2.3999632;
-    const cycle = (now * prof.speed * (0.72 + (i % 4) * 0.14) + seed) % 1;
-    const lane = Math.sin(seed * 3.1) * 24 * scale;
-    const drift = Math.sin(now * 3.8 + seed) * 3.5 * scale;
-    const sx = x + lane + drift;
-    const sy = feetY - 4 * scale - cycle * h * 1.08;
-    const streakLen = (10 + prof.intensity * 14 + (i % 3) * 4) * scale * (0.65 + cycle * 0.45);
-    const alpha = Math.sin(cycle * Math.PI) * (0.42 + prof.intensity * 0.48);
+  for (let i = startIdx; i < endIdx; i++) {
+    const seed = i * 2.3999632 + (isBack ? 0.37 : 1.73);
+    const speedJitter = 0.76 + (i % 4) * 0.11;
+    const cycle = ((now * prof.speed * speedJitter + seed) % 1 + 1) % 1;
 
-    // Sharp vertical rising energy needle (Ultra Instinct signature!)
-    const grad = ctx.createLinearGradient(sx, sy - streakLen, sx, sy + 2);
+    // Distribute streaks cleanly around the character so they never merge into a solid wall behind the back
+    const side = (i % 2 === 0) ? 1 : -1;
+    const radialSlot = ((i * 37) % 100) / 100; // deterministic 0..0.99
+    // Front streaks stay strictly outside the central face/chest zone (12px..28px)
+    const minOff = isBack ? 7 : 12;
+    const maxOff = isBack ? 27 : 29;
+    const lane = side * (minOff + radialSlot * (maxOff - minOff)) * scale;
+    const sway = Math.sin(now * 2.6 + seed * 2.3) * 1.8 * scale;
+
+    const sx = x + lane + sway;
+    const startY = feetY - (4 + (i % 3) * 5) * scale;
+    const tipY = startY - cycle * h * 1.06;
+    const streakLen = (11 + prof.intensity * 10 + (i % 3) * 3.2) * scale * (0.65 + (1 - cycle) * 0.4);
+    const tailY = Math.min(feetY, tipY + streakLen);
+
+    // Smooth fade-in from ground & graceful fade-out near top
+    const env = Math.sin(cycle * Math.PI);
+    const peakAlpha = prof.minAlpha + (prof.maxAlpha - prof.minAlpha) * (0.55 + 0.45 * (i % 2));
+    const alpha = Math.max(0, Math.min(0.85, env * peakAlpha * (isBack ? 0.86 : 1.0)));
+    if (alpha <= 0.02) continue;
+
+    const col = (i % 3 === 0)
+      ? prof.sparkColor
+      : (i % 2 === 0 ? prof.wispColor : prof.accentColor);
+
+    // Thin streak (strictly 1.0px - 2.2px) with smooth bottom-fading gradient tail
+    const grad = ctx.createLinearGradient(sx, tipY, sx, tailY);
     grad.addColorStop(0, 'rgba(255, 255, 255, 0)');
-    grad.addColorStop(0.35, i % 3 === 0 ? prof.sparkColor : (i % 2 === 0 ? prof.wispColor : prof.accentColor));
+    grad.addColorStop(0.24, col);
+    grad.addColorStop(0.65, col);
     grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
 
+    const lineW = (prof.minWidth + ((i % 3) / 2) * (prof.maxWidth - prof.minWidth)) * scale;
     ctx.strokeStyle = grad;
-    ctx.globalAlpha = Math.max(0, Math.min(0.95, alpha));
-    ctx.lineWidth = (i % 4 === 0 ? 2.1 : 1.3) * scale;
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = Math.max(1.0 * scale, Math.min(2.2 * scale, lineW));
     ctx.beginPath();
-    ctx.moveTo(sx, sy + 2);
-    ctx.lineTo(sx + drift * 0.18, sy - streakLen);
+    ctx.moveTo(sx, tailY);
+    ctx.lineTo(sx, tipY);
     ctx.stroke();
+  }
 
-    // Soft glowing ascending spirit mote (circular ember — NEVER '+' cross!)
-    if (i % 2 === 0) {
-      ctx.fillStyle = prof.sparkColor;
-      ctx.globalAlpha = Math.max(0, Math.min(0.95, alpha * 0.92));
-      ctx.beginPath();
-      ctx.arc(sx, sy - streakLen * 0.65, (1.3 + prof.intensity * 0.9) * scale, 0, Math.PI * 2);
-      ctx.fill();
-    }
+  // Delicate floating spirit sparks (1.5px - 3.0px diameter => 0.75px - 1.5px radius), skirting silhouette
+  const backSparks = Math.ceil(prof.sparkCount * 0.45);
+  const sStart = isBack ? 0 : backSparks;
+  const sEnd = isBack ? backSparks : prof.sparkCount;
+
+  for (let s = sStart; s < sEnd; s++) {
+    const seed = s * 3.14159 + (isBack ? 0.8 : 2.1);
+    const cycle = ((now * prof.speed * (0.52 + (s % 3) * 0.12) + seed) % 1 + 1) % 1;
+    const side = (s % 2 === 0) ? 1 : -1;
+    const radFrac = ((s * 53 + 17) % 100) / 100;
+    const minOff = isBack ? 9 : 14;
+    const maxOff = 30;
+    const px = x + side * (minOff + radFrac * (maxOff - minOff)) * scale + Math.sin(now * 3.2 + seed) * 2.4 * scale;
+    const py = feetY - 6 * scale - cycle * h * 1.12;
+    const env = Math.sin(cycle * Math.PI);
+    const alpha = Math.max(0, Math.min(0.85, env * (0.48 + prof.intensity * 0.36)));
+    if (alpha <= 0.02) continue;
+
+    const r = (0.75 + ((s % 3) * 0.28) + prof.intensity * 0.18) * scale; // 1.5px - 3.0px diameter
+    ctx.fillStyle = (s % 2 === 0) ? prof.sparkColor : prof.wispColor;
+    ctx.globalAlpha = alpha;
+    ctx.beginPath();
+    ctx.arc(px, py, Math.max(0.75 * scale, Math.min(1.5 * scale, r)), 0, Math.PI * 2);
+    ctx.fill();
   }
 
   ctx.restore();
   return true;
+}
+
+/**
+ * LAYER A (BEFORE HERO): Back thin rising streaks & floating sparks (ZERO oval haze, ZERO solid flames).
+ */
+export function drawCultivationAuraBack(ctx, x, feetY, lv, now = 0, opts = {}) {
+  return drawRisingStreaksAndSparks(ctx, x, feetY, lv, now, opts, 'back');
+}
+
+/**
+ * LAYER B (AFTER HERO): Front thin rising streaks & floating sparks skirting the hero silhouette.
+ */
+export function drawCultivationAuraFront(ctx, x, feetY, lv, now = 0, opts = {}) {
+  return drawRisingStreaksAndSparks(ctx, x, feetY, lv, now, opts, 'front');
 }
 
 // ============================================================================

@@ -96,8 +96,8 @@ test('Spirit Rings are strictly centered (offsetX === 0, ry = 0.34*rx) & old das
   assert.ok(!rendSrc.includes('4-point star sparkle'), 'Old floating + cross sparkle hack must be deleted');
 });
 
-// 3. Ultra Instinct Aura Progression across Realms & Layers 1..9
-test('Ultra Instinct Aura differentiates every realm (Luyen Khi -> Than Canh) & scales Layer 1 -> Layer 9', () => {
+// 3. Refined Rising Streaks & Floating Sparks Aura Progression across Realms & Layers 1..9 (ZERO oval haze / ZERO solid flames!)
+test('Refined Rising Streaks Aura differentiates all 7 realm bands, scales Layer 1..9 & has ZERO oval haze or solid flame blocks', () => {
   const lk1 = getCultivationAuraProfile(1, false);
   const lk9 = getCultivationAuraProfile(9, false);
   const tc = getCultivationAuraProfile(12, false);
@@ -105,16 +105,22 @@ test('Ultra Instinct Aura differentiates every realm (Luyen Khi -> Than Canh) & 
   const na = getCultivationAuraProfile(31, false);
   const ht = getCultivationAuraProfile(42, false);
   const dt = getCultivationAuraProfile(68, false);
-  const dk = getCultivationAuraProfile(78, false);
+  const dk = getCultivationAuraProfile(80, false); // Độ Kiếp Kỳ tầng 8!
   const god = getCultivationAuraProfile(108, true);
 
   const keys = new Set([lk1.key, tc.key, kd.key, na.key, ht.key, dt.key, dk.key]);
   assert.equal(keys.size, 7, 'Must have 7 distinct visual realm aura bands');
-  assert.equal(lk1.ultraInstinct, false);
-  assert.equal(ht.ultraInstinct, true, 'Hoa Than+ must enable Ultra Instinct sign contour');
-  assert.equal(dk.ultraInstinct, true, 'Do Kiep+ must enable Mastered Ultra Instinct');
+  assert.equal(lk1.hasEnvelopeGlow, false);
+  assert.equal(dk.hasEnvelopeGlow, false, 'Do Kiep must have ZERO oval envelope glow');
+  assert.equal(dk.hasSolidFlameMass, false, 'Do Kiep must have ZERO dense flame polygon mass');
+  assert.ok(dk.maxWidth <= 2.2 && dk.minWidth >= 1.0, 'Streaks must be strictly 1.0px - 2.2px thin');
   assert.ok(lk9.intensity > lk1.intensity && lk9.heightPx > lk1.heightPx, 'Layer 9 must be stronger than Layer 1');
-  assert.ok(god.wispCount > kd.wispCount && god.heightPx > tc.heightPx, 'Higher realms must have denser & taller aura');
+  assert.ok(god.wispCount > kd.wispCount && god.heightPx > tc.heightPx, 'Higher realms must have denser & taller streaks');
+
+  // Static audit on cultivationAuraSystem.js: ZERO createRadialGradient & ZERO quadraticCurveTo flame blobs!
+  const auraSrc = fs.readFileSync(path.join(ROOT, 'js/render/cultivationAuraSystem.js'), 'utf8');
+  assert.ok(!auraSrc.includes('createRadialGradient'), 'Giant oval radialGradient must be 100% removed');
+  assert.ok(!auraSrc.includes('quadraticCurveTo'), 'Dense polygon flame mass must be 100% removed');
 });
 
 // 4. Full Multiplayer Visual Sync (Appearance, Skill VFX, Companions, Open-World Sects) & Visibility Prefs
