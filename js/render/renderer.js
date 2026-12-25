@@ -1733,33 +1733,28 @@ export function renderWorld(ctx, G, VW, VH, now) {
             ctx.restore();
           }
           drawShadow(ctx, rp.x, feetY, 15, 6);
-          const rpSoul = SOULS[rp.soulIdx || 0] || SOULS[0];
-          const rpPhase = now * (rMoving ? 7.5 : 2.8) + (rp.id || '').length * 0.7;
+          const rpPhase = now * (rMoving ? 7.2 : 2.6) + (rp.id || '').length * 0.7;
           const rpState = rp.animState || (rp.isMounted || rp.mounted ? 'mounted' : (rMoving ? 'run' : 'idle'));
           const drewRp8 = drawHero8Dir(ctx, {
             x: rp.x,
             feetY,
-            soulId: rpSoul?.id || 'lamnganthao',
+            outfitKey: rpSprite,
+            gender: rp.gender || 'male',
             dir8: Number.isInteger(rp.dir8) ? rp.dir8 : 0,
+            facingX: rp._facingX || 1,
             animState: rpState,
             animPhase: rpPhase,
             mounted: Boolean(rp.isMounted ?? rp.mounted),
             inShallowWater: false,
-            worldScale: 0.96,
+            worldScale: 0.92,
             now,
           });
           if (!drewRp8) {
-            assets.drawAnimatedEntity(ctx, rpSprite, rp.x, feetY, 54, 54, {
+            assets.drawAnimatedEntity(ctx, rpSprite, rp.x, feetY, 58, 58, {
               flipX: shouldFlipSprite(rpSprite, rp._facingX),
               moving: rMoving,
               now,
               phase: (rp.id || '').length * 0.7,
-              fallbackFn: () => {
-                ctx.fillStyle = isRedPk ? '#ef5350' : '#4fc3f7';
-                ctx.beginPath();
-                ctx.arc(rp.x, rp.y, 14, 0, Math.PI * 2);
-                ctx.fill();
-              },
             });
           }
         },
@@ -1983,40 +1978,41 @@ export function renderWorld(ctx, G, VW, VH, now) {
 
         ctx.save();
         ctx.globalAlpha = P.inv > 0 ? 0.62 : 1;
-        // Realistic 1:6.8 8-Direction Wuxia/Xianxia Hero Sheet (5 base angles + 3 mirrored, velocity-synced!)
+        // Authentic Original Illustrated Hero with real whole-body multi-frame walk cycle (ZERO stick-figure, ZERO leg-slicing!)
         const drewHero8 = !kcActive && drawHero8Dir(ctx, {
           x: heroX + lungeX * 0.6,
           feetY: heroFeetY + lungeY * 0.45 - extraLift,
-          soulId: sp.id,
+          outfitKey: baseOutfitSprite,
+          gender: G.gender || 'male',
           dir8: Number.isInteger(P.dir8) ? P.dir8 : 0,
+          facingX: desiredFacingX,
           animState: P.locomotion?.animState || (activeMount ? 'mounted' : (heroMoving ? 'run' : 'idle')),
           animPhase: P.locomotion?.animPhase || 0,
           mounted: !!activeMount,
+          meditating: !!(P.med || P.absorbing),
           inShallowWater: !!P.inShallowWater,
           weaponItem: P.eq?.weapon || null,
-          worldScale: activeMount ? 0.94 : 1.02,
+          worldScale: activeMount ? 0.92 : 1.0,
+          extraRot: extraRot + riderTilt,
           hitFlash: P.inv > 0.18,
           alpha: P.inv > 0 ? 0.62 : 1,
           now,
         });
         if (!drewHero8) {
-          // Fallback / Khinh Công Aerial Flight Sprite
-          assets.drawAnimatedEntity(ctx, pSprite, heroX, heroFeetY, kcActive ? 70 : 64, kcActive ? 70 : 64, {
+          // Khinh Công Aerial Flight Sprite or original static outfit sprite while loading (NEVER stick figure!)
+          assets.drawAnimatedEntity(ctx, pSprite, heroX, heroFeetY, kcActive ? 70 : 66, kcActive ? 70 : 66, {
             flipX, moving: heroMoving, now, phase: 0,
             meditating: !!(P.med || P.absorbing),
             khinhCong: kcActive,
             speedScale: walkSpeedScale,
             lungeX, lungeY, extraLift, extraRot: extraRot + riderTilt,
             hitFlash: P.inv > 0.18,
-            fallbackFn: () => { ctx.fillStyle = sp.c; ctx.beginPath(); ctx.arc(heroX, heroAnchorY, 14, 0, Math.PI * 2); ctx.fill(); },
           });
         }
         ctx.restore();
 
-        // Layer 4: Equipped / Class Handheld Weapon (only on legacy/Khinh Công fallback; 8-dir hero already renders integrated weapon & directional aura!)
-        if (!drewHero8) {
-          drawHeldWeapon(ctx, P, sp, now, desiredFacingX, heroX, heroAnchorY, { moving: heroMoving, lungeX, lungeY, extraLift, extraRot: extraRot + riderTilt });
-        }
+        // Layer 4: Authentic Equipped / Class Handheld Weapon naturally held by the original hero!
+        drawHeldWeapon(ctx, P, sp, now, desiredFacingX, heroX, heroAnchorY, { moving: heroMoving, lungeX, lungeY, extraLift, extraRot: extraRot + riderTilt });
         drawGuardShieldFX(ctx, P, heroX, heroAnchorY, 16, true, now);
 
         if (P.med || P.absorbing) {

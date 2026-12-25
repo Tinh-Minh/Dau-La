@@ -852,3 +852,69 @@ body.mode-mobile #skillCancelZone.active {
   border-color: #ffffff !important;
   box-shadow: 0 0 20px rgba(248, 113, 113, 0.85) !important;
 }
+
+/* 7. DEDICATED MULTI-TOUCH MOBILE JOYSTICK ZONE (#mobileJoystickZone — >=148x148px, z-index above Canvas) */
+#mobileJoystickZone {
+  display: none;
+}
+
+body.mode-mobile #mobileJoystickZone {
+  position: fixed !important;
+  left: calc(max(8px, var(--sa-left)) + 4px) !important;
+  bottom: calc(max(8px, var(--sa-bottom)) + 4px) !important;
+  width: 148px !important;
+  height: 148px !important;
+  z-index: 28 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  touch-action: none !important;
+  pointer-events: auto !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+  -webkit-touch-callout: none !important;
+}
+
+body.ui-page-open #mobileJoystickZone,
+body.mode-pc #mobileJoystickZone {
+  display: none !important;
+  pointer-events: none !important;
+}
+
+#mobileJoystickBase {
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  background: rgba(13, 22, 36, 0.34);
+  border: 2px solid rgba(255, 255, 255, 0.42);
+  box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+
+#mobileJoystickZone.active #mobileJoystickBase {
+  background: rgba(13, 22, 36, 0.50);
+  border-color: rgba(245, 196, 81, 0.88);
+  box-shadow: 0 0 16px rgba(245, 196, 81, 0.36), inset 0 0 12px rgba(0, 0, 0, 0.38);
+}
+
+#mobileJoystickKnob {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.50);
+  border: 1.5px solid rgba(255, 255, 255, 0.82);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.38);
+  pointer-events: none;
+  transform: translate3d(0, 0, 0);
+  will-change: transform;
+}
+
+#mobileJoystickZone.active #mobileJoystickKnob {
+  background: rgba(245, 196, 81, 0.90);
+  border-color: #FFF8DC;
+  box-shadow: 0 0 12px rgba(245, 196, 81, 0.65);
+}

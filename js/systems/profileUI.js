@@ -8,6 +8,7 @@ import { audio } from '../core/audio.js';
 import { getWeaponAuraProfile } from './forging.js';
 import { getReputationStatus, getRecentRumors } from './rumorEngine.js';
 import { openPage, closeAllPages, getCharacterNavTabs, handleCharacterNavTab, isMobilePopupViewport } from '../core/uiManager.js';
+import { openPersonalHubPage } from '../core/personalHubShell.js';
 import { escapeHtml } from '../core/sanitize.js';
 
 const ATTR_META = [
@@ -273,24 +274,17 @@ export function openProfile(G, pendingAlloc = null) {
   `;
   }
 
-  openPage(G, {
+  openPersonalHubPage(G, {
     id: 'profile',
+    activeTab: 'profile',
     icon: '👤',
     title: 'Hồ Sơ & Thuộc Tính Nhân Vật',
-    mobileTitle: 'Thuộc Tính',
-    subtitle: `${escapeHtml(P.name || 'Tu Sĩ')} · ${realmLabel(P.lv)} · ${sp.n}`,
-    theme: 'parchment',
-    tabs: getCharacterNavTabs(P),
-    activeTab: 'profile',
-    onTab: (tabId) => {
-      if (tabId === 'profile') return;
-      handleCharacterNavTab(G, tabId);
-    },
+    mobileTitle: 'Nhân Vật',
     bodyHtml,
     footerLeftHtml: `<span class="ui-hk-hint"><b>C</b> Hồ Sơ · <b>I</b> Túi · <b>K</b> Võ Học · <b>R</b> Cưỡi Thú · <b>ESC</b> Đóng</span>`,
     footerRightHtml: `
-      <button type="button" class="ui-btn ui-btn-sm ui-btn-sec" data-ctrlmode="1">${G.controlMode === 'pc' ? '🖥 Chế độ PC' : '📱 Chế độ Mobile'}</button>
-      <button type="button" class="ui-btn ui-btn-sm ui-btn-danger" data-logout="1">Đăng xuất</button>
+      <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" data-ctrlmode="1">${G.controlMode === 'pc' ? '🖥 Chế độ PC' : '📱 Chế độ Mobile'}</button>
+      <button type="button" class="ui-btn ui-btn-xs ui-btn-danger" data-logout="1">Đăng xuất</button>
     `,
     reopen: () => openProfile(G, draft),
     onMount: (pageEl) => {
@@ -360,7 +354,7 @@ export function openProfile(G, pendingAlloc = null) {
 
       pageEl.onclick = (ev) => {
         const b = ev.target.closest('button');
-        if (!b || b.dataset.uitab || b.dataset.uiClose || b.dataset.uiBack || b.dataset.pageClose) return;
+        if (!b || b.dataset.hubTab || b.dataset.hubClose || b.dataset.uitab || b.dataset.uiClose || b.dataset.uiBack || b.dataset.pageClose) return;
         audio.playUI();
 
         if (b.dataset.ctrlmode) {

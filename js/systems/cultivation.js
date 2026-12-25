@@ -1,5 +1,7 @@
 import { openPage, closeAllPages, isMobilePopupViewport } from '../core/uiManager.js';
-import { MAX_LV, SAFE_TIER_LIMIT, TIER_NAMES, realmIndex, realmLabel, xpNeed } from '../config/constants.js';
+import { openPersonalHubPage } from '../core/personalHubShell.js';
+import { getPlayerOutfitSprite } from '../core/assetLoader.js';
+import { MAX_LV, SAFE_TIER_LIMIT, TIER_NAMES, TIER_COLORS, realmIndex, realmLabel, xpNeed } from '../config/constants.js';
 import { recalcStats } from '../entities/player.js';
 import { audio } from '../core/audio.js';
 import { startTribulation } from './tribulation.js';
@@ -211,6 +213,111 @@ function openBranchChoiceModal(G, slot, ring) {
         else G.autoSave();
         closeAllPages(G);
       };
+    },
+  });
+}
+
+/**
+ * Unified Breakthrough & Cultivation Realm Tab inside `PersonalHubShell` (v2.6.0).
+ * Displays glowing Xianxia breakthrough formation, current -> next realm, Tu Vi progress,
+ * Thiên Kiếp requirements, active breakthrough pill buffs, Hồn Hoàn slots, and 1-tap Breakthrough.
+ */
+export function openBreakthroughHub(G) {
+  const { P, sp } = G || {};
+  if (!P) return;
+  const lv = P.lv || 1;
+  const need = xpNeed(lv);
+  const curXp = Math.floor(P.xp || 0);
+  const pct = lv >= MAX_LV ? 100 : Math.min(100, Math.round((curXp / Math.max(1, need)) * 100));
+  const ready = lv < MAX_LV && curXp >= need;
+  const isMajor = isMajorBreakthrough(lv);
+  const nextLbl = lv >= MAX_LV ? 'Đỉnh Phong Đại Đạo' : realmLabel(lv + 1);
+  const outfitKey = getPlayerOutfitSprite(P, G.gender, G.appearance);
+  const pb = P.pillBuffs || {};
+  const hasBreakPill = Boolean(pb.breakthrough && pb.breakthrough.t > 0);
+  const hasTribPill = Boolean(pb.tribResist && pb.tribResist.t > 0);
+  const safeZoneBlocked = isMajor && (G.inHomestead || G.inSect || (!G.dungeon && !G.inCelestialRealm && inCity(P.x, P.y)));
+
+  const ringsHtml = [0, 1, 2, 3].map((i) => {
+    const r = (P.rings || [])[i];
+    if (!r) return `<div class="jx-break-ring-chip">⭕ Ô ${i + 1}: Trống</div>`;
+    const col = TIER_COLORS[r.tier] || '#B45309';
+    return `<div class="jx-break-ring-chip" style="border-left:3px solid ${col}">⭕ ${TIER_NAMES[r.tier]} · ${(r.age || 0).toLocaleString('vi-VN')} năm</div>`;
+  }).join('');
+
+  const bodyHtml = `
+    <div class="jx-break-grid">
+      <section class="jx-break-stage">
+        <div style="text-align:center">
+          <div style="font-size:13px;font-weight:800;color:#36200D">${realmLabel(lv)}</div>
+          <div style="font-size:11px;font-weight:700;color:#7C4A15">→ ${nextLbl}</div>
+        </div>
+
+        <div class="jx-break-ring-wrap ${ready ? 'ready' : ''}">
+          <img class="jx-break-hero-img" src="assets/sprites/${outfitKey}.png" alt="${sp?.n || 'Tu Sĩ'}">
+          <span class="jx-break-pct">Tu Vi ${pct}%</span>
+        </div>
+
+        <div style="width:100%;text-align:center;font-size:11.5px;font-weight:800;color:#2C1F14">
+          ${lv >= MAX_LV ? '✨ Đã đạt đỉnh phong cảnh giới!' : `${curXp.toLocaleString('vi-VN')} / ${need.toLocaleString('vi-VN')} Tu Vi`}
+        </div>
+      </section>
+
+      <section class="ui-panel" style="display:flex;flex-direction:column;gap:6px">
+        <div class="ui-panel-title" style="display:flex;justify-content:space-between;align-items:center">
+          <span>⚡ Đột Phá Cảnh Giới</span>
+          <span style="font-size:11px;color:${ready ? '#15803D' : '#8C5107'}">${ready ? '✓ Đủ Điều Kiện' : 'Đang Tích Lũy'}</span>
+        </div>
+
+        <div class="jx-break-cards">
+          <div class="jx-break-card">
+            <b>Loại Đột Phá:</b> ${isMajor ? '🌩️ <b>Đại Cảnh Giới (Độ Thiên Kiếp)</b> — Cần ra ngoài thành hoang dã!' : '✨ Tiểu Cảnh Giới (+5 Điểm Tiềm Năng, hồi đầy HP/MP)'}
+          </div>
+          <div class="jx-break-card">
+            <b>Đan Trợ Lực:</b>
+            ${hasBreakPill ? `✅ Đan Đột Phá (+${Math.round(pb.breakthrough.pct || 0)}%)` : 'Chưa dùng Đan Đột Phá'}
+            ${hasTribPill ? ` · ✅ Kháng Lôi Kiếp (+${Math.round(pb.tribResist.pct || 0)}%)` : ''}
+          </div>
+          ${safeZoneBlocked ? `<div class="jx-break-card" style="background:#FEF3C7;border-color:#D97706">⚠️ Đang ở khu an toàn — hãy ra ngoài thành để gọi Thiên Kiếp!</div>` : ''}
+          <div class="jx-break-rings-row">${ringsHtml}</div>
+        </div>
+
+        <div style="display:flex;gap:6px;margin-top:auto">
+          <button type="button" class="ui-btn ui-btn-gold" id="hubBreakBtn" style="flex:1"${!ready ? ' disabled' : ''}>⚡ ${isMajor ? 'Gọi Thiên Kiếp Đột Phá' : 'Đột Phá Ngay'}</button>
+          <button type="button" class="ui-btn ui-btn-sec" id="hubMeditateBtn">🧘 Thiền</button>
+        </div>
+      </section>
+    </div>
+  `;
+
+  openPersonalHubPage(G, {
+    id: 'breakthrough',
+    activeTab: 'breakthrough',
+    icon: '⚡',
+    title: 'Đột Phá & Cảnh Giới Tu Luyện',
+    mobileTitle: 'Đột Phá',
+    bodyHtml,
+    reopen: () => openBreakthroughHub(G),
+    onMount: (pageEl) => {
+      const brBtn = pageEl.querySelector('#hubBreakBtn');
+      if (brBtn) {
+        brBtn.onclick = () => {
+          audio.playUI();
+          closeAllPages(G);
+          attemptBreakthrough(G);
+        };
+      }
+      const medBtn = pageEl.querySelector('#hubMeditateBtn');
+      if (medBtn) {
+        medBtn.onclick = () => {
+          audio.playUI();
+          closeAllPages(G);
+          if (G.P) {
+            G.P.med = !G.P.med;
+            G.say?.(G.P.med ? '🧘 Bắt đầu ngồi thiền hấp thụ linh khí...' : 'Đã dừng ngồi thiền.', 2.2);
+          }
+        };
+      }
     },
   });
 }

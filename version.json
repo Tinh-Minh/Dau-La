@@ -1,18 +1,18 @@
 {
-  "version": "2.5.0",
-  "build": "202612251500",
+  "version": "2.6.0",
+  "build": "202612251600",
   "channel": "stable",
   "shellVersion": 2,
-  "shellCache": "dtdl-shell-v31",
-  "runtimeCache": "dtdl-runtime-v15",
+  "shellCache": "dtdl-shell-v32",
+  "runtimeCache": "dtdl-runtime-v16",
   "minShellVersion": 2,
-  "notes": "Bản cập nhật v2.5.0 (Nhân Vật Kiếm Hiệp 2.5D Tỷ Lệ Thật 8 Hướng & Đại Tu Giao Diện Bối Bao / Nhân Vật Trực Quan): Triển khai bộ chân dung toàn thân 1:7 (hero_showcase_*) & sprite-sheet 5 góc -> 8 hướng tỷ lệ thật 1:6.8 (hero_8dir_*), máy trạng thái 8 hướng có độ trễ góc ±7.5° chống rung, bước quay mượt 75ms khi đổi hướng 180°, đồng bộ bước chạy theo vận tốc thật (0 trượt băng), Camera Look-Ahead, Click-to-Move, lội nước nông ven biển/hồ (-10% tốc độ + vòng sóng nước đồng tâm), đồng bộ 8 hướng Multiplayer Realtime; đại tu toàn bộ Bối Bao thành giao diện Paper-Doll 6+6 ô trang bị + sân khấu chân dung Lực Chiến sống + lưới 5 cột trực quan + thẻ Popover so sánh chỉ số xanh/đỏ + nút Luyện Kim bảo vệ Sử Thi/Thần/Khóa + thanh tab dọc 5 mục chuẩn 0-scroll trên cả PC & Mobile ngang.",
+  "notes": "Bản cập nhật v2.6.0 (Khôi Phục Nhân Vật Gốc Hoạt Ảnh Bước Đi Thật, Sửa Triệt Để Joystick Cảm Ứng Mobile Đa Chạm & Thống Nhất 100% 7 Popup Cá Nhân PersonalHubShell): Xóa sạch nhánh người que & thủ thuật cắt chân ảnh tĩnh; khôi phục tạo hình nhân vật gốc kèm 14 bộ sprite-sheet bước đi toàn thân nhiều khung cho mọi bậc y phục; bổ sung vùng cảm ứng đa chạm #mobileJoystickZone (PointerEvent + TouchEvent) ưu tiên tuyệt đối trên Click-to-Move giúp kéo 360° & bấm Đánh/Chiêu song song mượt 100%; thống nhất toàn bộ 7 popup cá nhân (Bối Bao, Kho, Nhân Vật, Võ Học, Thú Cưỡi, Đột Phá, Cài Đặt) vào 1 khung PersonalHubShell dùng chung thanh đỉnh tiền tệ và cột Tab dọc 7 mục.",
   "changelog": [
-    "Bộ Tài Nguyên Nhân Vật Kiếm Hiệp 2.5D Tỷ Lệ Thật (assets/sprites/hero_showcase_*.png, hero_8dir_*.png, js/core/assetLoader.js): 5 chân dung toàn thân 1:7 (Kiếm/Nho/Đao/Thương/Pháp, trong suốt 4/4 góc) + 5 sprite-sheet gameplay 5 góc (S, SE, E, NE, N + đối xứng NW, W, SW) x 16 cột (Idle 4f, Run 6f, Attack 6f, khóa footAnchor)",
-    "Hệ Di Chuyển 8 Hướng Mượt, Camera Look-Ahead, Lội Nước Nông & Đồng Bộ Realtime (js/systems/locomotion8Dir.js, js/render/hero8DirRenderer.js, js/core/game.js, js/systems/khinhCong.js, js/systems/mounts.js, js/render/renderer.js, js/services/realtimeMultiplayer.js): Máy trạng thái 8 hướng với hysteresis ±7.5° & quay trung gian 75ms, animPhase đồng bộ vận tốc thực, Click-to-Move kèm vòng sóng vàng ngọc, hiệu ứng bụi chân & sóng lội nước nông dùng object pool không tạo rác bộ nhớ, vẫn chặn tuyệt đối Biển Sâu khi chưa bật Khinh Công/Thú Bay",
-    "Giao Diện Bối Bao · Nhân Vật Trực Quan Kiểu Võ Lâm (js/systems/inventoryUI.js, css/inventory-visual.css, js/systems/shopBag.js, game.html): Thanh đầu 1 hàng hiển thị Linh Thạch/Tiên Ngọc/Cống Hiến/Đạo Hạnh + nút đóng ✕ lớn; nửa trái Paper-Doll 6+6 ô trang bị khung hào quang phẩm chất + chân dung 1:7 trên trận đồ + LỰC CHIẾN tự cập nhật; nửa phải lọc 4 tab + lưới icon 5 cột (nhãn Thần/Bậc/▲/Dùng/Mở/×SL) + Sắp Xếp + Luyện Kim bảo vệ tuyệt đối đồ Sử Thi/Thần/Đã Khóa/Đã Cường Hóa; thanh tab dọc phải 5 mục (Bối Bao/Kho/Nhân Vật/Võ Học/Cài Đặt); Popover so sánh chỉ số trực tiếp đặt ở nửa đối diện ô vừa bấm, 0-scroll trên Mobile ngang (667x375, 800x360, 844x390)"
+    "Khôi Phục Tạo Hình Nhân Vật Gốc & Hoạt Ảnh Bước Đi Toàn Thân Nhiều Khung (assets/sprites/walk_outfit_male/female_tier1..6.png, js/core/assetLoader.js, js/render/hero8DirRenderer.js, js/render/renderer.js): Xóa sạch 100% nhân vật người que và xóa sạch thủ thuật cắt đôi phần chân ảnh tĩnh (splitRatio=0.74); bổ sung đủ 12 sprite-sheet bước đi thật cho mọi bậc y phục Nam/Nữ (giữ nguyên nét vẽ pixel-art, gương mặt, tóc, bốt & tư thế bước gập gối tự nhiên của nhân vật gốc, 4/4 góc trong suốt), đồng bộ bước đi theo vận tốc thực, giữ vũ khí cầm tay & dáng ngồi thú cưỡi gốc",
+    "Sửa Dứt Điểm Liệt Joystick Mobile & Hỗ Trợ Đa Chạm ARPG (game.html, css/mobile-ui.css, js/core/input.js, js/core/game.js, js/render/hud.js): Tìm ra nguyên nhân gốc (Click-to-Move trong onCanvasTap cướp sự kiện pointerdown trước khi code Joystick kịp chạy); tạo vùng cảm ứng chuyên biệt #mobileJoystickZone (148x148px, z-index 28, touch-action: none) dùng PointerEvent + setPointerCapture + fallback TouchEvent theo identifier ngón tay, ưu tiên tuyệt đối trên Click-to-Move & cho phép ngón trái giữ Joystick đồng thời ngón phải bấm Đánh/Chiêu không ngắt quãng",
+    "Hệ Khung Giao Diện Cá Nhân Thống Nhất PersonalHubShell 7 Tab (js/core/personalHubShell.js, css/personal-hub-unified.css, js/systems/inventoryUI.js, profileUI.js, skillLoadout.js, mounts.js, cultivation.js, settingsUI.js): Hợp nhất 100% 7 mục cá nhân (Bối Bao, Kho, Nhân Vật, Võ Học, Thú Cưỡi, Đột Phá, Cài Đặt) vào 1 vỏ khung Vàng Kem - Gỗ Hoàng Gia đồng nhất, dùng chung 1 Thanh Đỉnh tiền tệ & 1 Cột Tab Dọc 7 mục bên phải (có chấm báo +Điểm Tiềm Năng & !Đột Phá), đạt 0 overflow, 0 đè ép, 0 cuộn lồng cuộn & WCAG AAA trên PC 1280x720 và cả 3 cỡ điện thoại ngang (667x375, 800x360, 844x390)"
   ],
-  "updatedAt": "2026-12-25T15:00:00+07:00",
+  "updatedAt": "2026-12-25T16:00:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",

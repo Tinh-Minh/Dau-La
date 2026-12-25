@@ -32,6 +32,141 @@ export function bindInput(cv, getSize, handlers) {
   };
 
   const getCancelZone = () => document.getElementById('skillCancelZone');
+  const getJoyDom = () => ({
+    zone: document.getElementById('mobileJoystickZone'),
+    knob: document.getElementById('mobileJoystickKnob'),
+  });
+  const JOY_MAX_R = 44;
+
+  function syncJoyDomVisual() {
+    const { zone, knob } = getJoyDom();
+    if (!zone || !knob) return;
+    if (ps) {
+      zone.classList.add('active');
+      const dx = Math.round(ps.x - ps.ox);
+      const dy = Math.round(ps.y - ps.oy);
+      knob.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
+    } else {
+      zone.classList.remove('active');
+      knob.style.transform = 'translate3d(0, 0, 0)';
+    }
+  }
+
+  function resetJoystick() {
+    ps = null;
+    joy = null;
+    syncJoyDomVisual();
+  }
+
+  function getFixedJoyCenterCoords() {
+    const { zone } = getJoyDom();
+    if (zone && getComputedStyle(zone).display !== 'none') {
+      const zr = zone.getBoundingClientRect();
+      const cr = cachedRect || (cachedRect = cv.getBoundingClientRect());
+      if (zr.width > 10 && zr.height > 10) {
+        return {
+          ox: Math.round(zr.left + zr.width / 2 - cr.left),
+          oy: Math.round(zr.top + zr.height / 2 - cr.top),
+        };
+      }
+    }
+    const { VW, VH } = getSize();
+    return {
+      ox: Math.max(74, Math.min(110, Math.round(VW * 0.11))),
+      oy: Math.round(VH - Math.max(66, Math.min(92, VH * 0.18))),
+    };
+  }
+
+  function updateJoyVectorFromClient(clientX, clientY, oxClient, oyClient, id, isTouch = false) {
+    const vx = clientX - oxClient;
+    const vy = clientY - oyClient;
+    const h = Math.hypot(vx, vy);
+    const clampedR = Math.min(h, JOY_MAX_R);
+    const nx = h > 0.001 ? vx / h : 0;
+    const ny = h > 0.001 ? vy / h : 0;
+    const mag = clampedR / JOY_MAX_R;
+    const cr = cachedRect || (cachedRect = cv.getBoundingClientRect());
+    const ox = oxClient - cr.left;
+    const oy = oyClient - cr.top;
+    ps = { x: ox + nx * clampedR, y: oy + ny * clampedR, ox, oy, oxClient, oyClient, id, isTouch };
+    joy = mag > 0.06 ? { x: nx * mag, y: ny * mag } : { x: 0, y: 0 };
+    syncJoyDomVisual();
+    if (mag > 0.12 && handlers.onJoystickMove) {
+      handlers.onJoystickMove(joy);
+    }
+  }
+
+  // Dedicated Multi-Touch Joystick DOM bindings (PointerEvent + TouchEvent fallback, NEVER hijacked by Canvas Click-to-Move!)
+  const joyZoneEl = document.getElementById('mobileJoystickZone');
+  if (joyZoneEl) {
+    joyZoneEl.addEventListener('pointerdown', (e) => {
+      if (typeof window !== 'undefined' && window.__DTDL_SESSION_KICKED__) return;
+      e.preventDefault();
+      e.stopPropagation();
+      audio.unlock();
+      if (ps) return;
+      try { joyZoneEl.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+      const zr = joyZoneEl.getBoundingClientRect();
+      const oxC = zr.left + zr.width / 2;
+      const oyC = zr.top + zr.height / 2;
+      updateJoyVectorFromClient(e.clientX, e.clientY, oxC, oyC, e.pointerId, false);
+    });
+
+    joyZoneEl.addEventListener('pointermove', (e) => {
+      if (!ps || ps.isTouch || e.pointerId !== ps.id) return;
+      e.preventDefault();
+      e.stopPropagation();
+      updateJoyVectorFromClient(e.clientX, e.clientY, ps.oxClient, ps.oyClient, ps.id, false);
+    });
+
+    const endDomJoyPointer = (e) => {
+      if (!ps || ps.isTouch || e.pointerId !== ps.id) return;
+      e.stopPropagation();
+      resetJoystick();
+    };
+    joyZoneEl.addEventListener('pointerup', endDomJoyPointer);
+    joyZoneEl.addEventListener('pointercancel', endDomJoyPointer);
+    joyZoneEl.addEventListener('lostpointercapture', endDomJoyPointer);
+
+    // TouchEvent fallback for WebViews / synthetic touch dispatch without PointerEvent
+    joyZoneEl.addEventListener('touchstart', (e) => {
+      if (typeof window !== 'undefined' && window.__DTDL_SESSION_KICKED__) return;
+      if (ps) return;
+      const t = e.changedTouches && e.changedTouches[0];
+      if (!t) return;
+      e.preventDefault();
+      e.stopPropagation();
+      audio.unlock();
+      const zr = joyZoneEl.getBoundingClientRect();
+      updateJoyVectorFromClient(t.clientX, t.clientY, zr.left + zr.width / 2, zr.top + zr.height / 2, t.identifier, true);
+    }, { passive: false });
+
+    joyZoneEl.addEventListener('touchmove', (e) => {
+      if (!ps || !ps.isTouch) return;
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        const t = e.changedTouches[i];
+        if (t.identifier === ps.id) {
+          e.preventDefault();
+          e.stopPropagation();
+          updateJoyVectorFromClient(t.clientX, t.clientY, ps.oxClient, ps.oyClient, ps.id, true);
+          break;
+        }
+      }
+    }, { passive: false });
+
+    const endDomJoyTouch = (e) => {
+      if (!ps || !ps.isTouch) return;
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        if (e.changedTouches[i].identifier === ps.id) {
+          e.stopPropagation();
+          resetJoystick();
+          break;
+        }
+      }
+    };
+    joyZoneEl.addEventListener('touchend', endDomJoyTouch);
+    joyZoneEl.addEventListener('touchcancel', endDomJoyTouch);
+  }
 
   function setCancelZoneVisible(show, active = false) {
     const cz = getCancelZone();
@@ -46,9 +181,9 @@ export function bindInput(cv, getSize, handlers) {
     if (handlers.onAimUpdate) handlers.onAimUpdate({ active: false });
   }
 
-  window.addEventListener('blur', resetMobileAim);
+  window.addEventListener('blur', () => { resetMobileAim(); resetJoystick(); });
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) resetMobileAim();
+    if (document.hidden) { resetMobileAim(); resetJoystick(); }
   });
 
   function isOverCancelZone(clientX, clientY) {
@@ -199,17 +334,17 @@ export function bindInput(cv, getSize, handlers) {
       return;
     }
 
-    if (!ps || e.pointerId !== ps.id) return;
+    if (!ps || ps.isTouch || e.pointerId !== ps.id) return;
     const vx = q.x - ps.ox;
     const vy = q.y - ps.oy;
     const h = Math.hypot(vx, vy) || 1;
-    const maxR = 44;
-    // Fixed stationary joystick: ox/oy NEVER move; clamp thumbstick knob inside maxR
-    const clampedR = Math.min(h, maxR);
+    const clampedR = Math.min(h, JOY_MAX_R);
     ps.x = ps.ox + (vx / h) * clampedR;
     ps.y = ps.oy + (vy / h) * clampedR;
-    const mag = clampedR / maxR;
-    joy = { x: (vx / h) * mag, y: (vy / h) * mag };
+    const mag = clampedR / JOY_MAX_R;
+    joy = mag > 0.06 ? { x: (vx / h) * mag, y: (vy / h) * mag } : { x: 0, y: 0 };
+    syncJoyDomVisual();
+    if (mag > 0.12 && handlers.onJoystickMove) handlers.onJoystickMove(joy);
   });
 
   cv.addEventListener('pointerleave', () => { mouse.inside = false; });
@@ -290,6 +425,19 @@ export function bindInput(cv, getSize, handlers) {
     }
 
     if (typeof window !== 'undefined' && window.__DTDL_SESSION_KICKED__) return;
+
+    // Mobile Mode PRIORITY: Check Joystick hit zone BEFORE onCanvasTap / Click-to-Move so Joystick is NEVER hijacked!
+    const isMobMode = handlers.getControlMode && handlers.getControlMode() === 'mobile';
+    if (isMobMode || e.pointerType === 'touch') {
+      const { ox, oy } = getFixedJoyCenterCoords();
+      if (!ps && Math.hypot(q.x - ox, q.y - oy) <= 94) {
+        try { cv.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+        const cr = cachedRect || (cachedRect = cv.getBoundingClientRect());
+        updateJoyVectorFromClient(e.clientX, e.clientY, cr.left + ox, cr.top + oy, e.pointerId, false);
+        return;
+      }
+    }
+
     if (handlers.onCanvasTap && handlers.onCanvasTap(q)) return;
 
     // PC Mode: Left-click on canvas fires normal attack toward mouse cursor!
@@ -298,30 +446,13 @@ export function bindInput(cv, getSize, handlers) {
       handlers.onAction('a');
       return;
     }
-
-    // Mobile Mode: fixed stationary virtual joystick at bottom-left corner
-    const { VW, VH } = getSize();
-    const ox = Math.max(74, Math.min(110, Math.round(VW * 0.11)));
-    const oy = Math.round(VH - Math.max(66, Math.min(92, VH * 0.18)));
-    if (ps || Math.hypot(q.x - ox, q.y - oy) > 88) return;
-    cv.setPointerCapture(e.pointerId);
-    const vx = q.x - ox;
-    const vy = q.y - oy;
-    const h = Math.hypot(vx, vy) || 1;
-    const maxR = 44;
-    const clampedR = Math.min(h, maxR);
-    const kx = ox + (vx / h) * clampedR;
-    const ky = oy + (vy / h) * clampedR;
-    ps = { x: kx, y: ky, ox, oy, id: e.pointerId };
-    const mag = clampedR / maxR;
-    joy = h > 3 ? { x: (vx / h) * mag, y: (vy / h) * mag } : { x: 0, y: 0 };
   });
 
   const rel = (e) => {
     activePtrs.delete(e.pointerId);
     if (activePtrs.size < 2) lastPinchDist = null;
     if (e.pointerType !== 'touch') btn.a = 0;
-    if (ps && e.pointerId === ps.id) { ps = null; joy = null; }
+    if (ps && !ps.isTouch && e.pointerId === ps.id) { resetJoystick(); }
   };
   cv.addEventListener('pointerup', rel);
   cv.addEventListener('pointercancel', rel);
@@ -331,13 +462,7 @@ export function bindInput(cv, getSize, handlers) {
     btn,
     getJoy: () => joy,
     getJoyAnchor: () => ps,
-    getFixedJoyCenter: () => {
-      const { VW, VH } = getSize();
-      return {
-        ox: Math.max(74, Math.min(110, Math.round(VW * 0.11))),
-        oy: Math.round(VH - Math.max(66, Math.min(92, VH * 0.18))),
-      };
-    },
+    getFixedJoyCenter: getFixedJoyCenterCoords,
     getMouseScreen: () => mouse,
     getMoveVec: () => {
       if (typeof window !== 'undefined' && window.__DTDL_SESSION_KICKED__) {

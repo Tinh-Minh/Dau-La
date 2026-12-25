@@ -1118,26 +1118,30 @@ function drawMobileHUD(ctx, G, VW, VH, now) {
     ctx.fillText(ab.risky ? '⚠ Đang hấp thụ (nguy hiểm)...' : 'Đang hấp thụ Hồn Hoàn...', VW / 2, aby - 6);
   }
 
-  // 7. Fixed Stationary Virtual Joystick (always visible in bottom-left on mobile)
-  const ps = G.input ? G.input.getJoyAnchor() : null;
-  const fixedJoy = G.input && G.input.getFixedJoyCenter
-    ? G.input.getFixedJoyCenter()
-    : { ox: Math.max(74, Math.min(110, Math.round(VW * 0.11))), oy: Math.round(VH - Math.max(66, Math.min(92, VH * 0.18))) };
-  const jOx = ps ? ps.ox : fixedJoy.ox;
-  const jOy = ps ? ps.oy : fixedJoy.oy;
-  const jKx = ps ? ps.x : fixedJoy.ox;
-  const jKy = ps ? ps.y : fixedJoy.oy;
-  const joyActive = !!ps;
-  ctx.save();
-  ctx.fillStyle = joyActive ? 'rgba(13, 22, 36, 0.42)' : 'rgba(13, 22, 36, 0.28)';
-  ctx.strokeStyle = joyActive ? 'rgba(245, 196, 81, 0.72)' : 'rgba(255, 255, 255, 0.34)';
-  ctx.lineWidth = joyActive ? 2.2 : 1.6;
-  ctx.beginPath(); ctx.arc(jOx, jOy, 44, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = joyActive ? 'rgba(245, 196, 81, 0.78)' : 'rgba(255, 255, 255, 0.42)';
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
-  ctx.lineWidth = 1.2;
-  ctx.beginPath(); ctx.arc(jKx, jKy, 18, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  ctx.restore();
+  // 7. Fixed Stationary Virtual Joystick (drawn on Canvas only if dedicated DOM #mobileJoystickZone is absent/hidden)
+  const domJoyEl = typeof document !== 'undefined' ? document.getElementById('mobileJoystickZone') : null;
+  const domJoyVisible = Boolean(domJoyEl && getComputedStyle(domJoyEl).display !== 'none');
+  if (!domJoyVisible) {
+    const ps = G.input ? G.input.getJoyAnchor() : null;
+    const fixedJoy = G.input && G.input.getFixedJoyCenter
+      ? G.input.getFixedJoyCenter()
+      : { ox: Math.max(74, Math.min(110, Math.round(VW * 0.11))), oy: Math.round(VH - Math.max(66, Math.min(92, VH * 0.18))) };
+    const jOx = ps ? ps.ox : fixedJoy.ox;
+    const jOy = ps ? ps.oy : fixedJoy.oy;
+    const jKx = ps ? ps.x : fixedJoy.ox;
+    const jKy = ps ? ps.y : fixedJoy.oy;
+    const joyActive = !!ps;
+    ctx.save();
+    ctx.fillStyle = joyActive ? 'rgba(13, 22, 36, 0.42)' : 'rgba(13, 22, 36, 0.28)';
+    ctx.strokeStyle = joyActive ? 'rgba(245, 196, 81, 0.72)' : 'rgba(255, 255, 255, 0.34)';
+    ctx.lineWidth = joyActive ? 2.2 : 1.6;
+    ctx.beginPath(); ctx.arc(jOx, jOy, 44, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = joyActive ? 'rgba(245, 196, 81, 0.78)' : 'rgba(255, 255, 255, 0.42)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.arc(jKx, jKy, 18, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
 
   // 8. Safe Dialog Box (dynamic height) or Toast
   if (G.D) {

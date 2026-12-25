@@ -5,6 +5,7 @@ import { audio } from '../core/audio.js';
 import { createMountAnimState, stepMountAnim, drawAnimatedMount } from './mountAnimator.js';
 import { emitMountSummonAura } from './locomotion8Dir.js';
 import { openPage, closeAllPages, getCharacterNavTabs, handleCharacterNavTab, isMobilePopupViewport } from '../core/uiManager.js';
+import { openPersonalHubPage } from '../core/personalHubShell.js';
 
 export const MOUNTS = [
   // 5 Ground Mounts (Dưới Đất) — Group 1: 4-frame gallop sheet + bounce + pitch + squash/stretch + hoof FX
@@ -553,23 +554,15 @@ export function openMountsUI(G) {
       </div>
     `;
 
-    openPage(G, {
+    openPersonalHubPage(G, {
       id: 'mounts',
+      activeTab: 'mounts',
       icon: '🐎',
       title: 'Tọa Kỵ & Thú Cưỡi',
       mobileTitle: 'Thú Cưỡi',
-      subtitle: '5 Thú Dưới Đất & 5 Thú Trên Trời — Xem trước hoạt ảnh sống động',
-      theme: 'parchment',
-      tabs: getCharacterNavTabs(P),
-      activeTab: 'mounts',
-      onTab: (tabId) => {
-        if (tabId === 'mounts') return;
-        stopMountPreview();
-        handleCharacterNavTab(G, tabId);
-      },
       bodyHtml,
       footerLeftHtml: `<span class="ui-hk-hint">Nhấn <b>R</b> khi đang ngoài thế giới để lên/xuống thú cưỡi nhanh · <b>ESC</b> Đóng</span>`,
-      footerRightHtml: `<button type="button" class="ui-btn ui-btn-sec" data-page-close="1">Đóng (ESC)</button>`,
+      footerRightHtml: `<button type="button" class="ui-btn ui-btn-sec ui-btn-xs" data-page-close="1">Đóng (ESC)</button>`,
       reopen: () => openMountsUI(G),
       onClose: () => stopMountPreview(),
       onMount: (pageEl) => {
@@ -578,7 +571,7 @@ export function openMountsUI(G) {
 
         pageEl.onclick = (ev) => {
           const b = ev.target.closest('button');
-          if (!b || b.dataset.uitab || b.dataset.uiClose || b.dataset.uiBack || b.dataset.pageClose) return;
+          if (!b || b.dataset.hubTab || b.dataset.hubClose || b.dataset.uitab || b.dataset.uiClose || b.dataset.uiBack || b.dataset.pageClose) return;
           audio.playUI();
 
           if (b.dataset.mtab) {

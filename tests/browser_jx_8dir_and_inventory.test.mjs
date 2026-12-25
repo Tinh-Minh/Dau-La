@@ -367,10 +367,10 @@ async function run() {
 
     // Switch vertical rail tab to Kho & back to Bối Bao
     const whRes = await tab.eval(`(() => {
-      document.querySelector('.jx-vtab[data-vrail="warehouse"]')?.click();
+      document.querySelector('.jx-vtab[data-hub-tab="warehouse"]')?.click();
       const title = document.querySelector('.jx-inv-title')?.textContent?.trim() || '';
       const whCells = document.querySelectorAll('.jx-bag-cell[data-whidx]').length;
-      document.querySelector('.jx-vtab[data-vrail="bag"]')?.click();
+      document.querySelector('.jx-vtab[data-hub-tab="bag"]')?.click();
       return { title, whCells };
     })()`);
     assert.ok(whRes.title.includes('Kho'), 'Rail tab Kho must switch view seamlessly');

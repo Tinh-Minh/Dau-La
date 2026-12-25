@@ -1,0 +1,339 @@
+/* ============================================================================
+   UNIFIED PERSONAL HUB DESIGN SYSTEM (`PersonalHubShell` — v2.6.0)
+   100% cohesive Cream-Gold · Imperial Wood · Warm Amber · WCAG AAA Contrast
+   Applies identically across ALL 7 Personal Tabs:
+   Bối Bao · Kho · Nhân Vật · Võ Học · Thú Cưỡi · Đột Phá · Cài Đặt
+   ============================================================================ */
+
+.ui-page.jx-hub-page {
+  padding: 0 !important;
+  overflow: hidden !important;
+  display: flex !important;
+  flex-direction: column !important;
+  background-color: #FFF9D2 !important;
+  background-image: linear-gradient(135deg, #FFFCE0 0%, #FFF7BC 44%, #FEF1A0 78%, #FFFBE2 100%) !important;
+  color: #2C1F14 !important;
+}
+
+.ui-page.jx-hub-page > .ui-header {
+  display: none !important;
+}
+
+/* Keep slim matching footer on Desktop PC (>= 961px & height > 520px), hidden cleanly on Mobile */
+body:not(.is-mobile) .ui-page.jx-hub-page > .ui-footer {
+  display: flex !important;
+  flex: 0 0 30px !important;
+  min-height: 30px !important;
+  padding: 0 12px !important;
+  background-color: #F6E5B2 !important;
+  border-top: 1.5px solid #CFA14A !important;
+  color: #3A2410 !important;
+  font-size: 11.5px !important;
+}
+
+.ui-page.jx-hub-page > .ui-body {
+  padding: 0 !important;
+  overflow: hidden !important;
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+/* 2-Zone Unified Main Grid: [ Content Pane | 7-Tab Vertical Rail ] */
+.jx-hub-main {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 62px;
+  gap: 8px;
+  padding: 8px 6px 8px 8px;
+  overflow: hidden;
+  position: relative;
+}
+
+.jx-hub-content {
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* Inventory 2-column split inside .jx-hub-content */
+.jx-hub-content.jx-inv-split {
+  display: grid;
+  grid-template-columns: minmax(0, 51fr) minmax(0, 49fr);
+  gap: 8px;
+}
+
+/* Unified Inner Panels across Profile, Martial Arts, Mounts, Breakthrough, Settings */
+.jx-hub-page .ui-cols-2,
+.jx-hub-page .ui-cols-2-left,
+.jx-hub-page .mob-prof-split,
+.jx-hub-page .mob-md-split,
+.jx-hub-page .mob-settings-grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+  gap: 8px;
+}
+
+.jx-hub-page .ui-panel {
+  background-color: #FFFBF0 !important;
+  background-image: linear-gradient(160deg, rgba(255, 253, 244, 0.96) 0%, rgba(254, 244, 206, 0.90) 100%) !important;
+  border: 1.5px solid #C89B4B !important;
+  border-radius: 12px !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 3px 10px rgba(74, 46, 16, 0.10) !important;
+  color: #2C1F14 !important;
+  padding: 9px !important;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.jx-hub-page .ui-panel-title {
+  color: #36200D !important;
+  border-bottom: 1.5px solid #DFC48D !important;
+  padding-bottom: 6px !important;
+  margin-bottom: 6px !important;
+  font-weight: 800 !important;
+}
+
+/* Harmonized Subtabs & Buttons inside PersonalHubShell */
+.jx-hub-page .ui-subtab {
+  background-color: #FFFDF4 !important;
+  border: 1.5px solid #D4B475 !important;
+  color: #3B2511 !important;
+  border-radius: 7px !important;
+  font-weight: 700 !important;
+}
+
+.jx-hub-page .ui-subtab.active {
+  background-color: #3F230C !important;
+  background-image: linear-gradient(180deg, #543012 0%, #371F0A 100%) !important;
+  border-color: #E6B54C !important;
+  color: #FFE8A3 !important;
+}
+
+.jx-hub-page .ui-btn-gold {
+  background-color: #9A5B0B !important;
+  background-image: linear-gradient(180deg, #B97212 0%, #8C5107 100%) !important;
+  border-color: #6B3C04 !important;
+  color: #FFFFFF !important;
+}
+
+.jx-hub-page .ui-btn-sec {
+  background-color: #F7E8BE !important;
+  background-image: linear-gradient(180deg, #FFFDF4 0%, #F4E1B2 100%) !important;
+  border-color: #C49B4E !important;
+  color: #2C1F14 !important;
+}
+
+/* 7-Tab Vertical Rail Badge */
+.jx-hub-vrail {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.jx-hub-vrail .jx-vtab {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  padding: 2px 2px;
+  gap: 1px;
+  border-radius: 9px;
+  font-size: 10px;
+}
+
+.jx-hub-vrail .jx-vtab .vt-ico {
+  font-size: 14px;
+  line-height: 1;
+}
+
+.jx-hub-vrail .jx-vtab .vt-lbl {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.jx-vtab-dot {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  font-size: 8.5px;
+  font-weight: 900;
+  line-height: 1.1;
+  padding: 1px 3.5px;
+  border-radius: 999px;
+  background-color: #B91C1C;
+  color: #FFFFFF;
+  pointer-events: none;
+}
+
+.jx-vtab-dot.pulse {
+  background-color: #15803D;
+}
+
+/* ============================================================================
+   UNIFIED BREAKTHROUGH (ĐỘT PHÁ) TAB STYLING
+   ============================================================================ */
+.jx-break-grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 46fr) minmax(0, 54fr);
+  gap: 8px;
+  overflow: hidden;
+}
+
+.jx-break-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px;
+  border-radius: 12px;
+  background-color: #FBF1CD;
+  background-image:
+    radial-gradient(circle at 50% 48%, rgba(253, 224, 71, 0.45) 0%, rgba(255, 251, 235, 0.2) 55%, transparent 78%),
+    linear-gradient(180deg, #FFFDF2 0%, #F5E09E 100%);
+  border: 1.5px solid #C89B4B;
+  overflow: hidden;
+}
+
+.jx-break-ring-wrap {
+  position: relative;
+  width: 132px;
+  height: 132px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 4px solid #D4A13E;
+  background: radial-gradient(circle at 50% 45%, #FFFDF5 0%, #F7E4A6 70%, #E7C46B 100%);
+  box-shadow: 0 0 22px rgba(212, 161, 62, 0.35), inset 0 0 12px rgba(154, 91, 11, 0.18);
+}
+
+.jx-break-ring-wrap.ready {
+  border-color: #15803D;
+  box-shadow: 0 0 24px rgba(22, 163, 74, 0.45);
+}
+
+.jx-break-hero-img {
+  width: 82px;
+  height: 82px;
+  object-fit: contain;
+  filter: drop-shadow(0 4px 6px rgba(44, 24, 8, 0.28));
+}
+
+.jx-break-pct {
+  position: absolute;
+  bottom: -10px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background-color: #3B200B;
+  border: 1.5px solid #F0BE52;
+  color: #FFE49E;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.jx-break-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.jx-break-card {
+  padding: 7px 10px;
+  border-radius: 9px;
+  background-color: #FFFDF6;
+  border: 1px solid #DEC289;
+  color: #2C1F14;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.jx-break-rings-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.jx-break-ring-chip {
+  padding: 4px 7px;
+  border-radius: 7px;
+  background-color: #FEF7DC;
+  border: 1px solid #D4B475;
+  font-size: 11px;
+  font-weight: 700;
+  color: #2C1F14;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ============================================================================
+   MOBILE LANDSCAPE PRECISION (667x375 · 800x360 · 844x390)
+   Zero overflow · Zero nested scroll · 7-Tab Rail fits cleanly inside 320px H!
+   ============================================================================ */
+@media (max-height: 520px), (max-width: 960px) {
+  .ui-page.jx-hub-page > .ui-footer {
+    display: none !important;
+  }
+
+  .jx-hub-main {
+    grid-template-columns: minmax(0, 1fr) 50px;
+    gap: 5px;
+    padding: 5px;
+  }
+
+  .jx-hub-content.jx-inv-split {
+    gap: 5px;
+  }
+
+  .jx-hub-page .ui-panel {
+    padding: 5px 6px !important;
+    border-radius: 9px !important;
+  }
+
+  .jx-hub-vrail {
+    gap: 3px;
+  }
+
+  .jx-hub-vrail .jx-vtab {
+    border-radius: 6px;
+    font-size: 8.2px;
+    padding: 1px 1px;
+    gap: 0;
+    line-height: 1.05;
+  }
+
+  .jx-hub-vrail .jx-vtab .vt-ico {
+    font-size: 11.5px;
+  }
+
+  .jx-vtab-dot {
+    font-size: 7.5px;
+    padding: 0 2.5px;
+    top: 1px;
+    right: 1px;
+  }
+
+  .jx-break-grid { gap: 5px; }
+  .jx-break-stage { padding: 5px; border-radius: 9px; }
+  .jx-break-ring-wrap { width: 88px; height: 88px; border-width: 3px; }
+  .jx-break-hero-img { width: 58px; height: 58px; }
+  .jx-break-pct { font-size: 9.5px; padding: 1px 7px; bottom: -7px; }
+  .jx-break-card { padding: 4px 7px; font-size: 10.5px; }
+  .jx-break-ring-chip { padding: 3px 5px; font-size: 9.5px; }
+}

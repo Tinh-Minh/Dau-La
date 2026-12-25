@@ -5,6 +5,7 @@ import { getCloudStatus } from '../services/supabaseCloud.js';
 import { getSmartSaveStatus, saveNowMilestone } from '../core/smartSaveManager.js';
 import { escapeHtml } from '../core/sanitize.js';
 import { openPage, closeAllPages, getCharacterNavTabs, handleCharacterNavTab, isMobilePopupViewport } from '../core/uiManager.js';
+import { openPersonalHubPage } from '../core/personalHubShell.js';
 
 const KEYBINDING_ROWS = [
   { keys: 'W A S D / Mũi tên', action: 'Di chuyển nhân vật' },
@@ -192,22 +193,15 @@ export function openSettingsUI(G) {
       </div>
     `;
 
-    openPage(G, {
+    openPersonalHubPage(G, {
       id: 'settings',
+      activeTab: 'settings',
       icon: '⚙️',
       title: 'Cài Đặt & Hệ Thống',
       mobileTitle: 'Cài Đặt',
-      subtitle: 'Điều khiển PC / Mobile, Âm thanh, Cập nhật OTA & Bảng Phím Tắt',
-      theme: 'ink',
-      tabs: getCharacterNavTabs(G.P),
-      activeTab: 'settings',
-      onTab: (tabId) => {
-        if (tabId === 'settings') return;
-        handleCharacterNavTab(G, tabId);
-      },
       bodyHtml,
       footerLeftHtml: `<span class="ui-hk-hint">Tiến trình nhân vật được tự động đồng bộ ngầm lên máy chủ.</span>`,
-      footerRightHtml: `<button type="button" class="ui-btn ui-btn-sec" data-page-close="1">Đóng (ESC)</button>`,
+      footerRightHtml: `<button type="button" class="ui-btn ui-btn-sec ui-btn-xs" data-page-close="1">Đóng (ESC)</button>`,
       reopen: () => openSettingsUI(G),
       onMount: (pageEl) => {
         const msgEl = pageEl.querySelector('#setStatusMsg');
