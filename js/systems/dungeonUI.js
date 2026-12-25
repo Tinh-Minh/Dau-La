@@ -9,7 +9,7 @@
 //   - Post-Clear Reward & Chest Opening Screen (Killer Trảm Thủ, Top 1–3, Top 4–10, Top 11–40, AFK)
 // ============================================================================
 
-import { openPage, closeAllPages, showToast } from '../core/uiManager.js';
+import { openPage, closeAllPages, showToast, isMobilePopupViewport } from '../core/uiManager.js';
 import { escapeHtml } from '../core/sanitize.js';
 import { DUNGEONS_100, DUNGEON_TIER_SPECS } from '../data/dungeons100.js';
 import {
@@ -36,6 +36,9 @@ const RARITY_TO_ITEM_TIER = { common: 1, rare: 2, high: 3, epic: 4, divine: 5 };
 
 let _tierFilter = 'open'; // 'open' | 'all' | 1 | 2 | 3 | 4 | 5
 let _searchQuery = '';
+let _mobPage = 0;
+let _mobSelectedId = null;
+const MOB_DUNGEONS_PER_PAGE = 6;
 
 function formatRateSummary(rates) {
   const parts = [];
@@ -49,10 +52,11 @@ function formatRateSummary(rates) {
 
 export function openDungeon100Lobby(G, initialFilter = null, focusDungeonId = null) {
   if (!G || !G.P) return;
-  if (initialFilter != null) _tierFilter = initialFilter;
-  if (focusDungeonId) _searchQuery = '';
+  if (initialFilter != null) { _tierFilter = initialFilter; _mobPage = 0; }
+  if (focusDungeonId) { _searchQuery = ''; _mobSelectedId = focusDungeonId; _mobPage = 0; }
 
   const render = () => {
+    const isMob = isMobilePopupViewport();
     const nowMs = getSyncedWorldNowMs();
     const q = _searchQuery.trim().toLowerCase();
 
@@ -72,6 +76,84 @@ export function openDungeon100Lobby(G, initialFilter = null, focusDungeonId = nu
       filtered.sort((a, b) => (a.d.id === focusDungeonId ? -1 : b.d.id === focusDungeonId ? 1 : 0));
     }
 
+    let bodyHtml = '';
+    const mobTabs = [
+      { id: 'open', label: `Đang Mở (${openCount})` },
+      { id: '1', label: 'Bậc 1' },
+      { id: '2', label: 'Bậc 2' },
+      { id: '3', label: 'Bậc 3' },
+      { id: '4', label: 'Bậc 4' },
+      { id: '5', label: 'Bậc 5' },
+    ];
+
+    if (isMob) {
+      const totalPages = Math.max(1, Math.ceil(Math.max(1, filtered.length) / MOB_DUNGEONS_PER_PAGE));
+      _mobPage = Math.max(0, Math.min(_mobPage, totalPages - 1));
+      const slice = filtered.slice(_mobPage * MOB_DUNGEONS_PER_PAGE, (_mobPage + 1) * MOB_DUNGEONS_PER_PAGE);
+      let selItem = filtered.find((x) => x.d.id === _mobSelectedId) || slice[0] || filtered[0] || null;
+      if (selItem) _mobSelectedId = selItem.d.id;
+
+      const listRows = slice.length
+        ? slice.map(({ d, st }) => {
+            const isSel = selItem && selItem.d.id === d.id;
+            const timeTxt = st.isOpen ? formatCountdownMMSS(st.remainingMs) : formatCountdownMMSS(st.untilNextOpenMs);
+            return `<button type="button" class="mob-md-row ${isSel ? 'selected' : ''}" data-d100-sel="${d.id}">
+              <div class="mob-md-row-main">
+                <div class="mob-md-row-title">#${d.seq} ${escapeHtml(d.name)}</div>
+                <div class="mob-md-row-sub">Bậc ${d.tier} · ${st.playerCount}/${st.maxPlayers} ng · ${st.isOpen ? `🟢 ${timeTxt}` : `⏳ ${timeTxt}`}</div>
+              </div>
+              <span style="padding:2px 6px;border-radius:4px;font-size:10px;font-weight:800;background:${d.tierBg};color:${d.tierColor};border:1px solid ${d.tierColor};flex-shrink:0">B${d.tier}</span>
+            </button>`;
+          }).join('')
+        : `<div style="padding:14px;text-align:center;color:#4D391F;font-size:11.5px">Không có Bí Cảnh nào đang mở ở mục này.</div>`;
+
+      const detailHtml = selItem ? (() => {
+        const { d, st } = selItem;
+        const canEnter = st.isOpen && st.playerCount < st.maxPlayers && !G.dungeon;
+        const skillsTxt = d.finalBoss.specialSkills.length
+          ? d.finalBoss.specialSkills.map((s) => escapeHtml(s.name)).join(' · ')
+          : 'Đòn chuẩn';
+        return `<div class="mob-detail-box">
+          <div style="display:flex;align-items:center;gap:7px;flex-shrink:0">
+            <img src="assets/sprites/${st.isOpen ? 'portal_dungeon_open' : 'portal_dungeon_closed'}.png" alt="${escapeHtml(d.name)}" style="width:36px;height:36px;image-rendering:pixelated;border-radius:5px;background:#2A2016;border:1px solid #A88032;flex-shrink:0">
+            <div style="min-width:0;flex:1">
+              <div style="font-size:12.5px;font-weight:800;color:#7C1D12;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(d.name)}</div>
+              <div style="font-size:10.5px;color:#4D391F;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(d.tierBadge)} · ${st.isOpen ? `🟢 Mở ${formatCountdownMMSS(st.remainingMs)}` : `⏳ Mở sau ${formatCountdownMMSS(st.untilNextOpenMs)}`}</div>
+            </div>
+          </div>
+          <div class="mob-detail-kv">
+            <div>Tầng: <b>${d.floors} tầng</b></div>
+            <div>Quái: <b>Lv.${d.minLv}–${d.maxLv}</b></div>
+            <div>Sĩ số: <b>${st.playerCount}/${st.maxPlayers}</b></div>
+            <div>Lượt: <b>${d.dailyLimit}/ngày</b></div>
+          </div>
+          <div style="font-size:11px;color:#1D1409;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">👑 <b>${escapeHtml(d.finalBoss.name)}</b> (Lv.${d.finalBoss.lv}) · ⚡ ${skillsTxt}</div>
+          <div style="font-size:10.5px;color:#4D391F;line-height:1.3">🎁 Rương Chính: ${formatRateSummary(d.mainChestRates)}</div>
+          <div style="margin-top:auto;padding-top:4px;border-top:1px solid #C29F52">
+            <button type="button" class="ui-btn ${canEnter ? 'ui-btn-jade' : 'ui-btn-sec'}" data-d100-enter="${d.id}" style="width:100%;max-width:none;min-height:34px" ${canEnter ? '' : 'disabled'}>
+              ${G.dungeon ? 'Đang trong Bí Cảnh' : st.isOpen ? '🌀 Vào Cổng Ngay' : `🔒 Chờ mở (${formatCountdownMMSS(st.untilNextOpenMs)})`}
+            </button>
+          </div>
+        </div>`;
+      })() : `<div style="padding:12px;color:#4D391F;font-size:11.5px">Chọn 1 Bí Cảnh để xem chi tiết.</div>`;
+
+      bodyHtml = `
+        <div class="mob-md-split">
+          <section class="ui-panel mob-no-scroll">
+            <div class="mob-md-list">${listRows}</div>
+            <div class="mob-pager">
+              <div class="mob-pager-nav">
+                <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" data-d100-prev="1" ${_mobPage <= 0 ? 'disabled' : ''}>◀</button>
+                <span class="mob-pager-lbl">${_mobPage + 1}/${totalPages}</span>
+                <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" data-d100-next="1" ${_mobPage >= totalPages - 1 ? 'disabled' : ''}>▶</button>
+              </div>
+              <span style="font-size:10.5px;color:#4D391F;font-weight:700">${filtered.length} bí cảnh</span>
+            </div>
+          </section>
+          <aside class="ui-panel mob-no-scroll">${detailHtml}</aside>
+        </div>
+      `;
+    } else {
     const filterBtns = [
       ['open', `🔥 Đang Mở Cổng 15p (${openCount})`],
       ['all',  'Tất Cả (100)'],
@@ -131,7 +213,7 @@ export function openDungeon100Lobby(G, initialFilter = null, focusDungeonId = nu
         }).join('')
       : `<div style="padding:18px;text-align:center;color:#4D391F;font-size:13px">Không tìm thấy Bí Cảnh khớp bộ lọc.</div>`;
 
-    const bodyHtml = `
+    bodyHtml = `
       <div style="display:flex;flex-direction:column;gap:8px;height:100%">
         <div style="padding:8px 10px;border-radius:6px;background:#FFFDF4;border:1px solid #C29F52;font-size:11.5px;color:#1D1409;line-height:1.45">
           <b>🌀 Quy Tắc Cổng Mở 15 Phút &amp; Chia Quà Công Bằng:</b>
@@ -147,11 +229,21 @@ export function openDungeon100Lobby(G, initialFilter = null, focusDungeonId = nu
         </div>
       </div>
     `;
+    }
 
     openPage(G, {
       id: 'dungeons100',
       title: '🌀 Sảnh 100 Bí Cảnh — Cổng Mở 15 Phút',
+      mobileTitle: '100 Bí Cảnh',
       subtitle: `Đồng bộ giờ Server · 5 Bậc (30/15/20/25/40 người) · Hiện có ${openCount} cổng đang mở`,
+      tabs: isMob ? mobTabs : [],
+      activeTab: String(_tierFilter === 'all' ? '1' : _tierFilter),
+      onTab: isMob ? (tabId) => {
+        _tierFilter = tabId === 'open' ? 'open' : Number(tabId);
+        _mobPage = 0;
+        _mobSelectedId = null;
+        render();
+      } : null,
       bodyHtml,
       onMount(root) {
         const inp = root.querySelector('#d100SearchInp');
@@ -161,6 +253,23 @@ export function openDungeon100Lobby(G, initialFilter = null, focusDungeonId = nu
             render();
           });
         }
+        root.querySelectorAll('[data-d100-sel]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            audio.playUI?.();
+            _mobSelectedId = btn.dataset.d100Sel;
+            render();
+          });
+        });
+        root.querySelector('[data-d100-prev]')?.addEventListener('click', () => {
+          audio.playUI?.();
+          _mobPage = Math.max(0, _mobPage - 1);
+          render();
+        });
+        root.querySelector('[data-d100-next]')?.addEventListener('click', () => {
+          audio.playUI?.();
+          _mobPage += 1;
+          render();
+        });
         root.querySelectorAll('[data-d100-filter]').forEach((btn) => {
           btn.addEventListener('click', () => {
             audio.playUI?.();

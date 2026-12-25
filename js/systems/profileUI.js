@@ -1,21 +1,21 @@
 import { realmLabel, xpNeed, TIER_NAMES, TIER_COLORS } from '../config/constants.js';
 import { getDetailedStats, recalcStats, unequipInvalidGear } from '../entities/player.js';
 import { getPlayerOutfitSprite, getPlayerWeaponSprite } from '../core/assetLoader.js';
-import { ITEM_COLORS } from '../config/items.js';
+import { ITEM_COLORS, EQUIP_SLOTS, SLOTS, SLOT_ICONS, MAX_BAG } from '../config/items.js';
 import { FURNACES_32_BY_ID } from '../config/furnaces.js';
 import { hasRootBoneInjury, getRootBonePenalties } from './rootBoneSystem.js';
 import { audio } from '../core/audio.js';
 import { getWeaponAuraProfile } from './forging.js';
 import { getReputationStatus, getRecentRumors } from './rumorEngine.js';
-import { openPage, closeAllPages, getCharacterNavTabs, handleCharacterNavTab } from '../core/uiManager.js';
+import { openPage, closeAllPages, getCharacterNavTabs, handleCharacterNavTab, isMobilePopupViewport } from '../core/uiManager.js';
 import { escapeHtml } from '../core/sanitize.js';
 
 const ATTR_META = [
-  { k: 'str', name: 'Sức Mạnh (Lực Đạo)', desc: 'Tăng Công Vật Lý & sát thương đánh thường' },
-  { k: 'spi', name: 'Linh Lực (Tu Pháp)', desc: 'Tăng Công Hồn Kỹ, Nội Năng tối đa & hồi Nội Năng' },
-  { k: 'con', name: 'Thể Chất (Căn Cốt)', desc: 'Tăng Máu tối đa, Phòng Thủ & Cương Khí Hộ Thể' },
-  { k: 'agi', name: 'Thân Pháp (Tốc Độ)', desc: 'Tăng Tốc Độ chạy, Né Tránh & giảm hồi chiêu Lướt' },
-  { k: 'men', name: 'Tinh Thần (Thần Thức)', desc: 'Tăng Tỷ Lệ Bạo Kích, ST Bạo Kích & Kháng Độ Kiếp' },
+  { k: 'str', shortName: 'Sức Mạnh', name: 'Sức Mạnh (Lực Đạo)', desc: 'Tăng Công Vật Lý & sát thương đánh thường' },
+  { k: 'spi', shortName: 'Linh Lực', name: 'Linh Lực (Tu Pháp)', desc: 'Tăng Công Hồn Kỹ, Nội Năng tối đa & hồi Nội Năng' },
+  { k: 'con', shortName: 'Thể Chất', name: 'Thể Chất (Căn Cốt)', desc: 'Tăng Máu tối đa, Phòng Thủ & Cương Khí Hộ Thể' },
+  { k: 'agi', shortName: 'Thân Pháp', name: 'Thân Pháp (Tốc Độ)', desc: 'Tăng Tốc Độ chạy, Né Tránh & giảm hồi chiêu Lướt' },
+  { k: 'men', shortName: 'Tinh Thần', name: 'Tinh Thần (Thần Thức)', desc: 'Tăng Tỷ Lệ Bạo Kích, ST Bạo Kích & Kháng Độ Kiếp' },
 ];
 
 const RESET_FEE = 80;
@@ -106,7 +106,89 @@ export function openProfile(G, pendingAlloc = null) {
     </div>`;
   }).join('');
 
-  const bodyHtml = `
+  const isMob = isMobilePopupViewport();
+  let selectedEqSlot = EQUIP_SLOTS.find((s) => P.eq && P.eq[s]) || null;
+
+  const renderMobEqBar = () => {
+    const it = selectedEqSlot && P.eq ? P.eq[selectedEqSlot] : null;
+    if (!it) return `<div style="font-size:10.5px;color:#4D391F;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(realmLabel(P.lv))} · ${escapeHtml(sp.n)} · Hồn Hoàn ${(P.rings || []).filter(Boolean).length}/${(P.rings || []).length}</div>`;
+    const col = ITEM_COLORS[it.t] || '#3B1E06';
+    return `<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0">
+      <span style="font-size:11px;font-weight:800;color:${col};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0">${escapeHtml(it.n)}${it.enh > 0 ? ` +${it.enh}` : ''}</span>
+      <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" data-prof-unequip="${selectedEqSlot}">Tháo</button>
+    </div>`;
+  };
+
+  let bodyHtml = '';
+  if (isMob) {
+    const mobAttrRows = ATTR_META.map((m) => {
+      const baseVal = P.attrs[m.k] || 5;
+      const addVal = draft[m.k] || 0;
+      return `<div class="mob-attr-row" data-stat-row="${m.k}">
+        <span class="mob-attr-name">${m.shortName}</span>
+        <span class="mob-attr-val"><span id="profAttrBase_${m.k}">${baseVal}</span><span id="profAttrAdd_${m.k}" style="color:#146630;margin-left:2px">${addVal > 0 ? `+${addVal}` : ''}</span></span>
+        <div class="mob-attr-btns">
+          <button type="button" class="ui-btn ui-btn-xs ui-btn-gold" data-add="${m.k}:1"${availPts < 1 ? ' disabled' : ''}>+1</button>
+          <button type="button" class="ui-btn ui-btn-xs ui-btn-gold" data-add="${m.k}:10"${availPts < 1 ? ' disabled' : ''}>+10</button>
+          <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" data-add="${m.k}:max"${availPts < 1 ? ' disabled' : ''}>Max</button>
+        </div>
+      </div>`;
+    }).join('');
+
+    const eqCells = EQUIP_SLOTS.map((slot) => {
+      const it = P.eq ? P.eq[slot] : null;
+      const col = it ? ITEM_COLORS[it.t] : '#a9936d';
+      const ico = it ? it.icon : SLOT_ICONS[slot];
+      const isSel = selectedEqSlot === slot;
+      return `<button type="button" class="ui-slot-btn ${it ? 'filled' : 'empty'} ${isSel ? 'selected' : ''}" data-prof-eq="${slot}" style="--rcol:${col}" title="${SLOTS[slot]}">
+        <img src="assets/sprites/${ico}.png" alt="${SLOTS[slot]}" class="${it ? '' : 'ghost-ico'}">
+        ${it && it.enh > 0 ? `<span class="xx-enh-tag">+${it.enh}</span>` : ''}
+        <span class="ui-slot-lbl">${SLOTS[slot]}</span>
+      </button>`;
+    }).join('');
+
+    bodyHtml = `
+      <div class="mob-prof-split" id="profRootGrid">
+        <section class="ui-panel mob-no-scroll">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-shrink:0">
+            <span style="font-size:12px;font-weight:800;color:#3B1E06;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(P.name || 'Tu Sĩ')} · ${realmLabel(P.lv)}</span>
+            <span style="font-size:11.5px;font-weight:800;color:#875000;white-space:nowrap">ĐH <b id="profDaoHanh">${st.daoHanh.toLocaleString('vi-VN')}</b></span>
+          </div>
+          <div class="mob-prof-stats-grid">
+            <div class="mob-prof-stat-chip"><span>HP</span><b id="profStatHp">${st.hp.total}</b></div>
+            <div class="mob-prof-stat-chip"><span>MP</span><b id="profStatMp">${st.mp.total}</b></div>
+            <div class="mob-prof-stat-chip"><span>Công</span><b id="profStatAtk">${st.atk.total}</b></div>
+            <div class="mob-prof-stat-chip"><span>Thủ</span><b id="profStatDef">${st.def.total}</b></div>
+            <div class="mob-prof-stat-chip"><span>Bạo</span><b id="profStatCrit">${st.critChance}%</b></div>
+            <div class="mob-prof-stat-chip"><span>Tốc</span><b id="profStatDodge">${st.moveSpd}</b></div>
+          </div>
+          <div class="mob-attr-list" id="profAttrList">${mobAttrRows}</div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;padding-top:3px;border-top:1px solid #C29F52;flex-shrink:0">
+            <span style="font-size:11px;font-weight:800;color:#875000;white-space:nowrap">Điểm: <b id="profAvailPts">${availPts}</b></span>
+            <div style="display:flex;gap:4px">
+              <button type="button" class="ui-btn ui-btn-xs ui-btn-gold" id="profConfirmBtn" data-confirm="1"${draftSum === 0 ? ' disabled' : ''}>Cộng (+${draftSum})</button>
+              <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" id="profClearBtn" data-clear-draft="1"${draftSum === 0 ? ' disabled' : ''}>Hủy</button>
+              <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" id="profResetBtn" data-reset-stats="1">Tẩy (${RESET_FEE})</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="ui-panel mob-no-scroll">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;flex-shrink:0">
+            <span style="font-size:11.5px;font-weight:800;color:#7C1D12;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">⚔️ Trang Bị (${EQUIP_SLOTS.filter((s) => P.eq && P.eq[s]).length}/12)</span>
+            <span style="font-size:10.5px;color:#4D391F;white-space:nowrap">Tu Vi ${xpPct}%</span>
+          </div>
+          <div class="mob-eq-grid-12">${eqCells}</div>
+          <div id="profMobEqBar" style="padding:4px 6px;border-radius:4px;background:#FFFDF4;border:1px solid #C29F52;flex-shrink:0">
+            ${renderMobEqBar()}
+          </div>
+          ${injured ? `<div style="padding:3px 6px;border-radius:4px;background:#FCE8E6;border:1px solid #A31616;color:#A31616;font-size:10.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex-shrink:0">⚠️ Thương Tổn Căn Cốt (HP ×${Math.round(rbPen.hpMult * 100)}%)</div>` : ''}
+          ${hasActivePillBuff ? `<div style="padding:3px 6px;border-radius:4px;background:#E6F5EA;border:1px solid #146630;color:#146630;font-size:10.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex-shrink:0">🧪 ${activeBuffBadges[0]}</div>` : ''}
+        </section>
+      </div>
+    `;
+  } else {
+  bodyHtml = `
     <div class="ui-cols-2-left" id="profRootGrid">
       <section class="ui-panel">
         <div class="ui-panel-title">
@@ -189,11 +271,13 @@ export function openProfile(G, pendingAlloc = null) {
       </section>
     </div>
   `;
+  }
 
   openPage(G, {
     id: 'profile',
     icon: '👤',
     title: 'Hồ Sơ & Thuộc Tính Nhân Vật',
+    mobileTitle: 'Thuộc Tính',
     subtitle: `${escapeHtml(P.name || 'Tu Sĩ')} · ${realmLabel(P.lv)} · ${sp.n}`,
     theme: 'parchment',
     tabs: getCharacterNavTabs(P),
@@ -230,7 +314,7 @@ export function openProfile(G, pendingAlloc = null) {
 
         const confBtn = pageEl.querySelector('#profConfirmBtn');
         if (confBtn) {
-          confBtn.textContent = `Xác nhận (+${calc.draftSum})`;
+          confBtn.textContent = isMob ? `Cộng (+${calc.draftSum})` : `Xác nhận (+${calc.draftSum})`;
           confBtn.disabled = calc.draftSum === 0;
         }
         const clrBtn = pageEl.querySelector('#profClearBtn');
@@ -241,20 +325,33 @@ export function openProfile(G, pendingAlloc = null) {
           setTxt(`profAttrAdd_${m.k}`, draft[m.k] > 0 ? `+${draft[m.k]}` : '');
           const b1 = pageEl.querySelector(`button[data-add="${m.k}:1"]`);
           const b5 = pageEl.querySelector(`button[data-add="${m.k}:5"]`);
+          const b10 = pageEl.querySelector(`button[data-add="${m.k}:10"]`);
+          const bmax = pageEl.querySelector(`button[data-add="${m.k}:max"]`);
           if (b1) b1.disabled = calc.availPts < 1;
           if (b5) b5.disabled = calc.availPts < 5;
+          if (b10) b10.disabled = calc.availPts < 1;
+          if (bmax) bmax.disabled = calc.availPts < 1;
         }
 
-        setHtml('profStatHp', `${curSt.hp.base} + ${curSt.hp.attr} + ${curSt.hp.eq} = <b>${curSt.hp.total}</b>`);
-        setHtml('profStatMp', `${curSt.mp.base} + ${curSt.mp.attr} + ${curSt.mp.eq} = <b>${curSt.mp.total}</b> (+${curSt.mpRegen}/s)`);
-        setHtml('profStatGuard', `${curSt.guard.base} + ${curSt.guard.attr} + ${curSt.guard.eq} = <b>${curSt.guard.total}</b>`);
-        setHtml('profStatAtk', `${curSt.atk.base} + ${curSt.atk.attr} + ${curSt.atk.eq}${curPb.atk && curPb.atk.t > 0 ? ` ×${(curPb.atk.mult || 1).toFixed(2)}` : ''} = <b>${curSt.atk.total}</b>`);
-        setHtml('profStatSkillAtk', `${curSt.skillAtk.base} + ${curSt.skillAtk.attr} + ${curSt.skillAtk.eq} = <b>${curSt.skillAtk.total}</b>`);
-        setHtml('profStatDef', `${curSt.def.base} + ${curSt.def.attr} + ${curSt.def.eq}${curPb.def && curPb.def.t > 0 ? ` (+${Math.round((curPb.def.pct || 0) * 100)}% giảm ST)` : ''} = <b>${curSt.def.total}</b>`);
-        setHtml('profStatCrit', `<b>${curSt.critChance}%</b> (ST ×${curSt.critDmg}%)`);
-        setHtml('profStatDodge', `<b>${curSt.dodge}%</b> · <b>${curSt.moveSpd}</b> px/s`);
-        setHtml('profStatTrib', `Giảm <b>${curSt.tribResist}%</b> ST Lôi Kiếp`);
-        setHtml('profStatSkills', `<b>${(P.learnedSkills || []).length}/15</b> kỹ năng`);
+        if (isMob) {
+          setTxt('profStatHp', curSt.hp.total);
+          setTxt('profStatMp', curSt.mp.total);
+          setTxt('profStatAtk', curSt.atk.total);
+          setTxt('profStatDef', curSt.def.total);
+          setTxt('profStatCrit', `${curSt.critChance}%`);
+          setTxt('profStatDodge', curSt.moveSpd);
+        } else {
+          setHtml('profStatHp', `${curSt.hp.base} + ${curSt.hp.attr} + ${curSt.hp.eq} = <b>${curSt.hp.total}</b>`);
+          setHtml('profStatMp', `${curSt.mp.base} + ${curSt.mp.attr} + ${curSt.mp.eq} = <b>${curSt.mp.total}</b> (+${curSt.mpRegen}/s)`);
+          setHtml('profStatGuard', `${curSt.guard.base} + ${curSt.guard.attr} + ${curSt.guard.eq} = <b>${curSt.guard.total}</b>`);
+          setHtml('profStatAtk', `${curSt.atk.base} + ${curSt.atk.attr} + ${curSt.atk.eq}${curPb.atk && curPb.atk.t > 0 ? ` ×${(curPb.atk.mult || 1).toFixed(2)}` : ''} = <b>${curSt.atk.total}</b>`);
+          setHtml('profStatSkillAtk', `${curSt.skillAtk.base} + ${curSt.skillAtk.attr} + ${curSt.skillAtk.eq} = <b>${curSt.skillAtk.total}</b>`);
+          setHtml('profStatDef', `${curSt.def.base} + ${curSt.def.attr} + ${curSt.def.eq}${curPb.def && curPb.def.t > 0 ? ` (+${Math.round((curPb.def.pct || 0) * 100)}% giảm ST)` : ''} = <b>${curSt.def.total}</b>`);
+          setHtml('profStatCrit', `<b>${curSt.critChance}%</b> (ST ×${curSt.critDmg}%)`);
+          setHtml('profStatDodge', `<b>${curSt.dodge}%</b> · <b>${curSt.moveSpd}</b> px/s`);
+          setHtml('profStatTrib', `Giảm <b>${curSt.tribResist}%</b> ST Lôi Kiếp`);
+          setHtml('profStatSkills', `<b>${(P.learnedSkills || []).length}/15</b> kỹ năng`);
+        }
 
         // Also update top-bar gold display in-place if reset spent Linh Thạch
         const goldEl = pageEl.querySelector('.ui-gold-pill, [data-ui-gold]');
@@ -276,11 +373,41 @@ export function openProfile(G, pendingAlloc = null) {
           G.logoutAccount();
           return;
         }
+        if (b.dataset.profEq) {
+          selectedEqSlot = b.dataset.profEq;
+          pageEl.querySelectorAll('[data-prof-eq]').forEach((el) => el.classList.toggle('selected', el.dataset.profEq === selectedEqSlot));
+          const bar = pageEl.querySelector('#profMobEqBar');
+          if (bar) bar.innerHTML = renderMobEqBar();
+          return;
+        }
+        if (b.dataset.profUnequip) {
+          const slot = b.dataset.profUnequip;
+          if (P.bag.length >= MAX_BAG) { G.say?.('Túi đồ đã đầy!', 2.5); return; }
+          const it = P.eq?.[slot];
+          if (it) {
+            P.eq[slot] = null;
+            P.bag.push(it);
+            recalcStats(P);
+            G.refreshSkillButtons?.();
+            G.autoSave?.();
+            const slotBtn = pageEl.querySelector(`button[data-prof-eq="${slot}"]`);
+            if (slotBtn) {
+              slotBtn.classList.remove('filled');
+              slotBtn.classList.add('empty');
+              slotBtn.style.setProperty('--rcol', '#a9936d');
+              slotBtn.innerHTML = `<img src="assets/sprites/${SLOT_ICONS[slot]}.png" alt="${SLOTS[slot]}" class="ghost-ico"><span class="ui-slot-lbl">${SLOTS[slot]}</span>`;
+            }
+            const bar = pageEl.querySelector('#profMobEqBar');
+            if (bar) bar.innerHTML = renderMobEqBar();
+            patchStatsInPlace();
+          }
+          return;
+        }
         if (b.dataset.add) {
           const [k, amtStr] = b.dataset.add.split(':');
           const curSum = Object.values(draft).reduce((a, c) => a + c, 0);
           const curAvail = Math.max(0, (P.statPts || 0) - curSum);
-          const amt = Math.min(curAvail, +amtStr);
+          const amt = amtStr === 'max' ? curAvail : Math.min(curAvail, +amtStr);
           if (amt > 0) {
             draft[k] = (draft[k] || 0) + amt;
             patchStatsInPlace();

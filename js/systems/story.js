@@ -472,33 +472,34 @@ export function openQuestLogModal(G) {
           </div>
         </div>`;
       }).join('')
-    : '<div class="ui-inspector-empty">Chưa nhận nhiệm vụ phụ nào. Gặp Tiên Nhân Hộ Pháp tại Thiên Thành để nhận.</div>';
+    : '<div style="padding:10px;font-size:12px;color:#4D391F">Chưa có nhiệm vụ phụ — gặp Tiên Nhân Hộ Pháp tại Thiên Thành để nhận.</div>';
 
   openPage(G, {
     id: 'story_quest_log',
     icon: '📖',
     title: 'Nhật Ký Nhiệm Vụ & 8 Phó Bản Ẩn',
+    mobileTitle: 'Nhiệm Vụ',
     subtitle: `Phó Bản Ẩn: ${hiddenCleared}/8 · Trụ Lôi Lôi Vực: ${pillars}/3`,
     theme: 'ink',
     bodyHtml: `
       <div class="ui-grid-2-eq">
-        <section class="ui-panel">
-          <div class="ui-panel-title">🌟 Chính Tuyến & Tiến Độ 8 Phó Bản Ẩn</div>
-          <div style="display:flex;flex-direction:column;gap:10px">
+        <section class="ui-panel mob-no-scroll">
+          <div class="ui-panel-title">🌟 Chính Tuyến &amp; Phó Bản Ẩn</div>
+          <div style="display:flex;flex-direction:column;gap:6px">
             ${mainHtml}
-            <div class="ui-city-item" style="border-left:3px solid #ce93d8;flex-direction:column;align-items:flex-start;gap:4px">
-              <div class="ui-city-name" style="color:#6B2FA0">🗝️ Phó Bản Ẩn Đã Chinh Phục: ${hiddenCleared} / 8</div>
-              <div class="ui-city-sub">Khám phá các bí cảnh rải rác khắp 10 vùng đại lục để săn Boss & mở rương cổ.</div>
+            <div class="ui-city-item" style="border-left:3px solid #ce93d8;flex-direction:column;align-items:flex-start;gap:2px">
+              <div class="ui-city-name" style="color:#6B2FA0">🗝️ Phó Bản Ẩn: ${hiddenCleared} / 8</div>
+              <div class="ui-city-sub mob-hide">Khám phá các bí cảnh rải rác khắp 10 vùng đại lục để săn Boss &amp; mở rương cổ.</div>
             </div>
-            <div class="ui-city-item" style="border-left:3px solid #80d8ff;flex-direction:column;align-items:flex-start;gap:4px">
-              <div class="ui-city-name" style="color:#1B5599">⚡ Trụ Lôi Lôi Vực Đã Thắp Sáng: ${pillars} / 3</div>
-              <div class="ui-city-sub">Kích hoạt đủ 3 Trụ Lôi tại Lôi Vực để mở khóa bí mật Lôi Thần.</div>
+            <div class="ui-city-item" style="border-left:3px solid #80d8ff;flex-direction:column;align-items:flex-start;gap:2px">
+              <div class="ui-city-name" style="color:#1B5599">⚡ Trụ Lôi Lôi Vực: ${pillars} / 3</div>
+              <div class="ui-city-sub mob-hide">Kích hoạt đủ 3 Trụ Lôi tại Lôi Vực để mở khóa bí mật Lôi Thần.</div>
             </div>
           </div>
         </section>
         <section class="ui-panel">
-          <div class="ui-panel-title">📋 Nhiệm Vụ Treo Thưởng Đang Làm (${G.sideActive.length})</div>
-          <div class="ui-scroll" style="display:flex;flex-direction:column;gap:8px">${sideHtml}</div>
+          <div class="ui-panel-title">📋 Treo Thưởng (${G.sideActive.length})</div>
+          <div class="ui-scroll" style="display:flex;flex-direction:column;gap:6px">${sideHtml}</div>
         </section>
       </div>
     `,

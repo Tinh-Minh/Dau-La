@@ -19,7 +19,7 @@ import {
 import { getQuestObjective } from '../systems/story.js';
 import { teleportToRegion } from '../systems/teleport.js';
 import { audio } from '../core/audio.js';
-import { openPage, closeAllPages, showToast, getCharacterNavTabs, handleCharacterNavTab } from '../core/uiManager.js';
+import { openPage, closeAllPages, showToast, getCharacterNavTabs, handleCharacterNavTab, isMobilePopupViewport } from '../core/uiManager.js';
 import { escapeHtml } from '../core/sanitize.js';
 import { getSyncedWorldNowMs } from '../core/worldClock.js';
 import { SECT_W, SECT_H, SECT_LOCS, SECT_STREAM_POINTS, SECT_POND, SECT_BRIDGES, HOMESTEAD_W, HOMESTEAD_H, HS_LOCS } from './privateMaps.js';
@@ -1251,13 +1251,14 @@ export function openWorldMapModal(G, initialRealmTab = null) {
           : `<div style="font-size:12px;color:#7C1D12;margin-top:6px">Hãy tiếp tục tu luyện để kích hoạt Thiên Môn Phi Thăng.</div>`)}
     `;
 
+    const isMob = isMobilePopupViewport();
     const legendButtons = [
-      ['dungeons', '#DC2626', '🌀 Bí Cảnh Đang Mở'],
-      ['cities', '#0E7490', '🏯 Thành Trì'],
-      ['sects', '#B45309', '⛩️ Sơn Môn'],
-      ['veins', '#EA580C', '🔥 Địa Mạch'],
-      ['campsAndProps', '#7C2D12', '⚔️ Bãi Quái & Công Trình'],
-      ['quest', '#CA8A04', '✦ Nhiệm Vụ'],
+      ['dungeons', '#DC2626', isMob ? '🌀 Bí Cảnh' : '🌀 Bí Cảnh Đang Mở'],
+      ['cities', '#0E7490', isMob ? '🏯 Thành' : '🏯 Thành Trì'],
+      ['sects', '#B45309', isMob ? '⛩️ Môn' : '⛩️ Sơn Môn'],
+      ['veins', '#EA580C', isMob ? '🔥 Mạch' : '🔥 Địa Mạch'],
+      ['campsAndProps', '#7C2D12', isMob ? '⚔️ Quái' : '⚔️ Bãi Quái & Công Trình'],
+      ['quest', '#CA8A04', isMob ? '✦ NV' : '✦ Nhiệm Vụ'],
     ].map(([k, dotCol, lbl]) => `
       <button type="button" class="ui-wmap-legend-btn ${mapState.filters[k] ? 'active' : ''}" data-map-filter="${k}">
         <i class="ui-dot" style="background:${dotCol};border:1px solid rgba(255,255,255,0.65)"></i> ${lbl}
@@ -1266,9 +1267,9 @@ export function openWorldMapModal(G, initialRealmTab = null) {
 
     const bodyHtml = `
       <div class="ui-cols-2">
-        <section class="ui-panel" style="min-height:0">
+        <section class="ui-panel mob-no-scroll" style="min-height:0">
           <div class="ui-panel-title">
-            <span>${realmTab === 'continent' ? '🗺️ Cửu Châu Đại Lục (10 Khu Vực · Zoom 8×)' : realmTab === 'sect' ? `⛩️ Bản Đồ Sơn Môn (${escapeHtml(G.P?.sect?.name || 'Đỉnh Linh Sơn')})` : realmTab === 'homestead' ? '🏡 Bản Đồ Gia Viên Riêng' : '☁️ Bản Đồ Thánh Thiên Giới'}</span>
+            <span>${realmTab === 'continent' ? (isMob ? '🗺️ Đại Lục' : '🗺️ Cửu Châu Đại Lục (10 Khu Vực · Zoom 8×)') : realmTab === 'sect' ? `⛩️ Sơn Môn` : realmTab === 'homestead' ? '🏡 Gia Viên' : '☁️ Thiên Giới'}</span>
             <div class="ui-subtabs">
               <button type="button" class="ui-subtab ${realmTab === 'continent' ? 'active' : ''}" data-rtab="continent">🗺️ Đại Lục</button>
               ${G.P?.sect?.founded ? `<button type="button" class="ui-subtab ${realmTab === 'sect' ? 'active' : ''}" data-rtab="sect">⛩️ Sơn Môn</button>` : ''}
@@ -1280,15 +1281,16 @@ export function openWorldMapModal(G, initialRealmTab = null) {
           <div class="ui-wmap-stage">
             <div class="ui-wmap-canvas-box" id="wmapCanvasBox">
               <canvas id="wmapCanvas" class="ui-wmap-canvas" width="1000" height="520"></canvas>
+              ${isMob ? `<button type="button" class="mob-wmap-drawer-fab" id="wmapMobDrawerBtn">📍 Danh Sách (${REGIONS.length})</button>` : ''}
               ${realmTab === 'continent' ? `
                 <div class="ui-wmap-controls" id="wmapControls">
                   <button type="button" class="ui-wmap-ctrl-btn" id="wmapZoomOut" title="Thu nhỏ">−</button>
                   <span class="ui-wmap-zoom-val" id="wmapZoomVal">${cam.zoom.toFixed(1)}×</span>
                   <button type="button" class="ui-wmap-ctrl-btn" id="wmapZoomIn" title="Phóng to">+</button>
-                  <button type="button" class="ui-wmap-ctrl-btn" id="wmapCenterMe" title="Bay về vị trí nhân vật">🎯 Về vị trí tôi</button>
-                  <button type="button" class="ui-wmap-ctrl-btn" id="wmapOverview" title="Thu về toàn cảnh 10 lục địa">🗺️ Toàn cảnh</button>
-                  <button type="button" class="ui-wmap-ctrl-btn ${pinMode ? 'active' : ''}" id="wmapPinToggle" title="Chạm lên bản đồ để ghim lộ trình">📍 Ghim Đường</button>
-                  <button type="button" class="ui-wmap-ctrl-btn" id="wmapClearPin" style="${G.mapWaypoint ? '' : 'display:none'}" title="Xóa ghim hiện tại">✕ Xóa ghim</button>
+                  <button type="button" class="ui-wmap-ctrl-btn" id="wmapCenterMe" title="Bay về vị trí nhân vật">${isMob ? '🎯 Tôi' : '🎯 Về vị trí tôi'}</button>
+                  <button type="button" class="ui-wmap-ctrl-btn" id="wmapOverview" title="Thu về toàn cảnh 10 lục địa">${isMob ? '🗺️ 10 Vùng' : '🗺️ Toàn cảnh'}</button>
+                  <button type="button" class="ui-wmap-ctrl-btn ${pinMode ? 'active' : ''}" id="wmapPinToggle" title="Chạm lên bản đồ để ghim lộ trình">📍 Ghim</button>
+                  <button type="button" class="ui-wmap-ctrl-btn" id="wmapClearPin" style="${G.mapWaypoint ? '' : 'display:none'}" title="Xóa ghim hiện tại">✕</button>
                 </div>
                 <div class="ui-wmap-popover" id="wmapPopover" hidden></div>
               ` : ''}
@@ -1302,6 +1304,7 @@ export function openWorldMapModal(G, initialRealmTab = null) {
         </section>
 
         <aside class="ui-panel" style="min-height:0">
+          ${isMob ? `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><b style="font-size:12px;color:#3B1E06">📍 Danh Sách Điểm Đến</b><button type="button" class="ui-btn ui-btn-xs ui-btn-sec" id="wmapMobDrawerClose">✕</button></div>` : ''}
           ${realmTab === 'continent' ? `
             <div class="ui-wmap-side-tabs">
               <button type="button" class="ui-wmap-side-tab ${sideTab === 'cities' ? 'active' : ''}" data-sidetab="cities">🏯 Thành Trì (${unlocked.length}/${REGIONS.length})</button>
@@ -1339,6 +1342,7 @@ export function openWorldMapModal(G, initialRealmTab = null) {
       id: 'worldMap',
       icon: '🗺️',
       title: 'Bản Đồ Đại Lục & Thánh Thiên Giới',
+      mobileTitle: 'Bản Đồ',
       subtitle: '10 Thành Trì · Bí Cảnh Đang Mở (Live) · Sơn Môn 4 Tầng & Địa Mạch',
       theme: 'ink',
       tabs: getCharacterNavTabs(G.P),
@@ -1842,6 +1846,22 @@ export function openWorldMapModal(G, initialRealmTab = null) {
           };
         });
 
+        // Mobile slide-out drawer toggle
+        const drawerBtn = pageEl.querySelector('#wmapMobDrawerBtn');
+        const drawerClose = pageEl.querySelector('#wmapMobDrawerClose');
+        if (drawerBtn) {
+          drawerBtn.onclick = () => {
+            audio.playUI();
+            pageEl.classList.toggle('wmap-drawer-open');
+          };
+        }
+        if (drawerClose) {
+          drawerClose.onclick = () => {
+            audio.playUI();
+            pageEl.classList.remove('wmap-drawer-open');
+          };
+        }
+
         // Fly-to City when clicking City Row (outside teleport button)
         pageEl.querySelectorAll('[data-fly-city]').forEach((row) => {
           row.addEventListener('click', (ev) => {
@@ -1853,6 +1873,7 @@ export function openWorldMapModal(G, initialRealmTab = null) {
             const wx = r.cityRect ? r.cityRect.x + r.cityRect.w / 2 : (r.labelX || r.x + r.w / 2);
             const wy = r.cityRect ? r.cityRect.y + r.cityRect.h / 2 : (r.labelY || r.y + r.h / 2);
             mapState.selectedTarget = { kind: 'city', id: `city_${r.id}`, region: r, wx, wy };
+            pageEl.classList.remove('wmap-drawer-open');
             flyWorldMapTo(cam, wx, wy, 4.2);
             renderPopover();
           });
@@ -1862,6 +1883,7 @@ export function openWorldMapModal(G, initialRealmTab = null) {
           row.addEventListener('click', () => {
             audio.playUI();
             const [vx, vy] = row.dataset.flyXy.split(',').map(Number);
+            pageEl.classList.remove('wmap-drawer-open');
             flyWorldMapTo(cam, vx, vy, 4.4);
           });
         });

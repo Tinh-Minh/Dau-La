@@ -234,6 +234,7 @@ export function openMarketAndTradeUI(G, initialTab = 'market') {
       id: viewMode === 'direct' ? 'commerce_direct' : 'commerce_market',
       icon: viewMode === 'direct' ? '🤝' : '⚖️',
       title: viewMode === 'direct' ? 'Thương Hội — Giao Dịch Trực Tiếp' : 'Thương Hội — Chợ Liên Tài Khoản',
+      mobileTitle: viewMode === 'direct' ? 'Giao Dịch' : 'Chợ',
       subtitle: viewMode === 'direct'
         ? 'Hoán đổi 2 bên an toàn (Atomic Swap) với thương nhân'
         : `Phí sàn ${Math.round(MARKET_FEE_RATE * 100)}% · Khoản chờ nhận: ${pendingCount}`,
@@ -248,6 +249,11 @@ export function openMarketAndTradeUI(G, initialTab = 'market') {
       bodyHtml,
       footerLeftHtml,
       footerRightHtml,
+      mobileFooterHtml: viewMode === 'direct'
+        ? (!myLocked
+            ? `<button type="button" data-act="lock" class="ui-btn ui-btn-gold">🔒 Khóa Giao Dịch</button>`
+            : `<button type="button" data-act="unlock" class="ui-btn ui-btn-sec">🔓 Mở Khóa</button><button type="button" data-act="confirm" class="ui-btn ui-btn-jade" ${partnerLocked ? '' : 'disabled'}>✅ Xác Nhận</button>`)
+        : '',
       onMount: (pageEl) => {
         const pSel = pageEl.querySelector('#partnerSel');
         if (pSel) {

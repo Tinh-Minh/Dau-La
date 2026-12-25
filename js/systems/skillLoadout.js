@@ -18,7 +18,7 @@ import { evaluateManualRisk, applyRootBoneInjury, hasRootBoneInjury, abolishSkil
 
 import { FACTIONS, FACTION_BY_ID, getFactionByIndex } from '../config/factions.js';
 import { audio } from '../core/audio.js';
-import { openPage, getCharacterNavTabs, handleCharacterNavTab } from '../core/uiManager.js';
+import { openPage, getCharacterNavTabs, handleCharacterNavTab, isMobilePopupViewport } from '../core/uiManager.js';
 
 export const MAX_LEARNED_SKILLS = 15;
 export const MAX_EQUIPPED_SLOTS = 7; // Slots 0..5 (1..6) + Slot 6 (7/Q Tuyệt Kỹ)
@@ -330,13 +330,15 @@ export function openMartialArtsModal(G) {
   if (!G || !G.P) return;
   const P = G.P;
   ensureSkillLoadout(P, G.sp);
-  let activeMode = 'loadout'; // 'loadout' | 'world' | 'factions'
+  let activeMode = 'loadout'; // 'loadout' | 'world' | 'factions' | 'slots'
   let browseFactionIdx = G.soulIdx || 0;
   let selectedSkillId = P.equippedSkills.find(Boolean) || P.learnedSkills[0] || null;
   let worldRarityFilter = 'all'; // 'all' | 'common' | 'rare' | 'high' | 'epic' | 'divine'
   let worldWeaponFilter = 'all'; // 'all' | WEAPON_TYPES
   let worldOnlyMatchWeapon = false;
-  let worldScope = 'owned'; // 'owned' | 'catalog'
+  let worldScope = 'catalog'; // 'owned' | 'catalog'
+  let mobListPage = 0;
+  const MOB_SKILLS_PER_PAGE = 6;
   let feedbackHtml = P._crossFactionCleanupNotice || '';
   if (P._crossFactionCleanupNotice) delete P._crossFactionCleanupNotice;
   let pendingRiskSkillId = null;
@@ -359,6 +361,7 @@ export function openMartialArtsModal(G) {
   };
 
   const render = () => {
+    const isMob = isMobilePopupViewport();
     ensureSkillLoadout(P, G.sp);
     const learnedDefs = P.learnedSkills.map((id) => resolveSkillDef(P, id)).filter(Boolean);
     const activeLearned = learnedDefs.filter((s) => s.kind !== 'passive');
@@ -367,7 +370,7 @@ export function openMartialArtsModal(G) {
     const injured = hasRootBoneInjury(P);
     const curFac = getFactionByIndex(G.soulIdx || 0);
     const eqWType = getEquippedWeaponType(P);
-    const eqWLabel = eqWType && WEAPON_TYPE_META[eqWType] ? WEAPON_TYPE_META[eqWType].label : 'Chưa trang bị vũ khí';
+    const eqWLabel = eqWType && WEAPON_TYPE_META[eqWType] ? WEAPON_TYPE_META[eqWType].label : 'Chưa cầm';
     const selDef = selectedSkillId ? resolveSkillDef(P, selectedSkillId) : (learnedDefs[0] || null);
     const ownedManualIds = Array.isArray(P.ownedManuals) ? P.ownedManuals : [];
     const unlearnedManuals = ownedManualIds
@@ -375,6 +378,177 @@ export function openMartialArtsModal(G) {
       .map((id) => resolveSkillDef(P, id))
       .filter(Boolean);
 
+    let bodyHtml = '';
+    if (isMob) {
+      // MOBILE 0-SCROLL MASTER-DETAIL WITH PAGINATION
+      const ownedSet = new Set([...ownedManualIds, ...P.learnedSkills]);
+      const mobSubBar = `
+        <div style="display:flex;align-items:center;gap:4px;flex-wrap:nowrap;overflow-x:auto;flex-shrink:0">
+          <button type="button" class="ui-subtab ${activeMode === 'loadout' ? 'active' : ''}" data-mamode="loadout">Bản Môn (${learnedDefs.length}/${MAX_LEARNED_SKILLS})</button>
+          <button type="button" class="ui-subtab ${activeMode === 'world' ? 'active' : ''}" data-mamode="world">Giang Hồ (300)</button>
+          <button type="button" class="ui-subtab ${activeMode === 'slots' ? 'active' : ''}" data-mamode="slots">7 Ô Chiêu</button>
+          ${activeMode === 'world' ? `
+            <select id="mobMaRarity" class="ui-select" style="width:auto;min-width:74px;height:24px;min-height:24px;padding:1px 4px;font-size:10.5px">
+              <option value="all" ${worldRarityFilter === 'all' ? 'selected' : ''}>Phẩm: Tất cả</option>
+              <option value="common" ${worldRarityFilter === 'common' ? 'selected' : ''}>Thường</option>
+              <option value="rare" ${worldRarityFilter === 'rare' ? 'selected' : ''}>Hiếm</option>
+              <option value="high" ${worldRarityFilter === 'high' ? 'selected' : ''}>Cao</option>
+              <option value="epic" ${worldRarityFilter === 'epic' ? 'selected' : ''}>Sử Thi</option>
+              <option value="divine" ${worldRarityFilter === 'divine' ? 'selected' : ''}>Thần</option>
+            </select>
+            <select id="mobMaWpn" class="ui-select" style="width:auto;min-width:72px;height:24px;min-height:24px;padding:1px 4px;font-size:10.5px">
+              <option value="all" ${worldWeaponFilter === 'all' ? 'selected' : ''}>VK: Tất cả</option>
+              ${WEAPON_TYPES.map((wt) => `<option value="${wt}" ${worldWeaponFilter === wt ? 'selected' : ''}>${WEAPON_TYPE_META[wt].label}</option>`).join('')}
+            </select>
+            <button type="button" class="ui-subtab ${worldOnlyMatchWeapon ? 'active' : ''}" id="maOnlyMatchWpnBtn">✓ ${eqWLabel}</button>
+          ` : ''}
+        </div>
+      `;
+
+      if (activeMode === 'slots') {
+        const slotRows = P.equippedSkills.map((sid, idx) => {
+          const sk = sid ? resolveSkillDef(P, sid) : null;
+          const wChk = sk ? checkSkillWeaponRequirement(P, sk) : { ok: true };
+          const keyLbl = idx === 6 ? 'Q' : `${idx + 1}`;
+          return `<div class="mob-md-row" style="cursor:default;${sk && !wChk.ok ? 'border-color:#A31616;background:#FDF2F2' : ''}">
+            <span class="ui-kbd" style="min-width:24px;text-align:center;flex-shrink:0">${keyLbl}</span>
+            <div class="mob-md-row-main">
+              <div class="mob-md-row-title">${sk ? `${sk.n}${!wChk.ok ? ` 🔒` : ''}` : 'Trống'}</div>
+              <div class="mob-md-row-sub">${sk ? `MP ${sk.c || 0} · CD ${sk.cd || 0}s` : 'Chạm kỹ năng ở tab Bản Môn để gắn'}</div>
+            </div>
+            ${sk ? `<button type="button" class="ui-btn ui-btn-xs ui-btn-sec ma-unequip" data-slot="${idx}">Tháo</button>` : ''}
+          </div>`;
+        }).join('');
+
+        bodyHtml = `
+          <div style="display:flex;flex-direction:column;gap:5px;height:100%;min-height:0;overflow:hidden">
+            ${mobSubBar}
+            <div class="mob-md-split">
+              <section class="ui-panel mob-no-scroll">
+                <div class="mob-md-list">${slotRows}</div>
+              </section>
+              <aside class="ui-panel mob-no-scroll">
+                <div class="mob-detail-box">
+                  <div style="font-size:12px;font-weight:800;color:#3B1E06">⛩️ ${curFac.n}</div>
+                  <div class="mob-detail-kv">
+                    <div>Vũ khí: <b>${eqWLabel}</b></div>
+                    <div>Bị động: <b>+${passBonuses.atk} Công</b></div>
+                    <div>HP bị động: <b>+${passBonuses.hp}</b></div>
+                    <div>Thủ bị động: <b>+${passBonuses.def}</b></div>
+                  </div>
+                  <div style="padding:5px 7px;border-radius:4px;background:${injured ? '#FCE8E6' : '#E6F5EA'};border:1px solid ${injured ? '#A31616' : '#146630'};color:${injured ? '#A31616' : '#146630'};font-size:11px;font-weight:700">
+                    ${injured ? '⚠️ Đang Thương Tổn Căn Cốt' : '✦ Căn Cốt Khỏe Mạnh'}
+                  </div>
+                  <div style="margin-top:auto">
+                    ${confirmAbolish
+                      ? `<div style="display:flex;gap:4px">
+                           <button type="button" class="ui-btn ui-btn-xs ui-btn-danger" id="maConfirmAbolish" style="flex:1">Xác nhận Phế Công</button>
+                           <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" id="maCancelAbolish">Hủy</button>
+                         </div>`
+                      : `<button type="button" class="ui-btn ui-btn-xs ui-btn-danger" id="maAskAbolish" style="width:100%;max-width:none">⚠️ Phế Công Học Lại</button>`}
+                  </div>
+                </div>
+              </aside>
+            </div>
+          </div>
+        `;
+      } else {
+        const listSource = activeMode === 'world'
+          ? WORLD_MANUALS_300.filter((m) => {
+              if (worldRarityFilter !== 'all' && normalizeManualRarity(m) !== worldRarityFilter) return false;
+              if (worldWeaponFilter !== 'all' && m.weaponType !== worldWeaponFilter) return false;
+              if (worldOnlyMatchWeapon && (!eqWType || m.weaponType !== eqWType)) return false;
+              return true;
+            })
+          : [...learnedDefs, ...unlearnedManuals];
+
+        const totalPages = Math.max(1, Math.ceil(Math.max(1, listSource.length) / MOB_SKILLS_PER_PAGE));
+        mobListPage = Math.max(0, Math.min(mobListPage, totalPages - 1));
+        const pageItems = listSource.slice(mobListPage * MOB_SKILLS_PER_PAGE, (mobListPage + 1) * MOB_SKILLS_PER_PAGE);
+        let curMobSel = listSource.find((x) => x.id === selectedSkillId) || pageItems[0] || listSource[0] || null;
+        if (curMobSel) selectedSkillId = curMobSel.id;
+
+        const rowsHtml = pageItems.length
+          ? pageItems.map((sk) => {
+              const isSel = curMobSel && curMobSel.id === sk.id;
+              const learned = P.learnedSkills.includes(sk.id);
+              const curSlot = P.equippedSkills.indexOf(sk.id);
+              return `<button type="button" class="mob-md-row ${isSel ? 'selected' : ''}" data-sel-skill="${sk.id}">
+                <img src="assets/sprites/${sk.icon || 'skicon_slash'}.png" style="width:24px;height:24px;image-rendering:pixelated;flex-shrink:0">
+                <div class="mob-md-row-main">
+                  <div class="mob-md-row-title">${sk.n}</div>
+                  <div class="mob-md-row-sub">${sk.kind === 'passive' ? 'Bị động' : `CD ${sk.cd || 0}s · MP ${sk.c || 0}`}${curSlot >= 0 ? ` · Ô ${curSlot === 6 ? 'Q' : curSlot + 1}` : ''}</div>
+                </div>
+                <div style="display:flex;gap:3px;align-items:center;flex-shrink:0">
+                  ${sk.isWorldManual ? renderRarityPill(sk) : ''}
+                  ${sk.weaponType ? renderWeaponPill(sk) : (learned ? '<span style="font-size:10px;font-weight:800;color:#146630">✓</span>' : '')}
+                </div>
+              </button>`;
+            }).join('')
+          : `<div style="padding:12px;text-align:center;color:#4D391F;font-size:11.5px">Không có công pháp khớp bộ lọc.</div>`;
+
+        const mobDetailHtml = curMobSel ? (() => {
+          const learned = P.learnedSkills.includes(curMobSel.id);
+          const owned = ownedSet.has(curMobSel.id);
+          const wChk = checkSkillWeaponRequirement(P, curMobSel);
+          const curSlot = P.equippedSkills.indexOf(curMobSel.id);
+          const slotPickHtml = learned && curMobSel.kind !== 'passive'
+            ? `<div style="display:flex;gap:3px;flex-wrap:nowrap">
+                ${[0, 1, 2, 3, 4, 5, 6].map((sIdx) => `<button type="button" class="ui-btn ui-btn-xs ma-equip ${curSlot === sIdx ? 'ui-btn-gold' : 'ui-btn-sec'}" data-id="${curMobSel.id}" data-slot="${sIdx}" style="flex:1;padding:2px 0;min-width:0">${sIdx === 6 ? 'Q' : sIdx + 1}</button>`).join('')}
+              </div>`
+            : '';
+
+          return `<div class="mob-detail-box">
+            <div style="display:flex;align-items:center;gap:7px;flex-shrink:0">
+              <img src="assets/sprites/${curMobSel.icon || 'skicon_slash'}.png" style="width:34px;height:34px;image-rendering:pixelated;border-radius:4px;border:1px solid #9E7B34;background:#EBD99E;padding:2px;flex-shrink:0">
+              <div style="min-width:0;flex:1">
+                <div style="font-size:12.5px;font-weight:800;color:#3B1E06;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${curMobSel.n}</div>
+                <div style="display:flex;gap:4px;align-items:center;margin-top:1px">${renderRarityPill(curMobSel)} ${renderWeaponPill(curMobSel)}</div>
+              </div>
+            </div>
+            <div class="mob-detail-kv">
+              <div>ST: <b>×${curMobSel.d || 1}</b></div>
+              <div>Hồi: <b>${curMobSel.cd || 0}s</b></div>
+              <div>MP: <b>${curMobSel.c || 0}</b></div>
+              <div>Tầm: <b>${curMobSel.range || curMobSel.r || 180}px</b></div>
+            </div>
+            ${!wChk.ok ? `<div style="font-size:10.5px;font-weight:800;color:#A31616;background:#FDE8E8;border:1px solid #A31616;border-radius:4px;padding:3px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">🔒 Cần cầm [${wChk.requiredLabel}] (đang cầm: ${wChk.equippedLabel})</div>` : ''}
+            ${feedbackHtml ? `<div style="font-size:10.5px;color:#3B1E06;background:#FFFDF4;border-left:3px solid #A88032;padding:3px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${feedbackHtml}</div>` : ''}
+            ${pendingRiskSkillId === curMobSel.id ? `<div style="display:flex;gap:4px"><button type="button" class="ui-btn ui-btn-xs ui-btn-danger" id="maForceLearnRisk" data-id="${pendingRiskSkillId}" style="flex:1">Cưỡng Ép Học</button><button type="button" class="ui-btn ui-btn-xs ui-btn-sec" id="maCancelRisk">Hủy</button></div>` : ''}
+            <div style="margin-top:auto;display:flex;flex-direction:column;gap:4px;padding-top:4px;border-top:1px solid #C29F52">
+              ${slotPickHtml}
+              <div style="display:flex;gap:4px">
+                ${learned
+                  ? `<button type="button" class="ui-btn ui-btn-xs ui-btn-danger ma-forget" data-id="${curMobSel.id}" style="flex:1">Quên kỹ năng</button>`
+                  : owned
+                    ? `<button type="button" class="ui-btn ui-btn-xs ui-btn-jade ma-learn" data-id="${curMobSel.id}" style="flex:1">+ Học Công Pháp</button>`
+                    : `<span style="font-size:11px;font-weight:700;color:#4D391F">Rơi từ Quái/Boss/Bí Cảnh</span>`}
+              </div>
+            </div>
+          </div>`;
+        })() : `<div style="padding:12px;color:#4D391F;font-size:11.5px">Chọn công pháp bên trái.</div>`;
+
+        bodyHtml = `
+          <div style="display:flex;flex-direction:column;gap:5px;height:100%;min-height:0;overflow:hidden">
+            ${mobSubBar}
+            <div class="mob-md-split">
+              <section class="ui-panel mob-no-scroll">
+                <div class="mob-md-list">${rowsHtml}</div>
+                <div class="mob-pager">
+                  <div class="mob-pager-nav">
+                    <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" data-ma-prev="1" ${mobListPage <= 0 ? 'disabled' : ''}>◀</button>
+                    <span class="mob-pager-lbl">${mobListPage + 1}/${totalPages}</span>
+                    <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" data-ma-next="1" ${mobListPage >= totalPages - 1 ? 'disabled' : ''}>▶</button>
+                  </div>
+                  <span style="font-size:10.5px;color:#4D391F;font-weight:700">${listSource.length} bộ</span>
+                </div>
+              </section>
+              <aside class="ui-panel mob-no-scroll">${mobDetailHtml}</aside>
+            </div>
+          </div>
+        `;
+      }
+    } else {
     const subtabBar = `
       <div class="ui-subtabs">
         <button type="button" class="ui-subtab ${activeMode === 'loadout' ? 'active' : ''}" data-mamode="loadout">⛩️ Võ Học Bản Môn</button>
@@ -383,7 +557,6 @@ export function openMartialArtsModal(G) {
       </div>
     `;
 
-    let bodyHtml = '';
     if (activeMode === 'loadout') {
       const slotCards = P.equippedSkills.map((sid, idx) => {
         const sk = sid ? resolveSkillDef(P, sid) : null;
@@ -691,11 +864,13 @@ export function openMartialArtsModal(G) {
         </div>
       `;
     }
+    }
 
     openPage(G, {
       id: 'martialArts',
       icon: '🥋',
       title: 'Võ Học Bản Môn & Công Pháp Giang Hồ',
+      mobileTitle: 'Võ Học',
       subtitle: `Đã học ${P.learnedSkills.length}/${MAX_LEARNED_SKILLS} kỹ năng · Phái: ${curFac.n} · Vũ khí: ${eqWLabel}`,
       theme: 'ink',
       tabs: getCharacterNavTabs(P),
@@ -710,23 +885,29 @@ export function openMartialArtsModal(G) {
       reopen: () => openMartialArtsModal(G),
       onMount: (pageEl) => {
         pageEl.querySelectorAll('[data-mamode]').forEach((b) => {
-          b.onclick = () => { audio.playUI(); activeMode = b.dataset.mamode; feedbackHtml = ''; pendingRiskSkillId = null; render(); };
+          b.onclick = () => { audio.playUI(); activeMode = b.dataset.mamode; mobListPage = 0; feedbackHtml = ''; pendingRiskSkillId = null; render(); };
         });
+        pageEl.querySelector('[data-ma-prev]')?.addEventListener('click', () => { audio.playUI(); mobListPage = Math.max(0, mobListPage - 1); render(); });
+        pageEl.querySelector('[data-ma-next]')?.addEventListener('click', () => { audio.playUI(); mobListPage += 1; render(); });
+        const mobRarSel = pageEl.querySelector('#mobMaRarity');
+        if (mobRarSel) mobRarSel.onchange = () => { worldRarityFilter = mobRarSel.value; mobListPage = 0; render(); };
+        const mobWpnSel = pageEl.querySelector('#mobMaWpn');
+        if (mobWpnSel) mobWpnSel.onchange = () => { worldWeaponFilter = mobWpnSel.value; mobListPage = 0; render(); };
         pageEl.querySelectorAll('[data-wr]').forEach((b) => {
-          b.onclick = () => { audio.playUI(); worldRarityFilter = b.dataset.wr; render(); };
+          b.onclick = () => { audio.playUI(); worldRarityFilter = b.dataset.wr; mobListPage = 0; render(); };
         });
         pageEl.querySelectorAll('[data-ww]').forEach((b) => {
-          b.onclick = () => { audio.playUI(); worldWeaponFilter = b.dataset.ww; render(); };
+          b.onclick = () => { audio.playUI(); worldWeaponFilter = b.dataset.ww; mobListPage = 0; render(); };
         });
         pageEl.querySelectorAll('[data-wscope]').forEach((b) => {
-          b.onclick = () => { audio.playUI(); worldScope = b.dataset.wscope; render(); };
+          b.onclick = () => { audio.playUI(); worldScope = b.dataset.wscope; mobListPage = 0; render(); };
         });
         const matchBtn = pageEl.querySelector('#maOnlyMatchWpnBtn');
-        if (matchBtn) matchBtn.onclick = () => { audio.playUI(); worldOnlyMatchWeapon = !worldOnlyMatchWeapon; render(); };
+        if (matchBtn) matchBtn.onclick = () => { audio.playUI(); worldOnlyMatchWeapon = !worldOnlyMatchWeapon; mobListPage = 0; render(); };
 
         pageEl.querySelectorAll('[data-sel-skill]').forEach((row) => {
           row.onclick = (ev) => {
-            if (ev.target.closest('button')) return;
+            if (ev.target.closest('button') && !ev.target.closest('button[data-sel-skill]')) return;
             const id = row.dataset.selSkill;
             if (id) { selectedSkillId = id; render(); }
           };

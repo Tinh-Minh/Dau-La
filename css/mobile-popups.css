@@ -1,0 +1,1192 @@
+/* ==========================================================================
+   ĐẤU TU ĐẠI LỤC — CLEAN MOBILE LANDSCAPE POPUP SYSTEM (css/mobile-popups.css)
+   Applies ONLY on Mobile (html.is-mobile / body.is-mobile / body.mode-mobile /
+   small landscape viewports <= 960px or <= 520px coarse).
+   Desktop PC (>= 1024px non-touch in PC mode) remains 100% untouched.
+
+   Core Laws:
+   1. 96vw x 94dvh frame respecting Safe Area (notch/cutout), overflow: hidden.
+   2. Single-row 38px header (Short Title + 1-row Tabs + Close X), ZERO footer bloat.
+   3. ZERO PC shortcut hints, ZERO redundant "Đóng (ESC)" buttons, ZERO filler boxes.
+   4. Anti-Scroll: ZERO outer body scroll, ZERO nested scroll (max 1 list scroll).
+   5. Master-Detail 2-column horizontal split + WCAG AAA contrast (>= 4.5:1).
+   ========================================================================== */
+
+@media (max-width: 960px), (max-height: 520px) and (pointer: coarse) {
+  .mob-hide { display: none !important; }
+}
+html.is-mobile .mob-hide,
+body.is-mobile .mob-hide,
+body.mode-mobile .mob-hide {
+  display: none !important;
+}
+
+.mob-only { display: none; }
+html.is-mobile .mob-only,
+body.is-mobile .mob-only,
+body.mode-mobile .mob-only {
+  display: revert;
+}
+
+/* ==========================================================================
+   1. FRAME, SAFE AREA & STRICT NO-OVERFLOW BOX MODEL
+   ========================================================================== */
+html.is-mobile .ui-page-backdrop,
+body.is-mobile .ui-page-backdrop,
+body.mode-mobile .ui-page-backdrop {
+  padding:
+    max(4px, env(safe-area-inset-top, 0px))
+    max(6px, env(safe-area-inset-right, 0px))
+    max(4px, env(safe-area-inset-bottom, 0px))
+    max(6px, env(safe-area-inset-left, 0px)) !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+html.is-mobile .ui-page,
+body.is-mobile .ui-page,
+body.mode-mobile .ui-page {
+  width: min(96vw, calc(100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px) - 8px)) !important;
+  height: min(94dvh, calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 8px)) !important;
+  max-width: 96vw !important;
+  max-height: 94dvh !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  border-radius: 6px !important;
+  border: 1.5px solid var(--popup-header-border, #A88032) !important;
+  animation: none !important;
+  font-size: 12px !important;
+  line-height: 1.3 !important;
+  zoom: 1 !important;
+}
+
+html.is-mobile .ui-page *,
+body.is-mobile .ui-page *,
+body.mode-mobile .ui-page * {
+  box-sizing: border-box !important;
+}
+
+html.is-mobile .ui-page [class*="ui-cols"],
+html.is-mobile .ui-page [class*="ui-grid"],
+html.is-mobile .ui-page .ui-panel,
+html.is-mobile .ui-page .ui-body,
+body.is-mobile .ui-page [class*="ui-cols"],
+body.is-mobile .ui-page [class*="ui-grid"],
+body.is-mobile .ui-page .ui-panel,
+body.is-mobile .ui-page .ui-body,
+body.mode-mobile .ui-page [class*="ui-cols"],
+body.mode-mobile .ui-page [class*="ui-grid"],
+body.mode-mobile .ui-page .ui-panel,
+body.mode-mobile .ui-page .ui-body {
+  min-width: 0 !important;
+  min-height: 0 !important;
+}
+
+/* ==========================================================================
+   2. SINGLE-ROW ULTRA-COMPACT HEADER (38px) & ZERO FOOTER BLOAT
+   ========================================================================== */
+html.is-mobile .ui-header,
+body.is-mobile .ui-header,
+body.mode-mobile .ui-header {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 6px !important;
+  height: 38px !important;
+  min-height: 38px !important;
+  max-height: 38px !important;
+  padding: 2px 6px !important;
+  flex-shrink: 0 !important;
+  overflow: hidden !important;
+}
+
+html.is-mobile .ui-header-left,
+body.is-mobile .ui-header-left,
+body.mode-mobile .ui-header-left {
+  display: flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  flex: 0 1 auto !important;
+  min-width: 0 !important;
+  max-width: 42% !important;
+}
+
+html.is-mobile .ui-header.has-tabs .ui-header-left,
+body.is-mobile .ui-header.has-tabs .ui-header-left,
+body.mode-mobile .ui-header.has-tabs .ui-header-left {
+  max-width: 24% !important;
+}
+
+html.is-mobile .ui-title-block,
+body.is-mobile .ui-title-block,
+body.mode-mobile .ui-title-block {
+  min-width: 0 !important;
+  overflow: hidden !important;
+}
+
+html.is-mobile .ui-title,
+body.is-mobile .ui-title,
+body.mode-mobile .ui-title {
+  font-size: 12.5px !important;
+  font-weight: 800 !important;
+  line-height: 1.15 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  display: block !important;
+}
+
+html.is-mobile .ui-title-ico,
+body.is-mobile .ui-title-ico,
+body.mode-mobile .ui-title-ico {
+  margin-right: 3px !important;
+}
+
+html.is-mobile .ui-subtitle,
+body.is-mobile .ui-subtitle,
+body.mode-mobile .ui-subtitle,
+html.is-mobile .ui-hk-hint,
+body.is-mobile .ui-hk-hint,
+body.mode-mobile .ui-hk-hint {
+  display: none !important;
+}
+
+/* Single-row Header Navigation Tabs (NEVER wraps to 2nd row) */
+html.is-mobile .ui-nav-tabs,
+body.is-mobile .ui-nav-tabs,
+body.mode-mobile .ui-nav-tabs {
+  order: 0 !important;
+  flex: 1 1 auto !important;
+  width: auto !important;
+  min-width: 0 !important;
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  gap: 4px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border-top: none !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  scrollbar-width: none !important;
+  -webkit-overflow-scrolling: touch !important;
+}
+
+html.is-mobile .ui-nav-tab,
+body.is-mobile .ui-nav-tab,
+body.mode-mobile .ui-nav-tab {
+  flex: 0 0 auto !important;
+  padding: 3px 8px !important;
+  min-height: 28px !important;
+  height: 28px !important;
+  font-size: 11.5px !important;
+  line-height: 1 !important;
+  gap: 3px !important;
+  white-space: nowrap !important;
+}
+
+html.is-mobile .ui-nav-tab .ui-tab-ico,
+body.is-mobile .ui-nav-tab .ui-tab-ico,
+body.mode-mobile .ui-nav-tab .ui-tab-ico {
+  display: none !important;
+}
+
+html.is-mobile .ui-header-right,
+body.is-mobile .ui-header-right,
+body.mode-mobile .ui-header-right {
+  display: flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  flex-shrink: 0 !important;
+}
+
+/* Show gold pill ONLY on commerce/shop/bag/sect/alchemy/forge popups */
+html.is-mobile .ui-res-pills,
+body.is-mobile .ui-res-pills,
+body.mode-mobile .ui-res-pills {
+  display: none !important;
+}
+html.is-mobile .ui-page[data-show-res="1"] .ui-res-pills,
+body.is-mobile .ui-page[data-show-res="1"] .ui-res-pills,
+body.mode-mobile .ui-page[data-show-res="1"] .ui-res-pills {
+  display: flex !important;
+  gap: 4px !important;
+}
+html.is-mobile .ui-page[data-show-res="1"] .ui-res-pill,
+body.is-mobile .ui-page[data-show-res="1"] .ui-res-pill,
+body.mode-mobile .ui-page[data-show-res="1"] .ui-res-pill {
+  padding: 2px 6px !important;
+  font-size: 11px !important;
+  height: 26px !important;
+}
+html.is-mobile .ui-page[data-show-res="1"] .ui-res-pill:nth-child(n+2),
+body.is-mobile .ui-page[data-show-res="1"] .ui-res-pill:nth-child(n+2),
+body.mode-mobile .ui-page[data-show-res="1"] .ui-res-pill:nth-child(n+2) {
+  display: none !important;
+}
+
+html.is-mobile .ui-back-btn,
+body.is-mobile .ui-back-btn,
+body.mode-mobile .ui-back-btn {
+  padding: 3px 7px !important;
+  min-height: 28px !important;
+  height: 28px !important;
+  font-size: 11px !important;
+}
+
+html.is-mobile .ui-close-btn,
+body.is-mobile .ui-close-btn,
+body.mode-mobile .ui-close-btn {
+  width: 32px !important;
+  height: 32px !important;
+  min-width: 32px !important;
+  min-height: 32px !important;
+  font-size: 14px !important;
+  border-radius: 4px !important;
+}
+
+/* Hide Footer on Mobile unless explicitly holding an active action bar */
+html.is-mobile .ui-footer,
+body.is-mobile .ui-footer,
+body.mode-mobile .ui-footer {
+  display: none !important;
+}
+html.is-mobile .ui-footer.mob-footer-keep,
+body.is-mobile .ui-footer.mob-footer-keep,
+body.mode-mobile .ui-footer.mob-footer-keep {
+  display: flex !important;
+  flex-shrink: 0 !important;
+  min-height: 36px !important;
+  padding: 3px 8px !important;
+  gap: 6px !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+}
+html.is-mobile .ui-footer [data-page-close],
+body.is-mobile .ui-footer [data-page-close],
+body.mode-mobile .ui-footer [data-page-close] {
+  display: none !important;
+}
+
+/* ==========================================================================
+   3. ANTI-SCROLL ARCHITECTURE (ZERO OUTER SCROLL, ZERO NESTED SCROLL)
+   ========================================================================== */
+html.is-mobile .ui-body,
+body.is-mobile .ui-body,
+body.mode-mobile .ui-body {
+  flex: 1 1 0 !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+  padding: 5px 6px !important;
+  gap: 6px !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+html.is-mobile .ui-panel,
+body.is-mobile .ui-panel,
+body.mode-mobile .ui-panel {
+  flex: 1 1 0 !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+  padding: 6px !important;
+  gap: 5px !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+html.is-mobile .ui-panel-title,
+body.is-mobile .ui-panel-title,
+body.mode-mobile .ui-panel-title {
+  padding: 3px 7px !important;
+  font-size: 11.5px !important;
+  min-height: 24px !important;
+  flex-wrap: nowrap !important;
+  gap: 5px !important;
+  overflow: hidden !important;
+}
+
+html.is-mobile .ui-panel-title > span:first-child,
+body.is-mobile .ui-panel-title > span:first-child,
+body.mode-mobile .ui-panel-title > span:first-child {
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  min-width: 0 !important;
+}
+
+/* Single scroll container ONLY inside .ui-scroll (never nested) */
+html.is-mobile .ui-scroll,
+body.is-mobile .ui-scroll,
+body.mode-mobile .ui-scroll {
+  flex: 1 1 0 !important;
+  min-height: 0 !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  -webkit-overflow-scrolling: touch !important;
+  padding-right: 2px !important;
+}
+
+html.is-mobile .mob-no-scroll,
+body.is-mobile .mob-no-scroll,
+body.mode-mobile .mob-no-scroll {
+  overflow: hidden !important;
+}
+
+/* Master-Detail 2-Column Horizontal Split (all landscape viewports) */
+html.is-mobile .ui-cols-2,
+html.is-mobile .ui-cols-2-left,
+html.is-mobile .ui-cols-2-even,
+html.is-mobile .ui-grid-2-eq,
+html.is-mobile .ui-grid-2-wide,
+body.is-mobile .ui-cols-2,
+body.is-mobile .ui-cols-2-left,
+body.is-mobile .ui-cols-2-even,
+body.is-mobile .ui-grid-2-eq,
+body.is-mobile .ui-grid-2-wide,
+body.mode-mobile .ui-cols-2,
+body.mode-mobile .ui-cols-2-left,
+body.mode-mobile .ui-cols-2-even,
+body.mode-mobile .ui-grid-2-eq,
+body.mode-mobile .ui-grid-2-wide {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr) !important;
+  gap: 6px !important;
+  width: 100% !important;
+  height: 100% !important;
+  flex: 1 1 0 !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+}
+
+html.is-mobile .ui-cols-3,
+html.is-mobile .ui-cols-3-bag,
+html.is-mobile .ui-grid-3,
+body.is-mobile .ui-cols-3,
+body.is-mobile .ui-cols-3-bag,
+body.is-mobile .ui-grid-3,
+body.mode-mobile .ui-cols-3,
+body.mode-mobile .ui-cols-3-bag,
+body.mode-mobile .ui-grid-3 {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1.18fr) minmax(0, 0.82fr) !important;
+  gap: 6px !important;
+  width: 100% !important;
+  height: 100% !important;
+  flex: 1 1 0 !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+}
+
+/* Ensure single scroll in legacy G.showModal wrapper */
+html.is-mobile .ui-legacy-body,
+body.is-mobile .ui-legacy-body,
+body.mode-mobile .ui-legacy-body {
+  padding: 6px 8px !important;
+  overflow: hidden !important;
+}
+html.is-mobile .ui-legacy-scroll,
+body.is-mobile .ui-legacy-scroll,
+body.mode-mobile .ui-legacy-scroll {
+  flex: 1 1 0 !important;
+  min-height: 0 !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+}
+
+/* ==========================================================================
+   4. COMPACT BUTTONS, INPUTS, CHIPS & PAGINATION BAR
+   ========================================================================== */
+html.is-mobile .ui-btn,
+body.is-mobile .ui-btn,
+body.mode-mobile .ui-btn {
+  min-height: 30px !important;
+  padding: 4px 10px !important;
+  font-size: 11.5px !important;
+  line-height: 1.15 !important;
+  gap: 4px !important;
+}
+html.is-mobile .ui-btn-sm,
+body.is-mobile .ui-btn-sm,
+body.mode-mobile .ui-btn-sm {
+  min-height: 28px !important;
+  padding: 3px 8px !important;
+  font-size: 11px !important;
+}
+html.is-mobile .ui-btn-xs,
+body.is-mobile .ui-btn-xs,
+body.mode-mobile .ui-btn-xs {
+  min-height: 25px !important;
+  padding: 2px 7px !important;
+  font-size: 11px !important;
+}
+
+html.is-mobile .ui-subtabs,
+body.is-mobile .ui-subtabs,
+body.mode-mobile .ui-subtabs {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  gap: 4px !important;
+  overflow-x: auto !important;
+  scrollbar-width: none !important;
+  min-width: 0 !important;
+}
+html.is-mobile .ui-subtab,
+body.is-mobile .ui-subtab,
+body.mode-mobile .ui-subtab {
+  flex: 0 0 auto !important;
+  padding: 3px 8px !important;
+  min-height: 24px !important;
+  font-size: 11px !important;
+}
+
+html.is-mobile .ui-input,
+html.is-mobile .ui-select,
+body.is-mobile .ui-input,
+body.is-mobile .ui-select,
+body.mode-mobile .ui-input,
+body.mode-mobile .ui-select {
+  min-height: 28px !important;
+  height: 28px !important;
+  padding: 3px 7px !important;
+  font-size: 11.5px !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+}
+
+.mob-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(194, 159, 82, 0.55);
+  flex-shrink: 0;
+}
+.mob-pager-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.mob-pager-lbl {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--popup-title, #3B1E06);
+  min-width: 40px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Compact row card preventing text overlap */
+html.is-mobile .ui-city-item,
+body.is-mobile .ui-city-item,
+body.mode-mobile .ui-city-item {
+  padding: 5px 7px !important;
+  gap: 6px !important;
+  margin-bottom: 4px !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+}
+html.is-mobile .ui-city-name,
+body.is-mobile .ui-city-name,
+body.mode-mobile .ui-city-name {
+  font-size: 12px !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+html.is-mobile .ui-city-sub,
+body.is-mobile .ui-city-sub,
+body.mode-mobile .ui-city-sub {
+  font-size: 10.5px !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+/* ==========================================================================
+   5. POPUP-SPECIFIC MOBILE MASTER-DETAIL LAYOUTS (0-SCROLL TARGETS)
+   ========================================================================== */
+
+/* 5A. BAG & WAREHOUSE (5x4 Paginated Grid + Right Inspector, 0 Scroll) */
+.mob-bag-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.95fr);
+  gap: 6px;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+.mob-bag-grid-5x4 {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-rows: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.mob-bag-grid-5x4 .ui-bag-cell {
+  aspect-ratio: auto !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  padding: 2px !important;
+}
+.mob-bag-grid-5x4 .ui-bag-cell img {
+  width: 72% !important;
+  height: 72% !important;
+  max-height: 36px !important;
+  object-fit: contain !important;
+}
+.mob-bag-grid-4x3 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.mob-bag-grid-4x3 .ui-slot-btn {
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  padding: 2px !important;
+}
+.mob-bag-grid-4x3 .ui-slot-btn img {
+  width: 24px !important;
+  height: 24px !important;
+}
+.mob-bag-grid-4x3 .ui-slot-lbl {
+  font-size: 9px !important;
+  margin-top: 1px !important;
+}
+
+.mob-inspector {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+.mob-inspector .ui-inspector-head {
+  padding-bottom: 5px !important;
+  gap: 7px !important;
+  flex-shrink: 0;
+}
+.mob-inspector .ui-inspector-head img {
+  width: 38px !important;
+  height: 38px !important;
+  padding: 2px !important;
+}
+.mob-inspector-stats {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11.5px;
+  line-height: 1.3;
+}
+.mob-inspector-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-top: 5px;
+  border-top: 1px solid #C29F52;
+  flex-shrink: 0;
+}
+.mob-inspector-actions .ui-btn {
+  flex: 1 1 auto;
+  min-height: 30px !important;
+  padding: 3px 7px !important;
+  font-size: 11px !important;
+}
+
+/* 5B. PROFILE & ATTRIBUTES (100% 0 Scroll 2-Column Split) */
+.mob-prof-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.18fr) minmax(0, 0.82fr);
+  gap: 6px;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+.mob-prof-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  flex-shrink: 0;
+}
+.mob-prof-stat-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: var(--popup-card, #FFFDF4);
+  border: 1px solid var(--popup-border, #C29F52);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.mob-prof-stat-chip span { color: var(--popup-sub, #4D391F); }
+.mob-prof-stat-chip b { color: var(--popup-title, #3B1E06); font-size: 11.5px; }
+
+.mob-attr-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 0;
+  min-height: 0;
+  justify-content: space-between;
+}
+.mob-attr-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 3px 7px;
+  border-radius: 4px;
+  background: var(--popup-card, #FFFDF4);
+  border: 1px solid var(--popup-border, #C29F52);
+  min-height: 30px;
+}
+.mob-attr-name {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--popup-title, #3B1E06);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.mob-attr-val {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--popup-text, #1D1409);
+  min-width: 52px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.mob-attr-btns {
+  display: flex;
+  gap: 3px;
+  flex-shrink: 0;
+}
+.mob-attr-btns .ui-btn {
+  min-height: 24px !important;
+  padding: 2px 6px !important;
+  font-size: 10.5px !important;
+}
+
+.mob-eq-grid-12 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  flex: 1 1 0;
+  min-height: 0;
+}
+.mob-eq-grid-12 .ui-slot-btn {
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  padding: 2px !important;
+}
+.mob-eq-grid-12 .ui-slot-btn img {
+  width: 24px !important;
+  height: 24px !important;
+}
+.mob-eq-grid-12 .ui-slot-lbl {
+  font-size: 8.5px !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+/* 5C. WORLD MAP FULL-CANVAS + SLIDE-OUT DRAWER ON MOBILE (0 Scroll) */
+html.is-mobile .ui-page[data-page-id="worldMap"] .ui-cols-2,
+body.is-mobile .ui-page[data-page-id="worldMap"] .ui-cols-2,
+body.mode-mobile .ui-page[data-page-id="worldMap"] .ui-cols-2 {
+  position: relative !important;
+  display: flex !important;
+  flex-direction: column !important;
+  grid-template-columns: none !important;
+  gap: 0 !important;
+  height: 100% !important;
+  overflow: hidden !important;
+}
+html.is-mobile .ui-page[data-page-id="worldMap"] section.ui-panel,
+body.is-mobile .ui-page[data-page-id="worldMap"] section.ui-panel,
+body.mode-mobile .ui-page[data-page-id="worldMap"] section.ui-panel {
+  width: 100% !important;
+  height: 100% !important;
+  padding: 4px !important;
+  gap: 4px !important;
+}
+html.is-mobile .ui-page[data-page-id="worldMap"] .ui-wmap-stage,
+body.is-mobile .ui-page[data-page-id="worldMap"] .ui-wmap-stage,
+body.mode-mobile .ui-page[data-page-id="worldMap"] .ui-wmap-stage {
+  gap: 4px !important;
+  overflow: hidden !important;
+}
+html.is-mobile .ui-page[data-page-id="worldMap"] .ui-wmap-canvas-box,
+body.is-mobile .ui-page[data-page-id="worldMap"] .ui-wmap-canvas-box,
+body.mode-mobile .ui-page[data-page-id="worldMap"] .ui-wmap-canvas-box {
+  min-height: 0 !important;
+  flex: 1 1 0 !important;
+}
+html.is-mobile .ui-page[data-page-id="worldMap"] .ui-wmap-legend,
+body.is-mobile .ui-page[data-page-id="worldMap"] .ui-wmap-legend,
+body.mode-mobile .ui-page[data-page-id="worldMap"] .ui-wmap-legend {
+  flex-wrap: nowrap !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  scrollbar-width: none !important;
+  padding: 3px 5px !important;
+  gap: 4px !important;
+  flex-shrink: 0 !important;
+}
+html.is-mobile .ui-page[data-page-id="worldMap"] .ui-wmap-legend-btn,
+body.is-mobile .ui-page[data-page-id="worldMap"] .ui-wmap-legend-btn,
+body.mode-mobile .ui-page[data-page-id="worldMap"] .ui-wmap-legend-btn {
+  flex: 0 0 auto !important;
+  padding: 2px 7px !important;
+  font-size: 10.5px !important;
+  min-height: 22px !important;
+}
+html.is-mobile .ui-page[data-page-id="worldMap"] #wmapStatusMsg,
+body.is-mobile .ui-page[data-page-id="worldMap"] #wmapStatusMsg,
+body.mode-mobile .ui-page[data-page-id="worldMap"] #wmapStatusMsg {
+  display: none !important;
+}
+html.is-mobile .ui-page[data-page-id="worldMap"] aside.ui-panel,
+body.is-mobile .ui-page[data-page-id="worldMap"] aside.ui-panel,
+body.mode-mobile .ui-page[data-page-id="worldMap"] aside.ui-panel {
+  display: none !important;
+  position: absolute !important;
+  top: 4px !important;
+  right: 4px !important;
+  bottom: 4px !important;
+  width: min(260px, 54vw) !important;
+  z-index: 15 !important;
+  box-shadow: -6px 0 22px rgba(29, 20, 9, 0.45) !important;
+  border: 2px solid var(--popup-header-border, #A88032) !important;
+  background: var(--popup-bg, #FFFCE0) !important;
+}
+html.is-mobile .ui-page[data-page-id="worldMap"].wmap-drawer-open aside.ui-panel,
+body.is-mobile .ui-page[data-page-id="worldMap"].wmap-drawer-open aside.ui-panel,
+body.mode-mobile .ui-page[data-page-id="worldMap"].wmap-drawer-open aside.ui-panel {
+  display: flex !important;
+}
+.mob-wmap-drawer-fab {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 8;
+  padding: 4px 9px !important;
+  min-height: 28px !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+  border-radius: 5px !important;
+  background: #7A4E12 !important;
+  color: #FFFFFF !important;
+  border: 1.5px solid #FFE299 !important;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.4) !important;
+  cursor: pointer;
+}
+
+/* 5D. SETTINGS 2x3 ZERO-SCROLL GRID ON MOBILE */
+.mob-settings-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+.mob-setting-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 7px 9px;
+  border-radius: 5px;
+  background: var(--popup-card, #FFFDF4);
+  border: 1px solid var(--popup-border, #C29F52);
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.mob-setting-card-head {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--popup-title, #3B1E06);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mob-setting-card-sub {
+  font-size: 10.5px;
+  color: var(--popup-sub, #4D391F);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mob-setting-card-act {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: nowrap;
+}
+
+/* 5E. MARTIAL ARTS, 100 DUNGEONS & SECT MASTER-DETAIL COMPACT LISTS */
+.mob-md-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: 6px;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+.mob-md-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.mob-md-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 7px;
+  border-radius: 4px;
+  background: var(--popup-card, #FFFDF4);
+  border: 1px solid var(--popup-border, #C29F52);
+  color: var(--popup-text, #1D1409);
+  cursor: pointer;
+  min-height: 32px;
+  flex: 1 1 0;
+  max-height: 44px;
+  overflow: hidden;
+  text-align: left;
+  width: 100%;
+}
+.mob-md-row.selected {
+  background: #F7E8AE;
+  border: 1.5px solid #7A4E12;
+}
+.mob-md-row-main {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.mob-md-row-title {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--popup-title, #3B1E06);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mob-md-row-sub {
+  font-size: 10.5px;
+  color: var(--popup-sub, #4D391F);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mob-detail-box {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+.mob-detail-kv {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  font-size: 11px;
+}
+.mob-detail-kv > div {
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: #FFF9DF;
+  border: 1px solid rgba(194, 159, 82, 0.55);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mob-check-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.mob-check-row {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: #FFFDF4;
+  border: 1px solid rgba(194, 159, 82, 0.55);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 5F. MOUNTS ZERO-SCROLL COMPACT SPLIT */
+.mob-mount-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.mob-mount-list .ui-mount-card {
+  margin-bottom: 0 !important;
+  padding: 4px 7px !important;
+  gap: 7px !important;
+  flex: 1 1 0 !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+}
+.mob-mount-list .ui-mount-card img {
+  width: 38px !important;
+  height: 30px !important;
+}
+
+/* 5G. FULL-PAGE CHAT ON MOBILE (Full Width Feed + Bottom Composer) */
+html.is-mobile .ui-page[data-page-id="full_chat"] .ui-chat-feed,
+body.is-mobile .ui-page[data-page-id="full_chat"] .ui-chat-feed,
+body.mode-mobile .ui-page[data-page-id="full_chat"] .ui-chat-feed {
+  padding: 5px 6px !important;
+  gap: 4px !important;
+}
+html.is-mobile .ui-page[data-page-id="full_chat"] .ui-chat-msg,
+body.is-mobile .ui-page[data-page-id="full_chat"] .ui-chat-msg,
+body.mode-mobile .ui-page[data-page-id="full_chat"] .ui-chat-msg {
+  padding: 4px 7px !important;
+  font-size: 11.5px !important;
+  line-height: 1.3 !important;
+}
+html.is-mobile .ui-page[data-page-id="full_chat"] .ui-chat-composer,
+body.is-mobile .ui-page[data-page-id="full_chat"] .ui-chat-composer,
+body.mode-mobile .ui-page[data-page-id="full_chat"] .ui-chat-composer {
+  padding-top: 4px !important;
+  gap: 5px !important;
+}
+html.is-mobile .ui-page[data-page-id="full_chat"] .ui-chat-composer .ui-input,
+body.is-mobile .ui-page[data-page-id="full_chat"] .ui-chat-composer .ui-input,
+body.mode-mobile .ui-page[data-page-id="full_chat"] .ui-chat-composer .ui-input {
+  padding: 4px 8px !important;
+  font-size: 12px !important;
+  height: 32px !important;
+  min-height: 32px !important;
+}
+
+/* ==========================================================================
+   6. AUTH / REGISTER / CHARACTER SLOTS (#ov) — 0 SCROLL ON 360px LANDSCAPE
+   ========================================================================== */
+html.is-mobile #ov,
+body.is-mobile #ov,
+body.mode-mobile #ov {
+  padding:
+    max(6px, env(safe-area-inset-top, 0px))
+    max(10px, env(safe-area-inset-right, 0px))
+    max(6px, env(safe-area-inset-bottom, 0px))
+    max(10px, env(safe-area-inset-left, 0px)) !important;
+  justify-content: center !important;
+  align-items: center !important;
+  gap: 4px !important;
+  overflow: hidden !important;
+}
+html.is-mobile #ov h1,
+body.is-mobile #ov h1,
+body.mode-mobile #ov h1 {
+  font-size: 17px !important;
+  margin: 0 0 2px !important;
+  line-height: 1.15 !important;
+}
+html.is-mobile #ov > p,
+html.is-mobile #ov > p.hint,
+body.is-mobile #ov > p,
+body.is-mobile #ov > p.hint,
+body.mode-mobile #ov > p,
+body.mode-mobile #ov > p.hint {
+  display: none !important;
+}
+html.is-mobile #ov #menu,
+body.is-mobile #ov #menu,
+body.mode-mobile #ov #menu {
+  margin: 0 !important;
+  width: min(94vw, 620px) !important;
+  gap: 5px !important;
+}
+html.is-mobile #ov .auth-card,
+body.is-mobile #ov .auth-card,
+body.mode-mobile #ov .auth-card {
+  width: min(92vw, 440px) !important;
+  padding: 10px 14px !important;
+  gap: 6px !important;
+}
+html.is-mobile #ov .auth-card.is-register,
+body.is-mobile #ov .auth-card.is-register,
+body.mode-mobile #ov .auth-card.is-register {
+  width: min(94vw, 560px) !important;
+}
+html.is-mobile #ov .auth-tabs,
+body.is-mobile #ov .auth-tabs,
+body.mode-mobile #ov .auth-tabs {
+  margin-bottom: 4px !important;
+  gap: 6px !important;
+}
+html.is-mobile #ov .auth-tabs button,
+body.is-mobile #ov .auth-tabs button,
+body.mode-mobile #ov .auth-tabs button {
+  padding: 6px 10px !important;
+  font-size: 12px !important;
+  min-height: 30px !important;
+}
+html.is-mobile #ov .auth-reg-grid,
+body.is-mobile #ov .auth-reg-grid,
+body.mode-mobile #ov .auth-reg-grid {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 6px 10px !important;
+}
+html.is-mobile #ov .auth-field,
+body.is-mobile #ov .auth-field,
+body.mode-mobile #ov .auth-field {
+  gap: 2px !important;
+}
+html.is-mobile #ov .auth-field label,
+body.is-mobile #ov .auth-field label,
+body.mode-mobile #ov .auth-field label {
+  font-size: 11px !important;
+}
+html.is-mobile #ov .auth-field input,
+body.is-mobile #ov .auth-field input,
+body.mode-mobile #ov .auth-field input {
+  padding: 6px 8px !important;
+  font-size: 12px !important;
+  min-height: 30px !important;
+}
+html.is-mobile #ov .auth-input-wrap,
+body.is-mobile #ov .auth-input-wrap,
+body.mode-mobile #ov .auth-input-wrap {
+  display: flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+}
+html.is-mobile #ov .auth-input-wrap input,
+body.is-mobile #ov .auth-input-wrap input,
+body.mode-mobile #ov .auth-input-wrap input {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  padding-right: 8px !important;
+}
+html.is-mobile #ov .auth-input-wrap .auth-eye,
+body.is-mobile #ov .auth-input-wrap .auth-eye,
+body.mode-mobile #ov .auth-input-wrap .auth-eye {
+  position: static !important;
+  right: auto !important;
+  top: auto !important;
+  transform: none !important;
+  width: 32px !important;
+  height: 30px !important;
+  min-height: 30px !important;
+  padding: 0 !important;
+  flex-shrink: 0 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+html.is-mobile #ov .auth-err:empty,
+body.is-mobile #ov .auth-err:empty,
+body.mode-mobile #ov .auth-err:empty {
+  display: none !important;
+}
+html.is-mobile #ov .auth-note,
+body.is-mobile #ov .auth-note,
+body.mode-mobile #ov .auth-note {
+  display: none !important;
+}
+html.is-mobile #ov button[data-submit],
+body.is-mobile #ov button[data-submit],
+body.mode-mobile #ov button[data-submit] {
+  padding: 7px 12px !important;
+  font-size: 12.5px !important;
+  min-height: 34px !important;
+  margin-top: 2px !important;
+}
+
+/* Character Slots 3-card compact landscape row (0 scroll) */
+html.is-mobile #ov .char-slots-grid,
+body.is-mobile #ov .char-slots-grid,
+body.mode-mobile #ov .char-slots-grid {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 8px !important;
+  width: 100% !important;
+}
+html.is-mobile #ov .char-slot-card,
+body.is-mobile #ov .char-slot-card,
+body.mode-mobile #ov .char-slot-card {
+  padding: 8px !important;
+  gap: 3px !important;
+}
+html.is-mobile #ov .slot-hero-stage,
+body.is-mobile #ov .slot-hero-stage,
+body.mode-mobile #ov .slot-hero-stage {
+  height: 62px !important;
+  min-height: 62px !important;
+}
+html.is-mobile #ov .slot-hero-stage img.ah-body,
+body.is-mobile #ov .slot-hero-stage img.ah-body,
+body.mode-mobile #ov .slot-hero-stage img.ah-body {
+  height: 58px !important;
+  width: auto !important;
+}
+html.is-mobile #ov .char-slot-actions button,
+body.is-mobile #ov .char-slot-actions button,
+body.mode-mobile #ov .char-slot-actions button {
+  padding: 5px 8px !important;
+  font-size: 11px !important;
+  min-height: 28px !important;
+}
+
+/* Blocking Alert / Kick / Offline Modals (0 scroll) */
+html.is-mobile .ui-suboverlay-card,
+body.is-mobile .ui-suboverlay-card,
+body.mode-mobile .ui-suboverlay-card {
+  padding: 12px 14px !important;
+  max-height: 90dvh !important;
+  overflow: hidden !important;
+  font-size: 12px !important;
+}
+

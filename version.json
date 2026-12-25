@@ -1,18 +1,18 @@
 {
-  "version": "2.2.2",
-  "build": "202612251105",
+  "version": "2.2.3",
+  "build": "202612251120",
   "channel": "stable",
   "shellVersion": 2,
-  "shellCache": "dtdl-shell-v26",
+  "shellCache": "dtdl-shell-v27",
   "runtimeCache": "dtdl-runtime-v12",
   "minShellVersion": 2,
-  "notes": "Bản cập nhật v2.2.2 (Thông Báo Bí Cảnh 2 Nhịp Trong Tab Tin Nhắn Hệ Thống — Snapshot Cục Bộ Khi Đăng Nhập + Tin [Mới Mở] Thời Gian Thực): Vừa vào game / đăng nhập lại, riêng máy người đó tự động nhận loạt tin nhắn danh sách toàn bộ Bí Cảnh đang mở (sắp xếp Bậc 5 -> Bậc 1, bấm trực tiếp vào để mở Sảnh Bí Cảnh, tuyệt đối không ghi DB world_chat_messages và không spam người khác); khi đang chơi có Bí Cảnh mới mở cổng, tự động đẩy đúng 1 dòng [Mới Mở] kèm chấm đỏ trên tab Hệ Thống (khóa chống trùng announcedDungeonInstanceIds theo từng phiên).",
+  "notes": "Bản cập nhật v2.2.3 (Đại Tu Toàn Diện Giao Diện Popup Mobile — Tinh Gọn, Chống Đè Chữ & Chống Cuộn Tràn Lan): Thiết lập hệ khung css/mobile-popups.css chuẩn 96vw x 94dvh tôn trọng Safe Area, thanh đỉnh 1 hàng 38px, xóa 100% chân trang & phím tắt PC trên điện thoại, kiến trúc Master-Detail 2 cột ngang + phân trang đạt 0 scroll trên Đăng Nhập/Đăng Ký, Túi Đồ, Kho Đồ, Thuộc Tính, Võ Học 300 Công Pháp, Thú Cưỡi, Bản Đồ Lớn (ngăn kéo trượt), Sảnh 100 Bí Cảnh, Sơn Môn Đệ Tử Thân Truyền, Hồn Hoàn & Cài Đặt. Giữ nguyên 100% giao diện chuẩn Desktop PC.",
   "changelog": [
-    "Nhịp 1 — Snapshot Cục Bộ Khi Vào Game / Đăng Nhập Lại (js/systems/dungeonPortalScheduler.js, js/services/chatService.js, js/core/game.js): ngay sau khi xóa sạch tin công khai cũ theo sessionLoginAt, nạp cục bộ toàn bộ Bí Cảnh đang mở hợp lệ (sắp xếp Bậc 5 -> Bậc 1) vào riêng tab Hệ Thống của người vừa đăng nhập (0 dòng ghi vào world_chat_messages, 0 ảnh hưởng tới người chơi khác đang online), khóa toàn bộ instance.id vào announcedDungeonInstanceIds để không bao giờ lặp lại",
-    "Nhịp 2 — Thông Báo [Mới Mở] Thời Gian Thực (js/systems/dungeonPortalScheduler.js, js/services/realtimeMultiplayer.js): lắng nghe Realtime INSERT bảng dungeon_instances kết hợp vòng đồng bộ; hễ có Bí Cảnh mới chưa nằm trong announcedDungeonInstanceIds lập tức đẩy đúng 1 dòng nổi bật [Mới Mở] kèm chấm đỏ #chatSysDot trên tab Hệ Thống (tự tắt khi mở tab Hệ Thống)",
-    "Tương Tác Trực Tiếp & Chuẩn WCAG AAA PC/Mobile (js/systems/chatUI.js, js/systems/dungeonUI.js, game.html): bấm trực tiếp vào bất kỳ dòng thông báo Bí Cảnh nào trong mini-chat hoặc Chat Toàn Trang để mở thẳng Sảnh 100 Bí Cảnh tập trung vào đúng Bí Cảnh đó; render chuyển tab 0ms không chờ mạng; kiểm chứng 2 người chơi song song trên Chrome thật (0 lỗi WCAG, 0 spam sau 20 giây, cô lập tuyệt đối khi out/vào lại)"
+    "Hệ Khung Mobile Popups Tinh Gọn (css/mobile-popups.css, js/core/uiManager.js, game.html): nhận diện chuẩn 100% trình duyệt di động & vỏ APK (__DTDL_SHELL__.platform === 'android'), khung 96vw x 94dvh tôn trọng Safe Area, thanh tiêu đề 1 hàng 38px, xóa sạch mô tả dài dòng, chân trang Đóng (ESC) & hướng dẫn phím tắt PC, cấm 100% cuộn vỏ ngoài và cuộn lồng cuộn",
+    "Đại Tu 0-Scroll & Master-Detail Từng Nhóm Popup (shopBag.js, profileUI.js, skillLoadout.js, dungeonUI.js, worldMap.js, sectSystem.js, settingsUI.js, mounts.js, cultivation.js, chatUI.js, game.js): Túi/Kho lưới 5x4 phân trang + chi tiết cột phải; Thuộc Tính 2 cột ngang +1/+10/Max + lưới 12 ô trang bị (tự tháo in-place 0 nhấp nháy); Võ Học & 100 Bí Cảnh 2 cột phân trang 6 dòng/trang; Bản Đồ Lớn 100% Canvas + nút ngăn kéo nổi Danh Sách; Sơn Môn Đệ Tử 4 điều kiện Phong Thân Truyền siêu gọn; Cài Đặt lưới 2x3 bỏ bảng phím tắt PC; Chat toàn màn hình & Đăng Nhập/Đăng Ký 2 cột vừa khít 360px",
+    "Kiểm Toán Tự Động Chrome Thật 3 Cỡ Điện Thoại & PC (tests/mobile_popups_audit.test.mjs): 48/48 lượt kiểm định PASS trên 667x375, 800x360, 844x390 và 1280x720 (0 tràn khung, 0 đè ép, 0 rác PC, 0 cuộn lồng, 0 lỗi WCAG AAA, 0 lỗi console/page/HTTP)"
   ],
-  "updatedAt": "2026-12-25T11:05:00+07:00",
+  "updatedAt": "2026-12-25T11:20:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",

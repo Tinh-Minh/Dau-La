@@ -81,7 +81,7 @@ import { renderWorld } from '../render/renderer.js';
 import { syncSkillButtons, getMinimapRect, getMobileHudHitRects } from '../render/hud.js';
 import { openWorldMapModal } from '../render/worldMap.js';
 import { checkWorldMapWaypointArrival } from '../render/worldMapCamera.js';
-import { initUIManager, openLegacyModal, closeAllPages } from './uiManager.js';
+import { initUIManager, openLegacyModal, closeAllPages, syncMobileViewportClass } from './uiManager.js';
 import { openSettingsUI } from '../systems/settingsUI.js';
 import { toggleKhinhCong, updateKhinhCong, canCrossDeepSea, isKhinhCongFlying, enforceDeepSeaShorelineBlock } from '../systems/khinhCong.js';
 import { updateBiomeWeather } from '../systems/biomeWeather.js';
@@ -195,6 +195,7 @@ function applyControlMode(mode) {
   G.controlMode = mode === 'mobile' ? 'mobile' : 'pc';
   document.body.classList.toggle('mode-pc', G.controlMode === 'pc');
   document.body.classList.toggle('mode-mobile', G.controlMode === 'mobile');
+  syncMobileViewportClass();
   if (ui.ctrlModeBtn) ui.ctrlModeBtn.textContent = G.controlMode === 'pc' ? '🖥 PC' : '📱 Mobile';
 
   // Live DOM reparenting (zero duplicate IDs)
@@ -864,45 +865,49 @@ function showAuthScreen(tab = 'login', errObj = null) {
   const errConf = errObj && errObj.field === 'confirm' ? errObj.error : '';
 
   menu.innerHTML = `
-  <div class="auth-card" style="background:linear-gradient(135deg,#FFFCE0 0%,#FFF7BC 48%,#FFFDF4 100%);border:2px solid #A88032;color:#1D1409;box-shadow:0 12px 32px rgba(20,12,4,0.45)">
+  <div class="auth-card${isReg ? ' is-register' : ''}" style="background:linear-gradient(135deg,#FFFCE0 0%,#FFF7BC 48%,#FFFDF4 100%);border:2px solid #A88032;color:#1D1409;box-shadow:0 12px 32px rgba(20,12,4,0.45)">
     <div class="auth-tabs" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px">
       <button type="button" data-atab="login" class="${!isReg ? '' : 'btn-sec'}" style="font-weight:800;${!isReg ? 'background:#7A4E12;color:#FFFFFF;border:1.5px solid #5A3508' : 'background:#F5E5A4;color:#3B1E06;border:1.5px solid #C29F52'}">⚔ Đăng Nhập</button>
       <button type="button" data-atab="register" class="${isReg ? '' : 'btn-sec'}" style="font-weight:800;${isReg ? 'background:#7A4E12;color:#FFFFFF;border:1.5px solid #5A3508' : 'background:#F5E5A4;color:#3B1E06;border:1.5px solid #C29F52'}">✨ Tạo Tài Khoản Mới</button>
     </div>
 
-    <div class="auth-field">
-      <label for="authUser" style="color:#3B1E06;font-weight:700">Tên đăng nhập (4–20 ký tự không dấu)</label>
-      <input id="authUser" type="text" autocomplete="off" value="" placeholder="vd: hanlap2026" maxlength="20" style="background:#FFFDF4;color:#1D1409;border:1.5px solid #9E7B34">
-      <div class="auth-err" style="color:#A31616;font-weight:700">${escapeHtml(errUser)}</div>
+    <div class="${isReg ? 'auth-reg-grid' : ''}">
+      <div class="auth-field">
+        <label for="authUser" style="color:#3B1E06;font-weight:700">Tên đăng nhập (4–20 ký tự không dấu)</label>
+        <input id="authUser" type="text" autocomplete="off" value="" placeholder="vd: hanlap2026" maxlength="20" style="background:#FFFDF4;color:#1D1409;border:1.5px solid #9E7B34">
+        <div class="auth-err" style="color:#A31616;font-weight:700">${escapeHtml(errUser)}</div>
+      </div>
+
+      ${isReg ? `
+      <div class="auth-field">
+        <label for="authDisplay" style="color:#3B1E06;font-weight:700">Tên Đạo Hiệu (tùy chọn)</label>
+        <input id="authDisplay" type="text" autocomplete="off" value="" placeholder="vd: Hàn Lập" maxlength="24" style="background:#FFFDF4;color:#1D1409;border:1.5px solid #9E7B34">
+      </div>` : ''}
+
+      <div class="auth-field">
+        <label for="authPass" style="color:#3B1E06;font-weight:700">Mật khẩu (tối thiểu 6 ký tự)</label>
+        <div class="auth-input-wrap">
+          <input id="authPass" type="password" autocomplete="new-password" value="" placeholder="••••••" style="background:#FFFDF4;color:#1D1409;border:1.5px solid #9E7B34">
+          <button type="button" class="auth-eye" data-eye="authPass" title="Hiện/Ẩn mật khẩu">👁</button>
+        </div>
+        <div class="auth-err" style="color:#A31616;font-weight:700">${escapeHtml(errPass)}</div>
+      </div>
+
+      ${isReg ? `
+      <div class="auth-field">
+        <label for="authConf" style="color:#3B1E06;font-weight:700">Xác nhận mật khẩu</label>
+        <div class="auth-input-wrap">
+          <input id="authConf" type="password" autocomplete="new-password" value="" placeholder="Nhập lại mật khẩu" style="background:#FFFDF4;color:#1D1409;border:1.5px solid #9E7B34">
+          <button type="button" class="auth-eye" data-eye="authConf" title="Hiện/Ẩn mật khẩu">👁</button>
+        </div>
+        <div class="auth-err" style="color:#A31616;font-weight:700">${escapeHtml(errConf)}</div>
+      </div>` : ''}
     </div>
 
-    ${isReg ? `
-    <div class="auth-field">
-      <label for="authDisplay" style="color:#3B1E06;font-weight:700">Tên Đạo Hiệu hiển thị (tùy chọn)</label>
-      <input id="authDisplay" type="text" autocomplete="off" value="" placeholder="vd: Hàn Lập" maxlength="24" style="background:#FFFDF4;color:#1D1409;border:1.5px solid #9E7B34">
-    </div>` : ''}
-
-    <div class="auth-field">
-      <label for="authPass" style="color:#3B1E06;font-weight:700">Mật khẩu (tối thiểu 6 ký tự)</label>
-      <div class="auth-input-wrap">
-        <input id="authPass" type="password" autocomplete="new-password" value="" placeholder="••••••" style="background:#FFFDF4;color:#1D1409;border:1.5px solid #9E7B34">
-        <button type="button" class="auth-eye" data-eye="authPass" title="Hiện/Ẩn mật khẩu">👁</button>
-      </div>
-      <div class="auth-err" style="color:#A31616;font-weight:700">${escapeHtml(errPass)}</div>
-    </div>
-
-    ${isReg ? `
-    <div class="auth-field">
-      <label for="authConf" style="color:#3B1E06;font-weight:700">Xác nhận mật khẩu</label>
-      <div class="auth-input-wrap">
-        <input id="authConf" type="password" autocomplete="new-password" value="" placeholder="Nhập lại mật khẩu" style="background:#FFFDF4;color:#1D1409;border:1.5px solid #9E7B34">
-        <button type="button" class="auth-eye" data-eye="authConf" title="Hiện/Ẩn mật khẩu">👁</button>
-      </div>
-      <div class="auth-err" style="color:#A31616;font-weight:700">${escapeHtml(errConf)}</div>
-    </div>` : `
+    ${!isReg ? `
     <div class="auth-note" style="font-size:12px;color:#3B1E06;background:#FFFDF4;border:1px solid #C29F52;border-radius:6px;padding:7px 10px;margin:2px 0 4px">
       🌐 <b>Máy chủ 100% Trực Tuyến:</b> Dữ liệu nhân vật tự động lưu ngầm trên máy chủ. Mở tab mới luôn yêu cầu đăng nhập lại để bảo vệ tài khoản.
-    </div>`}
+    </div>` : ''}
 
     <button type="button" data-submit="${isReg ? 'register' : 'login'}" style="background:#7A4E12;color:#FFFFFF;font-weight:800;border:1.5px solid #5A3508">${isReg ? '✨ Tạo Tài Khoản & Bắt Đầu' : '⚔ Đăng Nhập Vào Đại Lục'}</button>
   </div>`;

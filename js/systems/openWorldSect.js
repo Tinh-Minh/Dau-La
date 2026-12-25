@@ -1091,7 +1091,7 @@ export function openSectClaimPreview(G) {
           <span>Chi phí khai sơn: <b>1× Lá Cờ Chiếm Đất + ${SECT_CLAIM_GOLD_COST.toLocaleString('vi-VN')} Linh Thạch</b></span>
           <span>Hiện có: <b style="color:#875000">${(P.gold || 0).toLocaleString('vi-VN')} LT</b></span>
         </div>
-        <div style="font-size:11.5px;color:#4D391F;margin-top:6px;line-height:1.5">
+        <div class="mob-hide" style="font-size:11.5px;color:#4D391F;margin-top:6px;line-height:1.5">
           • <b>Tầng 1 (Nam):</b> Cổng Tam Quan <b>Sơn Môn</b> + Tháp Canh + Tường Hộ Sơn Trận bao kín.<br>
           • <b>Tầng 2 (Giữa):</b> <b>Đệ Tử Viện</b> rộng lớn (Đông/Tây Viện + Diễn Võ Trường + Luyện Đan/Luyện Khí/Kho).<br>
           • <b>Tầng 3 (Trên):</b> <b>Trưởng Lão Viện / Sư Phụ Các</b> tách biệt bằng tường & bậc đá + Tàng Kinh Các.<br>
@@ -1105,6 +1105,7 @@ export function openSectClaimPreview(G) {
     id: 'sect_claim_flag_modal',
     icon: '🚩',
     title: 'Cắm Cờ Chiếm Đất — Dựng Sơn Môn 4 Tầng Lộ Thiên',
+    mobileTitle: 'Cắm Cờ Sơn Môn',
     subtitle: 'Xem trước khung 4 tầng trên Đại Lục trước khi khai sơn',
     theme: 'parchment',
     bodyHtml,
@@ -1112,6 +1113,10 @@ export function openSectClaimPreview(G) {
     footerRightHtml: `
       <button type="button" id="owSectClaimSubmitBtn" class="ui-btn ui-btn-gold" ${check.ok ? '' : 'disabled'}>🚩 Cắm Cờ Lập Phái (${SECT_CLAIM_GOLD_COST.toLocaleString('vi-VN')} LT)</button>
       <button type="button" id="owSectClaimCancelBtn" class="ui-btn ui-btn-sec">Hủy</button>
+    `,
+    mobileFooterHtml: `
+      <button type="button" id="owSectPreviewMoveBtn" class="ui-btn ui-btn-sec">👁️ Chọn chỗ</button>
+      <button type="button" id="owSectClaimSubmitBtn" class="ui-btn ui-btn-gold" ${check.ok ? '' : 'disabled'}>🚩 Cắm Cờ (${SECT_CLAIM_GOLD_COST.toLocaleString('vi-VN')} LT)</button>
     `,
     onClose: () => {
       if (G.sectClaimPreview && !G.sectClaimPreview.keepOverlay) {

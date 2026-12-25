@@ -9,7 +9,7 @@ import { marketService } from '../services/marketService.js';
 import { openDungeon100Lobby } from './dungeonUI.js';
 import { MAX_BAG, ITEM_COLORS, getMarketPrice, addItemToBag, syncFurnaceOwnershipOnReceive } from '../config/items.js';
 import { audio } from '../core/audio.js';
-import { openPage, showToast, getPageNavToken, bumpPageNavToken } from '../core/uiManager.js';
+import { openPage, showToast, getPageNavToken, bumpPageNavToken, isMobilePopupViewport } from '../core/uiManager.js';
 
 let activeFullChatRefresh = null;
 
@@ -213,10 +213,24 @@ export function openFullChatPage(G, initialChannel = 'world', initialPartner = n
             </div>`;
           }).join('');
 
+      const isMob = isMobilePopupViewport();
+      if (isMob && activeChannel !== 'trade') {
+        bodyHtml = `
+          <section class="ui-panel" style="min-height:0;height:100%">
+            <div id="fcFeed" class="ui-chat-feed" style="flex:1;min-height:0">${built.html}</div>
+            ${activeChannel !== 'system' ? `
+              <div class="ui-chat-composer">
+                <input id="fcInput" class="ui-input" maxlength="140" placeholder="Nhập tin nhắn..." style="flex:1">
+                <button type="button" data-act="fc_send" class="ui-btn ui-btn-gold">Gửi</button>
+              </div>
+            ` : ''}
+          </section>
+        `;
+      } else {
       bodyHtml = `
         <div class="ui-grid-2-wide">
           <section class="ui-panel" style="min-height:0">
-            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap" class="mob-hide">
               <input id="fcSearch" class="ui-input" placeholder="Tìm tin nhắn trong phiên..." value="${escapeHtml(searchQ)}" style="flex:1;min-width:160px">
               <button type="button" data-act="fc_search" class="ui-btn ui-btn-xs ui-btn-gold">Tìm</button>
               ${searchQ ? '<button type="button" data-act="fc_clear" class="ui-btn ui-btn-xs ui-btn-sec">Xóa lọc</button>' : ''}
@@ -230,7 +244,7 @@ export function openFullChatPage(G, initialChannel = 'world', initialPartner = n
 
           <section class="ui-panel" style="min-height:0">
             <div class="ui-panel-title">🎒 Đính Kèm & Rao Bán Từ Túi (${G.P.bag.length})</div>
-            <div style="font-size:11.5px;color:#4D391F;margin-bottom:4px">
+            <div class="mob-hide" style="font-size:11.5px;color:#4D391F;margin-bottom:4px">
               Tin công khai tự làm sạch mỗi lần đăng nhập lại · Bấm vào tên người chơi để nhắn <b>Cá Nhân 1-1</b> (lưu vĩnh viễn).
             </div>
             <div class="ui-scroll" style="display:flex;flex-direction:column;gap:8px">
@@ -239,12 +253,14 @@ export function openFullChatPage(G, initialChannel = 'world', initialPartner = n
           </section>
         </div>
       `;
+      }
     }
 
     openPage(G, {
       id: 'full_chat',
       icon: '💬',
       title: 'Kênh Chat Đại Lục & Tin Nhắn Cá Nhân',
+      mobileTitle: 'Chat',
       subtitle: activeChannel === 'private'
         ? 'Tin Nhắn Cá Nhân (1-1) — Lưu giữ vĩnh viễn giữa 2 người chơi'
         : activeChannel === 'world'
