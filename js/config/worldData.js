@@ -1527,6 +1527,7 @@ const _evalRegionMargin = (rid, x, y) => {
 const _mountainBundle = buildMountainsAndWaterfalls({
   regions: REGIONS,
   rivers: RIVERS,
+  lakes: WATERS,
   evalMargin: _evalRegionMargin,
   snapLand: snapToSafeInteriorLand,
 });
@@ -1557,6 +1558,8 @@ const _roadBridgeBundle = buildWorldRoadAndBridgeNetwork({
 });
 ROADS.push(..._roadBridgeBundle.roads);
 RIVER_BRIDGES.push(..._roadBridgeBundle.bridges);
+export const VALID_ROAD_POIS = _roadBridgeBundle.validPois || [];
+export const ROAD_PRUNED_COUNT = _roadBridgeBundle.prunedCount || 0;
 const _ROADSIDE_PROPS = _roadBridgeBundle.roadsideProps;
 
 const _dioramaBundle = buildDioramaClusters({

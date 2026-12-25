@@ -173,6 +173,10 @@ const SPRITE_KEYS = [
   // Living Sect 6+ Facilities & Hidden Sanctum (v2.3.0 — 8 PNGs)
   'sect_herb_garden', 'sect_alchemy_furnace', 'sect_blacksmith_forge', 'sect_fishing_pond',
   'sect_beast_ranch', 'sect_training_ground', 'sect_enforcement_hall', 'sect_hidden_sanctum',
+  // Real-World Landmark Geography Pack (v2.4.0 — 9 Nano Banana PNGs)
+  'landmark_bangioc_cliff', 'landmark_halong_karst_1', 'landmark_halong_karst_2',
+  'landmark_trangan_arch', 'landmark_fansipan_ridge', 'landmark_huangshan_peak',
+  'landmark_zhangjiajie_pillars', 'landmark_guilin_bank', 'landmark_jiuzhaigou_terrace',
 ];
 
 export const WALK_SHEET_MAP = {
@@ -318,6 +322,9 @@ const CORE_EXACT = new Set([
   'sect_master_palace', 'sect_library_pavilion', 'sect_stone_stairs',
   'sect_herb_garden', 'sect_alchemy_furnace', 'sect_blacksmith_forge', 'sect_fishing_pond',
   'sect_beast_ranch', 'sect_training_ground', 'sect_enforcement_hall', 'sect_hidden_sanctum',
+  'landmark_bangioc_cliff', 'landmark_halong_karst_1', 'landmark_halong_karst_2',
+  'landmark_trangan_arch', 'landmark_fansipan_ridge', 'landmark_huangshan_peak',
+  'landmark_zhangjiajie_pillars', 'landmark_guilin_bank', 'landmark_jiuzhaigou_terrace',
   'beast_green_wolf', 'beast_spirit_deer', 'beast_silver_wolf_king',
   'boss_como',
 ]);

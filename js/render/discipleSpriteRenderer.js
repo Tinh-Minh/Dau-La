@@ -271,13 +271,14 @@ export function drawLivingSectDisciple(ctx, npc, now) {
       ? Math.sin(now * 5 + (npc.animOffset || 0)) * 1.8
       : Math.sin(now * 2.2 + (npc.animOffset || 0)) * 0.8;
 
+  const stairLift = npc.onSectStairs ? Math.min(14, Math.round((npc.zVisualLiftPx || 0) * 0.4)) : 0;
   ctx.save();
   if (isHidden) ctx.globalAlpha = 0.34;
 
-  // Ground shadow
+  // Ground shadow anchored right onto the stone step/terrace
   ctx.fillStyle = 'rgba(0, 0, 0, 0.30)';
   ctx.beginPath();
-  ctx.ellipse(npc.x, npc.y + 18, 13, 5, 0, 0, Math.PI * 2);
+  ctx.ellipse(npc.x, npc.y + 18 - stairLift, 13, 5, 0, 0, Math.PI * 2);
   ctx.fill();
 
   // Rank / Office subtle ring underfoot
@@ -289,13 +290,13 @@ export function drawLivingSectDisciple(ctx, npc, now) {
         : tpl.appearance.auraTint;
     ctx.lineWidth = 1.8;
     ctx.beginPath();
-    ctx.ellipse(npc.x, npc.y + 17, 15, 6, 0, 0, Math.PI * 2);
+    ctx.ellipse(npc.x, npc.y + 17 - stairLift, 15, 6, 0, 0, Math.PI * 2);
     ctx.stroke();
   }
 
   const cv = getCachedDiscipleSprite(npc.templateId, !!npc.facingLeft, stepPhase);
   if (cv) {
-    ctx.drawImage(cv, Math.round(npc.x - 24), Math.round(npc.y - 36 - bob));
+    ctx.drawImage(cv, Math.round(npc.x - 24), Math.round(npc.y - 36 - bob - stairLift));
   }
 
   // Work / Combat tiny tool FX

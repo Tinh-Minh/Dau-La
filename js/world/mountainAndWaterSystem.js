@@ -15,42 +15,47 @@ import { sampleCatmullRomSpline } from './roadAndBridgeSystem.js';
  * Build terraced mountain ranges & waterfall sources across all 10 continents.
  * Returns { mountainRanges, waterfalls, mountainProps, mountainDetails, cliffColliders }.
  */
-export function buildMountainsAndWaterfalls({ regions, rivers, evalMargin, snapLand }) {
+export function buildMountainsAndWaterfalls({ regions, rivers, lakes = [], evalMargin, snapLand }) {
   const mountainRanges = [];
   const waterfalls = [];
   const mountainProps = [];
   const mountainDetails = [];
   const cliffColliders = [];
 
-  // Handcrafted iconic highland range on Starter Continent (Region 0 — Thảo Nguyên):
-  // Bích Vân Sơn sits right at the northern source of Sông Thanh Khê (4450, 1450)
-  // so the roaring Waterfall pours directly off the cliff into Sông Thanh Khê!
+  // Handcrafted iconic real-world highland ranges on Starter Continent (Region 0 — Thảo Nguyên):
+  // Thác Bản Giốc (Cao Bằng) + Dãy Fansipan/Hoàng Sơn sit directly above the northern source of Sông Thanh Khê (4450, 1450)
+  // so multi-tiered continuous waterfalls pour straight off the limestone ledges into Sông Thanh Khê!
   const specs = [
     {
       id: 'mtn_r0_bichvan',
       regionId: 0,
-      name: 'Dãy Bích Vân Sơn',
+      name: 'Thác Bản Giốc · Bích Vân Sơn',
       cx: 4450,
       cy: 1120,
       rx: 680,
       ry: 380,
       cliffRadius: 270,
       hasWaterfall: true,
+      waterfallKind: 'bangioc',
       waterfallTarget: [4450, 1450],
-      pavilionOffset: [-260, -110],
+      pavilionOffset: [-295, -95],
+      primaryPeakSprite: 'landmark_fansipan_ridge',
+      flankPeakSprite: 'landmark_huangshan_peak',
       treeSprite: 'prop_peach_giant',
     },
     {
       id: 'mtn_r0_haclam',
       regionId: 0,
-      name: 'Đỉnh Hắc Phong',
+      name: 'Đỉnh Hoàng Sơn · Hắc Phong',
       cx: 11600,
       cy: 6400,
       rx: 760,
       ry: 440,
       cliffRadius: 310,
       hasWaterfall: false,
-      pavilionOffset: [210, -130],
+      pavilionOffset: [240, -110],
+      primaryPeakSprite: 'landmark_huangshan_peak',
+      flankPeakSprite: 'landmark_fansipan_ridge',
       treeSprite: 'prop_tree_pine',
     },
   ];
@@ -81,6 +86,11 @@ export function buildMountainsAndWaterfalls({ regions, rivers, evalMargin, snapL
       ? pref1
       : snapLand(ri, pref1.x, pref1.y, 560, 480, 140);
 
+    // Select authentic real-world geological landmark sprites per continent biome:
+    //   - Regions 3, 4, 9 (Lôi Vực, Tiên Nguyên, Thần Vực): Zhangjiajie towering sandstone pillars + Huangshan peaks
+    //   - Regions 2, 0 (Thủy Động, Thảo Nguyên): Ban Gioc tiered falls + Fansipan / Huangshan
+    //   - Regions 1, 5, 6, 7, 8: Fansipan granite ridges + Huangshan pine-crested cliffs
+    const useZhangjiajie = (ri === 3 || ri === 4 || ri === 9);
     specs.push({
       id: `mtn_r${ri}_primary`,
       regionId: ri,
@@ -91,8 +101,11 @@ export function buildMountainsAndWaterfalls({ regions, rivers, evalMargin, snapL
       ry: 410,
       cliffRadius: 290,
       hasWaterfall: Boolean(rRiv),
+      waterfallKind: (ri === 2 || ri === 4) ? 'bangioc' : 'cliff',
       waterfallTarget: rRiv ? [rRiv.pts[0][0], rRiv.pts[0][1]] : null,
-      pavilionOffset: [-240, -110],
+      pavilionOffset: [-270, -100],
+      primaryPeakSprite: useZhangjiajie ? 'landmark_zhangjiajie_pillars' : (ri % 2 === 0 ? 'landmark_fansipan_ridge' : 'landmark_huangshan_peak'),
+      flankPeakSprite: useZhangjiajie ? 'landmark_huangshan_peak' : 'landmark_fansipan_ridge',
       treeSprite: ri === 8 ? 'prop_snow_pine_giant' : ri === 4 ? 'prop_peach_giant' : (r.trees[0] || 'prop_tree_pine'),
     });
 
@@ -108,7 +121,9 @@ export function buildMountainsAndWaterfalls({ regions, rivers, evalMargin, snapL
       ry: 360,
       cliffRadius: 250,
       hasWaterfall: false,
-      pavilionOffset: [190, -115],
+      pavilionOffset: [215, -105],
+      primaryPeakSprite: useZhangjiajie ? 'landmark_huangshan_peak' : 'landmark_zhangjiajie_pillars',
+      flankPeakSprite: 'landmark_fansipan_ridge',
       treeSprite: ri === 8 ? 'prop_snow_pine_giant' : (r.trees[0] || 'prop_tree_pine'),
     });
   }
@@ -126,16 +141,23 @@ export function buildMountainsAndWaterfalls({ regions, rivers, evalMargin, snapL
       { x: sp.cx + Math.round(sp.rx * 0.34), y: sp.cy + 15, r: Math.round(sp.cliffRadius * 0.48), regionId: sp.regionId, rangeId: sp.id },
     );
 
-    // TIER 3 (Summit): Majestic tall central peak + flanking terraced cliff walls
+    // TIER 3 (Summit): Real-World Geological Massifs (Fansipan Granite Ridge, Huangshan Pine Peak, Zhangjiajie Pillars)
+    const primSpr = sp.primaryPeakSprite || 'landmark_fansipan_ridge';
+    const flankSpr = sp.flankPeakSprite || 'landmark_huangshan_peak';
     const peakLayout = [
-      { ox: 0, oy: -95, w: 320, h: 290, sprite: 'prop_mountain_peak', r: 90 },
-      { ox: -245, oy: -45, w: 280, h: 245, sprite: 'prop_mountain_cliff_tier', r: 78 },
-      { ox: 245, oy: -40, w: 280, h: 245, sprite: 'prop_mountain_cliff_tier', r: 78 },
-      { ox: -415, oy: 20, w: 225, h: 195, sprite: 'prop_mountain_ridge', r: 62 },
-      { ox: 415, oy: 24, w: 225, h: 195, sprite: 'prop_mountain_ridge', r: 62 },
-      { ox: -125, oy: 36, w: 235, h: 190, sprite: 'prop_mountain_cliff_tier', r: 64 },
-      { ox: 125, oy: 38, w: 235, h: 190, sprite: 'prop_mountain_cliff_tier', r: 64 },
+      { ox: 0, oy: -105, w: 380, h: 355, sprite: primSpr, r: 96 },
+      { ox: -275, oy: -48, w: 325, h: 300, sprite: flankSpr, r: 82 },
+      { ox: 275, oy: -42, w: 325, h: 300, sprite: flankSpr, r: 82 },
+      { ox: -445, oy: 24, w: 265, h: 245, sprite: 'landmark_fansipan_ridge', r: 66 },
+      { ox: 445, oy: 28, w: 265, h: 245, sprite: 'landmark_huangshan_peak', r: 66 },
     ];
+    // For non-waterfall ranges, also flank the lower face with real-world limestone/granite ridges
+    if (!sp.hasWaterfall) {
+      peakLayout.push(
+        { ox: -140, oy: 44, w: 255, h: 230, sprite: flankSpr, r: 64 },
+        { ox: 140, oy: 46, w: 255, h: 230, sprite: primSpr, r: 64 },
+      );
+    }
     for (let k = 0; k < peakLayout.length; k++) {
       const pk = peakLayout[k];
       mountainProps.push({
@@ -209,31 +231,159 @@ export function buildMountainsAndWaterfalls({ regions, rivers, evalMargin, snapL
       });
     }
 
-    // WATERFALL pouring from the terraced cliff face directly into the river headwaters!
+    // WATERFALL pouring from the real-world Ban Gioc tiered limestone cliff directly into river headwaters!
     if (sp.hasWaterfall && sp.waterfallTarget) {
       const wx = Math.round(sp.waterfallTarget[0]);
       const wy = Math.round(sp.waterfallTarget[1]);
+      const isBanGioc = sp.waterfallKind === 'bangioc';
+
+      // Place the authentic Ban Gioc multi-tiered limestone cliff sprite right into the plunge basin (ZERO floating gap!)
+      mountainProps.push({
+        x: wx,
+        y: Math.round(wy - 18),
+        r: 72,
+        drawW: isBanGioc ? 360 : 300,
+        drawH: isBanGioc ? 340 : 280,
+        sprite: 'landmark_bangioc_cliff',
+        flipX: false,
+        kind: 'landmark_waterfall',
+        sway: false,
+        regionId: sp.regionId,
+        isTerracedCliff: true,
+      });
+
+      // Multi-chute continuous animated waterfall streams aligned right onto the Ban Gioc limestone drops!
+      const chutes = isBanGioc ? [
+        { topX: wx - 76, topY: wy - 102, botX: wx - 84, botY: wy - 4,  topHalfW: 13, botHalfW: 20 },
+        { topX: wx - 4,  topY: wy - 134, botX: wx - 2,  botY: wy + 12, topHalfW: 19, botHalfW: 28 },
+        { topX: wx + 72, topY: wy - 96,  botX: wx + 78, botY: wy + 2,  topHalfW: 14, botHalfW: 21 },
+      ] : [
+        { topX: wx, topY: Math.round(sp.cy + 20), botX: wx, botY: wy, topHalfW: 26, botHalfW: 42 },
+      ];
+
       waterfalls.push({
         id: `wf_${sp.id}`,
         regionId: sp.regionId,
         rangeId: sp.id,
-        name: `Thác ${sp.name.replace(/^Dãy\s+/, '')}`,
+        name: isBanGioc ? `Thác Bản Giốc · ${sp.name.replace(/^Thác Bản Giốc · /, '')}` : `Thác ${sp.name.replace(/^Dãy\s+/, '')}`,
         topX: wx,
-        topY: Math.round(sp.cy + 20),
+        topY: Math.round(wy - 155),
         x: wx,
         y: wy,
-        width: 78,
+        width: isBanGioc ? 148 : 82,
         height: Math.max(150, wy - (sp.cy + 20)),
-        poolRx: 112,
-        poolRy: 68,
+        poolRx: isBanGioc ? 156 : 116,
+        poolRy: isBanGioc ? 84 : 68,
+        chutes,
       });
-      // Frame waterfall basin with mossy river boulders & lush reeds
-      mountainDetails.push(
-        { x: wx - 86, y: wy + 10, drawW: 68, drawH: 56, sprite: 'prop_mossy_bank_rock', flipX: false, sway: false, regionId: sp.regionId },
-        { x: wx + 86, y: wy + 12, drawW: 68, drawH: 56, sprite: 'prop_mossy_bank_rock', flipX: true, sway: false, regionId: sp.regionId },
-        { x: wx - 115, y: wy + 46, drawW: 54, drawH: 56, sprite: 'prop_reeds', flipX: false, sway: true, regionId: sp.regionId },
-        { x: wx + 115, y: wy + 48, drawW: 54, drawH: 56, sprite: 'prop_reeds', flipX: true, sway: true, regionId: sp.regionId },
+
+      // Frame plunge pool with Jiuzhaigou travertine terraces & Guilin Li River cobble banks!
+      mountainProps.push(
+        { x: wx - 165, y: wy + 34, r: 30, drawW: 168, drawH: 152, sprite: 'landmark_guilin_bank', flipX: false, kind: 'landmark_bank', sway: false, regionId: sp.regionId },
+        { x: wx + 170, y: wy + 40, r: 34, drawW: 192, drawH: 170, sprite: 'landmark_jiuzhaigou_terrace', flipX: false, kind: 'landmark_terrace', sway: false, regionId: sp.regionId },
       );
+      mountainDetails.push(
+        { x: wx - 120, y: wy + 52, drawW: 54, drawH: 56, sprite: 'prop_reeds', flipX: false, sway: true, regionId: sp.regionId },
+        { x: wx + 122, y: wy + 56, drawW: 54, drawH: 56, sprite: 'prop_reeds', flipX: true, sway: true, regionId: sp.regionId },
+      );
+    }
+  }
+
+  // REAL-WORLD WATERFRONT LANDMARKS: Ha Long Bay Karst Islands, Trang An Arched Cave, Jiuzhaigou Pools & Guilin Banks!
+  // Placed authentically in scenic lakes, coastal bays, and river bends (NEVER floating in flat plains or blocking roads!)
+  for (let li = 0; li < (lakes || []).length; li++) {
+    const lk = lakes[li];
+    if (!lk || lk.rx < 170) continue;
+    const isMajor = lk.rx >= 280;
+    // Dramatic Ha Long karst monolith or Trang An cave arch rising directly from the emerald lake water!
+    const spr = (li % 3 === 0) ? 'landmark_trangan_arch' : (li % 3 === 1 ? 'landmark_halong_karst_1' : 'landmark_halong_karst_2');
+    mountainProps.push({
+      x: Math.round(lk.cx + (li % 2 === 0 ? lk.rx * 0.34 : -lk.rx * 0.34)),
+      y: Math.round(lk.cy - lk.ry * 0.24),
+      r: isMajor ? 58 : 42,
+      drawW: isMajor ? 248 : 196,
+      drawH: isMajor ? 248 : 196,
+      sprite: spr,
+      flipX: li % 2 === 1,
+      kind: 'landmark_karst',
+      sway: false,
+      regionId: lk.regionId,
+    });
+    if (isMajor) {
+      // Companion twin karst peak on opposite side of the wide bay + Jiuzhaigou terraced shore!
+      mountainProps.push(
+        {
+          x: Math.round(lk.cx - (li % 2 === 0 ? lk.rx * 0.42 : -lk.rx * 0.42)),
+          y: Math.round(lk.cy + lk.ry * 0.16),
+          r: 44,
+          drawW: 205,
+          drawH: 205,
+          sprite: li % 2 === 0 ? 'landmark_halong_karst_1' : 'landmark_halong_karst_2',
+          flipX: li % 2 === 0,
+          kind: 'landmark_karst',
+          sway: false,
+          regionId: lk.regionId,
+        },
+        {
+          x: Math.round(lk.cx + lk.rx * 0.72),
+          y: Math.round(lk.cy + lk.ry * 0.44),
+          r: 26,
+          drawW: 172,
+          drawH: 158,
+          sprite: li % 2 === 0 ? 'landmark_jiuzhaigou_terrace' : 'landmark_guilin_bank',
+          flipX: false,
+          kind: 'landmark_bank',
+          sway: false,
+          regionId: lk.regionId,
+        },
+      );
+    }
+  }
+
+  // Coastal Headland Ha Long Bay & Trang An Karst Archipelagos perched right along emerald coastal bays (safely inside shoreline!)
+  for (let ri = 0; ri < regions.length; ri++) {
+    const r = regions[ri];
+    if (!r || !Array.isArray(r.landPoly) || r.landPoly.length < 6) continue;
+    for (const [frac, spr, flip] of [
+      [0.28, ri % 2 === 0 ? 'landmark_halong_karst_1' : 'landmark_trangan_arch', false],
+      [0.68, ri % 2 === 0 ? 'landmark_halong_karst_2' : 'landmark_halong_karst_1', true],
+    ]) {
+      const coastPt = r.landPoly[Math.floor(r.landPoly.length * frac)];
+      const dx = r.safeCenterX - coastPt[0];
+      const dy = r.safeCenterY - coastPt[1];
+      const d = Math.max(1, Math.hypot(dx, dy));
+      // Step slightly inward from outer coastline onto the coastal headland bay rim (evalMargin > 120, never deep sea!)
+      const bx = Math.round(coastPt[0] + (dx / d) * 190);
+      const by = Math.round(coastPt[1] + (dy / d) * 190);
+      if (evalMargin(ri, bx, by) < 95) continue;
+      mountainProps.push({
+        x: bx, y: by, r: 54, drawW: 256, drawH: 256,
+        sprite: spr, flipX: flip, kind: 'landmark_karst', sway: false, regionId: ri,
+      });
+    }
+  }
+
+  // Scenic Guilin Li River cobble banks perched cleanly along major river bends (every river gets 2 natural banks)
+  for (let rvi = 0; rvi < (rivers || []).length; rvi++) {
+    const riv = rivers[rvi];
+    const pts = riv.sampledPts || riv.pts;
+    if (!pts || pts.length < 6) continue;
+    for (const frac of [0.35, 0.70]) {
+      const idx = Math.floor(pts.length * frac);
+      const pt = pts[idx];
+      const next = pts[Math.min(pts.length - 1, idx + 1)];
+      const dx = next[0] - pt[0], dy = next[1] - pt[1];
+      const len = Math.max(1, Math.hypot(dx, dy));
+      const nx = -dy / len, ny = dx / len;
+      const side = frac < 0.5 ? 1 : -1;
+      const bx = Math.round(pt[0] + nx * side * (riv.width * 0.62 + 54));
+      const by = Math.round(pt[1] + ny * side * (riv.width * 0.62 + 54));
+      if (evalMargin(riv.regionId, bx, by) < 220) continue;
+      mountainProps.push({
+        x: bx, y: by, r: 22, drawW: 162, drawH: 146,
+        sprite: frac < 0.5 ? 'landmark_guilin_bank' : 'landmark_jiuzhaigou_terrace',
+        flipX: side < 0, kind: 'landmark_bank', sway: false, regionId: riv.regionId,
+      });
     }
   }
 

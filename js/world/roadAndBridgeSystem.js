@@ -299,24 +299,23 @@ export function buildWorldRoadAndBridgeNetwork({
     [6920, 6820],
   ], { kind: 'main', width: 56, fromAnchor: 'Ngã Ba Làng Thanh Khê', toAnchor: 'Quán Trọ Bích Khê' });
 
-  // Route 0E: Quán Trọ Bích Khê (6920, 6820) -> Bridge 3 across Sông Thanh Khê -> Tháp Canh Rìa Hắc Lâm (10850, 9650) -> Phế Tích Hắc Lâm
+  // Route 0E: Quán Trọ Bích Khê (6920, 6820) -> Bridge 3 across Sông Thanh Khê -> Tháp Canh Rìa Hắc Lâm (10850, 9650)
+  // Terminates strictly at real Landmark POI (Tháp Canh Rìa Hắc Lâm) — ZERO dangling tail into empty woods!
   addSplineRoad('rd_r0_valley_darkforest', 0, [
     [6920, 6820],
     [7620, 7480],
     [8460, 8040],
     [9420, 8880],
     [10850, 9650],
-    [12240, 10820],
-    [13200, 11800],
-  ], { kind: 'trail', width: 48, fromAnchor: 'Quán Trọ Bích Khê', toAnchor: 'Rừng Rậm Hắc Lâm' });
+  ], { kind: 'trail', width: 48, fromAnchor: 'Quán Trọ Bích Khê', toAnchor: 'Tháp Canh Rìa Hắc Lâm' });
 
-  // Route 0F: Scenic mountain pass spur from East Road (2920, 1980) skirting Foothills of Bích Vân Sơn -> Waterfall Basin
+  // Route 0F: Scenic mountain pass spur from East Road (2920, 1980) skirting Foothills -> Chân Thác Bản Giốc (4450, 1450)
   addSplineRoad('rd_r0_mountain_trail', 0, [
     [2920, 1980],
-    [3280, 1680],
-    [3720, 1540],
-    [4260, 1520],
-  ], { kind: 'trail', width: 44, fromAnchor: 'Ngã Ba Suối Nguồn', toAnchor: 'Chân Thác Bích Vân' });
+    [3360, 1720],
+    [3860, 1540],
+    [4320, 1480],
+  ], { kind: 'trail', width: 44, fromAnchor: 'Ngã Ba Suối Nguồn', toAnchor: 'Chân Thác Bản Giốc' });
 
   // Connect Region 0 Coastal Pier #0 smoothly to the road network if present
   const r0Pier = coastalPiers.find((p) => p.regionId === 0);
@@ -531,48 +530,25 @@ export function buildWorldRoadAndBridgeNetwork({
     }
   }
 
-  // Guarantee EVERY river has at least 1–2 bridges WITH a matching curved feeder road passing straight across it!
-  for (const riv of rivers) {
-    const existing = bridges.filter((b) => b.riverId === riv.id);
-    if (existing.length < 2) {
-      const rPts = riv.sampledPts || riv.pts;
-      const needed = 2 - existing.length;
-      for (let k = 0; k < needed; k++) {
-        const idx = Math.max(1, Math.min(rPts.length - 2, Math.floor(((k + 1) / (needed + 1)) * rPts.length)));
-        const [ax, ay] = rPts[idx - 1];
-        const [bx, by] = rPts[idx + 1] || rPts[idx];
-        const mx = rPts[idx][0];
-        const my = rPts[idx][1];
-        if (bridges.some((b) => b.riverId === riv.id && Math.hypot(b.x - mx, b.y - my) < 520)) continue;
-
-        const riverAngle = Math.atan2(by - ay, bx - ax);
-        const crossAngle = riverAngle + Math.PI / 2;
-        const cosA = Math.cos(crossAngle), sinA = Math.sin(crossAngle);
-        // Build a natural curved rural footpath crossing straight over this bridge so bridge matches road 100%!
-        const spurPts = [
-          [Math.round(mx - cosA * 460 - sinA * 95), Math.round(my - sinA * 460 + cosA * 95)],
-          [Math.round(mx - cosA * 180), Math.round(my - sinA * 180)],
-          [Math.round(mx), Math.round(my)],
-          [Math.round(mx + cosA * 180), Math.round(my + sinA * 180)],
-          [Math.round(mx + cosA * 460 + sinA * 85), Math.round(my + sinA * 460 - cosA * 85)],
-        ];
-        const spurRoad = addSplineRoad(`rd_spur_${riv.id}_${k}`, riv.regionId, spurPts, {
-          kind: 'trail', width: 48, fromAnchor: `Đầu Cầu ${riv.name}`, toAnchor: `Bờ Bên ${riv.name}`,
-        });
-        if (spurRoad) {
-          // Sample exact tangent at midpoint of spurRoad so |bridgeAngle - roadTangentAngle| === 0
-          const midPt = spurRoad.points[Math.floor(spurRoad.points.length / 2)];
-          addBridgeWithDecor(`bridge_${riv.id}_auto_${k}`, riv.regionId, riv, midPt.x, midPt.y, midPt.angle, spurRoad.id);
-        }
-      }
-    }
-  }
+  // -------------------------------------------------------------------------
+  // 3B. STRICT POI GRAPH PRUNING (ZERO Dead-End / Meaningless Roads!)
+  //     Deletes any unanchored floating spurs (previously rd_spur_*), deduplicates
+  //     redundant parallel roads between the same POI pair, and verifies EVERY road
+  //     endpoint connects to a real Valid POI or multi-way junction!
+  // -------------------------------------------------------------------------
+  const validPois = buildValidRoadPoisList({ regions, portals, landmarks, coastalPiers, subBiomes, mountains });
+  const pruneResult = pruneDeadEndRoads(roads, validPois);
+  const cleanRoads = pruneResult.roads;
+  const prunedCount = pruneResult.prunedCount;
+  // Keep only bridges lying on surviving valid POI-to-POI roads
+  const validRoadIds = new Set(cleanRoads.map((rd) => rd.id));
+  const cleanBridges = bridges.filter((b) => validRoadIds.has(b.roadId));
 
   // -------------------------------------------------------------------------
   // 4. LAYER 5 ROADSIDE PROPS: Crossroads Signposts, Hanging Lanterns, Wildflowers & Cobblestones
   // -------------------------------------------------------------------------
-  for (let ri = 0; ri < roads.length; ri++) {
-    const rd = roads[ri];
+  for (let ri = 0; ri < cleanRoads.length; ri++) {
+    const rd = cleanRoads[ri];
     const pts = rd.points;
     if (pts.length < 4) continue;
 
@@ -624,7 +600,290 @@ export function buildWorldRoadAndBridgeNetwork({
     }
   }
 
-  return { roads, bridges, roadsideProps };
+  return { roads: cleanRoads, bridges: cleanBridges, roadsideProps, validPois, prunedCount };
+}
+
+/**
+ * Collect canonical Valid POIs across all 10 continents:
+ * City Gates, Village/Landmark Hubs, Sub-Biome Hubs, Dungeon Portals, Coastal Piers, Waterfall Basins.
+ */
+export function buildValidRoadPoisList({ regions = [], portals = [], landmarks = [], coastalPiers = [], subBiomes = [], mountains = [] }) {
+  const pois = [
+    // Starter Continent handcrafted iconic hubs
+    { x: 1600, y: 800, regionId: 0, kind: 'city_gate', name: 'Thiên Thành Đông Môn' },
+    { x: 800, y: 1600, regionId: 0, kind: 'city_gate', name: 'Thiên Thành Nam Môn' },
+    { x: 2620, y: 2860, regionId: 0, kind: 'village', name: 'Ngã Ba Làng Thanh Khê' },
+    { x: 3180, y: 2480, regionId: 0, kind: 'inn', name: 'Trà Quán Ven Đường' },
+    { x: 3480, y: 2320, regionId: 0, kind: 'junction', name: 'Ngã Ba Trà Quán' },
+    { x: 2920, y: 1980, regionId: 0, kind: 'junction', name: 'Ngã Ba Suối Nguồn' },
+    { x: 5620, y: 2120, regionId: 0, kind: 'landmark', name: 'Đồi Hoa Linh Điệp' },
+    { x: 6920, y: 6820, regionId: 0, kind: 'inn', name: 'Quán Trọ Bích Khê' },
+    { x: 10850, y: 9650, regionId: 0, kind: 'landmark', name: 'Tháp Canh Rìa Hắc Lâm' },
+    { x: 4320, y: 1480, regionId: 0, kind: 'waterfall', name: 'Chân Thác Bản Giốc' },
+  ];
+  for (const r of regions) {
+    if (!r || !r.cityRect) continue;
+    const ct = r.cityRect;
+    pois.push(
+      { x: Math.round(ct.x + ct.w * 0.5), y: Math.round(ct.y + ct.h), regionId: r.id, kind: 'city_gate', name: `${r.city} Nam Môn` },
+      { x: Math.round(ct.x + ct.w), y: Math.round(ct.y + ct.h * 0.5), regionId: r.id, kind: 'city_gate', name: `${r.city} Đông Môn` },
+      { x: Math.round(ct.x), y: Math.round(ct.y + ct.h * 0.5), regionId: r.id, kind: 'city_gate', name: `${r.city} Tây Môn` },
+      { x: Math.round(ct.x + ct.w * 0.5), y: Math.round(ct.y), regionId: r.id, kind: 'city_gate', name: `${r.city} Bắc Môn` },
+    );
+  }
+  for (const sb of subBiomes) pois.push({ x: sb.cx, y: sb.cy, regionId: sb.regionId, kind: 'sub_biome', name: sb.name });
+  for (const p of portals) pois.push({ x: p.x, y: p.y, regionId: p.regionId, kind: 'portal', name: p.name });
+  for (const l of landmarks) pois.push({ x: l.x, y: l.y, regionId: l.regionId, kind: 'landmark', name: l.name });
+  for (const cp of coastalPiers) pois.push({ x: cp.x, y: cp.y, regionId: cp.regionId, kind: 'pier', name: cp.name });
+  for (const m of mountains) {
+    if (m.hasWaterfall && m.waterfallTarget) {
+      pois.push({ x: m.waterfallTarget[0], y: m.waterfallTarget[1], regionId: m.regionId, kind: 'waterfall', name: m.name });
+    }
+  }
+  return pois;
+}
+
+/**
+ * Iterative Dead-End Pruner & Duplicate Route Eliminator:
+ * Guarantees 100% of surviving roads start & end at a Valid POI or >= 2-way Junction!
+ */
+export function pruneDeadEndRoads(inputRoads, validPois, { poiSnapRadius = 210, nodeMergeRadius = 150 } = {}) {
+  let list = Array.isArray(inputRoads) ? [...inputRoads] : [];
+  let prunedCount = 0;
+
+  const isNearValidPoi = (x, y, regionId) => {
+    for (let i = 0; i < validPois.length; i++) {
+      const p = validPois[i];
+      if (p.regionId !== regionId) continue;
+      if (Math.hypot(p.x - x, p.y - y) <= poiSnapRadius) return true;
+    }
+    return false;
+  };
+
+  // Pass A: Remove redundant near-duplicate roads sharing the same 2 endpoints in the same region
+  const deduped = [];
+  for (const rd of list) {
+    const dup = deduped.some((o) =>
+      o.regionId === rd.regionId && (
+        (Math.hypot(o.x1 - rd.x1, o.y1 - rd.y1) < nodeMergeRadius && Math.hypot(o.x2 - rd.x2, o.y2 - rd.y2) < nodeMergeRadius) ||
+        (Math.hypot(o.x1 - rd.x2, o.y1 - rd.y2) < nodeMergeRadius && Math.hypot(o.x2 - rd.x1, o.y2 - rd.y1) < nodeMergeRadius)
+      )
+    );
+    if (dup) {
+      prunedCount += 1;
+    } else {
+      deduped.push(rd);
+    }
+  }
+  list = deduped;
+
+  // Pass B: Iterative dead-end pruning (degree === 1 AND not anchored to any Valid POI -> DELETE!)
+  let changed = true;
+  let guard = 0;
+  while (changed && guard++ < 12) {
+    changed = false;
+    const nodes = [];
+    const getNodeId = (x, y, regionId) => {
+      for (let i = 0; i < nodes.length; i++) {
+        if (nodes[i].regionId === regionId && Math.hypot(nodes[i].x - x, nodes[i].y - y) <= nodeMergeRadius) {
+          return i;
+        }
+      }
+      const id = nodes.length;
+      nodes.push({ x, y, regionId, deg: 0, isPoi: isNearValidPoi(x, y, regionId) });
+      return id;
+    };
+
+    const edgeNodes = list.map((rd) => {
+      const a = getNodeId(rd.x1, rd.y1, rd.regionId);
+      const b = getNodeId(rd.x2, rd.y2, rd.regionId);
+      nodes[a].deg += 1;
+      nodes[b].deg += 1;
+      return [a, b];
+    });
+
+    const nextList = [];
+    for (let i = 0; i < list.length; i++) {
+      const [a, b] = edgeNodes[i];
+      const deadA = nodes[a].deg <= 1 && !nodes[a].isPoi;
+      const deadB = nodes[b].deg <= 1 && !nodes[b].isPoi;
+      if (deadA || deadB) {
+        prunedCount += 1;
+        changed = true;
+      } else {
+        nextList.push(list[i]);
+      }
+    }
+    list = nextList;
+  }
+
+  return { roads: list, prunedCount };
+}
+
+/**
+ * Automated QA verifier: returns list of any remaining dead-end roads (expected length === 0!).
+ */
+export function verifyZeroDeadEndRoads(roads, validPois, opts = {}) {
+  const { prunedCount } = pruneDeadEndRoads(roads, validPois, opts);
+  return { ok: prunedCount === 0, deadEndCount: prunedCount, totalRoads: (roads || []).length };
+}
+
+let _roadCoreChunkCanvas = null;
+
+/**
+ * GLOBAL 4-PASS MULTI-PASS ROAD COMPOSITING (ZERO Patchwork Intersection Seams!):
+ * Draws ALL roads intersecting a terrain chunk together by layer:
+ *   Pass 1 (ALL roads): Outer soft lush grass/moss verge (`w + 34`)
+ *   Pass 2 (ALL roads): Darker damp earthen shoulder (`w + 16`)
+ *   Pass 3 (ALL roads on dedicated offscreen layer): Main packed-earth / stone road core (`w`)
+ *          -> Every T-junction & crossroads merges seamlessly into ONE unified solid shape!
+ *   Pass 4 (`globalCompositeOperation = 'source-atop'` on Pass 3 core):
+ *          Uniform cobble/sand texture, warm sunlit center crown, subtle wheel tracks & weathered
+ *          flagstones applied cleanly across the merged road surface without ANY border cutting across!
+ */
+export function drawMergedRoadsMultiPassInChunk(g, allRoads, wx, wy, chunkSize, roadPattern = null) {
+  if (!Array.isArray(allRoads) || allRoads.length === 0) return { passCount: 0, renderedRoads: 0 };
+
+  const visible = [];
+  for (let i = 0; i < allRoads.length; i++) {
+    const rd = allRoads[i];
+    if (!rd || !rd.points || rd.points.length < 2) continue;
+    if (rd.maxX < wx || rd.minX > wx + chunkSize || rd.maxY < wy || rd.minY > wy + chunkSize) continue;
+    visible.push(rd);
+  }
+  if (visible.length === 0) return { passCount: 0, renderedRoads: 0 };
+
+  const traceRoadOn = (ctxTarget, rd, offsetPerp = 0) => {
+    const pts = rd.points;
+    ctxTarget.beginPath();
+    for (let i = 0; i < pts.length; i++) {
+      const px = pts[i].x - pts[i].ty * offsetPerp - wx;
+      const py = pts[i].y + pts[i].tx * offsetPerp - wy;
+      if (i === 0) ctxTarget.moveTo(px, py);
+      else ctxTarget.lineTo(px, py);
+    }
+  };
+
+  g.save();
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+
+  // PASS 1 (ALL ROADS): Outer soft grass / moss transition verge
+  g.strokeStyle = 'rgba(44, 68, 30, 0.38)';
+  for (const rd of visible) {
+    traceRoadOn(g, rd, 0);
+    g.lineWidth = (rd.width || 56) + 34;
+    g.stroke();
+  }
+
+  // PASS 2 (ALL ROADS): Darker damp earthen shoulder
+  g.strokeStyle = 'rgba(92, 70, 44, 0.78)';
+  for (const rd of visible) {
+    traceRoadOn(g, rd, 0);
+    g.lineWidth = (rd.width || 56) + 16;
+    g.stroke();
+  }
+
+  // PASS 3 + PASS 4: Unified Offscreen Road Core + `source-atop` Natural Texture & Flagstones!
+  const canUseOffscreen = typeof document !== 'undefined';
+  if (canUseOffscreen) {
+    if (!_roadCoreChunkCanvas || _roadCoreChunkCanvas.width !== chunkSize || _roadCoreChunkCanvas.height !== chunkSize) {
+      _roadCoreChunkCanvas = document.createElement('canvas');
+      _roadCoreChunkCanvas.width = chunkSize;
+      _roadCoreChunkCanvas.height = chunkSize;
+    }
+    const rc = _roadCoreChunkCanvas.getContext('2d');
+    rc.clearRect(0, 0, chunkSize, chunkSize);
+    rc.save();
+    rc.lineCap = 'round';
+    rc.lineJoin = 'round';
+
+    // PASS 3: Draw ALL road cores cleanly into one continuous merged silhouette (ZERO cross-seams!)
+    for (const rd of visible) {
+      const w = rd.width || 56;
+      traceRoadOn(rc, rd, 0);
+      rc.strokeStyle = rd.kind === 'stone' ? '#b8a888' : rd.kind === 'trail' ? '#a58458' : '#b29264';
+      rc.lineWidth = w;
+      rc.stroke();
+    }
+
+    // PASS 4: Uniform natural grain, cobble pattern, sunlit crown & pebbles clipped via `source-atop`!
+    rc.globalCompositeOperation = 'source-atop';
+
+    if (roadPattern) {
+      rc.save();
+      rc.translate(-wx, -wy);
+      rc.globalAlpha = 0.48;
+      rc.fillStyle = roadPattern;
+      rc.fillRect(wx, wy, chunkSize, chunkSize);
+      rc.restore();
+      rc.globalAlpha = 1;
+    }
+
+    // Warm sunlit center crown across ALL merged roads
+    for (const rd of visible) {
+      const w = rd.width || 56;
+      traceRoadOn(rc, rd, 0);
+      rc.strokeStyle = rd.kind === 'stone' ? 'rgba(232, 218, 182, 0.34)' : 'rgba(218, 194, 148, 0.28)';
+      rc.lineWidth = Math.max(16, w * 0.48);
+      rc.stroke();
+    }
+
+    // Subtle twin cart wheel-rut tracks & scattered fine pebbles / hub flagstones
+    for (const rd of visible) {
+      const w = rd.width || 56;
+      const rutOff = Math.round(w * 0.22);
+      rc.strokeStyle = 'rgba(104, 78, 48, 0.22)';
+      rc.lineWidth = 4;
+      traceRoadOn(rc, rd, rutOff);
+      rc.stroke();
+      traceRoadOn(rc, rd, -rutOff);
+      rc.stroke();
+
+      const pts = rd.points;
+      for (let i = 1; i < pts.length - 1; i++) {
+        const p = pts[i];
+        const lx = p.x - wx, ly = p.y - wy;
+        if (lx < -50 || lx > chunkSize + 50 || ly < -50 || ly > chunkSize + 50) continue;
+        const nearHub = rd.kind === 'stone' || p.s < 900 || (rd.length - p.s) < 750;
+        const h1 = deterministicWorldHash(Math.round(p.x / 12), Math.round(p.y / 12), 51, WORLD_SEED);
+        const h2 = deterministicWorldHash(Math.round(p.x / 12), Math.round(p.y / 12), 53, WORLD_SEED);
+        if (nearHub && i % 2 === 0) {
+          rc.save();
+          rc.translate(lx + (h1 - 0.5) * (w * 0.34), ly + (h2 - 0.5) * (w * 0.24));
+          rc.rotate(p.angle + (h1 - 0.5) * 0.16);
+          rc.fillStyle = h2 > 0.5 ? 'rgba(186, 178, 158, 0.50)' : 'rgba(166, 156, 136, 0.46)';
+          rc.strokeStyle = 'rgba(92, 82, 66, 0.38)';
+          rc.lineWidth = 1.1;
+          rc.beginPath();
+          rc.roundRect(-11, -7, 22, 14, 3);
+          rc.fill();
+          rc.stroke();
+          rc.restore();
+        } else if (h1 > 0.38) {
+          rc.fillStyle = h2 > 0.5 ? 'rgba(122, 98, 68, 0.42)' : 'rgba(224, 206, 168, 0.44)';
+          rc.beginPath();
+          rc.ellipse(lx + (h1 - 0.5) * (w * 0.62), ly + (h2 - 0.5) * (w * 0.62), 3 + h1 * 2.4, 2 + h2 * 1.6, h1 * 3, 0, Math.PI * 2);
+          rc.fill();
+        }
+      }
+    }
+
+    rc.restore();
+    // Composite the unified seamless road surface cleanly onto the terrain chunk!
+    g.drawImage(_roadCoreChunkCanvas, 0, 0);
+  } else {
+    // Headless Node fallback: still executes Pass 3 globally across ALL roads after Pass 1 & 2!
+    for (const rd of visible) {
+      traceRoadOn(g, rd, 0);
+      g.strokeStyle = '#b29264';
+      g.lineWidth = rd.width || 56;
+      g.stroke();
+    }
+  }
+
+  g.restore();
+  return { passCount: 4, renderedRoads: visible.length };
 }
 
 /**
