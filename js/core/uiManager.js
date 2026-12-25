@@ -16,6 +16,30 @@ let boundG = null;
 let initialized = false;
 let pageNavToken = 0;
 
+export function isMobilePopupViewport() {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return false;
+  if (window.__DTDL_SHELL__?.platform === 'android') return true;
+  if (document.body?.classList.contains('mode-mobile') || document.body?.classList.contains('is-mobile')) return true;
+  const w = window.innerWidth || 0;
+  const h = window.innerHeight || 0;
+  if (w > 0 && w <= 960) return true;
+  if (h > 0 && h <= 520) return true;
+  return false;
+}
+
+export function syncMobileViewportClass() {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return false;
+  const byShell = window.__DTDL_SHELL__?.platform === 'android';
+  const byMode = !!document.body?.classList.contains('mode-mobile');
+  const w = window.innerWidth || 0;
+  const h = window.innerHeight || 0;
+  const bySize = (w > 0 && w <= 960) || (h > 0 && h <= 520);
+  const isMob = !!(byShell || byMode || bySize);
+  document.documentElement?.classList.toggle('is-mobile', isMob);
+  document.body?.classList.toggle('is-mobile', isMob);
+  return isMob;
+}
+
 export function getPageNavToken() { return pageNavToken; }
 export function bumpPageNavToken() { return ++pageNavToken; }
 
@@ -67,11 +91,13 @@ export function isAnyPageOpen(G = boundG) {
 export function initUIManager(G) {
   boundG = G;
   ensureDom();
+  syncMobileViewportClass();
   if (initialized) {
     syncHudVisibility(G);
     return;
   }
   initialized = true;
+  window.addEventListener('resize', () => syncMobileViewportClass());
 
   // Observe legacy #ov hidden/attribute mutations so UI-2 modals also auto-hide HUD cleanly
   const ov = (G && G.ov) || document.getElementById('ov');
@@ -159,10 +185,12 @@ export function openPage(G, cfg) {
   }
 
   G.pause = 1;
+  const isMob = syncMobileViewportClass();
   const theme = cfg.theme === 'parchment' ? 'ui-theme-parchment' : 'ui-theme-ink';
   const showBack = pageStack.length > 0 || !!cfg.onBack;
+  const hasTabs = Array.isArray(cfg.tabs) && cfg.tabs.length > 0;
 
-  const tabsHtml = Array.isArray(cfg.tabs) && cfg.tabs.length > 0
+  const tabsHtml = hasTabs
     ? `<nav class="ui-nav-tabs" role="tablist">
         ${cfg.tabs.map((t) => `
           <button type="button" class="ui-nav-tab ${t.id === cfg.activeTab ? 'active' : ''}" data-uitab="${t.id}" role="tab" aria-selected="${t.id === cfg.activeTab ? 'true' : 'false'}">
@@ -180,30 +208,45 @@ export function openPage(G, cfg) {
     : '';
 
   const resourcesHtml = cfg.resourcesHtml !== undefined ? cfg.resourcesHtml : defaultResources;
+  const pageId = cfg.id || 'page';
+  const showResOnMob = /^(bag|warehouse|commerce_|shop_|sect_|alchemy|forging|stall|auction|commission)/.test(pageId) || !!cfg.showResourcesOnMobile;
+  const mobTitle = cfg.mobileTitle || cfg.title || '';
+
+  // On Mobile: strip PC shortcut hints & redundant "Đóng (ESC)" buttons; only keep footer if explicit action buttons exist
+  let footerBlock = '';
+  if (isMob) {
+    const mobFoot = cfg.mobileFooterHtml || '';
+    if (mobFoot) {
+      footerBlock = `<footer class="ui-footer mob-footer-keep"><div class="ui-footer-right">${mobFoot}</div></footer>`;
+    }
+  } else {
+    footerBlock = `
+      <footer class="ui-footer">
+        <div class="ui-footer-left">${cfg.footerLeftHtml || '<span class="ui-hk-hint">Nhấn <b>ESC</b> hoặc <b>✕</b> để đóng</span>'}</div>
+        <div class="ui-footer-right">${cfg.footerRightHtml || ''}</div>
+      </footer>`;
+  }
 
   root.innerHTML = `
-    <div class="ui-page ${theme} ${cfg.pageClass || ''}" data-page-id="${cfg.id || 'page'}" role="dialog" aria-modal="true">
-      <header class="ui-header">
+    <div class="ui-page ${theme} ${cfg.pageClass || ''}" data-page-id="${pageId}" data-show-res="${showResOnMob ? '1' : '0'}" role="dialog" aria-modal="true">
+      <header class="ui-header ${hasTabs ? 'has-tabs' : ''}">
         <div class="ui-header-left">
           ${showBack ? `<button type="button" class="ui-back-btn" data-ui-back="1" title="Quay lại">← ${cfg.backLabel || 'Quay lại'}</button>` : ''}
           <div class="ui-title-block">
-            <h2 class="ui-title">${cfg.icon ? `<span class="ui-title-ico">${cfg.icon}</span>` : ''}${cfg.title || ''}</h2>
-            ${cfg.subtitle ? `<div class="ui-subtitle">${cfg.subtitle}</div>` : ''}
+            <h2 class="ui-title">${cfg.icon ? `<span class="ui-title-ico">${cfg.icon}</span>` : ''}${isMob ? mobTitle : (cfg.title || '')}</h2>
+            ${!isMob && cfg.subtitle ? `<div class="ui-subtitle">${cfg.subtitle}</div>` : ''}
           </div>
         </div>
         ${tabsHtml}
         <div class="ui-header-right">
           ${resourcesHtml}
-          <button type="button" class="ui-close-btn" data-ui-close="1" title="Đóng (ESC)" aria-label="Đóng">✕</button>
+          <button type="button" class="ui-close-btn" data-ui-close="1" title="${isMob ? 'Đóng' : 'Đóng (ESC)'}" aria-label="Đóng">✕</button>
         </div>
       </header>
       <main class="ui-body ${cfg.bodyClass || ''}">
         ${cfg.bodyHtml || ''}
       </main>
-      <footer class="ui-footer">
-        <div class="ui-footer-left">${cfg.footerLeftHtml || '<span class="ui-hk-hint">Nhấn <b>ESC</b> hoặc <b>✕</b> để đóng</span>'}</div>
-        <div class="ui-footer-right">${cfg.footerRightHtml || ''}</div>
-      </footer>
+      ${footerBlock}
     </div>
   `;
 

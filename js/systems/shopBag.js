@@ -17,15 +17,18 @@ import { APPEARANCES } from '../config/souls.js';
 import { recalcStats, computeDaoHanh } from '../entities/player.js';
 import { getPlayerOutfitSprite, getPlayerWeaponSprite } from '../core/assetLoader.js';
 import { audio } from '../core/audio.js';
-import { openPage, closeAllPages, getCharacterNavTabs, handleCharacterNavTab, getCommerceNavTabs, handleCommerceNavTab, showToast } from '../core/uiManager.js';
+import { openPage, closeAllPages, getCharacterNavTabs, handleCharacterNavTab, getCommerceNavTabs, handleCommerceNavTab, showToast, isMobilePopupViewport } from '../core/uiManager.js';
 import { openSectClaimPreview } from './openWorldSect.js';
 
 export { MAX_BAG, addItemToBag, canAddItemToBag };
 const PAGE_SIZE = 25;
+const MOB_PAGE_SIZE = 20;
 
 let bagPage = 0;
+let whPage = 0;
 let bagViewTab = 'bag'; // 'bag' | 'warehouse'
-let bagFilter = 'all'; // 'all' | 'gear' | 'pill' | 'material'
+let bagFilter = 'all'; // 'all' | 'gear' | 'pill' | 'manual' | 'material' | 'equipped'
+let mobWhSource = 'warehouse'; // 'warehouse' | 'bag' on mobile Warehouse view
 let selectedRef = null; // { source: 'bag' | 'eq' | 'warehouse', key: index | slot }
 let subModal = null; // null | 'stronger'
 let equipFlashFlag = false;
@@ -85,8 +88,9 @@ function matchesBagFilter(it) {
   if (!it) return false;
   if (bagFilter === 'all') return true;
   if (bagFilter === 'gear') return EQUIP_SLOTS.includes(it.s);
-  if (bagFilter === 'pill') return it.s === 'consumable' || it.isCraftedPill || it.kind === 'crafted_pill' || it.kind === 'pill_recipe' || it.kind === 'furnace';
-  if (bagFilter === 'material') return it.s === 'material';
+  if (bagFilter === 'pill') return it.s === 'consumable' || it.isCraftedPill || it.kind === 'crafted_pill' || it.kind === 'furnace';
+  if (bagFilter === 'manual') return it.kind === 'pill_recipe' || it.kind === 'manual' || it.kind === 'xp_scroll' || it.s === 'manual';
+  if (bagFilter === 'material') return it.s === 'material' || it.kind === 'seed' || it.kind === 'fishing_rod' || it.kind === 'sect_claim_flag';
   return true;
 }
 
@@ -277,8 +281,68 @@ function buildBagGridCells(P) {
   return html;
 }
 
+function renderMobileInspectorHtml(G) {
+  const { P } = G;
+  let it = null;
+  if (selectedRef?.source === 'bag') it = P.bag[selectedRef.key];
+  else if (selectedRef?.source === 'eq') it = P.eq?.[selectedRef.key];
+  else if (selectedRef?.source === 'warehouse') it = (P.warehouse || [])[selectedRef.key];
+  if (!it) {
+    return `<div class="mob-inspector" style="justify-content:center;align-items:center;text-align:center;color:#4D391F;font-size:11.5px;padding:8px">
+      Chạm vào một vật phẩm bên trái để xem chỉ số &amp; thao tác.
+    </div>`;
+  }
+  const col = ITEM_COLORS[it.t] || '#3B3328';
+  const isGear = EQUIP_SLOTS.includes(it.s);
+  const req = isGear ? checkItemRequirements(P, it) : { ok: true, reasons: [] };
+  const curEq = isGear && P.eq ? P.eq[it.s] : null;
+  const statLines = formatItemStats(it).slice(0, 4);
+  let diffHtml = '';
+  if (isGear && selectedRef.source !== 'eq') {
+    const delta = itemPowerScore(it) - (curEq ? itemPowerScore(curEq) : 0);
+    if (delta > 0) diffHtml = `<span style="color:#146630;font-weight:800">▲ +${delta * 5} LC</span>`;
+    else if (delta < 0) diffHtml = `<span style="color:#A31616;font-weight:800">▼ ${delta * 5} LC</span>`;
+  }
+  const unmet = !req.ok ? req.reasons.filter((r) => !r.met).map((r) => r.label).join(', ') : '';
+
+  let actions = '';
+  if (selectedRef.source === 'eq') {
+    actions = `<button type="button" class="ui-btn ui-btn-gold" data-act="unequip:${selectedRef.key}">Tháo về túi</button>`;
+  } else if (selectedRef.source === 'warehouse') {
+    actions = `<button type="button" class="ui-btn ui-btn-gold" data-act="take_wh:${selectedRef.key}">⬅ Lấy ra túi</button>`;
+  } else {
+    const primaryLabel = isGear ? 'Mặc' : it.kind === 'sect_claim_flag' ? 'Cắm Cờ' : it.kind === 'pill_recipe' ? 'Học' : it.kind === 'furnace' ? 'Dùng Lô' : it.kind === 'fishing_rod' ? 'Cầm Cần' : 'Dùng';
+    const canPin = isItemQuickAssignable(it);
+    actions = `
+      <button type="button" class="ui-btn ui-btn-gold" data-act="use_bag:${selectedRef.key}"${!req.ok ? ' disabled' : ''}>${primaryLabel}</button>
+      ${canPin ? `<button type="button" class="ui-btn ui-btn-jade" data-act="pin_quick:${selectedRef.key}">📌 Nhanh</button>` : ''}
+      <button type="button" class="ui-btn ui-btn-sec" data-act="store_wh:${selectedRef.key}">Cất Kho</button>
+      <button type="button" class="ui-btn ui-btn-danger" data-act="sell_bag:${selectedRef.key}">Bán (${it.price || 18})</button>
+    `;
+  }
+
+  return `<div class="mob-inspector">
+    <div class="ui-inspector-head" style="--rcol:${col}">
+      <img src="assets/sprites/${it.icon || SLOT_ICONS[it.s] || 'ico_chest'}.png" alt="${it.n}">
+      <div style="min-width:0;flex:1">
+        <div style="font-size:12.5px;font-weight:800;color:${col};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${it.n}${it.enh > 0 ? ` +${it.enh}` : ''}</div>
+        <div style="font-size:10.5px;color:#4D391F;display:flex;gap:6px;align-items:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
+          <span>${RARITY_NAMES[it.t] || 'Phàm'} · ${SLOTS[it.s] || 'Vật phẩm'}${it.stack > 1 ? ` ×${it.stack}` : ''}</span>
+          ${diffHtml}
+        </div>
+      </div>
+    </div>
+    <div class="mob-inspector-stats">
+      ${statLines.map((l) => `<div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">• ${l}</div>`).join('')}
+      ${unmet ? `<div style="color:#A31616;font-weight:700;font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">🔒 Thiếu: ${unmet}</div>` : ''}
+    </div>
+    <div class="mob-inspector-actions">${actions}</div>
+  </div>`;
+}
+
 function renderBag(G) {
   const { P, sp } = G;
+  const isMob = isMobilePopupViewport();
   const daoHanh = computeDaoHanh(P);
   const heroSprite = getPlayerOutfitSprite(P, G.gender, G.appearance);
   const wpnSprite = getPlayerWeaponSprite(P, sp.id);
@@ -290,12 +354,142 @@ function renderBag(G) {
   const flashCls = equipFlashFlag ? ' equip-flash' : '';
   equipFlashFlag = false;
 
+  let bodyHtml = '';
+  if (isMob) {
+    // MOBILE 0-SCROLL MASTER-DETAIL 5x4 PAGINATED LAYOUT
+    const wh = P.warehouse || [];
+    const showingWh = bagViewTab === 'warehouse' && mobWhSource === 'warehouse';
+    const showingEq = bagViewTab !== 'warehouse' && bagFilter === 'equipped';
+
+    let leftGridHtml = '';
+    let pagerHtml = '';
+    if (showingEq) {
+      if (!selectedRef || selectedRef.source !== 'eq') {
+        const firstSlot = EQUIP_SLOTS.find((s) => P.eq && P.eq[s]);
+        if (firstSlot) selectedRef = { source: 'eq', key: firstSlot };
+      }
+      leftGridHtml = `<div class="mob-bag-grid-4x3">${EQUIP_SLOTS.map((s) => renderEquipSlotCell(P, s)).join('')}</div>`;
+      pagerHtml = `<div class="mob-pager">
+        <span style="font-size:11px;font-weight:700;color:#3B1E06">Đạo Hạnh: ${daoHanh.toLocaleString('vi-VN')}</span>
+        <div style="display:flex;gap:4px">
+          <button type="button" class="ui-btn ui-btn-xs ui-btn-gold" data-act="open_stronger">⚡ Mạnh hơn</button>
+          <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" data-act="open_appearance">✨ Ngoại hình</button>
+        </div>
+      </div>`;
+    } else if (showingWh) {
+      const totalPages = Math.max(1, Math.ceil(Math.max(1, wh.length) / MOB_PAGE_SIZE));
+      whPage = Math.max(0, Math.min(whPage, totalPages - 1));
+      if (!selectedRef || selectedRef.source !== 'warehouse') {
+        if (wh.length > 0) selectedRef = { source: 'warehouse', key: whPage * MOB_PAGE_SIZE < wh.length ? whPage * MOB_PAGE_SIZE : 0 };
+      }
+      const start = whPage * MOB_PAGE_SIZE;
+      const cells = [];
+      for (let i = 0; i < MOB_PAGE_SIZE; i++) {
+        const idx = start + i;
+        const it = wh[idx];
+        if (!it) {
+          cells.push(`<div class="ui-bag-cell empty"></div>`);
+        } else {
+          const col = ITEM_COLORS[it.t] || '#3B3328';
+          const isSel = selectedRef && selectedRef.source === 'warehouse' && selectedRef.key === idx;
+          cells.push(`<button type="button" class="ui-bag-cell filled ${isSel ? 'selected' : ''}" data-whidx="${idx}" style="--rcol:${col}" title="${it.n}">
+            <img src="assets/sprites/${it.icon || SLOT_ICONS[it.s] || 'ico_chest'}.png" alt="${it.n}">
+            ${it.enh > 0 ? `<span class="xx-enh-tag">+${it.enh}</span>` : ''}
+            ${it.stack > 1 ? `<span class="xx-stack">${it.stack}</span>` : ''}
+          </button>`);
+        }
+      }
+      leftGridHtml = `<div class="mob-bag-grid-5x4">${cells.join('')}</div>`;
+      pagerHtml = `<div class="mob-pager">
+        <div class="mob-pager-nav">
+          <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" data-whprev="1" ${whPage <= 0 ? 'disabled' : ''}>◀</button>
+          <span class="mob-pager-lbl">${whPage + 1}/${totalPages}</span>
+          <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" data-whnext="1" ${whPage >= totalPages - 1 ? 'disabled' : ''}>▶</button>
+        </div>
+        <span style="font-size:11px;font-weight:700;color:#4D391F">Kho: ${wh.length}/25</span>
+      </div>`;
+    } else {
+      const entries = [];
+      for (let i = 0; i < P.bag.length; i++) {
+        if (bagViewTab === 'warehouse' || matchesBagFilter(P.bag[i])) entries.push({ idx: i, it: P.bag[i] });
+      }
+      const totalPages = Math.max(1, Math.ceil(Math.max(1, entries.length) / MOB_PAGE_SIZE));
+      bagPage = Math.max(0, Math.min(bagPage, totalPages - 1));
+      if (!selectedRef || selectedRef.source !== 'bag' || !P.bag[selectedRef.key]) {
+        const firstEntry = entries[bagPage * MOB_PAGE_SIZE] || entries[0];
+        selectedRef = firstEntry ? { source: 'bag', key: firstEntry.idx } : null;
+      }
+      const start = bagPage * MOB_PAGE_SIZE;
+      const cells = [];
+      for (let i = 0; i < MOB_PAGE_SIZE; i++) {
+        const entry = entries[start + i] || null;
+        if (!entry) {
+          cells.push(`<div class="ui-bag-cell empty"></div>`);
+          continue;
+        }
+        const { idx, it } = entry;
+        const col = ITEM_COLORS[it.t] || '#3B3328';
+        const isGear = EQUIP_SLOTS.includes(it.s);
+        const req = isGear ? checkItemRequirements(P, it) : { ok: true };
+        const cur = isGear && P.eq ? P.eq[it.s] : null;
+        const isBetter = isGear && req.ok && itemPowerScore(it) > (cur ? itemPowerScore(cur) : 0);
+        const isSel = selectedRef && selectedRef.source === 'bag' && selectedRef.key === idx;
+        cells.push(`<button type="button" class="ui-bag-cell filled ${isSel ? 'selected' : ''}" data-bagidx="${idx}" style="--rcol:${col}" title="${it.n}">
+          <img src="assets/sprites/${it.icon || SLOT_ICONS[it.s] || 'ico_chest'}.png" alt="${it.n}">
+          ${it.enh > 0 ? `<span class="xx-enh-tag">+${it.enh}</span>` : ''}
+          ${it.stack > 1 ? `<span class="xx-stack">${it.stack}</span>` : ''}
+          ${!req.ok ? `<span class="xx-badge-lock">🔒</span>` : isBetter ? `<span class="xx-badge-up">▲</span>` : ''}
+        </button>`);
+      }
+      leftGridHtml = `<div class="mob-bag-grid-5x4">${cells.join('')}</div>`;
+      pagerHtml = `<div class="mob-pager">
+        <div class="mob-pager-nav">
+          <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" data-bagprev="1" ${bagPage <= 0 ? 'disabled' : ''}>◀</button>
+          <span class="mob-pager-lbl">${bagPage + 1}/${totalPages}</span>
+          <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" data-bagnext="1" ${bagPage >= totalPages - 1 ? 'disabled' : ''}>▶</button>
+        </div>
+        <div style="display:flex;gap:4px">
+          <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" data-act="sort_bag">Xếp</button>
+          <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" data-act="sell_weak">Bán yếu</button>
+          ${G.isSafe && G.isSafe() ? `<button type="button" class="ui-btn ui-btn-xs ui-btn-gold" data-act="open_forge">Rèn</button>` : ''}
+          ${(G.isSafe && G.isSafe()) || canAlchemyAnywhere(P) ? `<button type="button" class="ui-btn ui-btn-xs ui-btn-gold" data-act="open_alchemy">Đan</button>` : ''}
+        </div>
+      </div>`;
+    }
+
+    const leftTopBar = bagViewTab === 'warehouse'
+      ? `<div class="ui-subtabs">
+           <button type="button" class="ui-subtab ${mobWhSource === 'warehouse' ? 'active' : ''}" data-mobwhsrc="warehouse">📦 Kho (${wh.length}/25)</button>
+           <button type="button" class="ui-subtab ${mobWhSource === 'bag' ? 'active' : ''}" data-mobwhsrc="bag">🎒 Túi (${P.bag.length}/${MAX_BAG})</button>
+         </div>`
+      : `<div class="ui-subtabs">
+           <button type="button" class="ui-subtab ${bagFilter === 'all' ? 'active' : ''}" data-bfilter="all">Tất cả (${P.bag.length})</button>
+           <button type="button" class="ui-subtab ${bagFilter === 'gear' ? 'active' : ''}" data-bfilter="gear">Trang bị</button>
+           <button type="button" class="ui-subtab ${bagFilter === 'pill' ? 'active' : ''}" data-bfilter="pill">Đan</button>
+           <button type="button" class="ui-subtab ${bagFilter === 'manual' ? 'active' : ''}" data-bfilter="manual">Bí Kíp</button>
+           <button type="button" class="ui-subtab ${bagFilter === 'material' ? 'active' : ''}" data-bfilter="material">Khác</button>
+           <button type="button" class="ui-subtab ${bagFilter === 'equipped' ? 'active' : ''}" data-bfilter="equipped">Đang mặc</button>
+         </div>`;
+
+    bodyHtml = `
+      <div class="mob-bag-split">
+        <section class="ui-panel mob-no-scroll">
+          ${leftTopBar}
+          ${leftGridHtml}
+          ${pagerHtml}
+        </section>
+        <aside class="ui-panel mob-no-scroll">
+          <div id="bagInspectorBody" style="height:100%;min-height:0">${renderMobileInspectorHtml(G)}</div>
+        </aside>
+      </div>
+      ${renderStrongerOverlay(G)}
+    `;
+  } else {
   const gridHtml = buildBagGridCells(P);
   const pageTabsHtml = [0, 1, 2, 3, 4].map((pg) =>
     `<button type="button" class="ui-page-pill ${pg === bagPage ? 'active' : ''}" data-page="${pg}">${pg + 1}</button>`
   ).join('');
 
-  let bodyHtml = '';
   if (bagViewTab === 'warehouse') {
     const wh = P.warehouse || [];
     const whCells = [];
@@ -425,11 +619,13 @@ function renderBag(G) {
       ${renderStrongerOverlay(G)}
     `;
   }
+  }
 
   openPage(G, {
     id: bagViewTab === 'warehouse' ? 'warehouse' : 'bag',
     icon: bagViewTab === 'warehouse' ? '📦' : '🎒',
     title: bagViewTab === 'warehouse' ? 'Kho Đồ Cá Nhân & Chuyển Đồ' : 'Túi Đồ & Trang Bị Tiên Hiệp',
+    mobileTitle: bagViewTab === 'warehouse' ? 'Kho Đồ' : 'Túi Đồ',
     subtitle: `Ô túi ${P.bag.length}/${MAX_BAG} · Kho ${(P.warehouse || []).length}/25`,
     theme: 'parchment',
     tabs: getCharacterNavTabs(P),
@@ -452,6 +648,17 @@ function renderBag(G) {
         const b = ev.target.closest('button');
         if (!b || b.dataset.uitab || b.dataset.uiClose || b.dataset.uiBack || b.dataset.pageClose) return;
         audio.playUI();
+
+        if (b.dataset.mobwhsrc) {
+          mobWhSource = b.dataset.mobwhsrc;
+          selectedRef = null;
+          renderBag(G);
+          return;
+        }
+        if (b.dataset.bagprev) { bagPage = Math.max(0, bagPage - 1); selectedRef = null; renderBag(G); return; }
+        if (b.dataset.bagnext) { bagPage += 1; selectedRef = null; renderBag(G); return; }
+        if (b.dataset.whprev) { whPage = Math.max(0, whPage - 1); selectedRef = null; renderBag(G); return; }
+        if (b.dataset.whnext) { whPage += 1; selectedRef = null; renderBag(G); return; }
 
         if (b.dataset.bfilter) {
           bagFilter = b.dataset.bfilter;
@@ -479,7 +686,7 @@ function renderBag(G) {
             if (targetBtn) targetBtn.classList.add('selected', 'is-selected');
           }
           const inspEl = pageEl.querySelector('#bagInspectorBody');
-          if (inspEl) inspEl.innerHTML = renderInspectorHtml(G);
+          if (inspEl) inspEl.innerHTML = isMobilePopupViewport() ? renderMobileInspectorHtml(G) : renderInspectorHtml(G);
         };
 
         if (b.dataset.bagidx != null) {

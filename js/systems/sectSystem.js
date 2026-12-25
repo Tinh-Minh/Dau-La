@@ -1,4 +1,4 @@
-import { openPage, closeAllPages, showToast } from '../core/uiManager.js';
+import { openPage, closeAllPages, showToast, isMobilePopupViewport } from '../core/uiManager.js';
 import { escapeHtml, sanitizeEntityName } from '../core/sanitize.js';
 import { upgradeCompanionRealm, getCompanionRealmUpgradeCost, MAX_DEPLOYED_COMPANIONS, getDeployableUnits } from './companionTrain.js';
 import {
@@ -548,7 +548,11 @@ export function openSectModal(G, initialTab = 'overview') {
 
   let tab = initialTab;
   let confirmDissolve = false;
+  let selectedDiscipleId = null;
+  let discPage = 0;
+  const MOB_DISC_PER_PAGE = 5;
   const render = () => {
+    const isMob = isMobilePopupViewport();
     const sect = P.sect;
     if (!sect || !sect.founded) {
       closeAllPages(G);
@@ -682,6 +686,99 @@ export function openSectModal(G, initialTab = 'overview') {
         </div>
       `;
     } else {
+      if (isMob) {
+        const list = sect.disciples || [];
+        const totalPages = Math.max(1, Math.ceil(Math.max(1, list.length) / MOB_DISC_PER_PAGE));
+        discPage = Math.max(0, Math.min(discPage, totalPages - 1));
+        const pageSlice = list.slice(discPage * MOB_DISC_PER_PAGE, (discPage + 1) * MOB_DISC_PER_PAGE);
+        let selD = list.find((x) => x.id === selectedDiscipleId) || pageSlice[0] || list[0] || null;
+        if (selD) selectedDiscipleId = selD.id;
+
+        const leftRows = pageSlice.length
+          ? pageSlice.map((d) => {
+              const q = getQualityDef(d.quality);
+              const rankDef = getDiscipleRankDef(d.rank);
+              const isPersonal = d.rank === 'personal';
+              const isSel = selD && selD.id === d.id;
+              return `<div class="mob-md-row ${isSel ? 'selected' : ''}" data-disc-sel="${d.id}">
+                <div class="mob-md-row-main">
+                  <div class="mob-md-row-title" style="color:${q.color}">${escapeHtml(d.name)} · Lv.${d.lv}</div>
+                  <div class="mob-md-row-sub">${rankDef.badge} · ${q.label} · TT ${d.loyalty ?? 45}</div>
+                </div>
+                ${isPersonal
+                  ? `<button type="button" class="ui-btn ui-btn-xs ${d.deployed ? 'ui-btn-danger' : 'ui-btn-jade'} disc-deploy" data-id="${d.id}">${d.deployed ? 'Thu' : 'Đi Theo'}</button>`
+                  : `<button type="button" class="ui-btn ui-btn-xs ui-btn-sec disc-deploy-locked" data-id="${d.id}" title="${escapeHtml(FOLLOW_LOCK_MSG)}">🔒</button>`}
+              </div>`;
+            }).join('')
+          : `<div style="padding:12px;text-align:center;color:#4D391F;font-size:11.5px">Chưa có đệ tử — sang tab Chiêu Sinh.</div>`;
+
+        const rightDetail = selD ? (() => {
+          const d = selD;
+          const q = getQualityDef(d.quality);
+          const rankDef = getDiscipleRankDef(d.rank);
+          const upCost = getCompanionRealmUpgradeCost(d);
+          const ev = evaluatePersonalDiscipleEligibility(P, d);
+          const isPersonal = d.rank === 'personal';
+          const taskOpts = SECT_TASKS.map((t) => `<option value="${t.id}" ${d.task === t.id ? 'selected' : ''}>${t.label}</option>`).join('');
+          return `<div class="mob-detail-box">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;flex-shrink:0">
+              <span style="font-size:12px;font-weight:800;color:${q.color};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(d.name)} (Lv.${d.lv})</span>
+              <span style="font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px;background:${rankDef.bg};color:${rankDef.color};border:1px solid ${rankDef.border};flex-shrink:0">${rankDef.badge}</span>
+            </div>
+            ${!isPersonal ? `
+              <div class="mob-check-grid">
+                ${ev.checks.map((c, ci) => {
+                  const shortLbl = ci === 0
+                    ? `Bậc Nội Môn (${d.rank === 'inner' ? 'Đạt' : 'Ngoại Môn'})`
+                    : ci === 1
+                      ? `Phẩm ≥ Linh & Lv.${d.lv}/18 (${q.label})`
+                      : ci === 2
+                        ? `Trung Thành ${d.loyalty ?? 45}/80`
+                        : `Cống Hiến ${(d.contribution || 0).toLocaleString('vi-VN')}/1.000 · 5k LT`;
+                  return `<div class="mob-check-row" style="color:${c.ok ? '#146630' : '#A31616'}">
+                    ${c.ok ? '✓' : '✗'} ${escapeHtml(shortLbl)}
+                  </div>`;
+                }).join('')}
+              </div>
+            ` : `<div style="padding:5px 7px;border-radius:4px;background:#FFF6D6;border:1px solid #B87414;font-size:11px;font-weight:800;color:#5D2804">★ Thân Truyền (${personalCount}/${maxPersonal}) — Được đi theo chiến đấu &amp; Bí Cảnh!</div>`}
+            <div style="display:flex;align-items:center;gap:5px;flex-shrink:0">
+              <span style="font-size:10.5px;font-weight:700;color:#4D391F;white-space:nowrap">Việc:</span>
+              <select class="ui-select disc-task" data-id="${d.id}" style="flex:1;height:24px;min-height:24px;font-size:10.5px;padding:1px 5px">${taskOpts}</select>
+            </div>
+            <div style="margin-top:auto;display:flex;flex-direction:column;gap:4px;padding-top:4px;border-top:1px solid #C29F52">
+              ${!isPersonal ? `
+                <div style="display:flex;gap:4px">
+                  ${d.rank === 'outer' ? `<button type="button" class="ui-btn ui-btn-xs ui-btn-gold disc-inner" data-id="${d.id}" style="flex:1">⬆ Nội Môn (${PERSONAL_DISCIPLE_RULES.innerPromoteGoldCost})</button>` : ''}
+                  <button type="button" class="ui-btn ui-btn-xs ${ev.ok ? 'ui-btn-gold' : 'ui-btn-sec'} disc-promote-personal" data-id="${d.id}" style="flex:1">⚡ Phong Thân Truyền</button>
+                </div>
+              ` : ''}
+              <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px">
+                <button type="button" class="ui-btn ui-btn-xs ui-btn-sec disc-reward" data-id="${d.id}" style="padding:2px 3px">🎁 Khao</button>
+                <button type="button" class="ui-btn ui-btn-xs ui-btn-gold disc-uprealm" data-id="${d.id}" style="padding:2px 3px">🌟 Up</button>
+                <button type="button" class="ui-btn ui-btn-xs ui-btn-jade disc-alchemy" data-id="${d.id}" style="padding:2px 3px">🔥 Đan</button>
+                <button type="button" class="ui-btn ui-btn-xs ui-btn-sec disc-teach" data-id="${d.id}" style="padding:2px 3px">📜 Công</button>
+              </div>
+            </div>
+          </div>`;
+        })() : `<div style="padding:12px;color:#4D391F;font-size:11.5px">Chọn 1 đệ tử bên trái.</div>`;
+
+        bodyHtml = `
+          <div class="mob-md-split">
+            <section class="ui-panel mob-no-scroll">
+              <div class="mob-md-list">${leftRows}</div>
+              <div class="mob-pager">
+                <div class="mob-pager-nav">
+                  <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" data-disc-prev="1" ${discPage <= 0 ? 'disabled' : ''}>◀</button>
+                  <span class="mob-pager-lbl">${discPage + 1}/${totalPages}</span>
+                  <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" data-disc-next="1" ${discPage >= totalPages - 1 ? 'disabled' : ''}>▶</button>
+                </div>
+                <span style="font-size:10.5px;font-weight:800;color:#7A2E05">★ ${personalCount}/${maxPersonal}</span>
+              </div>
+            </section>
+            <aside class="ui-panel mob-no-scroll">${rightDetail}</aside>
+          </div>
+        `;
+      } else {
       const rows = sect.disciples.length
         ? sect.disciples.map((d) => {
             const q = getQualityDef(d.quality);
@@ -758,12 +855,14 @@ export function openSectModal(G, initialTab = 'overview') {
           <div class="ui-scroll" style="display:flex;flex-direction:column;gap:10px">${rows}</div>
         </section>
       `;
+      }
     }
 
     openPage(G, {
       id: `sect_${tab}`,
       icon: '⛩️',
       title: `Quản Lý Sơn Môn — ${escapeHtml(sect.name)}`,
+      mobileTitle: 'Sơn Môn',
       subtitle: `Cấp ${sect.level}/5 · Đệ tử: ${sect.disciples.length}/${maxD} · Quỹ: ${Math.floor(sect.treasury || 0)} LT`,
       theme: 'ink',
       tabs,
@@ -772,6 +871,16 @@ export function openSectModal(G, initialTab = 'overview') {
       bodyHtml,
       footerRightHtml: `${!G.inSect ? '<button type="button" id="sectGoFootBtn" class="ui-btn ui-btn-jade">⛩️ Về Sơn Môn</button>' : '<button type="button" id="sectExitFootBtn" class="ui-btn ui-btn-sec">🚪 Hạ Sơn</button>'}<button type="button" class="ui-btn ui-btn-sec" data-page-close="1">Đóng (ESC)</button>`,
       onMount: (pageEl) => {
+        pageEl.querySelectorAll('[data-disc-sel]').forEach((row) => {
+          row.onclick = (ev) => {
+            if (ev.target.closest('button')) return;
+            audio.playUI();
+            selectedDiscipleId = row.dataset.discSel;
+            render();
+          };
+        });
+        pageEl.querySelector('[data-disc-prev]')?.addEventListener('click', () => { audio.playUI(); discPage = Math.max(0, discPage - 1); render(); });
+        pageEl.querySelector('[data-disc-next]')?.addEventListener('click', () => { audio.playUI(); discPage += 1; render(); });
         const goAction = () => { closeAllPages(G); enterSectMap(G); };
         const exitAction = () => { closeAllPages(G); exitSectMap(G); };
         const goBtn = pageEl.querySelector('#sectGoBtn');

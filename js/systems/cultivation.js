@@ -1,4 +1,4 @@
-import { openPage, closeAllPages } from '../core/uiManager.js';
+import { openPage, closeAllPages, isMobilePopupViewport } from '../core/uiManager.js';
 import { MAX_LV, SAFE_TIER_LIMIT, TIER_NAMES, realmIndex, realmLabel, xpNeed } from '../config/constants.js';
 import { recalcStats } from '../entities/player.js';
 import { audio } from '../core/audio.js';
@@ -134,19 +134,22 @@ export function openRingSelectionModal(G, ring) {
     </div>`);
   }
 
+  const isMob = isMobilePopupViewport();
   openPage(G, {
     id: 'cultivation_ring_select',
     icon: '⭕',
     title: `Hấp Thụ Hồn Hoàn: ${ring.label}`,
+    mobileTitle: `Hồn Hoàn: ${ring.label}`,
     subtitle: `Phẩm chất: ${TIER_NAMES[ring.tier]} · ${maxSlots === 4 ? 'Đã mở ô 4 Kim Đan' : 'Lên Kim Đan mở ô thứ 4'}`,
     theme: 'ink',
     bodyHtml: `
-      <section class="ui-panel" style="max-width:720px;margin:0 auto">
-        <div class="ui-panel-title">✨ Chọn Ô Hồn Kỹ Để Gắn Hoặc Nâng Cấp</div>
-        <div style="display:flex;flex-direction:column;gap:8px">${slotCards.join('')}</div>
+      <section class="ui-panel mob-no-scroll" style="max-width:720px;margin:0 auto;width:100%;height:100%">
+        <div class="ui-panel-title">✨ Chọn Ô Hồn Kỹ (${TIER_NAMES[ring.tier]})</div>
+        <div style="display:grid;grid-template-columns:${isMob ? 'repeat(2,minmax(0,1fr))' : '1fr'};gap:6px;flex:1;min-height:0;align-content:start">${slotCards.join('')}</div>
       </section>
     `,
     footerRightHtml: `<button type="button" data-slot="-1" class="ui-btn ui-btn-sec">Bỏ qua (+80 Tu Vi)</button>`,
+    mobileFooterHtml: `<button type="button" data-slot="-1" class="ui-btn ui-btn-sec">Bỏ qua (+80 Tu Vi)</button>`,
     onMount: (pageEl) => {
       pageEl.onclick = (ev) => {
         const b = ev.target.closest('button[data-slot]');

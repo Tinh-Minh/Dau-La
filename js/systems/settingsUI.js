@@ -4,7 +4,7 @@ import { getOtaStatus, checkAndApplyOtaUpdate, getUiScale, applyUiScale, toggleA
 import { getCloudStatus } from '../services/supabaseCloud.js';
 import { getSmartSaveStatus, saveNowMilestone } from '../core/smartSaveManager.js';
 import { escapeHtml } from '../core/sanitize.js';
-import { openPage, closeAllPages, getCharacterNavTabs, handleCharacterNavTab } from '../core/uiManager.js';
+import { openPage, closeAllPages, getCharacterNavTabs, handleCharacterNavTab, isMobilePopupViewport } from '../core/uiManager.js';
 
 const KEYBINDING_ROWS = [
   { keys: 'W A S D / Mũi tên', action: 'Di chuyển nhân vật' },
@@ -32,7 +32,13 @@ export function openSettingsUI(G) {
   if (!G || !G.P) return;
 
   const render = () => {
+    const isMob = isMobilePopupViewport();
     const isMuted = !!audio.muted;
+    const ota = getOtaStatus();
+    const appV = getAppVersionInfo();
+    const ver = ota.version || appV.version;
+    const cs = getCloudStatus();
+    const ss = getSmartSaveStatus();
     const rowsHtml = KEYBINDING_ROWS.map((r) => `
       <tr>
         <td style="width:42%"><span class="ui-kbd">${r.keys}</span></td>
@@ -40,7 +46,60 @@ export function openSettingsUI(G) {
       </tr>
     `).join('');
 
-    const bodyHtml = `
+    const bodyHtml = isMob ? `
+      <div class="mob-settings-grid">
+        <div class="mob-setting-card">
+          <div class="mob-setting-card-head">🎮 Chế Độ Điều Khiển</div>
+          <div class="mob-setting-card-sub">${G.controlMode === 'pc' ? 'PC (Chuột & Phím)' : 'Mobile (Joystick & Kéo chiêu)'}</div>
+          <div class="mob-setting-card-act">
+            <button type="button" class="ui-btn ui-btn-gold ui-btn-sm" id="setToggleCtrl" style="flex:1">${G.controlMode === 'pc' ? '🖥 PC' : '📱 Mobile'}</button>
+          </div>
+        </div>
+
+        <div class="mob-setting-card">
+          <div class="mob-setting-card-head">🔊 Âm Thanh &amp; Hiệu Ứng</div>
+          <div class="mob-setting-card-sub">${isMuted ? 'Đang tắt tiếng' : 'Đang bật âm thanh'}</div>
+          <div class="mob-setting-card-act">
+            <button type="button" class="ui-btn ui-btn-sec ui-btn-sm" id="setToggleMute" style="flex:1">${isMuted ? '🔇 Đang tắt' : '🔊 Đang bật'}</button>
+          </div>
+        </div>
+
+        <div class="mob-setting-card">
+          <div class="mob-setting-card-head">🔍 Tỷ Lệ UI &amp; Toàn Màn Hình</div>
+          <div class="mob-setting-card-act" style="margin-top:auto">
+            <input type="range" id="setUiScaleRange" min="85" max="115" step="5" value="${Math.round(getUiScale() * 100)}" aria-label="Tỷ lệ giao diện" style="flex:1;min-width:60px;accent-color:#8A4B0E;cursor:pointer">
+            <span id="setUiScaleVal" style="font-weight:800;font-size:11px;min-width:34px;color:#1D1409">${Math.round(getUiScale() * 100)}%</span>
+            <button type="button" class="ui-btn ui-btn-sec ui-btn-xs" id="setFullscreenBtn">🖥️ Full</button>
+          </div>
+        </div>
+
+        <div class="mob-setting-card">
+          <div class="mob-setting-card-head">🔄 Cập Nhật OTA · v${escapeHtml(ver)}</div>
+          <div class="mob-setting-card-sub" id="setStatusMsg">${escapeHtml(ota.shell.label)}</div>
+          <div class="mob-setting-card-act">
+            <button type="button" class="ui-btn ui-btn-gold ui-btn-xs" id="setCheckUpdBtn" style="flex:1">🔄 Kiểm tra</button>
+            <button type="button" class="ui-btn ui-btn-sec ui-btn-xs" id="setInstallPwaBtn">📲 App</button>
+          </div>
+        </div>
+
+        <div class="mob-setting-card">
+          <div class="mob-setting-card-head">☁️ Máy Chủ Trực Tuyến</div>
+          <div class="mob-setting-card-sub">${ss.syncStatus === 'disconnected' ? '🔴 Mất kết nối' : `🟢 Đã kết nối · #${ss.saveRevision} · Tự lưu ngầm`}</div>
+          <div class="mob-setting-card-act">
+            <span class="ui-page-pill active" style="width:auto;padding:2px 8px;height:24px;font-size:10.5px;display:inline-flex;align-items:center">${escapeHtml(ss.label)}</span>
+          </div>
+        </div>
+
+        <div class="mob-setting-card" style="border-color:rgba(163,22,22,0.55)">
+          <div class="mob-setting-card-head">👤 ${escapeHtml(G.P.name || 'Tu Sĩ')} (Slot ${(G.activeSlot ?? 0) + 1}/3)</div>
+          <div class="mob-setting-card-sub">${G.user ? `@${escapeHtml(G.user.username)}` : 'Tài khoản'}</div>
+          <div class="mob-setting-card-act">
+            <button type="button" class="ui-btn ui-btn-sec ui-btn-xs" id="setSwitchCharBtn" style="flex:1">🔄 Đổi NV</button>
+            <button type="button" class="ui-btn ui-btn-danger ui-btn-xs" id="setLogoutBtn" style="flex:1">🚪 Thoát</button>
+          </div>
+        </div>
+      </div>
+    ` : `
       <div class="ui-cols-2-left">
         <section class="ui-panel">
           <div class="ui-panel-title">⚙️ Tùy Chỉnh & Hệ Thống</div>
@@ -137,6 +196,7 @@ export function openSettingsUI(G) {
       id: 'settings',
       icon: '⚙️',
       title: 'Cài Đặt & Hệ Thống',
+      mobileTitle: 'Cài Đặt',
       subtitle: 'Điều khiển PC / Mobile, Âm thanh, Cập nhật OTA & Bảng Phím Tắt',
       theme: 'ink',
       tabs: getCharacterNavTabs(G.P),

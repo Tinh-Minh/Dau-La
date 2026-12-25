@@ -3,7 +3,7 @@ import { isPointInWater, isPointInAnyWater } from '../config/worldData.js';
 import { pointInRect } from '../core/collision.js';
 import { audio } from '../core/audio.js';
 import { createMountAnimState, stepMountAnim, drawAnimatedMount } from './mountAnimator.js';
-import { openPage, closeAllPages, getCharacterNavTabs, handleCharacterNavTab } from '../core/uiManager.js';
+import { openPage, closeAllPages, getCharacterNavTabs, handleCharacterNavTab, isMobilePopupViewport } from '../core/uiManager.js';
 
 export const MOUNTS = [
   // 5 Ground Mounts (Dưới Đất) — Group 1: 4-frame gallop sheet + bounce + pitch + squash/stretch + hoof FX
@@ -456,6 +456,7 @@ export function openMountsUI(G) {
     const groundCount = MOUNTS.filter((m) => m.type === 'ground').length;
     const flyingCount = MOUNTS.filter((m) => m.type === 'flying').length;
 
+    const isMob = isMobilePopupViewport();
     const listHtml = filtered.map((m) => {
       const isOwn = P.ownedMounts.includes(m.id);
       const isAct = P.activeMountId === m.id;
@@ -463,18 +464,50 @@ export function openMountsUI(G) {
       return `<button type="button" class="ui-mount-card ${m.id === curSel.id ? 'selected' : ''}" data-msel="${m.id}">
         <img src="assets/sprites/${m.sprite}.png" alt="${m.name}">
         <div style="min-width:0;flex:1">
-          <div style="font-size:13.5px;font-weight:800;color:${mCol}">${m.name}</div>
-          <div style="font-size:11.5px;color:#6e4e2e;margin-top:2px">
-            <b>${RARITY_NAMES[m.tier]}</b> · Tốc <b>+${Math.round(m.speedBonus * 100)}%</b>
+          <div style="font-size:${isMob ? '11.5px' : '13.5px'};font-weight:800;color:${mCol};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${m.name}</div>
+          <div style="font-size:${isMob ? '10.5px' : '11.5px'};color:#6e4e2e;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
+            <b>${RARITY_NAMES[m.tier]}</b> · +${Math.round(m.speedBonus * 100)}%${isMob ? (isAct ? ' · ★' : isOwn ? ' · ✓' : ` · ${m.price} LT`) : ''}
           </div>
-          <div style="font-size:11.5px;margin-top:3px;font-weight:700;color:${isAct ? '#b45309' : isOwn ? '#1b873f' : '#7c5e3c'}">
+          ${!isMob ? `<div style="font-size:11.5px;margin-top:3px;font-weight:700;color:${isAct ? '#b45309' : isOwn ? '#1b873f' : '#7c5e3c'}">
             ${isAct ? '★ Đang chọn làm thú cưỡi chính' : isOwn ? '✓ Đã sở hữu' : `🔒 Giá: ${m.price.toLocaleString('vi-VN')} Linh Thạch`}
-          </div>
+          </div>` : ''}
         </div>
       </button>`;
     }).join('');
 
-    const bodyHtml = `
+    const bodyHtml = isMob ? `
+      <div class="mob-md-split">
+        <section class="ui-panel mob-no-scroll">
+          <div class="ui-subtabs">
+            <button type="button" class="ui-subtab ${mountFilterTab === 'ground' ? 'active' : ''}" data-mtab="ground">🐾 Dưới Đất (${groundCount})</button>
+            <button type="button" class="ui-subtab ${mountFilterTab === 'flying' ? 'active' : ''}" data-mtab="flying">☁️ Trên Trời (${flyingCount})</button>
+          </div>
+          <div class="mob-mount-list">${listHtml}</div>
+        </section>
+
+        <section class="ui-panel mob-no-scroll">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;flex-shrink:0">
+            <span style="font-size:12px;font-weight:800;color:${col};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${curSel.name}</span>
+            <span style="font-size:11px;font-weight:800;color:#3B1E06;white-space:nowrap">+${Math.round(curSel.speedBonus * 100)}% Tốc</span>
+          </div>
+          <div class="ui-mount-stage" style="min-height:0 !important;flex:1 1 0;--mcol:${curSel.trailColor};--mcol2:${curSel.trailColor2}">
+            <div class="mt-mode-bar" style="position:absolute;top:5px;right:6px;z-index:4;display:flex;gap:4px">
+              <button type="button" class="ui-btn ui-btn-xs ${!previewMoveMode ? 'ui-btn-gold' : 'ui-btn-sec'}" data-pmode="idle">Đứng</button>
+              <button type="button" class="ui-btn ui-btn-xs ${previewMoveMode ? 'ui-btn-gold' : 'ui-btn-sec'}" data-pmode="move">${curSel.type === 'flying' ? 'Bay' : 'Chạy'}</button>
+            </div>
+            <canvas id="mtPreviewCanvas" width="380" height="190" style="max-height:100% !important"></canvas>
+          </div>
+          <div style="font-size:10.5px;color:#4D391F;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex-shrink:0">
+            ${curSel.type === 'flying' ? '☁️ Bay vượt sông hồ, núi non &amp; biển cả' : '🐾 Phi nước đại tốc độ cao kèm hào quang'}
+          </div>
+          <div style="display:flex;gap:5px;flex-shrink:0">
+            ${owned
+              ? `<button type="button" class="ui-btn ui-btn-gold" data-mact="equip" style="flex:1;max-width:none">${isActive && P.mounted ? 'Xuống Thú' : 'Cưỡi Ngay'}</button>`
+              : `<button type="button" class="ui-btn ui-btn-gold" data-mact="buy" style="flex:1;max-width:none">Mua (${curSel.price.toLocaleString('vi-VN')} LT)</button>`}
+          </div>
+        </section>
+      </div>
+    ` : `
       <div class="ui-cols-2-left">
         <section class="ui-panel">
           <div class="ui-panel-title">
@@ -521,6 +554,7 @@ export function openMountsUI(G) {
       id: 'mounts',
       icon: '🐎',
       title: 'Tọa Kỵ & Thú Cưỡi',
+      mobileTitle: 'Thú Cưỡi',
       subtitle: '5 Thú Dưới Đất & 5 Thú Trên Trời — Xem trước hoạt ảnh sống động',
       theme: 'parchment',
       tabs: getCharacterNavTabs(P),
