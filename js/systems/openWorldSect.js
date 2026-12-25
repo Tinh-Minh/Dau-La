@@ -87,6 +87,7 @@ export const SECT_CLAIM_GOLD_COST = 1000;
 export const SECT_DEFAULT_RADIUS = 1400;        // Grand 4-Tier Compound half-extent (>= 1300px!)
 export const SECT_COMPOUND_BASE_W = 2800;       // 2800px wide (grows +100px per Sect Level)
 export const SECT_COMPOUND_BASE_H = 2800;       // 2800px tall (grows +100px per Sect Level)
+export const SECT_AABB_PADDING = 120;           // Authoritative 120px safety gap matching rpc_sect_claim_land
 export const SECT_MIN_CLEARANCE = 300;
 export const SECT_CAPTURE_DURATION_SEC = 300;   // Exact 5 minutes (300s) legacy capture
 export const SECT_CAPTURE_CIRCLE_RADIUS = 130;  // Authoritative Flag Circle radius (default 130px)
@@ -138,17 +139,76 @@ export function setOpenWorldSectTransport(transport) {
   _transport = transport || null;
 }
 
+export function computeSectFootprint(x, y, radius = SECT_DEFAULT_RADIUS, compW = null, compH = null) {
+  const rad = Math.max(620, Math.min(1800, Number(radius) || SECT_DEFAULT_RADIUS));
+  const w = Math.max(2200, Number(compW) || rad * 2);
+  const h = Math.max(2800, Number(compH) || rad * 2);
+  const halfW = Math.max(rad, w * 0.5);
+  const halfH = Math.max(rad, h * 0.5);
+  const cx = Number(x) || 0;
+  const cy = Number(y) || 0;
+  return {
+    minX: Math.round((cx - halfW) * 100) / 100,
+    maxX: Math.round((cx + halfW) * 100) / 100,
+    minY: Math.round((cy - halfH) * 100) / 100,
+    maxY: Math.round((cy + halfH) * 100) / 100,
+    halfW,
+    halfH,
+  };
+}
+
+export function isSectRowActive(row) {
+  if (!row || !row.id) return false;
+  if (row.flag_alive === false) return false;
+  const st = String(row.status || 'active').toLowerCase();
+  const ls = String(row.land_status || 'active').toLowerCase();
+  if (st === 'fallen' || st === 'disbanded' || st === 'conquered') return false;
+  if (ls !== 'active') return false;
+  return true;
+}
+
+/**
+ * Exact client mirror of PostgreSQL `rpc_sect_claim_land` AABB overlap check (+120px padding).
+ * Ignores any sect whose land_status !== 'active' (disbanded / conquered = unclaimed land!).
+ */
+export function checkSectLandOverlap(zoneId, x, y, activeSects = getAllOpenWorldSects(), radius = SECT_DEFAULT_RADIUS, padding = SECT_AABB_PADDING) {
+  const zStr = String(zoneId ?? '0');
+  const fp = computeSectFootprint(x, y, radius);
+  const pad = Math.max(0, Number(padding) || SECT_AABB_PADDING);
+  for (const s of (activeSects || [])) {
+    if (!isSectRowActive(s)) continue;
+    if (String(s.zone_id ?? '0') !== zStr) continue;
+    const sFp = (Number(s.footprint_max_x) > Number(s.footprint_min_x) && Number(s.footprint_max_y) > Number(s.footprint_min_y))
+      ? { minX: Number(s.footprint_min_x), maxX: Number(s.footprint_max_x), minY: Number(s.footprint_min_y), maxY: Number(s.footprint_max_y) }
+      : computeSectFootprint(s.center_x, s.center_y, s.radius, s.compound_w, s.compound_h);
+    const separated =
+      (fp.maxX + pad < sFp.minX) ||
+      (fp.minX - pad > sFp.maxX) ||
+      (fp.maxY + pad < sFp.minY) ||
+      (fp.minY - pad > sFp.maxY);
+    if (!separated) {
+      return {
+        overlap: true,
+        conflictSect: s,
+        code: 'LAND_ALREADY_OCCUPIED',
+        message: `Khu đất này đã có Sơn Môn [${s.sect_name}] chiếm giữ, không thể đặt chồng lên!`,
+      };
+    }
+  }
+  return { overlap: false, conflictSect: null, footprint: fp };
+}
+
 export function normalizeSectRow(row) {
   if (!row || !row.id) return null;
   const members = Array.isArray(row.member_ids)
     ? row.member_ids.map((x) => String(x).trim()).filter(Boolean)
     : [];
   const leaderId = String(row.leader_user_id || '').trim();
-  if (leaderId && !members.some((m) => normUid(m) === normUid(leaderId))) {
+  if (leaderId && !leaderId.startsWith('released:') && !members.some((m) => normUid(m) === normUid(leaderId))) {
     members.unshift(leaderId);
   }
   const rawRoles = (row.member_roles && typeof row.member_roles === 'object') ? { ...row.member_roles } : {};
-  if (leaderId) rawRoles[leaderId] = 'leader';
+  if (leaderId && !leaderId.startsWith('released:')) rawRoles[leaderId] = 'leader';
   for (const m of members) {
     if (!rawRoles[m]) rawRoles[m] = normUid(m) === normUid(leaderId) ? 'leader' : 'outer_disciple';
   }
@@ -156,18 +216,26 @@ export function normalizeSectRow(row) {
   const rad = Math.max(620, Math.min(1800, Number(row.radius) || SECT_DEFAULT_RADIUS));
   const compW = Math.max(rad * 2, Number(row.compound_w) || rad * 2);
   const compH = Math.max(rad * 2, Number(row.compound_h) || rad * 2);
+  const cx = Number(row.center_x) || 0;
+  const cy = Number(row.center_y) || 0;
+  const fp = computeSectFootprint(cx, cy, rad, compW, compH);
 
   return {
     id: String(row.id),
     sect_name: String(row.sect_name || 'Sơn Môn'),
     leader_user_id: leaderId,
     leader_name: String(row.leader_name || 'Tông Chủ'),
+    previous_leader_user_id: row.previous_leader_user_id ? String(row.previous_leader_user_id) : null,
     zone_id: String(row.zone_id ?? '0'),
-    center_x: Number(row.center_x) || 0,
-    center_y: Number(row.center_y) || 0,
+    center_x: cx,
+    center_y: cy,
     radius: rad,
     compound_w: compW,
     compound_h: compH,
+    footprint_min_x: Number(row.footprint_max_x) > Number(row.footprint_min_x) ? Number(row.footprint_min_x) : fp.minX,
+    footprint_max_x: Number(row.footprint_max_x) > Number(row.footprint_min_x) ? Number(row.footprint_max_x) : fp.maxX,
+    footprint_min_y: Number(row.footprint_max_y) > Number(row.footprint_min_y) ? Number(row.footprint_min_y) : fp.minY,
+    footprint_max_y: Number(row.footprint_max_y) > Number(row.footprint_min_y) ? Number(row.footprint_max_y) : fp.maxY,
     gate_angle: Number.isFinite(Number(row.gate_angle)) ? Number(row.gate_angle) : Math.PI / 2,
     level: lv,
     wall_level: Math.max(1, Math.min(5, Number(row.wall_level) || 1)),
@@ -190,6 +258,8 @@ export function normalizeSectRow(row) {
     member_roles: rawRoles,
     assembly_open: !!row.assembly_open,
     status: String(row.status || 'active'),
+    land_status: String(row.land_status || (row.flag_alive === false || row.status === 'fallen' ? 'conquered' : 'active')),
+    released_at: row.released_at || null,
     founder_class_id: String(row.founder_class_id || 'thanhvankiem'),
     facilities: (row.facilities && typeof row.facilities === 'object' && Object.keys(row.facilities).length > 0)
       ? { ...row.facilities }
@@ -596,19 +666,20 @@ export function validateSectClaimPosition(x, y, radius = SECT_DEFAULT_RADIUS, us
     return { ok: false, code: 'TRIB_OVERLAP', reason: 'Quá gần Lôi Đài Độ Kiếp Thiên Thành!' };
   }
 
-  // Minimum clearance from other open-world sects
-  for (const other of _sectsById.values()) {
-    const minDist = other.radius + radius + SECT_MIN_CLEARANCE;
-    if (Math.hypot(x - other.center_x, y - other.center_y) < minDist) {
-      return {
-        ok: false,
-        code: 'TERRITORY_OVERLAP',
-        reason: `Quá gần địa phận Sơn Môn [${other.sect_name}] (cần cách ≥ ${Math.round(minDist)}px)!`,
-      };
-    }
+  // Authoritative AABB overlap check (+120px padding) matching PostgreSQL `rpc_sect_claim_land` 100%!
+  const curReg = getRegionAt(x, y);
+  const curZoneId = String(curReg?.id ?? '0');
+  const aabbCheck = checkSectLandOverlap(curZoneId, x, y, getAllOpenWorldSects(), radius, SECT_AABB_PADDING);
+  if (aabbCheck.overlap) {
+    return {
+      ok: false,
+      code: 'LAND_ALREADY_OCCUPIED',
+      conflictSect: aabbCheck.conflictSect,
+      reason: aabbCheck.message,
+    };
   }
 
-  return { ok: true, code: 'OK', reason: 'Địa thế rộng đẹp — đủ diện tích dựng Sơn Môn 4 Tầng Hùng Vĩ!' };
+  return { ok: true, code: 'OK', reason: '✓ Đất Vô Chủ — Đủ địa thế dựng Sơn Môn 4 Tầng Hùng Vĩ!' };
 }
 
 // ============================================================================
@@ -1102,9 +1173,12 @@ export async function refreshOpenWorldSects(G, force = false) {
     const incomingIds = new Set();
     for (const r of rows) {
       const norm = normalizeSectRow(r);
-      if (norm && !_confirmedDestroyedIds.has(norm.id)) {
+      if (norm && isSectRowActive(norm) && !_confirmedDestroyedIds.has(norm.id)) {
         incomingIds.add(norm.id);
         _sectsById.set(norm.id, norm);
+      } else if (norm && !isSectRowActive(norm)) {
+        _confirmedDestroyedIds.add(norm.id);
+        _sectsById.delete(norm.id);
       }
     }
 
@@ -1189,6 +1263,32 @@ export function ingestRealtimeSectChange(G, payload) {
   if (rec && rec.id) {
     const norm = normalizeSectRow(rec);
     if (norm) {
+      // Soft-release (disbanded / conquered / fallen): immediately vanish from map & turn land UNCLAIMED!
+      if (!isSectRowActive(norm)) {
+        const delId = norm.id;
+        _confirmedDestroyedIds.add(delId);
+        _recentClaimGuard.delete(delId);
+        const removed = _sectsById.get(delId) || norm;
+        _sectsById.delete(delId);
+        if (_decisionModalOpenForId === delId) {
+          _decisionModalOpenForId = null;
+          closeAllPages(G);
+        }
+        if (G) {
+          const selfId = getSelfPlayerId(G);
+          const wasMine = G.P?.sect?.territoryId === delId
+            || normUid(removed.leader_user_id) === normUid(selfId)
+            || normUid(norm.previous_leader_user_id) === normUid(selfId);
+          if (wasMine) {
+            purgeAllSectDisciplesOnSectLost(G.P);
+            G.P.sect = null;
+          }
+          syncLocalPlayerSectOwnership(G, { confirmedByServer: true });
+          const verb = norm.land_status === 'disbanded' ? 'đã giải tán' : 'đã bị đánh chiếm mất Cờ';
+          G.say?.(`🏴 Sơn Môn [${removed.sect_name}] ${verb} — mảnh đất đã trở về Vô Chủ!`, 5);
+        }
+        return true;
+      }
       _confirmedDestroyedIds.delete(norm.id);
       _sectsById.set(norm.id, norm);
       if (G) {
@@ -1772,37 +1872,236 @@ export async function upgradeOrHarvestSectFacility(G, sectId, facilityKey, mode 
   };
 }
 
-export function openSectTerritoryBuildModal(G, sectOrId, initialTab = 'facilities') {
-  const sectId = typeof sectOrId === 'string' ? sectOrId : sectOrId?.id;
-  if (!G || !G.P || !sectId) return;
+export async function disbandOpenWorldSect(G, sectId) {
+  const P = G && G.P;
+  const sect = getOpenWorldSectById(sectId);
+  if (!P || !sect) return { ok: false, code: 'NOT_FOUND', error: 'Không tìm thấy Sơn Môn.' };
+  const selfId = getSelfPlayerId(G);
+  if (normUid(sect.leader_user_id) !== normUid(selfId)) {
+    return { ok: false, code: 'FORBIDDEN', error: 'Chỉ Tông Chủ mới có quyền giải tán Sơn Môn!' };
+  }
 
-  let activeTab = initialTab;
+  let serverRes = null;
+  if (_transport && typeof _transport.disbandSect === 'function' && (!(_transport.isSchemaReady) || _transport.isSchemaReady())) {
+    try {
+      serverRes = await _transport.disbandSect({ sectId: sect.id });
+    } catch (err) {
+      if (err?.status !== 404) return { ok: false, error: `Lỗi giải tán Sơn Môn: ${err?.message || err}` };
+    }
+    if (serverRes && serverRes.ok === false) return serverRes;
+  }
+
+  const nowIso = new Date(getSyncedWorldNowMs()).toISOString();
+  const releasedRow = (serverRes && serverRes.sect)
+    ? normalizeSectRow(serverRes.sect)
+    : normalizeSectRow({
+        ...sect,
+        status: 'fallen',
+        land_status: 'disbanded',
+        flag_alive: false,
+        released_at: nowIso,
+        previous_leader_user_id: sect.leader_user_id,
+        leader_user_id: `released:${sect.id}`,
+        member_ids: [],
+        member_roles: {},
+        npc_disciples: [],
+        updated_at: nowIso,
+      });
+
+  _confirmedDestroyedIds.add(sect.id);
+  _recentClaimGuard.delete(sect.id);
+  _sectsById.delete(sect.id);
+
+  // Purge sect disciples only (100% preserves Player's Children!)
+  const purged = purgeAllSectDisciplesOnSectLost(P);
+  P.sect = null;
+  syncLocalPlayerSectOwnership(G, { confirmedByServer: true, silent: true });
+
+  broadcastGameEvent('sect_state_sync', { eventType: 'UPDATE', sect: releasedRow });
+  G.say?.(`🏴 Đã giải tán Sơn Môn [${sect.sect_name}] — mảnh đất đã trở về Vô Chủ!${purged > 0 ? ` (Đã thu hồi ${purged} đệ tử cũ)` : ''}`, 4.5);
+  G.saveNowMilestone?.('sect_disbanded') || G.autoSave?.('sect_disbanded');
+  return { ok: true, released: true, land_status: 'disbanded', sect_id: sect.id, sect: releasedRow };
+}
+
+/**
+ * SINGLE UNIFIED SECT UI (`openUnifiedSectUI` — v2.9.3)
+ *
+ * Used by BOTH:
+ *   1) HUD Toolbar button (`source: 'hud'`)
+ *   2) Interacting (`[E]` / click) with Đại Điện Chính inside an Open-World Sect (`source: 'main_hall'`)
+ *
+ * Modes:
+ *   - Member / Leader: Full 4-tab live management (Tổng Quan | Đệ Tử & Chức Vụ | Khu Công Năng | Thủ Thành & Cửa)
+ *   - Outsider Visitor (`readOnly = true`): Same unified shell & tabs, hides all admin buttons
+ *   - No Sect Yet: Same unified shell with live AABB land validation + "🚩 Cắm Cờ Chiếm Đất Lập Sơn Môn"
+ */
+export function openUnifiedSectUI(G, opts = {}) {
+  if (!G || !G.P) return;
+  assets.prefetchSectAssets?.();
+  syncLocalPlayerSectOwnership(G, { silent: true });
+
+  const selfId = getSelfPlayerId(G);
+  const source = opts.source || 'hud';
+  const rawTab = String(opts.defaultTab || opts.initialTab || 'overview');
+  const mapLegacyTab = (t) => {
+    if (t === 'overview' || t === 'upgrades') return 'overview';
+    if (t === 'disciples' || t === 'offices' || t === 'recruit') return 'disciples';
+    if (t === 'facilities' || t === 'shop') return 'facilities';
+    if (t === 'defense') return 'defense';
+    return 'overview';
+  };
+  let activeTab = mapLegacyTab(rawTab);
+
+  // Resolve target sectId: explicit sectId -> user's active open-world sect -> local P.sect snapshot
+  let targetSectId = opts.sectId ? String(opts.sectId) : null;
+  if (!targetSectId) {
+    const mine = findUserOpenWorldSect(selfId);
+    if (mine) targetSectId = mine.id;
+  }
+
   let selFacKey = 'herb_garden';
   let selDiscId = null;
+  let discPage = 0;
+  let confirmDisband = false;
 
   const render = () => {
-    const sect = getOpenWorldSectById(sectId);
-    if (!sect) { closeAllPages(G); return; }
     const P = G.P;
+    if (!P) return;
     const isMob = isMobilePopupViewport();
-    const selfId = getSelfPlayerId(G);
+    const sect = targetSectId ? getOpenWorldSectById(targetSectId) : findUserOpenWorldSect(selfId);
+
+    // --- UNCLAIMED MODE (Player has no sect yet & opened from HUD) ---
+    if (!sect) {
+      const canPreview = !G.dungeon && !G.inCelestialRealm && !G.inHomestead && !G.inSect;
+      const chk = canPreview
+        ? validateSectClaimPosition(P.x, P.y, SECT_DEFAULT_RADIUS, selfId)
+        : { ok: false, reason: 'Hãy quay ra Đại Lục để chọn bãi đất trống cắm cờ lập Sơn Môn!' };
+      const bodyHtml = `
+        <div data-unified-sect-ui="1" data-sect-source="${escapeHtml(source)}" data-sect-mode="unclaimed" class="${isMob ? 'mob-md-split' : 'ui-grid-2-eq'}" style="height:100%">
+          <section class="ui-panel mob-no-scroll" style="display:flex;flex-direction:column;gap:7px">
+            <div class="ui-panel-title">⛩️ Khai Sơn Lập Phái — Sơn Môn 4 Tầng Lộ Thiên</div>
+            <div style="font-size:12px;color:#1D1409;line-height:1.45">
+              Cắm <b>🚩 Lá Cờ Chiếm Đất</b> ngay ngoài Đại Lục để khoanh vùng xây dựng <b>Sơn Môn 4 Tầng</b> tồn tại vĩnh viễn 24/24 (chiêu mộ 300 đệ tử sống, 9 khu công năng, 9 chức vụ Trưởng Lão &amp; Hộ Sơn Trận).
+            </div>
+            <div style="padding:7px 9px;border-radius:7px;background:${chk.ok ? '#E6F5EA' : '#FEE2E2'};border:1.5px solid ${chk.ok ? '#146630' : '#B91C1C'};font-size:11.5px;font-weight:800;color:${chk.ok ? '#14532D' : '#7F1D1D'}">
+              ${chk.ok ? '✓ Đất Vô Chủ — Có thể lập Sơn Môn ngay tại đây!' : `✕ ${escapeHtml(chk.reason)}`}
+            </div>
+            <div style="font-size:11px;color:#4D391F">
+              Tọa độ hiện tại: <b>(${Math.round(P.x)}, ${Math.round(P.y)})</b> · Phí dựng: <b>${SECT_CLAIM_GOLD_COST.toLocaleString('vi-VN')} LT</b> + Lá Cờ Chiếm Đất.
+            </div>
+            <div style="margin-top:auto;display:flex;gap:7px">
+              <button type="button" id="uniClaimFlagBtn" class="ui-btn ui-btn-jade" style="flex:1;max-width:none;font-weight:800">🚩 Cắm Cờ Chiếm Đất Lập Sơn Môn</button>
+            </div>
+          </section>
+          <aside class="ui-panel mob-no-scroll" style="display:flex;flex-direction:column;gap:6px">
+            <div class="ui-panel-title">📜 Quy Tắc Chiếm Đất &amp; Thủ Thành</div>
+            <div style="font-size:11.5px;color:#1D1409;line-height:1.45">
+              • <b>Cấm đặt chồng đất:</b> Khung Sơn Môn 4 tầng phải nằm hoàn toàn trên đất trống (cách Sơn Môn khác ≥ 120px).<br>
+              • <b>Trả đất Vô Chủ tức thì:</b> Khi Sơn Môn bị giải tán hoặc bị đánh chiếm mất Cờ Trấn Phái, ô đất lập tức trống để người chơi khác xây mới.<br>
+              • <b>Bảo vệ 24/24:</b> Sơn Môn vẫn đứng vững &amp; tự phòng thủ khi Tông Chủ offline.
+            </div>
+          </aside>
+        </div>
+      `;
+      openPage(G, {
+        id: 'sect_unified',
+        icon: '⛩️',
+        title: 'Sơn Môn — Khai Sơn Lập Phái',
+        mobileTitle: 'Sơn Môn',
+        subtitle: 'Cắm cờ chiếm đất vô chủ ngoài Đại Lục để lập Sơn Môn 4 Tầng',
+        theme: 'parchment',
+        bodyHtml,
+        footerRightHtml: `<button type="button" class="ui-btn ui-btn-sec" data-page-close="1">Đóng (ESC)</button>`,
+        onMount: (pageEl) => {
+          pageEl.querySelector('#uniClaimFlagBtn')?.addEventListener('click', () => {
+            openSectClaimPreview(G);
+          });
+        },
+      });
+      return;
+    }
+
+    // --- ACTIVE SECT UNIFIED VIEW (Owner/Member OR Visitor Read-Only!) ---
+    const isMember = isSectMember(sect, selfId);
     const isLeader = getMemberRole(sect, selfId) === 'leader';
+    const readOnly = !isMember;
     const founderFac = resolveFounderFaction(sect.founder_class_id);
     const alarm = getSectAlarmState(sect.id);
     const disciples = sect.npc_disciples || [];
+    const maxDisciples = 8 + (sect.level || 1) * 4;
     if (!selDiscId || !disciples.some((d) => d.id === selDiscId)) {
       selDiscId = disciples[0]?.id || null;
     }
 
     const tabs = [
-      { id: 'facilities', icon: '🏗️', label: isMob ? 'Công Năng' : 'Công Năng (9)' },
-      { id: 'offices',    icon: '👑', label: isMob ? 'Chức Vụ' : '9 Chức Vụ & Đệ Tử' },
-      { id: 'upgrades',   icon: '🏯', label: 'Nâng Cấp' },
-      { id: 'defense',    icon: '🛡️', label: 'Thủ Thành' },
+      { id: 'overview',   icon: '🏯', label: 'Tổng Quan' },
+      { id: 'disciples',  icon: '⚔️', label: isMob ? 'Đệ Tử' : 'Đệ Tử & Chức Vụ', badge: `${disciples.length}/${maxDisciples}` },
+      { id: 'facilities', icon: '🏗️', label: isMob ? 'Công Năng' : 'Khu Công Năng' },
+      { id: 'defense',    icon: '🛡️', label: isMob ? 'Thủ Thành' : 'Thủ Thành & Cửa' },
     ];
 
     let bodyHtml = '';
-    if (activeTab === 'facilities') {
+    if (activeTab === 'overview') {
+      const elderCount = disciples.filter((d) => !!d.officeRole).length;
+      const coreCount = disciples.filter((d) => d.rank === 'core' || d.rank === 'personal').length;
+      const isClosed = sect.gate_policy === 'closed';
+      const whEntries = Object.entries(sect.sect_warehouse || {}).filter(([, v]) => Number(v) > 0);
+      const whSummary = whEntries.length
+        ? whEntries.slice(0, 4).map(([k, v]) => `${k}: <b>${v}</b>`).join(' · ')
+        : 'Chưa thu hoạch sản vật';
+
+      const upgCards = SECT_UPGRADE_CATALOG.slice(0, isMob ? 3 : 6).map((u) => {
+        const cur = u.curLvFn(sect);
+        const isMax = u.key === 'gate_repair' ? (sect.gate_hp >= sect.gate_max_hp) : (cur >= u.maxLv);
+        const cost = u.costFn(sect);
+        return `<div class="ui-city-item" style="border-left:3px solid #A88032;padding:5px 7px">
+          <div class="ui-city-info">
+            <div class="ui-city-name" style="font-size:11.5px">${u.icon} ${u.name}${u.key !== 'gate_repair' ? ` (${cur}/${u.maxLv})` : ''}</div>
+          </div>
+          ${!readOnly && isLeader
+            ? `<button type="button" class="ui-btn ui-btn-xs ${isMax ? 'ui-btn-sec' : 'ui-btn-gold'}" data-ow-upg="${u.key}" ${isMax ? 'disabled' : ''}>${isMax ? (u.key === 'gate_repair' ? 'Đầy' : 'Max') : `${cost.toLocaleString('vi-VN')} LT`}</button>`
+            : `<span style="font-size:10.5px;font-weight:700;color:#4D391F">Lv.${cur}</span>`}
+        </div>`;
+      }).join('');
+
+      bodyHtml = `
+        <div data-unified-sect-ui="1" data-sect-id="${escapeHtml(sect.id)}" data-sect-source="${escapeHtml(source)}" data-sect-readonly="${readOnly ? '1' : '0'}" class="${isMob ? 'mob-md-split' : 'ui-grid-2-eq'}" style="height:100%">
+          <section class="ui-panel mob-no-scroll" style="display:flex;flex-direction:column;gap:6px">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+              <span style="font-size:14px;font-weight:800;color:#7C1D12;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">⛩️ ${escapeHtml(sect.sect_name)} · Cấp ${sect.level}/5</span>
+              <span style="font-size:10px;font-weight:800;padding:2px 6px;border-radius:4px;background:${readOnly ? '#104B8C' : '#146630'};color:#FFFFFF;flex-shrink:0">${readOnly ? '👁️ Xem Khách' : (isLeader ? '👑 Tông Chủ' : '⚔️ Thành Viên')}</span>
+            </div>
+            <div class="mob-detail-kv">
+              <div>Tông Chủ: <b>${escapeHtml(sect.leader_name)}</b></div>
+              <div>Phái Gốc: <b>${escapeHtml(founderFac.n)}</b></div>
+              <div>Đệ Tử: <b>${disciples.length}/${maxDisciples}</b> (${elderCount} TL · ${coreCount} NC)</div>
+              <div>Cổng / Cờ: <b>${isClosed ? '🔒 Đóng' : '🚪 Mở'} · ${sect.flag_alive ? '🛡️ Còn Cờ' : '🔥 Mất Cờ'}</b></div>
+              <div>Cổng T1: <b>${sect.gate_hp}/${sect.gate_max_hp}</b></div>
+              <div>Cửa T4: <b>${sect.inner_gate_hp}/${sect.inner_gate_max_hp}</b></div>
+            </div>
+            <div style="font-size:10.5px;color:#4D391F;background:#FFFDF4;border:1px solid #C29F52;border-radius:5px;padding:4px 7px">
+              📍 Tọa độ: <b>(${Math.round(sect.center_x)}, ${Math.round(sect.center_y)})</b> · Kho: ${whSummary}
+            </div>
+            <div style="margin-top:auto;display:flex;gap:5px;flex-wrap:wrap">
+              ${!readOnly ? `<button type="button" id="uniSectTeleportBtn" class="ui-btn ui-btn-xs ui-btn-jade" style="flex:1;max-width:none">⛩️ Về Sơn Môn</button>` : ''}
+              ${!readOnly && isLeader && !confirmDisband ? `<button type="button" id="uniSectDisbandAskBtn" class="ui-btn ui-btn-xs ui-btn-danger" style="flex:1;max-width:none">💥 Giải Tán Sơn Môn</button>` : ''}
+              ${!readOnly && isLeader && confirmDisband ? `
+                <div style="width:100%;padding:6px 8px;border-radius:6px;background:#FFF4F0;border:1.5px solid #B52A1C;font-size:11px;color:#4B150E;display:flex;align-items:center;justify-content:space-between;gap:6px">
+                  <span><b>Xác nhận giải tán?</b> Đất sẽ về Vô Chủ ngay!</span>
+                  <div style="display:flex;gap:4px;flex-shrink:0">
+                    <button type="button" id="uniSectDisbandCancelBtn" class="ui-btn ui-btn-xs ui-btn-sec">Hủy</button>
+                    <button type="button" id="uniSectDisbandConfirmBtn" class="ui-btn ui-btn-xs ui-btn-danger">💥 Xác Nhận</button>
+                  </div>
+                </div>` : ''}
+            </div>
+          </section>
+          <aside class="ui-panel" style="display:flex;flex-direction:column;gap:5px">
+            <div class="ui-panel-title mob-hide">🏗️ Nâng Cấp 4 Tầng &amp; Kiến Trúc</div>
+            <div class="ui-scroll" style="display:flex;flex-direction:column;gap:4px;flex:1">${upgCards}</div>
+          </aside>
+        </div>
+      `;
+    } else if (activeTab === 'facilities') {
       const selDef = SECT_FACILITY_BY_KEY[selFacKey] || SECT_FACILITIES[0];
       const prod = computeFacilityProduction(sect, selDef.key);
       const upgCost = prod.level * 550;
@@ -1821,7 +2120,7 @@ export function openSectTerritoryBuildModal(G, sectOrId, initialTab = 'facilitie
       }).join('');
 
       bodyHtml = `
-        <div class="${isMob ? 'mob-md-split' : 'ui-cols-2-left'}">
+        <div data-unified-sect-ui="1" data-sect-id="${escapeHtml(sect.id)}" data-sect-source="${escapeHtml(source)}" data-sect-readonly="${readOnly ? '1' : '0'}" class="${isMob ? 'mob-md-split' : 'ui-cols-2-left'}">
           <section class="ui-panel">
             <div class="ui-panel-title mob-hide">🏗️ 9 Khu Công Năng Sản Xuất (Chuẩn Giờ Server)</div>
             <div class="ui-scroll" style="display:flex;flex-direction:column;gap:4px">${facListHtml}</div>
@@ -1842,17 +2141,23 @@ export function openSectTerritoryBuildModal(G, sectOrId, initialTab = 'facilitie
                 <div>Trưởng Lão: <b style="color:${prod.specialtyMatched ? '#146630' : '#4D391F'}">${prod.specialtyMatched ? '★ +50%' : prod.hasElder ? '+25%' : 'Trống'}</b></div>
               </div>
               <div class="mob-hide" style="font-size:11.5px;color:#4D391F;line-height:1.4">${selDef.desc}</div>
-              <div style="margin-top:auto;display:flex;gap:5px;padding-top:5px;border-top:1px solid #C29F52">
+              ${!readOnly ? `<div style="margin-top:auto;display:flex;gap:5px;padding-top:5px;border-top:1px solid #C29F52">
                 <button type="button" class="ui-btn ui-btn-jade" data-ow-fac-act="harvest:${selDef.key}" style="flex:1;max-width:none">🌾 Thu Hoạch (+${prod.amount})</button>
-                <button type="button" class="ui-btn ui-btn-gold" data-ow-fac-act="upgrade:${selDef.key}" ${prod.level >= selDef.maxLv ? 'disabled' : ''} style="flex:1;max-width:none">${prod.level >= selDef.maxLv ? 'Tối đa' : `⬆ Nâng (${upgCost} LT)`}</button>
-              </div>
+                ${isLeader ? `<button type="button" class="ui-btn ui-btn-gold" data-ow-fac-act="upgrade:${selDef.key}" ${prod.level >= selDef.maxLv ? 'disabled' : ''} style="flex:1;max-width:none">${prod.level >= selDef.maxLv ? 'Tối đa' : `⬆ Nâng (${upgCost} LT)`}</button>` : ''}
+              </div>` : `<div style="margin-top:auto;font-size:11px;color:#104B8C;font-weight:700">👁️ Chế độ Xem Khách — không thể thu hoạch hoặc nâng cấp.</div>`}
             </div>
           </aside>
         </div>
       `;
-    } else if (activeTab === 'offices') {
+    } else if (activeTab === 'disciples') {
       const selD = disciples.find((d) => d.id === selDiscId) || disciples[0] || null;
-      const listHtml = disciples.map((d) => {
+      const MOB_PER_PAGE = 4;
+      const totalPages = Math.max(1, Math.ceil(disciples.length / MOB_PER_PAGE));
+      if (discPage >= totalPages) discPage = totalPages - 1;
+      const shownDisciples = isMob
+        ? disciples.slice(discPage * MOB_PER_PAGE, (discPage + 1) * MOB_PER_PAGE)
+        : disciples;
+      const listHtml = shownDisciples.map((d) => {
         const off = d.officeRole ? SECT_OFFICE_BY_ID[d.officeRole] : null;
         const sp = SECT_SPECIALTIES[d.specialty] || SECT_SPECIALTIES.herb;
         const matched = !!(off && (d.specialty === off.matchSpecialty || (off.id === 'elder_beast' && (d.specialty === 'beast' || d.specialty === 'fishing'))));
@@ -1865,6 +2170,13 @@ export function openSectTerritoryBuildModal(G, sectOrId, initialTab = 'facilitie
           <span style="font-size:10px;font-weight:800;color:${matched ? '#146630' : '#4D391F'};flex-shrink:0">${d.loyalty || 70} TT</span>
         </button>`;
       }).join('');
+      const pagerHtml = isMob && totalPages > 1
+        ? `<div style="display:flex;justify-content:center;align-items:center;gap:6px;margin-top:auto;padding-top:3px">
+            <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" id="owDiscPrevBtn" ${discPage <= 0 ? 'disabled' : ''}>◀</button>
+            <span style="font-size:10.5px;font-weight:800;color:#3B1E06">${discPage + 1}/${totalPages}</span>
+            <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" id="owDiscNextBtn" ${discPage >= totalPages - 1 ? 'disabled' : ''}>▶</button>
+          </div>`
+        : '';
 
       const officeOptions = [
         `<option value="">— Không giữ chức vụ —</option>`,
@@ -1896,56 +2208,33 @@ export function openSectTerritoryBuildModal(G, sectOrId, initialTab = 'facilitie
           </div>
           <div style="display:flex;align-items:center;gap:5px">
             <span style="font-size:10.5px;font-weight:700;color:#4D391F;white-space:nowrap">Chức vụ:</span>
-            <select id="owDiscOfficeSel" class="ui-select" style="flex:1" ${isLeader ? '' : 'disabled'}>${officeOptions}</select>
+            <select id="owDiscOfficeSel" class="ui-select" style="flex:1" ${!readOnly && isLeader ? '' : 'disabled'}>${officeOptions}</select>
           </div>
           <div style="display:flex;align-items:center;gap:5px">
             <span style="font-size:10.5px;font-weight:700;color:#4D391F;white-space:nowrap">Khu việc:</span>
-            <select id="owDiscZoneSel" class="ui-select" style="flex:1" ${isLeader ? '' : 'disabled'}>${zoneOptions}</select>
+            <select id="owDiscZoneSel" class="ui-select" style="flex:1" ${!readOnly && isLeader ? '' : 'disabled'}>${zoneOptions}</select>
           </div>
           ${off ? `<div style="font-size:10.5px;color:#146630;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${off.defenseBuff}</div>` : ''}
-          <div style="margin-top:auto;display:flex;gap:4px;padding-top:4px;border-top:1px solid #C29F52">
-            ${isLeader && selD.rank === 'outer' ? `<button type="button" class="ui-btn ui-btn-xs ui-btn-gold" data-ow-promote="${selD.id}:inner" style="flex:1">⬆ Nội Môn</button>` : ''}
-            ${isLeader && selD.rank !== 'core' && selD.rank !== 'personal' ? `<button type="button" class="ui-btn ui-btn-xs ui-btn-jade" data-ow-promote="${selD.id}:core" style="flex:1">★ Nòng Cốt</button>` : ''}
-            ${isLeader ? `<button type="button" class="ui-btn ui-btn-xs ui-btn-sec" id="owRecruitNewBtn">+ Chiêu Mộ</button>` : ''}
-          </div>
+          ${!readOnly && isLeader ? `<div style="margin-top:auto;display:flex;gap:4px;padding-top:4px;border-top:1px solid #C29F52">
+            ${selD.rank === 'outer' ? `<button type="button" class="ui-btn ui-btn-xs ui-btn-gold" data-ow-promote="${selD.id}:inner" style="flex:1">⬆ Nội Môn</button>` : ''}
+            ${selD.rank !== 'core' && selD.rank !== 'personal' ? `<button type="button" class="ui-btn ui-btn-xs ui-btn-jade" data-ow-promote="${selD.id}:core" style="flex:1">★ Nòng Cốt</button>` : ''}
+            <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" id="owRecruitNewBtn">+ Chiêu Mộ</button>
+          </div>` : ''}
         </div>`;
-      })() : `<div style="padding:10px;font-size:11.5px;color:#4D391F">Bấm Chiêu Mộ để mời đệ tử từ kho 300 mẫu!</div>`;
+      })() : `<div style="padding:10px;font-size:11.5px;color:#4D391F">Chưa có đệ tử nào trong Sơn Môn.</div>`;
 
       bodyHtml = `
-        <div class="${isMob ? 'mob-md-split' : 'ui-cols-2-left'}">
-          <section class="ui-panel">
+        <div data-unified-sect-ui="1" data-sect-id="${escapeHtml(sect.id)}" data-sect-source="${escapeHtml(source)}" data-sect-readonly="${readOnly ? '1' : '0'}" class="${isMob ? 'mob-md-split' : 'ui-cols-2-left'}">
+          <section class="ui-panel ${isMob ? 'mob-no-scroll' : ''}" style="display:flex;flex-direction:column;gap:4px">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:5px;flex-shrink:0">
-              <span style="font-size:11.5px;font-weight:800;color:#3B1E06">👥 Đệ Tử (${disciples.length}/${8 + sect.level * 4})</span>
-              ${isLeader ? `<button type="button" class="ui-btn ui-btn-xs ui-btn-gold" id="owRecruitTopBtn">+ Chiêu Mộ</button>` : ''}
+              <span style="font-size:11.5px;font-weight:800;color:#3B1E06">👥 Đệ Tử (${disciples.length}/${maxDisciples})</span>
+              ${!readOnly && isLeader ? `<button type="button" class="ui-btn ui-btn-xs ui-btn-gold" id="owRecruitTopBtn">+ Chiêu Mộ</button>` : ''}
             </div>
-            <div class="ui-scroll" style="display:flex;flex-direction:column;gap:4px">${listHtml}</div>
+            <div class="${isMob ? '' : 'ui-scroll'}" style="display:flex;flex-direction:column;gap:4px">${listHtml}</div>
+            ${pagerHtml}
           </section>
           <aside class="ui-panel mob-no-scroll">${rightHtml}</aside>
         </div>
-      `;
-    } else if (activeTab === 'upgrades') {
-      const cards = SECT_UPGRADE_CATALOG.map((u) => {
-        const cur = u.curLvFn(sect);
-        const isMax = u.key === 'gate_repair' ? (sect.gate_hp >= sect.gate_max_hp) : (cur >= u.maxLv);
-        const cost = u.costFn(sect);
-        return `
-          <div class="ui-city-item" style="border-left:3px solid #A88032">
-            <div class="ui-city-info">
-              <div class="ui-city-name">${u.icon} ${u.name} ${u.key !== 'gate_repair' ? `(${cur}/${u.maxLv})` : ''}</div>
-              <div class="ui-city-sub mob-hide">${u.desc}</div>
-            </div>
-            <button type="button" class="ui-btn ui-btn-xs ${isMax ? 'ui-btn-sec' : 'ui-btn-gold'}" data-ow-upg="${u.key}" ${isMax ? 'disabled' : ''}>
-              ${isMax ? (u.key === 'gate_repair' ? 'Đầy' : 'Max') : `${cost.toLocaleString('vi-VN')} LT`}
-            </button>
-          </div>
-        `;
-      }).join('');
-
-      bodyHtml = `
-        <section class="ui-panel" style="height:100%">
-          <div class="ui-panel-title mob-hide">🏗️ Nâng Cấp 4 Tầng &amp; Gia Cố Cổng (Có: ${(P.gold || 0).toLocaleString('vi-VN')} LT)</div>
-          <div class="ui-scroll" style="display:flex;flex-direction:column;gap:5px">${cards}</div>
-        </section>
       `;
     } else {
       const coreCount = disciples.filter((d) => d.rank === 'core' || d.rank === 'personal').length;
@@ -1972,13 +2261,13 @@ export function openSectTerritoryBuildModal(G, sectOrId, initialTab = 'facilitie
         : `<div style="font-size:10.5px;color:#5C4626;padding:4px 5px">Chưa có chiến báo tấn công nào — Sơn Môn bình yên 24/24.</div>`;
 
       bodyHtml = `
-        <div class="${isMob ? 'mob-md-split' : 'ui-grid-2-eq'}">
+        <div data-unified-sect-ui="1" data-sect-id="${escapeHtml(sect.id)}" data-sect-source="${escapeHtml(source)}" data-sect-readonly="${readOnly ? '1' : '0'}" class="${isMob ? 'mob-md-split' : 'ui-grid-2-eq'}">
           <section class="ui-panel mob-no-scroll" style="display:flex;flex-direction:column;gap:5px">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-shrink:0">
               <span style="font-size:11.5px;font-weight:800;color:#3B1E06">🚪 Chế Độ Cổng &amp; 2 Thanh Máu</span>
               <span style="font-size:10px;font-weight:800;padding:2px 6px;border-radius:4px;background:${isClosed ? '#991B1B' : '#146630'};color:#FFFFFF">${isClosed ? '🔒 ĐÓNG CỬA' : '🚪 MỞ CỬA'}</span>
             </div>
-            ${isLeader ? `<button type="button" id="owGatePolicyBtn" class="ui-btn ui-btn-sm ${isClosed ? 'ui-btn-jade' : 'ui-btn-danger'}" style="max-width:none;width:100%;font-weight:800">
+            ${!readOnly && isLeader ? `<button type="button" id="owGatePolicyBtn" class="ui-btn ui-btn-sm ${isClosed ? 'ui-btn-jade' : 'ui-btn-danger'}" style="max-width:none;width:100%;font-weight:800">
               ${isClosed ? '🚪 Mở Cửa Sơn Môn (Đón Khách)' : '🔒 Đóng Cửa Sơn Môn (Cấm Ra/Vào)'}
             </button>` : ''}
             <div style="background:#FFFDF4;border:1px solid #C29F52;border-radius:6px;padding:5px 7px">
@@ -1990,7 +2279,7 @@ export function openSectTerritoryBuildModal(G, sectOrId, initialTab = 'facilitie
                 <div style="flex:1;height:8px;background:#E7D9B4;border-radius:4px;overflow:hidden;border:1px solid #A88032">
                   <div style="width:${outPct}%;height:100%;background:${outPct > 35 ? '#15803D' : '#B91C1C'}"></div>
                 </div>
-                ${isLeader ? `<button type="button" class="ui-btn ui-btn-xs ${outCost > 0 ? 'ui-btn-gold' : 'ui-btn-sec'}" data-ow-repair="outer" ${outCost > 0 ? '' : 'disabled'}>${outCost > 0 ? `🛠️ Sửa (${outCost})` : 'Đầy'}</button>` : ''}
+                ${!readOnly && isLeader ? `<button type="button" class="ui-btn ui-btn-xs ${outCost > 0 ? 'ui-btn-gold' : 'ui-btn-sec'}" data-ow-repair="outer" ${outCost > 0 ? '' : 'disabled'}>${outCost > 0 ? `🛠️ Sửa (${outCost})` : 'Đầy'}</button>` : ''}
               </div>
             </div>
             <div style="background:#FFFDF4;border:1px solid #A88032;border-radius:6px;padding:5px 7px">
@@ -2002,7 +2291,7 @@ export function openSectTerritoryBuildModal(G, sectOrId, initialTab = 'facilitie
                 <div style="flex:1;height:8px;background:#E7D9B4;border-radius:4px;overflow:hidden;border:1px solid #8C5B16">
                   <div style="width:${inPct}%;height:100%;background:${inPct > 35 ? '#B45309' : '#B91C1C'}"></div>
                 </div>
-                ${isLeader ? `<button type="button" class="ui-btn ui-btn-xs ${inCost > 0 ? 'ui-btn-gold' : 'ui-btn-sec'}" data-ow-repair="inner" ${inCost > 0 ? '' : 'disabled'}>${inCost > 0 ? `🛠️ Sửa (${inCost})` : 'Đầy'}</button>` : ''}
+                ${!readOnly && isLeader ? `<button type="button" class="ui-btn ui-btn-xs ${inCost > 0 ? 'ui-btn-gold' : 'ui-btn-sec'}" data-ow-repair="inner" ${inCost > 0 ? '' : 'disabled'}>${inCost > 0 ? `🛠️ Sửa (${inCost})` : 'Đầy'}</button>` : ''}
               </div>
             </div>
             <div style="font-size:10.5px;font-weight:800;color:${flagBadge.col};background:${flagBadge.bg};border:1px solid ${flagBadge.bd};border-radius:5px;padding:4px 7px">
@@ -2017,37 +2306,64 @@ export function openSectTerritoryBuildModal(G, sectOrId, initialTab = 'facilitie
             <div style="flex:1;min-height:0;background:#FFFDF4;border:1px solid #C29F52;border-radius:6px;overflow:hidden">
               ${logsHtml}
             </div>
-            <div style="display:flex;gap:5px;flex-shrink:0">
-              ${isLeader ? `<button type="button" id="owMobilizeCoreBtn" class="ui-btn ui-btn-xs ${alarm.mobilizeCore ? 'ui-btn-jade' : 'ui-btn-danger'}" style="flex:1;max-width:none">
+            ${!readOnly && isLeader ? `<div style="display:flex;gap:5px;flex-shrink:0">
+              <button type="button" id="owMobilizeCoreBtn" class="ui-btn ui-btn-xs ${alarm.mobilizeCore ? 'ui-btn-jade' : 'ui-btn-danger'}" style="flex:1;max-width:none">
                 ${alarm.mobilizeCore ? '🫥 Ẩn Náu Nòng Cốt' : '⚔️ Huy Động Nòng Cốt'}
-              </button>` : ''}
-              ${isLeader ? `<button type="button" id="owAssemblyToggleBtn" class="ui-btn ui-btn-xs ${sect.assembly_open ? 'ui-btn-danger' : 'ui-btn-gold'}" style="flex:1;max-width:none">
+              </button>
+              <button type="button" id="owAssemblyToggleBtn" class="ui-btn ui-btn-xs ${sect.assembly_open ? 'ui-btn-danger' : 'ui-btn-gold'}" style="flex:1;max-width:none">
                 ${sect.assembly_open ? '🔒 Đóng Nghị Sự' : '📣 Mở Nghị Sự T3'}
-              </button>` : ''}
-            </div>
+              </button>
+            </div>` : ''}
           </aside>
         </div>
       `;
     }
 
     openPage(G, {
-      id: 'sect_territory_build',
-      icon: '🏯',
-      title: `Quản Lý Sơn Môn Sống Động — ${escapeHtml(sect.sect_name)}`,
-      mobileTitle: 'Sơn Môn 4 Tầng',
-      subtitle: `Class Gốc: ${founderFac.n} · Cổng: ${sect.gate_hp}/${sect.gate_max_hp} HP · Đệ tử sống: ${disciples.length}`,
+      id: 'sect_unified',
+      icon: '⛩️',
+      title: `Sơn Môn — ${escapeHtml(sect.sect_name)}${readOnly ? ' (Xem Khách)' : ''}`,
+      mobileTitle: 'Sơn Môn',
+      subtitle: `Tông Chủ: ${escapeHtml(sect.leader_name)} · Cấp ${sect.level}/5 · Đệ tử: ${disciples.length}/${maxDisciples}`,
       theme: 'parchment',
       tabs,
       activeTab,
-      onTab: (t) => { activeTab = t; render(); },
+      onTab: (t) => { activeTab = t; confirmDisband = false; render(); },
       bodyHtml,
       footerRightHtml: `<button type="button" class="ui-btn ui-btn-sec" data-page-close="1">Đóng (ESC)</button>`,
       onMount: (pageEl) => {
+        pageEl.querySelector('#uniSectTeleportBtn')?.addEventListener('click', () => {
+          const gate = getSectGateCoords(sect);
+          G.P.x = gate.x;
+          G.P.y = gate.y + 42;
+          closeAllPages(G);
+          G.say?.(`⛩️ Đã dịch chuyển về Cổng Chính Sơn Môn [${sect.sect_name}]!`, 3.2);
+        });
+        pageEl.querySelector('#uniSectDisbandAskBtn')?.addEventListener('click', () => {
+          confirmDisband = true;
+          render();
+        });
+        pageEl.querySelector('#uniSectDisbandCancelBtn')?.addEventListener('click', () => {
+          confirmDisband = false;
+          render();
+        });
+        pageEl.querySelector('#uniSectDisbandConfirmBtn')?.addEventListener('click', async () => {
+          const res = await disbandOpenWorldSect(G, sect.id);
+          if (!res.ok) {
+            showToast(`⚠ ${res.error || 'Không thể giải tán Sơn Môn'}`, 'error');
+            return;
+          }
+          showToast('🏴 Đã giải tán Sơn Môn — khu đất đã trở về Vô Chủ!', 'success', 3800);
+          targetSectId = null;
+          confirmDisband = false;
+          render();
+        });
         pageEl.querySelectorAll('[data-ow-fac-sel]').forEach((b) => {
           b.onclick = () => { audio.playUI(); selFacKey = b.dataset.owFacSel; render(); };
         });
         pageEl.querySelectorAll('[data-ow-fac-act]').forEach((b) => {
           b.onclick = async () => {
+            if (readOnly) return;
             const [mode, fk] = b.dataset.owFacAct.split(':');
             b.disabled = true;
             const res = await upgradeOrHarvestSectFacility(G, sect.id, fk, mode);
@@ -2063,7 +2379,16 @@ export function openSectTerritoryBuildModal(G, sectOrId, initialTab = 'facilitie
         pageEl.querySelectorAll('[data-ow-disc-sel]').forEach((b) => {
           b.onclick = () => { audio.playUI(); selDiscId = b.dataset.owDiscSel; render(); };
         });
+        pageEl.querySelector('#owDiscPrevBtn')?.addEventListener('click', () => {
+          discPage = Math.max(0, discPage - 1);
+          render();
+        });
+        pageEl.querySelector('#owDiscNextBtn')?.addEventListener('click', () => {
+          discPage += 1;
+          render();
+        });
         const doRecruit = async () => {
+          if (readOnly || !isLeader) return;
           const tpl = pickUnusedDiscipleTemplate(sect.npc_disciples || []);
           const res = await recruitOrPromoteSectDisciple(G, sect.id, 'recruit', {
             templateId: tpl.id,
@@ -2079,7 +2404,7 @@ export function openSectTerritoryBuildModal(G, sectOrId, initialTab = 'facilitie
         pageEl.querySelector('#owRecruitNewBtn')?.addEventListener('click', doRecruit);
 
         const offSel = pageEl.querySelector('#owDiscOfficeSel');
-        if (offSel) {
+        if (offSel && !readOnly && isLeader) {
           offSel.onchange = async () => {
             const res = await recruitOrPromoteSectDisciple(G, sect.id, 'assign_office', { discipleId: selDiscId, officeRole: offSel.value || null });
             showToast(res.ok ? '✅ Đã bổ nhiệm chức vụ thành công!' : `⚠ ${res.error}`, res.ok ? 'success' : 'error');
@@ -2087,7 +2412,7 @@ export function openSectTerritoryBuildModal(G, sectOrId, initialTab = 'facilitie
           };
         }
         const zoneSel = pageEl.querySelector('#owDiscZoneSel');
-        if (zoneSel) {
+        if (zoneSel && !readOnly && isLeader) {
           zoneSel.onchange = async () => {
             const res = await recruitOrPromoteSectDisciple(G, sect.id, 'assign_zone', { discipleId: selDiscId, assignedZone: zoneSel.value });
             showToast(res.ok ? '✅ Đã điều động khu công năng!' : `⚠ ${res.error}`, res.ok ? 'success' : 'error');
@@ -2096,6 +2421,7 @@ export function openSectTerritoryBuildModal(G, sectOrId, initialTab = 'facilitie
         }
         pageEl.querySelectorAll('[data-ow-promote]').forEach((b) => {
           b.onclick = async () => {
+            if (readOnly || !isLeader) return;
             const [did, rk] = b.dataset.owPromote.split(':');
             const res = await recruitOrPromoteSectDisciple(G, sect.id, 'promote_rank', { discipleId: did, targetRank: rk });
             showToast(res.ok ? `🌟 Đã thăng bậc đệ tử lên [${rk}]!` : `⚠ ${res.error}`, res.ok ? 'success' : 'error');
@@ -2103,7 +2429,7 @@ export function openSectTerritoryBuildModal(G, sectOrId, initialTab = 'facilitie
           };
         });
         const gatePolBtn = pageEl.querySelector('#owGatePolicyBtn');
-        if (gatePolBtn) {
+        if (gatePolBtn && !readOnly && isLeader) {
           gatePolBtn.onclick = async () => {
             gatePolBtn.disabled = true;
             const nextPol = sect.gate_policy === 'closed' ? 'open' : 'closed';
@@ -2114,6 +2440,7 @@ export function openSectTerritoryBuildModal(G, sectOrId, initialTab = 'facilitie
         }
         pageEl.querySelectorAll('[data-ow-repair]').forEach((b) => {
           b.onclick = async () => {
+            if (readOnly || !isLeader) return;
             b.disabled = true;
             const tgt = b.dataset.owRepair;
             const r = await repairSectGates(G, sect.id, tgt);
@@ -2122,13 +2449,14 @@ export function openSectTerritoryBuildModal(G, sectOrId, initialTab = 'facilitie
           };
         });
         pageEl.querySelector('#owMobilizeCoreBtn')?.addEventListener('click', () => {
+          if (readOnly || !isLeader) return;
           audio.playUI();
           const curA = getSectAlarmState(sect.id);
           setSectMobilizeCore(sect.id, !curA.mobilizeCore);
           render();
         });
         const asmBtn = pageEl.querySelector('#owAssemblyToggleBtn');
-        if (asmBtn) {
+        if (asmBtn && !readOnly && isLeader) {
           asmBtn.onclick = async () => {
             asmBtn.disabled = true;
             const r = await toggleSectAssembly(G, sect.id, !sect.assembly_open);
@@ -2137,6 +2465,7 @@ export function openSectTerritoryBuildModal(G, sectOrId, initialTab = 'facilitie
           };
         }
         pageEl.onclick = async (ev) => {
+          if (readOnly || !isLeader) return;
           const btn = ev.target.closest('button[data-ow-upg]');
           if (!btn) return;
           btn.disabled = true;
@@ -2149,6 +2478,11 @@ export function openSectTerritoryBuildModal(G, sectOrId, initialTab = 'facilitie
   };
 
   render();
+}
+
+export function openSectTerritoryBuildModal(G, sectOrId, initialTab = 'overview') {
+  const sectId = typeof sectOrId === 'string' ? sectOrId : sectOrId?.id;
+  return openUnifiedSectUI(G, { sectId, defaultTab: initialTab, source: 'main_hall' });
 }
 
 // ============================================================================
@@ -2381,13 +2715,18 @@ export async function tickSectFlagCircle(G, sectId, playerX, playerY, explicitNo
     if (serverRes && serverRes.ok === false) return serverRes;
     if (serverRes && serverRes.ok && serverRes.sect) {
       const norm = normalizeSectRow(serverRes.sect);
-      if (norm) _sectsById.set(norm.id, norm);
+      if (norm && isSectRowActive(norm)) {
+        _sectsById.set(norm.id, norm);
+      } else if (norm && !isSectRowActive(norm)) {
+        _confirmedDestroyedIds.add(norm.id);
+        _sectsById.delete(norm.id);
+      }
       broadcastGameEvent('sect_state_sync', { eventType: 'UPDATE', sect: norm || sect });
       return { ...serverRes, sect: norm || sect };
     }
   }
 
-  // Deterministic local mirror (100% parity with Migration 012 SQL!)
+  // Deterministic local mirror (100% parity with Migration 014 SQL!)
   const gapSec = sect.flag_last_tick_at
     ? Math.max(0, (nowMs - new Date(sect.flag_last_tick_at).getTime()) / 1000)
     : 999;
@@ -2416,10 +2755,19 @@ export async function tickSectFlagCircle(G, sectId, playerX, playerY, explicitNo
   if (prog >= 100) {
     flagFallen = true;
     sect.flag_alive = false;
+    sect.land_status = 'conquered';
+    sect.released_at = new Date(nowMs).toISOString();
+    sect.previous_leader_user_id = sect.leader_user_id;
+    sect.leader_user_id = `released:${sect.id}`;
+    sect.member_ids = [];
+    sect.member_roles = {};
+    sect.npc_disciples = [];
     sect.siege_vulnerable = true;
-    pushLocalDefenseLog(sect, 'flag_fallen', selfId, P.name, `🔥 Cờ Trấn Phái [${sect.sect_name}] đã bị [${P.name}] hạ gục sau khi đứng giữ trọn Vòng Tròn Cờ!`, nowMs);
-    sendSiegeEmergencyAlert(G, sect, `🔥 BÁO ĐỘNG ĐỎ: Cờ Trấn Phái [${sect.sect_name}] đã bị [${P.name}] hạ gục!`);
-    G.say?.(`🔥 Cờ Trấn Phái [${sect.sect_name}] đã BỊ HẠ GỤC (100%)! Sơn Môn đã thất thủ!`, 5.5);
+    _confirmedDestroyedIds.add(sect.id);
+    _sectsById.delete(sect.id);
+    pushLocalDefenseLog(sect, 'flag_fallen', selfId, P.name, `🔥 Cờ Trấn Phái [${sect.sect_name}] đã bị [${P.name}] hạ gục! Khu đất đã trở về Vô Chủ.`, nowMs);
+    sendSiegeEmergencyAlert(G, sect, `🔥 BÁO ĐỘNG ĐỎ: Cờ Trấn Phái [${sect.sect_name}] đã bị [${P.name}] hạ gục — mảnh đất đã trở về Vô Chủ!`);
+    G.say?.(`🔥 Cờ Trấn Phái [${sect.sect_name}] đã BỊ HẠ GỤC (100%)! Mảnh đất đã trở về Vô Chủ!`, 5.5);
   }
 
   broadcastGameEvent('sect_state_sync', { eventType: 'UPDATE', sect });
@@ -2428,6 +2776,7 @@ export async function tickSectFlagCircle(G, sectId, playerX, playerY, explicitNo
     flag_capture_progress: sect.flag_capture_progress,
     flag_fallen: flagFallen,
     flag_alive: sect.flag_alive,
+    land_status: sect.land_status,
     distance: Math.round(dist * 10) / 10,
     radius,
     sect,
@@ -2851,14 +3200,24 @@ export function tryInteractOpenWorldSect(G) {
   const P = G.P;
   const selfId = getSelfPlayerId(G);
   for (const sect of _sectsById.values()) {
-    const flag = getSectFlagCoords(sect);
-    const gate = getSectGateCoords(sect);
+    if (!isSectRowActive(sect)) continue;
+    const z = getSectTierZones(sect);
+    const flag = z.flagAltar;
+    const gate = z.gate;
+    const mainHall = z.masterPalace;
+    const nearMainHall = Math.hypot(P.x - mainHall.x, P.y - mainHall.y) <= 170;
     const nearFlag = Math.hypot(P.x - flag.x, P.y - flag.y) <= SECT_CAPTURE_CIRCLE_RADIUS + 55;
     const nearGate = Math.hypot(P.x - gate.x, P.y - gate.y) <= 135;
 
+    // Interacting with Đại Điện Chính opens the EXACT SAME Unified Sect UI (member -> manage; outsider -> read-only guest view)
+    if (nearMainHall) {
+      openUnifiedSectUI(G, { sectId: sect.id, defaultTab: 'overview', source: 'main_hall' });
+      return true;
+    }
+
     if (nearFlag || (nearGate && isSectMember(sect, selfId))) {
       if (isSectMember(sect, selfId)) {
-        openSectTerritoryBuildModal(G, sect.id, 'facilities');
+        openUnifiedSectUI(G, { sectId: sect.id, defaultTab: 'overview', source: 'main_hall' });
         return true;
       }
       if (normUid(sect.capturer_user_id) === normUid(selfId) && sect.capture_started_at) {
@@ -2872,6 +3231,9 @@ export function tryInteractOpenWorldSect(G) {
         startSectFlagCapture(G, sect.id);
         return true;
       }
+      // Outsider clicking Flag/Palace outside siege -> open unified Guest View
+      openUnifiedSectUI(G, { sectId: sect.id, defaultTab: 'overview', source: 'main_hall' });
+      return true;
     }
 
     if (isSectMember(sect, selfId)) {
@@ -3238,7 +3600,7 @@ export function renderOpenWorldSects(ctx, G, vLeft, vRight, vTop, vBottom, now, 
       ctx.fillText(`Tầng ${t.tier}: ${t.name}`, t.cx, t.cy);
     }
     ctx.fillText(
-      chk.ok ? '🚩 Khung Sơn Môn 4 Tầng hợp lệ — Mở Túi bấm Dùng Lá Cờ để Cắm!' : `🚫 ${chk.reason}`,
+      chk.ok ? '✓ Đất Vô Chủ — Có thể lập Sơn Môn 4 Tầng tại đây!' : `✕ ${chk.reason}`,
       G.P.x,
       G.P.y - 54,
     );
