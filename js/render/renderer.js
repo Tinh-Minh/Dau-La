@@ -2081,6 +2081,93 @@ export function renderWorld(ctx, G, VW, VH, now) {
       ctx.restore();
     }
 
+    // Persistent Combat Mechanics: Ground Zones (DoT), Armed Traps, Autonomous Summons & Active Player Shield!
+    if (Array.isArray(G.groundZones) && G.groundZones.length > 0) {
+      for (const z of G.groundZones) {
+        if (z.x + z.r < vLeft || z.x - z.r > vRight || z.y + z.r < vTop || z.y - z.r > vBottom) continue;
+        const fade = Math.min(1, z.life / Math.min(1, z.maxLife));
+        ctx.save();
+        ctx.translate(z.x, z.y);
+        ctx.globalAlpha = 0.28 * fade;
+        const rg = ctx.createRadialGradient(0, 0, z.r * 0.15, 0, 0, z.r);
+        rg.addColorStop(0, z.color2 || '#ffffff');
+        rg.addColorStop(0.7, z.color || '#ff7043');
+        rg.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = rg;
+        ctx.beginPath(); ctx.arc(0, 0, z.r, 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = 0.72 * fade;
+        ctx.rotate(now * 0.9);
+        ctx.strokeStyle = z.color || '#ff7043';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([14, 8]);
+        ctx.beginPath(); ctx.arc(0, 0, z.r * 0.94, 0, Math.PI * 2); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+    }
+    if (Array.isArray(G.traps) && G.traps.length > 0) {
+      for (const tr of G.traps) {
+        if (tr.x < vLeft - 140 || tr.x > vRight + 140 || tr.y < vTop - 140 || tr.y > vBottom + 140) continue;
+        const pulse = 0.85 + Math.sin(now * 6) * 0.15;
+        ctx.save();
+        ctx.translate(tr.x, tr.y);
+        ctx.strokeStyle = tr.color || '#ffb74d';
+        ctx.lineWidth = 2.2;
+        ctx.globalAlpha = 0.65;
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath(); ctx.arc(0, 0, (tr.triggerR || 100) * 0.55 * pulse, 0, Math.PI * 2); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = tr.color2 || '#ffe082';
+        ctx.font = '800 18px serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(tr.glyph || '陣', 0, 0);
+        ctx.restore();
+      }
+    }
+    if (Array.isArray(G.summons) && G.summons.length > 0) {
+      for (const sm of G.summons) {
+        if (sm.x < vLeft - 80 || sm.x > vRight + 80 || sm.y < vTop - 80 || sm.y > vBottom + 80) continue;
+        const bob = Math.sin(now * 5) * 4;
+        ctx.save();
+        ctx.translate(sm.x, sm.y + bob);
+        ctx.shadowColor = sm.color || '#ffd54f';
+        ctx.shadowBlur = 16;
+        ctx.fillStyle = sm.color || '#ffd54f';
+        ctx.beginPath(); ctx.arc(0, 0, sm.r || 18, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = sm.color2 || '#ffffff';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.fillStyle = '#1b1208';
+        ctx.font = '900 16px serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(sm.glyph || '靈', 0, 1);
+        // Lifetime progress bar
+        const pct = Math.max(0, Math.min(1, sm.life / Math.max(1, sm.maxLife)));
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = 'rgba(0,0,0,0.65)';
+        ctx.fillRect(-20, -(sm.r || 18) - 12, 40, 4);
+        ctx.fillStyle = sm.color2 || '#ffe082';
+        ctx.fillRect(-20, -(sm.r || 18) - 12, Math.round(40 * pct), 4);
+        ctx.fillStyle = '#fff8e1';
+        ctx.font = '700 10px system-ui, sans-serif';
+        ctx.fillText(sm.name || 'Triệu Hoán', 0, -(sm.r || 18) - 18);
+        ctx.restore();
+      }
+    }
+    if (P && P.shieldHp > 0 && P.shieldTimer > 0) {
+      ctx.save();
+      ctx.translate(P.x, P.y - 6);
+      ctx.strokeStyle = '#ffe082';
+      ctx.shadowColor = '#ffd54f';
+      ctx.shadowBlur = 14;
+      ctx.lineWidth = 3;
+      ctx.globalAlpha = 0.72 + Math.sin(now * 7) * 0.18;
+      ctx.beginPath(); ctx.arc(0, 0, 32, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    }
+
     if (G.tribulation && G.tribulation.active) {
       const tb = G.tribulation;
       const rad = tb.radius || TRIB_RADIUS || 340;

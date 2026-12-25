@@ -25,16 +25,18 @@ export function sanitizeDamage(raw, minDmg = 1) {
   return Math.max(minDmg, Math.round(n));
 }
 
-export function mitigate(dmg, atkLv, target) {
+export function mitigate(dmg, atkLv, target, armorPen = 0) {
   const baseDmg = safeNum(dmg, 1);
   if (baseDmg <= 0) return 1;
   const aLv = Math.max(1, safeNum(atkLv, 1));
   const tLv = Math.max(1, safeNum(target?.lv ?? target?.level, 1));
   const mult = Math.max(0.12, Math.min(3.0, Math.pow(1.13, aLv - tLv)));
   const attrDef = target && target.attrs ? Math.floor(safeNum(target.attrs.con, 5) * 0.35) : 0;
-  const rawDef = Math.max(0, safeNum(target?.ar, 0) + safeNum(target?.ae, 0) + safeNum(target?.def ?? target?.defense, 0) + attrDef);
+  const facDef = safeNum(target?.factionDef, 0);
+  const rawDef = Math.max(0, safeNum(target?.ar, 0) + safeNum(target?.ae, 0) + facDef + safeNum(target?.def ?? target?.defense, 0) + attrDef);
   const armorBreakFactor = (target && safeNum(target.armorBreak, 0) > 0) ? 0.65 : 1.0;
-  const def = rawDef * armorBreakFactor;
+  const penFactor = Math.max(0.2, 1 - Math.max(0, Math.min(0.75, safeNum(armorPen, 0))));
+  const def = rawDef * armorBreakFactor * penFactor;
   const denom = Math.max(0.25, 1 + def * 0.14 + tLv * 0.02);
   return sanitizeDamage((baseDmg * mult) / denom, 1);
 }
@@ -66,10 +68,10 @@ export function regenGuard(target, dt) {
   }
 }
 
-export function rollPlayerCrit(P, dmg) {
+export function rollPlayerCrit(P, dmg, critBonus = 0) {
   const baseDmg = sanitizeDamage(dmg, 1);
   const st = P ? getDetailedStats(P) : { critChance: 5, critDmg: 150 };
-  const critChance = safeNum(st?.critChance, 5);
+  const critChance = Math.min(98, safeNum(st?.critChance, 5) + safeNum(critBonus, 0));
   const critDmg = Math.max(100, safeNum(st?.critDmg, 150));
   const isCrit = Math.random() * 100 < critChance;
   return {
@@ -177,8 +179,10 @@ export function playerAttack(G, aimOverride = null) {
   const prof = getBasicAttackProfile(sp.id);
   const isRanged = prof.mode.startsWith('ranged');
   const basicRange = sp.basicRange || (isRanged ? 340 : 130);
+  const pDet = getDetailedStats(P);
+  const atkSpd = Math.max(0.65, Math.min(1.6, safeNum(pDet.attackSpeed, 1.0)));
 
-  P.ca = prof.cooldown + (prof.group === 'blade' && step === 2 ? 0.06 : 0);
+  P.ca = (prof.cooldown + (prof.group === 'blade' && step === 2 ? 0.06 : 0)) / atkSpd;
   const aim = resolveAimTarget(G, basicRange, aimOverride);
   const a = aim.angle;
   const rawA = playerAtk(P) * (step === 2 ? 1.24 : 1.0);
@@ -457,26 +461,96 @@ export function castSkill(G, i, aimOverride = null) {
     }
   };
 
-  // 0. DASH / BLINK STRIKE SKILLS (role === 'dash' or t === 'dash')
-  if (s.t === 'dash') {
+  const pDetStats = getDetailedStats(P);
+  const baseArmorPen = safeNum(pDetStats.armorPen, 0.08) + safeNum(s.armorPenBonus, 0);
+  const baseLifeSteal = safeNum(s.lifesteal, 0) + safeNum(branch.lifesteal, 0) + safeNum(pDetStats.lifeSteal, 0) * 0.4;
+  const skillCritBonus = safeNum(s.critBonus, 0);
+  const mech = s.mechanic || s.t;
+  const maxW = G.dungeon ? (G.dungeon.w || 1200) : (G.inCelestialRealm ? 4200 : WORLD_W);
+  const maxH = G.dungeon ? (G.dungeon.h || 900) : (G.inCelestialRealm ? 2800 : WORLD_H);
+  const walls = (G.dungeon && G.dungeon.walls) || G.walls || [];
+  const checkWater = !G.dungeon && !G.inCelestialRealm && !G.inHomestead && !G.inSect;
+
+  const applyHitExtras = (enemy, baseRawDmg, extraMult = 1.0) => {
+    if (!enemy || enemy.dead) return 0;
+    const blockedSect = checkAnySectBarrierBlock(P, enemy, getAllOpenWorldSects(), G.user?.id || G._guestRtId);
+    if (blockedSect) { emitBarrierBlockedFx(G, enemy.x, enemy.y, blockedSect.id); return 0; }
+    let mult = extraMult;
+    if (s.stackTag && s.stackDetonate) {
+      const curSt = (enemy.skillStacks && enemy.skillStacks[s.stackTag]) || 0;
+      if (curSt > 0) {
+        mult *= (1 + curSt * 0.45);
+        enemy.skillStacks[s.stackTag] = 0;
+        FX.push({ k: 'r', x: enemy.x, y: enemy.y, r: 92, c, life: 0.45, m: 0.45 });
+        FX.push({ k: 't', x: enemy.x, y: enemy.y - 36, txt: `💥 Bạo Ấn ×${curSt}!`, c: '#ffd54a', life: 1.0, m: 1.0 });
+      }
+    }
+    const { dmg, isCrit } = rollPlayerCrit(P, baseRawDmg * mult, skillCritBonus);
+    const penBoost = 1 + Math.min(0.45, baseArmorPen * 0.65);
+    const dealt = G.hurtEnemy(enemy, sanitizeDamage(dmg * penBoost, 1), false, isCrit);
+    applyWorldManualEffect(enemy, dealt);
+    if (s.armorBreakDur) enemy.armorBreak = Math.max(enemy.armorBreak || 0, s.armorBreakDur);
+    const slowDur = branch.slow || s.s || 0;
+    if (slowDur) enemy.slow = Math.max(enemy.slow || 0, slowDur);
+    if (s.stackTag && s.stackApply > 0) {
+      if (!enemy.skillStacks) enemy.skillStacks = {};
+      enemy.skillStacks[s.stackTag] = Math.min(8, (enemy.skillStacks[s.stackTag] || 0) + s.stackApply);
+      FX.push({ k: 't', x: enemy.x, y: enemy.y - 32, txt: `✦ Ấn ×${enemy.skillStacks[s.stackTag]}`, c, life: 0.75, m: 0.75 });
+    }
+    if (s.knockback && s.pullDir !== 'in') {
+      const ka = Math.atan2(enemy.y - P.y, enemy.x - P.x);
+      enemy.x = Math.max(36, Math.min(maxW - 36, enemy.x + Math.cos(ka) * s.knockback));
+      enemy.y = Math.max(36, Math.min(maxH - 36, enemy.y + Math.sin(ka) * s.knockback));
+    }
+    return dealt;
+  };
+
+  const applyLifeStealTotal = (totalDealt) => {
+    if (baseLifeSteal > 0 && totalDealt > 0) {
+      const h = Math.max(1, Math.round(totalDealt * baseLifeSteal));
+      P.hp = Math.min(P.mhp, P.hp + h);
+      FX.push({ k: 't', x: P.x, y: P.y - 24, txt: `+${h}`, c: '#69f0ae', life: 0.75, m: 0.75 });
+    }
+  };
+
+  // MECHANIC 1: DASH_STRIKE & BLINK_BACKSTAB (Strictly only for the 7 agile/assassin classes!)
+  if (s.t === 'dash' || mech === 'dash_strike' || mech === 'blink_backstab') {
     audio.playDash ? audio.playDash() : audio.playSkill();
-    const dashDist = Math.min(skillRange, 220);
+    const dashDist = Math.min(skillRange, s.dashDist || 240);
     const startX = P.x;
     const startY = P.y;
-    const maxW = G.dungeon ? (G.dungeon.w || 1200) : (G.inCelestialRealm ? 4200 : WORLD_W);
-    const maxH = G.dungeon ? (G.dungeon.h || 900) : (G.inCelestialRealm ? 2800 : WORLD_H);
-    const walls = (G.dungeon && G.dungeon.walls) || G.walls || [];
-    const checkWater = !G.dungeon && !G.inCelestialRealm && !G.inHomestead && !G.inSect;
     let endX = startX;
     let endY = startY;
-    const steps = 10;
-    for (let stIdx = 1; stIdx <= steps; stIdx++) {
-      const candX = Math.max(36, Math.min(maxW - 36, startX + Math.cos(a) * (dashDist * stIdx / steps)));
-      const candY = Math.max(36, Math.min(maxH - 36, startY + Math.sin(a) * (dashDist * stIdx / steps)));
-      if (checkWater && isPointInAnyWater(candX, candY, 14)) break;
-      if (walls.some((w) => pointInRect(candX, candY, 14, w))) break;
-      endX = candX;
-      endY = candY;
+
+    if (mech === 'blink_backstab' || s.blinkBackstab) {
+      // Find nearest enemy in range/direction and blink right behind them!
+      let target = null;
+      let bestD = dashDist + 100;
+      for (const e of E) {
+        if (e.dead) continue;
+        const d = Math.hypot(e.x - startX, e.y - startY);
+        if (d < bestD) { bestD = d; target = e; }
+      }
+      if (target) {
+        const angToT = Math.atan2(target.y - startY, target.x - startX);
+        const bx = Math.max(36, Math.min(maxW - 36, target.x + Math.cos(angToT) * (target.r + 22)));
+        const by = Math.max(36, Math.min(maxH - 36, target.y + Math.sin(angToT) * (target.r + 22)));
+        if (!walls.some((w) => pointInRect(bx, by, 14, w)) && (!checkWater || !isPointInAnyWater(bx, by, 14))) {
+          endX = bx; endY = by;
+        }
+        FX.push({ k: 'chain_arc', x: startX, y: startY, x2: endX, y2: endY, c, c2: '#ffffff', life: 0.35, m: 0.35 });
+      }
+    }
+    if (endX === startX && endY === startY) {
+      const steps = 10;
+      for (let stIdx = 1; stIdx <= steps; stIdx++) {
+        const candX = Math.max(36, Math.min(maxW - 36, startX + Math.cos(a) * (dashDist * stIdx / steps)));
+        const candY = Math.max(36, Math.min(maxH - 36, startY + Math.sin(a) * (dashDist * stIdx / steps)));
+        if (checkWater && isPointInAnyWater(candX, candY, 14)) break;
+        if (walls.some((w) => pointInRect(candX, candY, 14, w))) break;
+        endX = candX;
+        endY = candY;
+      }
     }
     const prevDashX = P.x, prevDashY = P.y;
     P.x = endX;
@@ -486,85 +560,400 @@ export function castSkill(G, i, aimOverride = null) {
     endY = P.y;
     P.inv = Math.max(P.inv || 0, 0.35);
     if (!G.inHomestead && !G.inSect) {
-      tryDamageRemotePlayers(G, (startX + endX) * 0.5, (startY + endY) * 0.5, Math.max(80, dashDist * 0.65), A * skillPower * pMult, true);
-      tryDamageSectGates(G, (startX + endX) * 0.5, (startY + endY) * 0.5, Math.max(80, dashDist * 0.65), A * skillPower * pMult);
+      tryDamageRemotePlayers(G, (startX + endX) * 0.5, (startY + endY) * 0.5, Math.max(84, dashDist * 0.65), A * skillPower * pMult, true);
+      tryDamageSectGates(G, (startX + endX) * 0.5, (startY + endY) * 0.5, Math.max(84, dashDist * 0.65), A * skillPower * pMult);
     }
+    let totalDealt = 0;
     for (const e of E) {
       if (e.dead) continue;
-      // Point-to-segment distance along dash trajectory
       const vx = endX - startX, vy = endY - startY;
       const len2 = vx * vx + vy * vy || 1;
       const tProj = Math.max(0, Math.min(1, ((e.x - startX) * vx + (e.y - startY) * vy) / len2));
       const px = startX + tProj * vx;
       const py = startY + tProj * vy;
-      if (Math.hypot(e.x - px, e.y - py) < (s.width || 48) + e.r) {
-        const blockedSect = checkAnySectBarrierBlock({ x: startX, y: startY }, e, getAllOpenWorldSects(), G.user?.id || G._guestRtId);
-        if (blockedSect) { emitBarrierBlockedFx(G, e.x, e.y, blockedSect.id); continue; }
-        const { dmg, isCrit } = rollPlayerCrit(P, A * skillPower * pMult);
-        G.hurtEnemy(e, dmg, false, isCrit);
-        applyWorldManualEffect(e, dmg);
-        if (s.s) e.slow = Math.max(e.slow || 0, s.s);
+      const hitSeg = Math.hypot(e.x - px, e.y - py) < (s.width || 52) + e.r;
+      const hitEnd = Math.hypot(e.x - endX, e.y - endY) < Math.max(76, s.aoeRadius * 0.45) + e.r;
+      if (hitSeg || hitEnd) {
+        totalDealt += applyHitExtras(e, A * skillPower * pMult);
       }
     }
+    applyLifeStealTotal(totalDealt);
     return { ok: true, skill: s };
   }
 
-  // 1. HEAL SKILLS
-  if (s.t === 'heal') {
-    audio.playHeal();
-    const heal = Math.max(5, Math.round((safeNum(s.d, 25) + safeNum(P.lv, 1) * 7 + (P.attrs ? safeNum(P.attrs.spi, 5) * 3 : 0)) * safeNum(branch.hMult, 1) * Math.max(1, (ring ? safeNum(ringPowerMult(ring), 1) : 1) * 0.7)));
-    P.hp = Math.min(P.mhp, P.hp + heal);
-    FX.push({ k: 't', x: P.x, y: P.y - 26, txt: `+${heal}`, c: '#69f0ae', life: 0.95, m: 0.95 });
-
-    if (sp.id === 'hoaphuonghoang') {
-      FX.push({ k: 'phoenix_cocoon', x: P.x, y: P.y, r: 78, life: 0.9, m: 0.9 });
-    } else {
-      FX.push({ k: 'life_pillar', x: P.x, y: P.y, r: 74, life: 0.95, m: 0.95 });
+  // MECHANIC 2: SHIELD_REFLECT (Real absorbing HP shield + damage reflect + optional Taunt!)
+  if (mech === 'shield_reflect') {
+    audio.playSkill();
+    const shPct = Math.max(0.18, safeNum(s.shieldPct, 0.30));
+    const shDur = Math.max(4.0, safeNum(s.shieldDur, 6.5));
+    const shVal = Math.max(25, Math.round(P.mhp * shPct));
+    P.shieldHp = shVal;
+    P.shieldMax = shVal;
+    P.shieldTimer = shDur;
+    if (s.reflectPct > 0) {
+      P.reflectPct = s.reflectPct;
+      P.reflectTimer = shDur;
     }
-
-    if (branch.fullGuard) { P.gq = guardMax(P); P.guardFlash = 1.2; }
-    if (branch.healComp && G.companions) {
-      for (const comp of G.companions) {
-        if (comp.downTimer <= 0) comp.hp = Math.min(comp.mhp, comp.hp + heal);
-      }
+    if (s.fullGuard || branch.fullGuard) { P.gq = guardMax(P); P.guardFlash = 1.4; }
+    if (s.selfHealPct || branch.selfHealPct) {
+      const h = Math.round(P.mhp * (s.selfHealPct || branch.selfHealPct));
+      P.hp = Math.min(P.mhp, P.hp + h);
+      FX.push({ k: 't', x: P.x, y: P.y - 28, txt: `+${h}`, c: '#69f0ae', life: 0.9, m: 0.9 });
     }
-    if (branch.burnNova) {
-      FX.push({ k: 'r', x: P.x, y: P.y, r: 155, c: '#ff7043', life: 0.55, m: 0.55 });
+    if (s.d >= 6 && s.t === 'buff') {
+      P.buff = Math.max(P.buff || 0, s.d * 0.7);
+      P.buffMult = Math.max(P.buffMult || 1.6, 1.75);
+    }
+    FX.push({ k: 'r', x: P.x, y: P.y, r: 96, c, life: 0.75, m: 0.75 });
+    FX.push({ k: 't', x: P.x, y: P.y - 44, txt: `🛡 Khiên +${shVal}${s.reflectPct ? ` · Phản ${Math.round(s.reflectPct * 100)}%` : ''}`, c: '#ffe082', life: 1.3, m: 1.3 });
+    if (s.tauntRadius > 0) {
+      FX.push({ k: 'r', x: P.x, y: P.y, r: s.tauntRadius, c: '#ffca28', life: 0.65, m: 0.65 });
       for (const e of E) {
-        if (!e.dead && Math.hypot(e.x - P.x, e.y - P.y) < 155 + e.r) {
-          G.hurtEnemy(e, A * 1.8, false);
+        if (!e.dead && Math.hypot(e.x - P.x, e.y - P.y) <= s.tauntRadius) {
+          e.aggro = true;
+          e.tauntTarget = P;
+          e.slow = Math.max(e.slow || 0, 2.0);
         }
       }
     }
     return { ok: true, skill: s };
   }
 
-  // 2. BUFF SKILLS
-  if (s.t === 'buff') {
-    audio.playSkill();
-    P.buff = branch.buffDur || s.d;
-    P.buffMult = branch.buffMult || 2.0;
-    G.shake = Math.max(G.shake || 0, 0.25);
-    FX.push({ k: 'rage_pillar', x: P.x, y: P.y, r: 95, life: 0.85, m: 0.85 });
-    if (branch.fullGuard) { P.gq = guardMax(P); P.guardFlash = 1.2; }
-    if (branch.selfHealPct) P.hp = Math.min(P.mhp, P.hp + Math.round(P.mhp * branch.selfHealPct));
+  // MECHANIC 3: HEAL_CLEANSE_BUFF (Heal + Cleanse debuffs + Party Buff + optional Blood Sacrifice or Support Ult AoE!)
+  if (mech === 'heal_cleanse_buff' || s.t === 'heal' || s.t === 'buff') {
+    if (s.hpSacrificePct > 0) {
+      const sac = Math.max(5, Math.round(P.hp * s.hpSacrificePct));
+      if (P.hp > sac + 10) {
+        P.hp -= sac;
+        FX.push({ k: 't', x: P.x, y: P.y - 30, txt: `🩸 Tế Huyết -${sac}`, c: '#ff1744', life: 1.0, m: 1.0 });
+      }
+      P.buff = Math.max(P.buff || 0, s.d || 9.0);
+      P.buffMult = 2.45;
+      audio.playSkill();
+      G.shake = Math.max(G.shake || 0, 0.28);
+      FX.push({ k: 'rage_pillar', x: P.x, y: P.y, r: 105, life: 0.9, m: 0.9 });
+    } else if (s.t === 'buff' && !s.selfHealPct && !s.cleanse && !s.partyBuffPct) {
+      audio.playSkill();
+      P.buff = branch.buffDur || s.d;
+      P.buffMult = branch.buffMult || 2.0;
+      G.shake = Math.max(G.shake || 0, 0.25);
+      FX.push({ k: 'rage_pillar', x: P.x, y: P.y, r: 95, life: 0.85, m: 0.85 });
+      if (branch.fullGuard || s.fullGuard) { P.gq = guardMax(P); P.guardFlash = 1.2; }
+      return { ok: true, skill: s };
+    } else {
+      audio.playHeal();
+      const baseHeal = s.selfHealPct
+        ? Math.round(P.mhp * s.selfHealPct + safeNum(P.lv, 1) * 5)
+        : Math.max(10, Math.round((safeNum(s.d, 80) + safeNum(P.lv, 1) * 7 + (P.attrs ? safeNum(P.attrs.spi, 5) * 3 : 0)) * safeNum(branch.hMult, 1)));
+      P.hp = Math.min(P.mhp, P.hp + baseHeal);
+      FX.push({ k: 't', x: P.x, y: P.y - 28, txt: `+${baseHeal} HP`, c: '#69f0ae', life: 1.0, m: 1.0 });
+      FX.push({ k: sp.id === 'hoaphuonghoang' ? 'phoenix_cocoon' : 'life_pillar', x: P.x, y: P.y, r: 84, life: 0.95, m: 0.95 });
+      // Also heal nearby companions & retinue
+      for (const list of [G.companions, G.retinue]) {
+        if (!Array.isArray(list)) continue;
+        for (const ally of list) {
+          if (ally && !(ally.downTimer > 0) && ally.mhp) {
+            ally.hp = Math.min(ally.mhp, (ally.hp || 0) + baseHeal);
+          }
+        }
+      }
+    }
+    if (s.cleanse) {
+      P.shockTimer = 0;
+      if (P.pillBuffs && P.pillBuffs.poison) P.pillBuffs.poison = 0;
+      FX.push({ k: 't', x: P.x, y: P.y - 52, txt: '✨ Thanh Tẩy', c: '#b9f6ca', life: 0.9, m: 0.9 });
+    }
+    if (s.partyBuffPct > 0) {
+      P.partyBuffPct = Math.max(P.partyBuffPct || 0, s.partyBuffPct);
+      P.partyBuffTimer = Math.max(P.partyBuffTimer || 0, 10.0);
+      FX.push({ k: 't', x: P.x, y: P.y - 68, txt: `✦ Tăng Công +${Math.round(s.partyBuffPct * 100)}%`, c: '#ffd54a', life: 1.15, m: 1.15 });
+    }
+    if (s.fullGuard || branch.fullGuard) { P.gq = guardMax(P); P.guardFlash = 1.2; }
+
+    // Support Ultimates that BOTH heal allies AND blast enemies in AoE
+    if (s.t === 'aoe' && s.d >= 2.0) {
+      const rad = (branch.r || s.aoeRadius || s.r || 240) * (branch.rMult || 1);
+      const cx = s.aimType === 'circle' ? aim.x : P.x;
+      const cy = s.aimType === 'circle' ? aim.y : P.y;
+      FX.push({ k: 'r', x: cx, y: cy, r: rad, c, life: 0.75, m: 0.75 });
+      if (!G.inHomestead && !G.inSect) {
+        tryDamageRemotePlayers(G, cx, cy, rad, sanitizeDamage(A * skillPower * pMult, 1), true);
+        tryDamageSectGates(G, cx, cy, rad, sanitizeDamage(A * skillPower * pMult, 1));
+      }
+      for (const e of E) {
+        if (!e.dead && Math.hypot(e.x - cx, e.y - cy) < rad + e.r) {
+          applyHitExtras(e, A * skillPower * pMult);
+        }
+      }
+    }
     return { ok: true, skill: s };
   }
 
   audio.playSkill();
 
-  // Real-time PK / Duel offensive skill damage check (never fires on heal/buff skills or peaceful private maps!)
+  // Real-time PK / Duel offensive skill damage check (never fires on peaceful private maps!)
   if (!G.inHomestead && !G.inSect) {
-    const skCx = P.x + Math.cos(a) * Math.min(skillRange * 0.5, 110);
-    const skCy = P.y + Math.sin(a) * Math.min(skillRange * 0.5, 110);
-    const skRad = Math.max(96, skillRange * 0.7);
+    const skCx = aim.x ?? (P.x + Math.cos(a) * Math.min(skillRange * 0.5, 110));
+    const skCy = aim.y ?? (P.y + Math.sin(a) * Math.min(skillRange * 0.5, 110));
+    const skRad = Math.max(96, Math.min(260, s.aoeRadius || skillRange * 0.65));
     const skDmg = sanitizeDamage(A * skillPower * pMult, 1);
     tryDamageRemotePlayers(G, skCx, skCy, skRad, skDmg, true);
     tryDamageSectGates(G, skCx, skCy, skRad, skDmg);
   }
 
-  // 3. AOE / TARGETED CIRCLE / CONE SKILLS
-  if (s.t === 'aoe' || branch.asAoe) {
+  // MECHANIC 4: SUMMON_UNIT (Spawns autonomous Puppet / Spirit Beast / Buff Pagoda / Ghost Wraith!)
+  if (mech === 'summon_unit') {
+    if (!Array.isArray(G.summons)) G.summons = [];
+    const sx = aim.x ?? (P.x + Math.cos(a) * 90);
+    const sy = aim.y ?? (P.y + Math.sin(a) * 90);
+    const dur = Math.max(8, safeNum(s.summonDur, 14));
+    const power = Math.max(0.7, safeNum(s.summonPower, 1.3));
+    if (G.summons.length >= 3) G.summons.shift();
+    G.summons.push({
+      id: `sum_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      type: s.summonType || 'puppet',
+      name: s.summonName || s.n,
+      x: Math.max(48, Math.min(maxW - 48, sx)),
+      y: Math.max(48, Math.min(maxH - 48, sy)),
+      atk: Math.max(10, Math.round(A * power)),
+      life: dur,
+      maxLife: dur,
+      atkTimer: 0.35,
+      color: c,
+      color2: (sig && sig.coreColor) || '#ffffff',
+      glyph: (sig && sig.glyph) || '靈',
+      isPagoda: s.summonType === 'pagoda',
+      r: s.ultimate ? 24 : 18,
+    });
+    FX.push({ k: 'r', x: sx, y: sy, r: s.aoeRadius || 150, c, life: 0.7, m: 0.7 });
+    FX.push({ k: 't', x: sx, y: sy - 38, txt: `✦ Triệu Hoán: ${s.summonName || s.n}`, c: '#ffe082', life: 1.3, m: 1.3 });
+    // Initial summon arrival burst
+    const impactRad = s.aoeRadius || 150;
+    let totalDealt = 0;
+    for (const e of E) {
+      if (!e.dead && Math.hypot(e.x - sx, e.y - sy) < impactRad + e.r) {
+        totalDealt += applyHitExtras(e, A * skillPower * pMult);
+      }
+    }
+    applyLifeStealTotal(totalDealt);
+    return { ok: true, skill: s };
+  }
+
+  // MECHANIC 5: TRAP_PLACE (Places armed trap on ground that roots & explodes when enemies step near!)
+  if (mech === 'trap_place') {
+    if (!Array.isArray(G.traps)) G.traps = [];
+    const tx = Math.max(48, Math.min(maxW - 48, aim.x ?? (P.x + Math.cos(a) * 140)));
+    const ty = Math.max(48, Math.min(maxH - 48, aim.y ?? (P.y + Math.sin(a) * 140)));
+    const dur = Math.max(6, safeNum(s.trapDur, 14));
+    if (G.traps.length >= 5) G.traps.shift();
+    G.traps.push({
+      id: `trap_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      name: s.n,
+      x: tx,
+      y: ty,
+      triggerR: s.trapRadius || 125,
+      aoeR: s.aoeRadius || 165,
+      dmg: sanitizeDamage(A * skillPower * pMult * (1 + baseArmorPen * 0.5), 1),
+      slow: s.s || 4.0,
+      armDelay: 0.15,
+      life: dur,
+      maxLife: dur,
+      color: c,
+      color2: (sig && sig.coreColor) || '#ffffff',
+      glyph: (sig && sig.glyph) || '陣',
+      stackTag: s.stackTag || null,
+      stackApply: s.stackApply || 0,
+    });
+    FX.push({ k: 'r', x: tx, y: ty, r: s.trapRadius || 125, c, life: 0.5, m: 0.5 });
+    FX.push({ k: 't', x: tx, y: ty - 28, txt: `⚙ Đặt Bẫy: ${s.n}`, c, life: 1.0, m: 1.0 });
+    return { ok: true, skill: s };
+  }
+
+  // MECHANIC 6: CHAIN_BOUNCE (Arcs/bounces across up to N distinct enemies with jagged chain lightning/sound FX!)
+  if (mech === 'chain_bounce') {
+    const maxBounces = Math.max(3, safeNum(s.chainCount, 4));
+    const hitSet = new Set();
+    let curX = P.x;
+    let curY = P.y;
+    // Pick first target nearest aim point (or along aim ray)
+    let current = null;
+    let bestD = skillRange + 120;
+    for (const e of E) {
+      if (e.dead) continue;
+      const dFromP = Math.hypot(e.x - P.x, e.y - P.y);
+      if (dFromP > skillRange + 80) continue;
+      const dToAim = Math.hypot(e.x - aim.x, e.y - aim.y);
+      if (dToAim < bestD) { bestD = dToAim; current = e; }
+    }
+    let totalDealt = 0;
+    for (let bounce = 0; bounce < maxBounces && current; bounce++) {
+      hitSet.add(current);
+      FX.push({ k: 'chain_arc', x: curX, y: curY, x2: current.x, y2: current.y, c, c2: (sig && sig.coreColor) || '#ffffff', life: 0.42, m: 0.42 });
+      const decay = Math.max(0.62, 1 - bounce * 0.08);
+      totalDealt += applyHitExtras(current, A * skillPower * pMult * decay);
+      curX = current.x;
+      curY = current.y;
+      let nextTarget = null;
+      let nextBest = 290;
+      for (const cand of E) {
+        if (cand.dead || hitSet.has(cand)) continue;
+        const dd = Math.hypot(cand.x - curX, cand.y - curY);
+        if (dd < nextBest) { nextBest = dd; nextTarget = cand; }
+      }
+      current = nextTarget;
+    }
+    if (hitSet.size === 0) {
+      // Visual arc toward aim point even if no target in range
+      FX.push({ k: 'chain_arc', x: P.x, y: P.y, x2: aim.x, y2: aim.y, c, c2: '#ffffff', life: 0.35, m: 0.35 });
+    }
+    applyLifeStealTotal(totalDealt);
+    if (s.selfHealPct) {
+      const h = Math.round(P.mhp * s.selfHealPct);
+      P.hp = Math.min(P.mhp, P.hp + h);
+      FX.push({ k: 't', x: P.x, y: P.y - 26, txt: `+${h}`, c: '#69f0ae', life: 0.85, m: 0.85 });
+    }
+    return { ok: true, skill: s };
+  }
+
+  // MECHANIC 7: GROUND_ZONE_DOT (Persistent 4-6.5s elemental zone + initial burst!)
+  if (mech === 'ground_zone_dot') {
+    if (!Array.isArray(G.groundZones)) G.groundZones = [];
+    const rad = (branch.r || s.aoeRadius || s.r || 180) * (branch.rMult || 1);
+    const cx = s.aimType === 'self_aoe' ? P.x : (aim.x ?? P.x);
+    const cy = s.aimType === 'self_aoe' ? P.y : (aim.y ?? P.y);
+    const dur = Math.max(3.5, safeNum(s.dotDur, 5.0));
+    if (G.groundZones.length >= 6) G.groundZones.shift();
+    G.groundZones.push({
+      id: `zone_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      x: cx,
+      y: cy,
+      r: rad,
+      color: c,
+      color2: (sig && sig.coreColor) || '#ffffff',
+      glyph: (sig && sig.glyph) || '陣',
+      dmgPerTick: sanitizeDamage(A * Math.max(0.45, safeNum(s.dotDmg, 0.85)) * pMult, 1),
+      tickInterval: 0.55,
+      tickTimer: 0.55,
+      life: dur,
+      maxLife: dur,
+      slow: s.s || 2.0,
+      lifesteal: baseLifeSteal,
+      stackTag: s.stackTag || null,
+      stackApply: s.stackApply || 0,
+      pullDir: s.pullDir || null,
+    });
+    FX.push({ k: 'r', x: cx, y: cy, r: rad, c, life: 0.75, m: 0.75 });
+    if (s.ultimate) G.shake = Math.max(G.shake || 0, 0.36);
+    let totalDealt = 0;
+    for (const e of E) {
+      if (!e.dead && Math.hypot(e.x - cx, e.y - cy) < rad + e.r) {
+        totalDealt += applyHitExtras(e, A * skillPower * pMult);
+      }
+    }
+    applyLifeStealTotal(totalDealt);
+    return { ok: true, skill: s };
+  }
+
+  // MECHANIC 8: PULL_OR_KNOCKBACK (Black-hole vortex pull IN or shockwave blast OUT + Taunt!)
+  if (mech === 'pull_or_knockback') {
+    const rad = (branch.r || s.aoeRadius || s.r || 180) * (branch.rMult || 1);
+    const isCircle = s.aimType === 'circle';
+    const cx = isCircle ? aim.x : P.x;
+    const cy = isCircle ? aim.y : P.y;
+    const dir = s.pullDir || 'out';
+    FX.push({ k: 'r', x: cx, y: cy, r: rad, c, life: 0.65, m: 0.65 });
+    G.shake = Math.max(G.shake || 0, 0.28);
+    let totalDealt = 0;
+    for (const e of E) {
+      if (e.dead) continue;
+      const dist = Math.hypot(e.x - cx, e.y - cy);
+      const hitLine = s.aimType === 'line'
+        ? (Math.hypot(e.x - P.x, e.y - P.y) < skillRange + e.r && Math.abs(((Math.atan2(e.y - P.y, e.x - P.x) - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI) < 0.42)
+        : (dist < rad + e.r);
+      if (hitLine) {
+        totalDealt += applyHitExtras(e, A * skillPower * pMult);
+        if (dir === 'in' && dist > 18) {
+          const pullStrength = Math.min(dist - 14, 130);
+          const pa = Math.atan2(cy - e.y, cx - e.x);
+          e.x = Math.max(36, Math.min(maxW - 36, e.x + Math.cos(pa) * pullStrength));
+          e.y = Math.max(36, Math.min(maxH - 36, e.y + Math.sin(pa) * pullStrength));
+        } else if (dir === 'out') {
+          const pushDist = s.knockback || 105;
+          const pa = Math.atan2(e.y - cx, e.x - cx);
+          e.x = Math.max(36, Math.min(maxW - 36, e.x + Math.cos(pa) * pushDist));
+          e.y = Math.max(36, Math.min(maxH - 36, e.y + Math.sin(pa) * pushDist));
+        }
+        if (s.tauntRadius > 0) {
+          e.aggro = true;
+          e.tauntTarget = P;
+        }
+      }
+    }
+    applyLifeStealTotal(totalDealt);
+    return { ok: true, skill: s };
+  }
+
+  // MECHANIC 9: LINE_PIERCE (Piercing beam / sword wave / spear thrust hitting ALL enemies in line!)
+  if (mech === 'line_pierce') {
+    const len = Math.max(200, skillRange);
+    const endX = P.x + Math.cos(a) * len;
+    const endY = P.y + Math.sin(a) * len;
+    const halfW = Math.max(32, (s.width || 36) * 0.85);
+    FX.push({ k: 'pierce_beam', x: P.x, y: P.y, x2: endX, y2: endY, w: halfW, c, c2: (sig && sig.coreColor) || '#ffffff', life: 0.36, m: 0.36 });
+    // Also spawn a visual projectile for motion readability
+    G.shoot(P.x + Math.cos(a) * 18, P.y + Math.sin(a) * 18, a, 620, 0, 'p_fx', c, 10, P.lv, 0, {
+      trail: (sig && sig.particleShape) || 'spark',
+      life: Math.min(0.55, len / 620),
+      visualOnly: true,
+    });
+    let totalDealt = 0;
+    for (const e of E) {
+      if (e.dead) continue;
+      const vx = endX - P.x, vy = endY - P.y;
+      const len2 = vx * vx + vy * vy || 1;
+      const tProj = Math.max(0, Math.min(1, ((e.x - P.x) * vx + (e.y - P.y) * vy) / len2));
+      const px = P.x + tProj * vx;
+      const py = P.y + tProj * vy;
+      if (Math.hypot(e.x - px, e.y - py) <= halfW + e.r) {
+        totalDealt += applyHitExtras(e, A * skillPower * pMult);
+      }
+    }
+    applyLifeStealTotal(totalDealt);
+    return { ok: true, skill: s };
+  }
+
+  // MECHANIC 10: SINGLE_BURST (Precision high-impact focused nuke with armor pen & crit bonus!)
+  if (mech === 'single_burst') {
+    const focusRad = Math.max(85, s.aoeRadius || 105);
+    const cx = s.aimType === 'circle' ? aim.x : (P.x + Math.cos(a) * Math.min(skillRange, 180));
+    const cy = s.aimType === 'circle' ? aim.y : (P.y + Math.sin(a) * Math.min(skillRange, 180));
+    FX.push({ k: 'r', x: cx, y: cy, r: focusRad, c, life: 0.55, m: 0.55 });
+    G.shake = Math.max(G.shake || 0, s.ultimate ? 0.38 : 0.24);
+    let primary = null;
+    let bestD = focusRad + 90;
+    for (const e of E) {
+      if (e.dead) continue;
+      const d = Math.hypot(e.x - cx, e.y - cy);
+      if (d < bestD) { bestD = d; primary = e; }
+    }
+    let totalDealt = 0;
+    if (primary) {
+      // Focused primary strike takes 100%, splash nearby enemies take 45%
+      totalDealt += applyHitExtras(primary, A * skillPower * pMult);
+      FX.push({ k: 'chain_arc', x: P.x, y: P.y, x2: primary.x, y2: primary.y, c, c2: '#fff59d', life: 0.3, m: 0.3 });
+      for (const e of E) {
+        if (e === primary || e.dead) continue;
+        if (Math.hypot(e.x - primary.x, e.y - primary.y) < focusRad * 0.85 + e.r) {
+          totalDealt += applyHitExtras(e, A * skillPower * pMult * 0.45);
+        }
+      }
+    }
+    applyLifeStealTotal(totalDealt);
+    return { ok: true, skill: s };
+  }
+
+  // MECHANIC 11 & 12: STACK_DETONATE, CONE_CLEAVE, plus standard AOE / BOLT / FAN (World Manuals compatible!)
+  if (s.t === 'aoe' || branch.asAoe || mech === 'cone_cleave' || (mech === 'stack_detonate' && s.t !== 'bolt' && s.t !== 'fan')) {
     const rad = (branch.r || s.aoeRadius || s.r || 150) * (branch.rMult || 1);
     const isCircle = s.aimType === 'circle' && !branch.asAoe;
     const isCone = s.aimType === 'cone';
@@ -596,58 +985,212 @@ export function castSkill(G, i, aimOverride = null) {
         hit = g < (s.width || 1.35) * 0.65;
       }
       if (hit) {
-        const blockedSect = checkAnySectBarrierBlock(P, e, getAllOpenWorldSects(), G.user?.id || G._guestRtId);
-        if (blockedSect) { emitBarrierBlockedFx(G, e.x, e.y, blockedSect.id); continue; }
-        const { dmg, isCrit } = rollPlayerCrit(P, A * skillPower * pMult);
-        const dealt = G.hurtEnemy(e, dmg, false, isCrit);
-        totalDealt += dealt;
-        applyWorldManualEffect(e, dealt);
-        const slowDur = branch.slow || s.s || 0;
-        if (slowDur) e.slow = Math.max(e.slow || 0, slowDur);
-        if (sp.id === 'lamnganthao' && (i === 0 || i === 3)) {
-          e.rooted = Math.max(e.rooted || 0, slowDur || 3.2);
+        totalDealt += applyHitExtras(e, A * skillPower * pMult);
+        if (sp.id === 'lamnganthao' && (i === 0 || i === 1)) {
+          e.rooted = Math.max(e.rooted || 0, s.s || 3.2);
         }
       }
     }
-    if (branch.lifesteal && totalDealt > 0) {
-      const h = Math.round(totalDealt * branch.lifesteal);
-      P.hp = Math.min(P.mhp, P.hp + h);
-      FX.push({ k: 't', x: P.x, y: P.y - 24, txt: `+${h}`, c: '#69f0ae', life: 0.8, m: 0.8 });
-    }
-    if (branch.selfHealPct) {
-      P.hp = Math.min(P.mhp, P.hp + Math.round(P.mhp * branch.selfHealPct));
+    applyLifeStealTotal(totalDealt);
+    if (branch.selfHealPct || s.selfHealPct) {
+      P.hp = Math.min(P.mhp, P.hp + Math.round(P.mhp * (branch.selfHealPct || s.selfHealPct)));
     }
   } else if (s.t === 'bolt') {
     const cnt = branch.multi || 1;
-    const spd = 480;
+    const spd = 500;
     const life = Math.max(0.5, skillRange / spd);
     for (let k = 0; k < cnt; k++) {
       const off = cnt > 1 ? (k - 0.5) * 0.14 : 0;
-      const { dmg, isCrit } = rollPlayerCrit(P, A * skillPower * pMult);
-      G.shoot(P.x + Math.cos(a) * 18, P.y + Math.sin(a) * 18, a + off, spd, dmg, 'p', '#ff5722', branch.bigBolt ? 16 : 13, P.lv, 0, {
-        trail: 'phoenix',
-        explode: branch.bigBolt ? 96 : 74,
+      const { dmg, isCrit } = rollPlayerCrit(P, A * skillPower * pMult, skillCritBonus);
+      G.shoot(P.x + Math.cos(a) * 18, P.y + Math.sin(a) * 18, a + off, spd, dmg, 'p', c, branch.bigBolt ? 15 : 12, P.lv, s.s || 0, {
+        trail: sp.id === 'hoaphuonghoang' ? 'phoenix' : ((sig && sig.particleShape) || 'spark'),
+        explode: branch.bigBolt ? 96 : 68,
         life,
         isCrit,
+        stackTag: s.stackTag || null,
+        stackApply: s.stackApply || 0,
+        stackDetonate: !!s.stackDetonate,
+        armorBreakDur: s.armorBreakDur || 0,
       });
     }
   } else if (s.t === 'fan') {
-    FX.push({ k: 'phoenix_wings', x: P.x, y: P.y, a, life: 0.65, m: 0.65 });
-    const cnt = branch.fanCount || 6;
-    const spd = i === 3 ? 520 : 450;
+    if (sp.id === 'hoaphuonghoang') FX.push({ k: 'phoenix_wings', x: P.x, y: P.y, a, life: 0.65, m: 0.65 });
+    const cnt = branch.fanCount || s.fanCount || 6;
+    const spd = 480;
     const life = Math.max(0.55, skillRange / spd);
     for (let k = 0; k < cnt; k++) {
-      const spread = i === 3 ? 0.11 : (cnt > 5 ? 0.16 : 0.2);
-      const { dmg, isCrit } = rollPlayerCrit(P, A * skillPower * pMult);
-      G.shoot(P.x + Math.cos(a) * 14, P.y + Math.sin(a) * 14, a + (k - (cnt - 1) / 2) * spread, spd, dmg, 'p', '#ffab40', i === 3 ? 11 : 8, P.lv, branch.slow || 0, {
-        trail: i === 3 ? 'phoenix' : 'feather',
-        explode: i === 3 ? 54 : 36,
+      const spread = cnt > 5 ? 0.15 : 0.2;
+      const { dmg, isCrit } = rollPlayerCrit(P, A * skillPower * pMult, skillCritBonus);
+      G.shoot(P.x + Math.cos(a) * 14, P.y + Math.sin(a) * 14, a + (k - (cnt - 1) / 2) * spread, spd, dmg, 'p', c, 10, P.lv, branch.slow || s.s || 0, {
+        trail: sp.id === 'hoaphuonghoang' ? 'feather' : ((sig && sig.particleShape) || 'spark'),
+        explode: 44,
         life,
         isCrit,
+        stackTag: s.stackTag || null,
+        stackApply: s.stackApply || 0,
+        stackDetonate: !!s.stackDetonate,
+        armorBreakDur: s.armorBreakDur || 0,
       });
     }
   }
   return { ok: true, skill: s };
+}
+
+/**
+ * Ticks persistent combat mechanics every frame:
+ * - Player Shield, Reflect & Party Buff timers
+ * - Ground Zones (DoT + pull + slow + stacks)
+ * - Armed Traps (proximity detonation + root)
+ * - Autonomous Summons (Puppet, Spirit Beast, Buff Pagoda, Ghost Wraith)
+ */
+export function updateCombatEffects(G, dt) {
+  const { P, FX } = G;
+  if (!P) return;
+  const safeDt = Math.min(Math.max(safeNum(dt, 0), 0), 0.1);
+  if (P.shieldTimer > 0) {
+    P.shieldTimer = Math.max(0, P.shieldTimer - safeDt);
+    if (P.shieldTimer <= 0) { P.shieldHp = 0; P.shieldMax = 0; }
+  }
+  if (P.reflectTimer > 0) {
+    P.reflectTimer = Math.max(0, P.reflectTimer - safeDt);
+    if (P.reflectTimer <= 0) P.reflectPct = 0;
+  }
+  if (P.partyBuffTimer > 0) {
+    P.partyBuffTimer = Math.max(0, P.partyBuffTimer - safeDt);
+    if (P.partyBuffTimer <= 0) P.partyBuffPct = 0;
+  }
+  const E = getCombatEnemies(G);
+
+  // 1. Ground Zones (DoT)
+  if (Array.isArray(G.groundZones)) {
+    for (let i = G.groundZones.length - 1; i >= 0; i--) {
+      const z = G.groundZones[i];
+      z.life -= safeDt;
+      z.tickTimer -= safeDt;
+      if (z.tickTimer <= 0) {
+        z.tickTimer = z.tickInterval || 0.55;
+        let tickDealt = 0;
+        for (const e of E) {
+          if (e.dead) continue;
+          const dist = Math.hypot(e.x - z.x, e.y - z.y);
+          if (dist <= z.r + e.r) {
+            tickDealt += G.hurtEnemy(e, z.dmgPerTick, false, false);
+            if (z.slow) e.slow = Math.max(e.slow || 0, Math.min(2.0, z.slow));
+            if (z.stackTag && z.stackApply > 0) {
+              if (!e.skillStacks) e.skillStacks = {};
+              e.skillStacks[z.stackTag] = Math.min(8, (e.skillStacks[z.stackTag] || 0) + z.stackApply);
+            }
+            if (z.pullDir === 'in' && dist > 20) {
+              const pa = Math.atan2(z.y - e.y, z.x - e.x);
+              e.x += Math.cos(pa) * 24;
+              e.y += Math.sin(pa) * 24;
+            }
+          }
+        }
+        if (z.lifesteal > 0 && tickDealt > 0) {
+          P.hp = Math.min(P.mhp, P.hp + Math.max(1, Math.round(tickDealt * z.lifesteal)));
+        }
+      }
+      if (z.life <= 0) G.groundZones.splice(i, 1);
+    }
+  }
+
+  // 2. Armed Traps
+  if (Array.isArray(G.traps)) {
+    for (let i = G.traps.length - 1; i >= 0; i--) {
+      const tr = G.traps[i];
+      tr.life -= safeDt;
+      if (tr.armDelay > 0) { tr.armDelay -= safeDt; continue; }
+      let triggered = false;
+      for (const e of E) {
+        if (!e.dead && Math.hypot(e.x - tr.x, e.y - tr.y) <= tr.triggerR + e.r) {
+          triggered = true;
+          break;
+        }
+      }
+      if (triggered) {
+        FX.push({ k: 'r', x: tr.x, y: tr.y, r: tr.aoeR, c: tr.color, life: 0.55, m: 0.55 });
+        FX.push({ k: 't', x: tr.x, y: tr.y - 26, txt: `💥 Bẫy Kích Hoạt!`, c: tr.color, life: 0.9, m: 0.9 });
+        for (const e of E) {
+          if (!e.dead && Math.hypot(e.x - tr.x, e.y - tr.y) <= tr.aoeR + e.r) {
+            G.hurtEnemy(e, tr.dmg, false, false);
+            if (tr.slow) {
+              e.slow = Math.max(e.slow || 0, tr.slow);
+              e.rooted = Math.max(e.rooted || 0, Math.min(3.0, tr.slow * 0.7));
+            }
+            if (tr.stackTag && tr.stackApply > 0) {
+              if (!e.skillStacks) e.skillStacks = {};
+              e.skillStacks[tr.stackTag] = Math.min(8, (e.skillStacks[tr.stackTag] || 0) + tr.stackApply);
+            }
+          }
+        }
+        G.traps.splice(i, 1);
+        continue;
+      }
+      if (tr.life <= 0) G.traps.splice(i, 1);
+    }
+  }
+
+  // 3. Autonomous Summons (Puppet, Spirit Beast, Buff Pagoda, Ghost Wraith)
+  if (Array.isArray(G.summons)) {
+    for (let i = G.summons.length - 1; i >= 0; i--) {
+      const sm = G.summons[i];
+      sm.life -= safeDt;
+      sm.atkTimer -= safeDt;
+      if (sm.isPagoda) {
+        // Stationary Buff Pagoda: heals player & fires prism bolts at nearby enemies!
+        if (sm.atkTimer <= 0) {
+          sm.atkTimer = 1.25;
+          if (Math.hypot(P.x - sm.x, P.y - sm.y) <= 280) {
+            const h = Math.max(6, Math.round(P.mhp * 0.05));
+            P.hp = Math.min(P.mhp, P.hp + h);
+            FX.push({ k: 't', x: P.x, y: P.y - 26, txt: `+${h}`, c: '#ffd54f', life: 0.65, m: 0.65 });
+          }
+          let nearest = null;
+          let bd = 340;
+          for (const e of E) {
+            if (!e.dead) {
+              const d = Math.hypot(e.x - sm.x, e.y - sm.y);
+              if (d < bd) { bd = d; nearest = e; }
+            }
+          }
+          if (nearest) {
+            FX.push({ k: 'chain_arc', x: sm.x, y: sm.y - 16, x2: nearest.x, y2: nearest.y, c: sm.color, c2: '#ffffff', life: 0.28, m: 0.28 });
+            G.hurtEnemy(nearest, sm.atk, true, false);
+          }
+        }
+      } else {
+        // Mobile combat summon: chases nearest enemy or orbits player
+        let target = null;
+        let bd = 460;
+        for (const e of E) {
+          if (!e.dead) {
+            const d = Math.hypot(e.x - sm.x, e.y - sm.y);
+            if (d < bd) { bd = d; target = e; }
+          }
+        }
+        if (target) {
+          const dist = Math.hypot(target.x - sm.x, target.y - sm.y);
+          if (dist > 44) {
+            const spd = 215;
+            sm.x += ((target.x - sm.x) / dist) * spd * safeDt;
+            sm.y += ((target.y - sm.y) / dist) * spd * safeDt;
+          } else if (sm.atkTimer <= 0) {
+            sm.atkTimer = 0.85;
+            FX.push({ k: 'r', x: target.x, y: target.y, r: 44, c: sm.color, life: 0.3, m: 0.3 });
+            G.hurtEnemy(target, sm.atk, true, false);
+          }
+        } else {
+          const dp = Math.hypot(P.x - sm.x, P.y - sm.y);
+          if (dp > 90) {
+            sm.x += ((P.x - sm.x) / dp) * 185 * safeDt;
+            sm.y += ((P.y - sm.y) / dp) * 185 * safeDt;
+          }
+        }
+      }
+      if (sm.life <= 0) G.summons.splice(i, 1);
+    }
+  }
 }
 
 export function playerDash(G) {

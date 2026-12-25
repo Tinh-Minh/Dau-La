@@ -82,6 +82,41 @@ export function drawFX(ctx, FX, cam, VW, VH, zoom = 1) {
       ctx.beginPath();
       ctx.arc(f.x, f.y, f.r * (0.45 + prog * 0.65), 0, Math.PI * 2);
       ctx.stroke();
+    } else if (f.k === 'chain_arc') {
+      const x1 = f.x, y1 = f.y, x2 = f.x2 ?? f.x, y2 = f.y2 ?? f.y;
+      const segs = 6;
+      ctx.strokeStyle = f.c || '#b388ff';
+      ctx.shadowColor = f.c || '#b388ff';
+      ctx.shadowBlur = 16;
+      ctx.lineWidth = 4.2 * a;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      for (let s = 1; s < segs; s++) {
+        const t = s / segs;
+        const jx = (Math.sin(t * 17 + prog * 28) * 14);
+        const jy = (Math.cos(t * 23 + prog * 31) * 14);
+        ctx.lineTo(x1 + (x2 - x1) * t + jx, y1 + (y2 - y1) * t + jy);
+      }
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+      ctx.strokeStyle = f.c2 || '#ffffff';
+      ctx.lineWidth = 1.8 * a;
+      ctx.stroke();
+    } else if (f.k === 'pierce_beam') {
+      const x1 = f.x, y1 = f.y, x2 = f.x2 ?? f.x, y2 = f.y2 ?? f.y;
+      ctx.strokeStyle = f.c || '#80deea';
+      ctx.shadowColor = f.c || '#80deea';
+      ctx.shadowBlur = 18;
+      ctx.lineCap = 'round';
+      ctx.lineWidth = Math.max(5, (f.w || 28) * 0.48 * a);
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+      ctx.strokeStyle = f.c2 || '#ffffff';
+      ctx.lineWidth = Math.max(2, (f.w || 28) * 0.18 * a);
+      ctx.stroke();
     } else if (f.k === 'wind_ring') {
       ctx.save();
       ctx.translate(f.x, f.y);
