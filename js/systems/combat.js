@@ -323,7 +323,7 @@ export function playerAttack(G, aimOverride = null) {
     const g = Math.abs(((Math.atan2(e.y - P.y, e.x - P.x) - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
     const arc = prof.arc || 1.2;
     if (dist < reach + e.r && g < arc) {
-      const blockedSect = checkAnySectBarrierBlock(P, e, getAllOpenWorldSects());
+      const blockedSect = checkAnySectBarrierBlock(P, e, getAllOpenWorldSects(), G.user?.id || G._guestRtId);
       if (blockedSect) { emitBarrierBlockedFx(G, e.x, e.y, blockedSect.id); continue; }
       const { dmg, isCrit } = rollPlayerCrit(P, rawA);
       G.hurtEnemy(e, dmg, false, isCrit);
@@ -496,7 +496,7 @@ export function castSkill(G, i, aimOverride = null) {
       const px = startX + tProj * vx;
       const py = startY + tProj * vy;
       if (Math.hypot(e.x - px, e.y - py) < (s.width || 48) + e.r) {
-        const blockedSect = checkAnySectBarrierBlock({ x: startX, y: startY }, e, getAllOpenWorldSects());
+        const blockedSect = checkAnySectBarrierBlock({ x: startX, y: startY }, e, getAllOpenWorldSects(), G.user?.id || G._guestRtId);
         if (blockedSect) { emitBarrierBlockedFx(G, e.x, e.y, blockedSect.id); continue; }
         const { dmg, isCrit } = rollPlayerCrit(P, A * skillPower * pMult);
         G.hurtEnemy(e, dmg, false, isCrit);
@@ -594,7 +594,7 @@ export function castSkill(G, i, aimOverride = null) {
         hit = g < (s.width || 1.35) * 0.65;
       }
       if (hit) {
-        const blockedSect = checkAnySectBarrierBlock(P, e, getAllOpenWorldSects());
+        const blockedSect = checkAnySectBarrierBlock(P, e, getAllOpenWorldSects(), G.user?.id || G._guestRtId);
         if (blockedSect) { emitBarrierBlockedFx(G, e.x, e.y, blockedSect.id); continue; }
         const { dmg, isCrit } = rollPlayerCrit(P, A * skillPower * pMult);
         const dealt = G.hurtEnemy(e, dmg, false, isCrit);

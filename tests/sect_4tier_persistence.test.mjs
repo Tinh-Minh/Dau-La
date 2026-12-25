@@ -257,17 +257,20 @@ await test('5. Grand 4-Tier Geometry (2800x2800) & Strict Role-Based Access + Si
   gEld.P.y = z.yWall34 - 10;
   assert.equal(enforceOpenWorldSectBarrier(gEld, z.bounds.cx, z.yWall34 + 20), true, 'Elder blocked at Tier 4 when assembly closed');
 
-  // Leader opens Assembly -> Disciple & Elder CAN ascend to Tier 3 & Tier 4!
+  // Leader opens Assembly -> Disciple CAN ascend to Tier 3; Tier 4 Master Gate remains locked for non-owners until inner_gate_hp <= 0!
   const asmRes = await toggleSectAssembly(gLeader, sect.id, true);
   assert.equal(asmRes.ok, true);
   assert.equal(canUserAccessSectTier(asmRes.sect, 'usr_disciple', 3).allowed, true);
-  assert.equal(canUserAccessSectTier(asmRes.sect, 'usr_elder', 4).allowed, true);
+  assert.equal(canUserAccessSectTier(asmRes.sect, 'usr_elder', 4).allowed, false, 'Tier 4 Master Gate stays locked for non-owner while inner_gate_hp > 0');
+  assert.equal(canUserAccessSectTier(asmRes.sect, 'usr_leader', 4).allowed, true, 'Owner always accesses Tier 4 freely');
 
-  // Close assembly & breach Main Gate (Siege Mode) -> internal Tier 2->3->4 gates unlock for attackers!
+  // Close assembly & breach Main Gate + Tier 4 Inner Gate -> Tier 3 & Tier 4 unlock for attackers!
   await toggleSectAssembly(gLeader, sect.id, false);
   asmRes.sect.gate_hp = 0;
   assert.equal(canUserAccessSectTier(asmRes.sect, 'usr_enemy', 3).allowed, true);
-  assert.equal(canUserAccessSectTier(asmRes.sect, 'usr_enemy', 4).allowed, true);
+  assert.equal(canUserAccessSectTier(asmRes.sect, 'usr_enemy', 4).allowed, false, 'Breaking outer gate alone must NOT unlock Tier 4 Master Gate');
+  asmRes.sect.inner_gate_hp = 0;
+  assert.equal(canUserAccessSectTier(asmRes.sect, 'usr_enemy', 4).allowed, true, 'Breaking Tier 4 Inner Gate unlocks Tier 4 Flag Circle');
 });
 
 console.log(`\n🎉 ALL ${passed} 4-TIER SECT & ANTI-VANISH PERSISTENCE TESTS PASSED!`);

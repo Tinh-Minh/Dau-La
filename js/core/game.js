@@ -97,7 +97,7 @@ import {
   updateLocomotionParticles,
 } from '../systems/locomotion8Dir.js';
 import { updateBiomeWeather } from '../systems/biomeWeather.js';
-import { updateOpenWorldSects, enforceOpenWorldSectBarrier, tryInteractOpenWorldSect, hydratePlayerSectFromSave, getAllOpenWorldSects } from '../systems/openWorldSect.js';
+import { updateOpenWorldSects, enforceOpenWorldSectBarrier, tryInteractOpenWorldSect, hydratePlayerSectFromSave, getAllOpenWorldSects, flushOfflineSectDefenseReports, resetDeliveredSectDefenseLogs, refreshOpenWorldSects } from '../systems/openWorldSect.js';
 import { interceptProjectileBySectBarriers } from '../systems/sectLivingAI.js';
 import {
   claimCloudSessionForUser,
@@ -669,8 +669,10 @@ function startNewGame(soulIdx, gender, charName, targetSlot = null) {
   spawnInitialWorld();
   resetPublicChatSession();
   resetDungeonBannerSession();
+  resetDeliveredSectDefenseLogs();
   initLoginDungeonSystemNotices(G).catch(() => {});
   privateChatService.hydrateOnLogin(G).catch(() => {});
+  refreshOpenWorldSects(G, true).catch(() => {});
   ov.hidden = true;
   ov.classList.remove('bag-mode', 'xianxia-modal');
   G.startDialog([
@@ -783,8 +785,15 @@ function applyLoadedSaveData(data, forcedSlot = null) {
   spawnInitialWorld();
   resetPublicChatSession();
   resetDungeonBannerSession();
+  resetDeliveredSectDefenseLogs();
   initLoginDungeonSystemNotices(G).catch(() => {});
   privateChatService.hydrateOnLogin(G).catch(() => {});
+  if (Array.isArray(data?.pendingSectDefenseLogs) && data.pendingSectDefenseLogs.length > 0) {
+    flushOfflineSectDefenseReports(G, data.pendingSectDefenseLogs);
+  }
+  refreshOpenWorldSects(G, true).then(() => {
+    flushOfflineSectDefenseReports(G);
+  }).catch(() => {});
   G.syncCompanions();
   syncCompanionCommandBarUI(G);
   syncQuickUseBar(G, true);

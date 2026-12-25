@@ -134,21 +134,37 @@ function segmentsIntersect(ax, ay, bx, by, cx, cy, dx, dy) {
 /**
  * HARD LAW:
  * Returns true if an attack originating at `attackerPos` targeting `targetPos`
- * is blocked by `sect`'s Hộ Sơn Trận / Outer Stone Walls!
+ * is blocked by `sect`'s Hộ Sơn Trận / Outer Stone Walls OR Locked Tier-4 Master Gate!
  *  - While `gate_hp > 0`: ANY attack from OUTSIDE into INSIDE is 100% blocked!
  *  - Even if `gate_hp <= 0`: ANY shot crossing intact North/East/West/South walls
  *    (outside the South Main Gate opening) is still 100% blocked!
+ *  - TIER 4 MASTER GATE LAW: While `inner_gate_hp > 0`, ANY ranged/AoE/targeted
+ *    attack crossing from Tier 1/2/3 (`y >= yWall34`) into Tier 4 (`y < yWall34`)
+ *    by anyone other than the Sect Creator (`leader_user_id`) is 100% blocked!
  */
-export function isBlockedBySectBarrier(attackerPos, targetPos, sect) {
+export function isBlockedBySectBarrier(attackerPos, targetPos, sect, attackerUserId = null) {
   if (!attackerPos || !targetPos || !sect) return false;
   const ax = sNum(attackerPos.x, 0);
   const ay = sNum(attackerPos.y, 0);
   const tx = sNum(targetPos.x, 0);
   const ty = sNum(targetPos.y, 0);
 
+  const b = getBoundsRaw(sect);
   const attInside = isPointInsideSectCompound(sect, ax, ay, 8);
   const tgtInside = isPointInsideSectCompound(sect, tx, ty, 8);
-  if (attInside && tgtInside) return false;
+
+  // Tier 4 Master Gate ranged-attack hard block (even when both attacker & target are inside compound!)
+  if (attInside && tgtInside) {
+    const innerHp = sect.inner_gate_hp != null ? sNum(sect.inner_gate_hp, 15000) : 15000;
+    if (innerHp > 0) {
+      const yWall34 = Math.round(b.cy - b.halfH * 0.64);
+      const isLeader = attackerUserId != null && String(attackerUserId).trim().toLowerCase() === String(sect.leader_user_id || '').trim().toLowerCase();
+      if (!isLeader && ay >= yWall34 && ty < yWall34) {
+        return true;
+      }
+    }
+    return false;
+  }
   if (!attInside && !tgtInside) return false;
 
   // Outside -> Inside (or Inside -> Outside across closed barrier)
@@ -158,7 +174,6 @@ export function isBlockedBySectBarrier(attackerPos, targetPos, sect) {
   }
 
   // Even if gate is broken, intact wall segments still block diagonal/wall-piercing attacks!
-  const b = getBoundsRaw(sect);
   const wallSegs = [
     [b.left, b.top, b.right, b.top],                                 // North wall
     [b.left, b.top, b.left, b.bottom],                               // West wall
@@ -175,10 +190,10 @@ export function isBlockedBySectBarrier(attackerPos, targetPos, sect) {
   return false;
 }
 
-export function checkAnySectBarrierBlock(attackerPos, targetPos, sectsList) {
+export function checkAnySectBarrierBlock(attackerPos, targetPos, sectsList, attackerUserId = null) {
   if (!Array.isArray(sectsList) || sectsList.length === 0) return null;
   for (const sect of sectsList) {
-    if (isBlockedBySectBarrier(attackerPos, targetPos, sect)) {
+    if (isBlockedBySectBarrier(attackerPos, targetPos, sect, attackerUserId)) {
       return sect;
     }
   }
@@ -204,10 +219,12 @@ export function interceptProjectileBySectBarriers(G, proj, prevX, prevY, sectsLi
   if (!proj || !Array.isArray(sectsList) || sectsList.length === 0) return false;
   const originX = proj.originX != null ? proj.originX : prevX;
   const originY = proj.originY != null ? proj.originY : prevY;
+  const shooterId = proj.from === 'p' ? (G?.user?.id || G?._guestRtId || null) : null;
   const blockedSect = checkAnySectBarrierBlock(
     { x: originX, y: originY },
     { x: proj.x, y: proj.y },
     sectsList,
+    shooterId,
   );
   if (blockedSect) {
     proj.life = 0;
@@ -555,17 +572,33 @@ export function updateSectLivingAI(G, dt, sectsList, isMemberFn) {
       sect.gate_hp = Math.min(sect.gate_max_hp, sect.gate_hp + Math.round(buffs.gateRegenPerSec * safeDt));
     }
 
-    // Check active threats (non-member player or remote enemy inside compound or attacking gate)
+    // Check active threats (non-member player attacking gate, breaching closed sect,
+    // attacking Tier 4 Inner Gate, or entering Flag Circle — runs 24/24 even when Leader is OFFLINE!)
     let activeThreat = null;
-    const playerIsMember = isMemberFn ? isMemberFn(sect, G.user?.id || G._guestRtId) : false;
+    const selfUid = G.user?.id || G._guestRtId;
+    const playerIsMember = isMemberFn ? isMemberFn(sect, selfUid) : false;
+    const gatePolicy = sect.gate_policy === 'closed' ? 'closed' : 'open';
+    const recentlyAttackedMs = sect.last_attacked_at ? new Date(sect.last_attacked_at).getTime() : 0;
+    const isUnderRecentAttack = Number.isFinite(recentlyAttackedMs) && (nowMs - recentlyAttackedMs) < SECT_ALARM_TIMEOUT_MS;
+    const flagY = Math.round(b.top + (yWall34 - b.top) * 0.72);
+    const flagRad = sNum(sect.flag_circle_radius, 130);
+
     if (!playerIsMember && (G.P.hp || 0) > 0) {
       const distGate = Math.hypot(G.P.x - gatePos.x, G.P.y - gatePos.y);
       const inside = isPointInsideSectCompound(sect, G.P.x, G.P.y, 6);
-      if (inside || (alarm.active && distGate <= SECT_DEFENSE_LEASH_RADIUS)) {
-        activeThreat = { id: G.user?.id || 'player', x: G.P.x, y: G.P.y, isLocalPlayer: true };
-        if (inside && !alarm.active) {
+      const inFlagCircle = Math.hypot(G.P.x - b.cx, G.P.y - flagY) <= flagRad + 20;
+      // When gate_policy === 'open' & NOT under attack, peaceful visitors in Tier 1-3 are welcomed!
+      // Alarm triggers immediately if:
+      //  (a) sect is under attack / alarm active, OR
+      //  (b) sect is closed & outsider is inside, OR
+      //  (c) outsider enters Tier 4 / Flag Circle!
+      const hostileIntrusion = inFlagCircle
+        || (inside && (gatePolicy === 'closed' || alarm.active || isUnderRecentAttack || sect.status === 'under_siege' || G.P.y < yWall34));
+      if (hostileIntrusion || (alarm.active && distGate <= SECT_DEFENSE_LEASH_RADIUS)) {
+        activeThreat = { id: selfUid || 'player', x: G.P.x, y: G.P.y, isLocalPlayer: true };
+        if (!alarm.active) {
           triggerSectDefenseAlarm(G, sect, activeThreat);
-        } else if (alarm.active) {
+        } else {
           alarm.lastThreatAt = nowMs;
           alarm.attackerX = G.P.x;
           alarm.attackerY = G.P.y;
@@ -634,17 +667,19 @@ export function updateSectLivingAI(G, dt, sectsList, isMemberFn) {
           continue;
         }
 
-        // DEFENDING STATE: Rush to Gate & counter-attack with founderClassId skills (650px leash!)
+        // DEFENDING STATE: Rush to Gate / Intruder & counter-attack with founderClassId skills!
+        // Inside compound (Tier 1..4 & Flag Circle): defenders pursue freely anywhere inside compound.
+        // Outside Main Gate: enforce 650px leash from Main Gate (anti-kite!).
         npc.state = 'defending';
         npc.immuneToDamage = false;
         const tgtX = activeThreat ? activeThreat.x : alarm.attackerX;
         const tgtY = activeThreat ? activeThreat.y : alarm.attackerY;
+        const tgtInside = isPointInsideSectCompound(sect, tgtX, tgtY, 0);
 
-        // Enforce 650px leash from Main Gate (anti-kite!)
         const distTgtFromGate = Math.hypot(tgtX - gatePos.x, tgtY - gatePos.y);
         let goalX = tgtX;
         let goalY = tgtY;
-        if (distTgtFromGate > SECT_DEFENSE_LEASH_RADIUS) {
+        if (!tgtInside && distTgtFromGate > SECT_DEFENSE_LEASH_RADIUS) {
           const ratio = (SECT_DEFENSE_LEASH_RADIUS - 30) / distTgtFromGate;
           goalX = gatePos.x + (tgtX - gatePos.x) * ratio;
           goalY = gatePos.y + (tgtY - gatePos.y) * ratio;

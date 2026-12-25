@@ -42,6 +42,7 @@ import { syncKnownServerRevision } from '../core/smartSaveManager.js';
 import { assets } from '../core/assetLoader.js';
 import { audio } from '../core/audio.js';
 import { openPage, closeAllPages, showToast, isMobilePopupViewport } from '../core/uiManager.js';
+import { pushLocalSystemMessage } from '../services/chatService.js';
 import { escapeHtml, sanitizeEntityName } from '../core/sanitize.js';
 import { ensureSectIdentityAndDisciples, purgeAllSectDisciplesOnSectLost } from './discipleMastery.js';
 import {
@@ -87,8 +88,11 @@ export const SECT_DEFAULT_RADIUS = 1400;        // Grand 4-Tier Compound half-ex
 export const SECT_COMPOUND_BASE_W = 2800;       // 2800px wide (grows +100px per Sect Level)
 export const SECT_COMPOUND_BASE_H = 2800;       // 2800px tall (grows +100px per Sect Level)
 export const SECT_MIN_CLEARANCE = 300;
-export const SECT_CAPTURE_DURATION_SEC = 300;   // Exact 5 minutes (300s)
-export const SECT_CAPTURE_CIRCLE_RADIUS = 120;
+export const SECT_CAPTURE_DURATION_SEC = 300;   // Exact 5 minutes (300s) legacy capture
+export const SECT_CAPTURE_CIRCLE_RADIUS = 130;  // Authoritative Flag Circle radius (default 130px)
+export const SECT_FLAG_CIRCLE_DURATION_SEC = 20; // Continuous standing in Flag Circle (5%/sec => 100% in 20s)
+export const SECT_FLAG_DECAY_GRACE_SEC = 5;     // >= 5s outside circle decays progress back to 0%
+export const SECT_INNER_GATE_DEFAULT_HP = 15000;
 export const SECT_GATE_HALF_WIDTH = 105;        // Grand triple-arch gate opening
 export const SECT_STAIRS_HALF_WIDTH = 115;      // Wide grand stone stairs between tiers
 export const SECT_WALL_THICKNESS = 32;
@@ -126,7 +130,9 @@ let _fetchInFlight = false;
 let _lastBarrierToastAt = 0;
 let _lastAlertBroadcastAt = 0;
 let _captureActionLockUntil = 0;
+let _flagTickLockUntil = 0;
 let _decisionModalOpenForId = null;
+const _deliveredDefenseLogKeys = new Set();
 
 export function setOpenWorldSectTransport(transport) {
   _transport = transport || null;
@@ -167,6 +173,16 @@ export function normalizeSectRow(row) {
     wall_level: Math.max(1, Math.min(5, Number(row.wall_level) || 1)),
     gate_hp: Math.max(0, Number(row.gate_hp ?? 5000)),
     gate_max_hp: Math.max(1000, Number(row.gate_max_hp ?? 5000)),
+    gate_policy: row.gate_policy === 'closed' ? 'closed' : 'open',
+    inner_gate_hp: row.inner_gate_hp != null ? Math.max(0, Number(row.inner_gate_hp)) : SECT_INNER_GATE_DEFAULT_HP,
+    inner_gate_max_hp: row.inner_gate_max_hp != null ? Math.max(5000, Number(row.inner_gate_max_hp)) : SECT_INNER_GATE_DEFAULT_HP,
+    flag_circle_radius: row.flag_circle_radius != null ? Math.max(80, Math.min(240, Number(row.flag_circle_radius))) : SECT_CAPTURE_CIRCLE_RADIUS,
+    flag_capture_progress: row.flag_capture_progress != null ? Math.max(0, Math.min(100, Number(row.flag_capture_progress))) : 0,
+    flag_capturing_user_id: row.flag_capturing_user_id ? String(row.flag_capturing_user_id).trim() : null,
+    flag_capturing_name: row.flag_capturing_name ? String(row.flag_capturing_name) : null,
+    flag_last_tick_at: row.flag_last_tick_at || null,
+    flag_alive: row.flag_alive === false ? false : true,
+    defense_logs: Array.isArray(row.defense_logs) ? row.defense_logs.slice(0, 20) : [],
     buildings: (row.buildings && typeof row.buildings === 'object')
       ? { main_hall: 1, disciple_dorm: 1, elder_pavilion: 1, library_pavilion: 1, ...row.buildings }
       : { main_hall: 1, disciple_dorm: 1, elder_pavilion: 1, library_pavilion: 1, watchtower: 1 },
@@ -347,6 +363,16 @@ export function getSectGateCoords(sect) {
   };
 }
 
+export function getSectInnerGateCoords(sect) {
+  const z = getSectTierZones(sect);
+  return {
+    x: z.bounds.cx,
+    y: z.yWall34,
+    halfW: SECT_STAIRS_HALF_WIDTH,
+    stepHeight: SECT_TIER_ELEVATIONS[4].stepHeight,
+  };
+}
+
 /**
  * Computes exact 2.5D elevation (`0..4`, smoothly interpolated on staircases!),
  * cumulative terrace height (`0..280px`), and visual climb lift for any (x, y) point.
@@ -447,36 +473,57 @@ export function isInsideHostileSiegeTerritory(G, x, y, nowMs = getSyncedWorldNow
 
 /**
  * Pure role-based Tier access check (used by barrier enforcement & unit tests).
- *   - Peace mode (gate_hp > 0):
- *     * leader: Tiers 1, 2, 3, 4
- *     * elder: Tiers 1, 2, 3 (and Tier 4 ONLY when assembly_open === true)
- *     * inner_disciple / outer_disciple: Tiers 1, 2 (Tier 3 & 4 ONLY when assembly_open === true)
- *     * outsider: BLOCKED from all tiers while Main Gate is intact
- *   - Siege mode (gate_hp <= 0):
- *     * All internal gates open for 4-Tier siege assault (Tier 1 -> 2 -> 3 -> 4)!
+ *   - HARD LAW TIER 4 (Cửa Tầng Môn Chủ — ALWAYS LOCKED):
+ *     * ONLY Sect Creator (`leader`) may freely pass while `inner_gate_hp > 0`!
+ *     * EVERYONE ELSE (outsiders, visitors even when gate_policy='open', members) is 100% BLOCKED
+ *       until `inner_gate_hp <= 0`!
+ *   - MAIN GATE (Tầng 1..3):
+ *     * `gate_policy === 'open'`: visitors/outsiders walk freely into Tiers 1, 2, 3!
+ *     * `gate_policy === 'closed'`: ONLY members/leader may pass; outsiders BLOCKED until `gate_hp <= 0`!
+ *     * Internal Tier 2->3 for members: leader & elder allowed; disciples require `assembly_open` or `gate_hp <= 0`.
  */
 export function canUserAccessSectTier(sect, userId, tierNum) {
   if (!sect) return { allowed: true };
   const role = getMemberRole(sect, userId);
   if (role === 'leader') return { allowed: true, role };
-  // Under active siege (Main Gate breached), internal tier gates unlock for combat!
-  if (sect.gate_hp <= 0) return { allowed: true, role, siegeUnlocked: true };
-  if (role === 'outsider') {
+
+  // TIER 4 HARD LOCK: Strictly ONLY owner (`leader`) may enter Tier 4 unless inner_gate_hp <= 0!
+  if (tierNum >= 4) {
+    const innerHp = sect.inner_gate_hp != null ? Number(sect.inner_gate_hp) : SECT_INNER_GATE_DEFAULT_HP;
+    if (innerHp <= 0) {
+      return { allowed: true, role, innerGateBreached: true };
+    }
     return {
       allowed: false,
       role,
-      reason: `🚪 Cổng Chính [${sect.sect_name}] đang đóng kín — chỉ thành viên mới được tiến vào khi hòa bình!`,
+      code: 'INNER_GATE_LOCKED',
+      reason: `🔒 Cửa Tầng Môn Chủ (Tầng 4) luôn khóa cứng (HP: ${innerHp}/${sect.inner_gate_max_hp || SECT_INNER_GATE_DEFAULT_HP}) — chỉ Tông Chủ được qua lại hoặc phải phá vỡ cửa!`,
     };
   }
+
+  const gatePolicy = sect.gate_policy === 'closed' ? 'closed' : 'open';
+  // Under active siege (Main Gate breached), Tiers 1..3 unlock for combat!
+  if (sect.gate_hp <= 0) return { allowed: true, role, siegeUnlocked: true };
+
+  if (role === 'outsider') {
+    if (gatePolicy === 'open') {
+      return { allowed: true, role, visitorOpen: true };
+    }
+    return {
+      allowed: false,
+      role,
+      code: 'SECT_CLOSED',
+      reason: `🛡️ Sơn Môn [${sect.sect_name}] đang Đóng Cửa — không thể đi hay bay vào! (HP Cổng: ${sect.gate_hp}/${sect.gate_max_hp})`,
+    };
+  }
+
   if (tierNum <= 2) return { allowed: true, role };
   if (sect.assembly_open) return { allowed: true, role, assemblyOpen: true };
   if (tierNum === 3 && role === 'elder') return { allowed: true, role };
   return {
     allowed: false,
     role,
-    reason: tierNum === 4
-      ? '🏯 Khu vực Đại Điện Chưởng Môn — Chỉ Tông Chủ hoặc khi có lệnh Triệu Tập Nghị Sự mới được tiến vào!'
-      : '🛡️ Khu vực Trưởng Lão / Đại Điện Chưởng Môn — Chỉ Sư Phụ hoặc khi có lệnh triệu tập của Tông Chủ mới được tiến vào!',
+    reason: '🛡️ Khu vực Trưởng Lão Viện — Chỉ Sư Phụ hoặc khi có lệnh triệu tập của Tông Chủ mới được tiến vào!',
   };
 }
 
@@ -594,45 +641,63 @@ export function enforceOpenWorldSectBarrier(G, prevX, prevY, entity = null) {
     const wasInside = prevX >= b.left && prevX <= b.right && prevY >= b.top && prevY <= b.bottom;
     const nowInside = P.x >= b.left && P.x <= b.right && P.y >= b.top && P.y <= b.bottom;
     const member = isSectMember(sect, selfId);
+    const isLeader = normUid(sect.leader_user_id) === normUid(selfId);
+    const gatePolicy = sect.gate_policy === 'closed' ? 'closed' : 'open';
+    const isPlayerFlying = Boolean(
+      P.khinhCongActive
+      || P.flyingMountActive
+      || (P.activeMountId && (P.ridingMount || P.mounted) && (G?._isFlyingMount || P._isFlyingMount))
+      || (P.mounted && P.isFlyingMount)
+    );
+    const innerGateHp = sect.inner_gate_hp != null ? Number(sect.inner_gate_hp) : SECT_INNER_GATE_DEFAULT_HP;
 
-    // --- A. OUTER 4-SIDE PERIMETER WALL (Entry/Exit ONLY via South Main Gate!) ---
+    // --- A. OUTER 4-SIDE PERIMETER WALL & CLOSED ENERGY DOME ---
+    // Entry/Exit ONLY via South Main Gate!
+    // When gate_policy === 'closed' & gate_hp > 0:
+    //   - ONLY sect members/leader can pass Main Gate (walk or fly).
+    //   - Outsiders CANNOT walk in/out AND CANNOT fly in/out (Khinh Công / Flying Mounts) anywhere!
+    // When gate_policy === 'open':
+    //   - Anyone can walk in/out via South Main Gate into Tiers 1-3 (outer perimeter walls still solid).
     if (wasInside !== nowInside) {
-      // Check if crossing cleanly through the South Main Gate opening
       const crossingSouthEdge = (wasInside && P.y > b.bottom && prevY <= b.bottom + 20) ||
                                 (!wasInside && prevY >= b.bottom - 20 && P.y <= b.bottom);
       const alignedWithGate = Math.abs(P.x - b.cx) <= SECT_GATE_HALF_WIDTH && Math.abs(prevX - b.cx) <= SECT_GATE_HALF_WIDTH + 30;
 
       if (crossingSouthEdge && alignedWithGate) {
-        const gateOpenForOutsider = sect.gate_hp <= 0 || (wasInside && P.y > prevY);
-        if (member || gateOpenForOutsider) {
+        const gateBroken = sect.gate_hp <= 0;
+        const allowedThroughGate = member || gateBroken || gatePolicy === 'open';
+        if (allowedThroughGate) {
           // Authorized passage through South Main Gate!
         } else {
-          P.y = b.bottom + pad + 6;
+          // Blocked at CLOSED Main Gate (both entering AND exiting when gate_policy === 'closed'!)
+          P.y = wasInside ? (b.bottom - pad - 6) : (b.bottom + pad + 6);
           blocked = true;
+          if (Array.isArray(G.FX)) {
+            G.FX.push({ k: 'r', x: P.x, y: b.bottom, r: 46, c: '#38bdf8', life: 0.35, m: 0.35 });
+          }
           if (now - _lastBarrierToastAt > 2400) {
             _lastBarrierToastAt = now;
+            audio.playUI?.();
+            const dirTxt = wasInside ? 'đi hay bay ra' : 'đi hay bay vào';
             const shieldMsg = isSectShieldActive(sect)
-              ? ' (đang có Khiên Bảo Hộ 15 phút)'
-              : ` (HP Cổng: ${sect.gate_hp}/${sect.gate_max_hp} — đánh phá Cổng Chính để công thành!)`;
-            G.say?.(`🚪 Cổng Sơn Môn [${sect.sect_name}] đang đóng kín${shieldMsg}`, 3.2);
+              ? ' (Khiên Bảo Hộ 15 phút)'
+              : ` (HP Cổng: ${sect.gate_hp}/${sect.gate_max_hp})`;
+            G.say?.(`🛡️ Sơn Môn [${sect.sect_name}] đang Đóng Cửa — không thể ${dirTxt}!${shieldMsg}`, 3.4);
           }
           continue;
         }
       } else {
-        // Attempted to walk, dash, or FLY over North / East / West / non-gate South walls!
+        // Attempted to walk, dash, Khinh Công, or Fly over North / East / West / non-gate South walls!
         if (!wasInside) {
-          // Push strictly back outside the crossed wall edge
           if (prevY < b.top) P.y = b.top - pad - 6;
           else if (prevY > b.bottom) P.y = b.bottom + pad + 6;
           if (prevX < b.left) P.x = b.left - pad - 6;
           else if (prevX > b.right) P.x = b.right + pad + 6;
-          // Ensure strictly outside radial boundary too if near corner
           if (P.x >= b.left && P.x <= b.right && P.y >= b.top && P.y <= b.bottom) {
             P.x = prevX;
             P.y = prevY;
           }
         } else {
-          // Clamp strictly back inside perimeter wall
           P.x = Math.max(b.left + pad, Math.min(b.right - pad, P.x));
           P.y = Math.max(b.top + pad, Math.min(b.bottom - pad, P.y));
         }
@@ -643,22 +708,38 @@ export function enforceOpenWorldSectBarrier(G, prevX, prevY, entity = null) {
         if (now - _lastBarrierToastAt > 2400) {
           _lastBarrierToastAt = now;
           audio.playUI?.();
-          G.say?.('🛡️ Địa phận Sơn Môn có Hộ Sơn Trận bảo vệ — chỉ có thể tiến vào từ Cổng Sơn Môn phía Nam!', 3.2);
+          G.say?.(
+            gatePolicy === 'closed' && !member
+              ? '🛡️ Sơn Môn đang Đóng Cửa — không thể đi hay bay vào!'
+              : '🛡️ Địa phận Sơn Môn có Hộ Sơn Trận bảo vệ — chỉ có thể tiến vào từ Cổng Sơn Môn phía Nam!',
+            3.2,
+          );
         }
         continue;
       }
     }
 
+    // --- A2. HARD ANTI-BYPASS GUARD FOR TIER 4 MASTER GATE (Even if teleported/glitched above yWall34!) ---
+    if (nowInside && !isLeader && innerGateHp > 0 && P.y < z.yWall34) {
+      P.y = z.yWall34 + SECT_TIER_ELEVATIONS[4].stepHeight + 10;
+      blocked = true;
+      if (Array.isArray(G.FX)) {
+        G.FX.push({ k: 'r', x: P.x, y: z.yWall34, r: 52, c: '#fbbf24', life: 0.4, m: 0.4 });
+      }
+      if (now - _lastBarrierToastAt > 2400) {
+        _lastBarrierToastAt = now;
+        audio.playUI?.();
+        G.say?.(`🔒 Cửa Tầng Môn Chủ (Tầng 4) khóa cứng (HP: ${innerGateHp}/${sect.inner_gate_max_hp}) — không thể đi hay bay vượt qua!`, 3.6);
+      }
+      continue;
+    }
+
     // --- B. ALL 3 INTERNAL CONCRETE/STONE RETAINING WALLS (T1<->T2, T2<->T3, T3<->T4) ---
-    // Walking / ground mounts CANNOT clip through vertical terrace retaining walls;
-    // MUST climb via the central stone staircase (or fly over with Khinh Công / Flying Mount when authorized)!
     if (nowInside && wasInside) {
-      const isPlayerFlying = Boolean(P.khinhCongActive || (P.activeMountId && P.ridingMount && G?._isFlyingMount));
       const checkInternalDivider = (wallY, stepH, upperTierNum, requiresRoleAuth) => {
         const wallBottom = wallY + stepH;
         const onStairs = Math.abs(P.x - b.cx) <= SECT_STAIRS_HALF_WIDTH;
 
-        // Crossing across the solid retaining wall band [wallY .. wallBottom]
         const wasBelow = prevY >= wallBottom;
         const wasAbove = prevY < wallY;
         const nowInsideWallBand = P.y >= wallY && P.y < wallBottom;
@@ -670,11 +751,11 @@ export function enforceOpenWorldSectBarrier(G, prevX, prevY, entity = null) {
 
         if (!onStairs) {
           if (isPlayerFlying) {
-            // Flying mounts / Khinh Công can soar over internal retaining walls IF role/siege permits upper tier!
-            if (requiresRoleAuth && (crossedUp || (wasBelow && P.y < wallBottom))) {
+            // Tier 4 ALWAYS enforces role/inner-gate lock even when flying!
+            if (requiresRoleAuth && (crossedUp || (wasBelow && P.y < wallBottom) || (upperTierNum === 4 && P.y < wallBottom))) {
               const acc = canUserAccessSectTier(sect, selfId, upperTierNum);
               if (!acc.allowed) {
-                P.y = wallBottom + 8;
+                P.y = wallBottom + 10;
                 blocked = true;
                 if (now - _lastBarrierToastAt > 2400) {
                   _lastBarrierToastAt = now;
@@ -686,7 +767,6 @@ export function enforceOpenWorldSectBarrier(G, prevX, prevY, entity = null) {
             }
             return false;
           }
-          // Solid vertical concrete/stone retaining wall blocks ground walking 100%!
           P.y = wasAbove ? (wallY - 6) : (wallBottom + 6);
           blocked = true;
           if (now - _lastBarrierToastAt > 2200) {
@@ -715,7 +795,6 @@ export function enforceOpenWorldSectBarrier(G, prevX, prevY, entity = null) {
         return false;
       };
 
-      // Check T1->T2 (+64px retaining wall), T2->T3 (+72px), and T3->T4 (+88px)
       if (!checkInternalDivider(z.yWall12, SECT_TIER_ELEVATIONS[2].stepHeight, 2, false)) {
         if (!checkInternalDivider(z.yWall23, SECT_TIER_ELEVATIONS[3].stepHeight, 3, true)) {
           checkInternalDivider(z.yWall34, SECT_TIER_ELEVATIONS[4].stepHeight, 4, true);
@@ -818,6 +897,9 @@ export function syncLocalPlayerSectOwnership(G, opts = {}) {
       G.P.sect.territorySnapshot = { ...owned };
       ensureSectIdentityAndDisciples(G.P);
     }
+    if (!opts.silent && normUid(owned.leader_user_id) === normUid(selfId) && Array.isArray(owned.defense_logs) && owned.defense_logs.length > 0) {
+      flushOfflineSectDefenseReports(G, owned.defense_logs);
+    }
     return;
   }
 
@@ -845,6 +927,147 @@ export function syncLocalPlayerSectOwnership(G, opts = {}) {
     }
     G.saveNowMilestone?.('sect_lost') || G.autoSave?.('sect_lost');
   }
+}
+
+export function flushOfflineSectDefenseReports(G, logsList = null) {
+  if (!G || !G.P) return 0;
+  const selfId = getSelfPlayerId(G);
+  const owned = selfId ? findUserOpenWorldSect(selfId) : null;
+  const isLeader = owned && normUid(owned.leader_user_id) === normUid(selfId);
+  const rawLogs = Array.isArray(logsList) && logsList.length > 0
+    ? logsList
+    : (isLeader && Array.isArray(owned.defense_logs) ? owned.defense_logs : []);
+  if (!rawLogs.length) return 0;
+
+  let posted = 0;
+  const recent = rawLogs.slice(0, 5).reverse();
+  for (const log of recent) {
+    if (!log || typeof log !== 'object') continue;
+    const key = `${log.ts || ''}|${log.event || ''}|${log.actor_id || ''}`;
+    if (_deliveredDefenseLogKeys.has(key)) continue;
+    _deliveredDefenseLogKeys.add(key);
+
+    const d = log.ts ? new Date(log.ts) : new Date();
+    const hhmm = Number.isFinite(d.getTime())
+      ? d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+      : '--:--';
+    const actor = log.actor_name || 'Tu Sĩ Lạ';
+    const text = log.detail
+      ? `⚔️ [Chiến Báo Sơn Môn · ${hhmm}] Trong lúc bạn offline: ${log.detail}`
+      : `⚔️ Trong lúc bạn offline, [${actor}] đã tấn công Sơn Môn lúc ${hhmm}!`;
+    pushLocalSystemMessage({
+      sender: 'Chiến Báo Sơn Môn',
+      text,
+      kind: 'sect_defense_report',
+    });
+    posted++;
+  }
+  return posted;
+}
+
+export function resetDeliveredSectDefenseLogs() {
+  _deliveredDefenseLogKeys.clear();
+}
+
+export async function setSectGatePolicy(G, sectId, policy) {
+  const sect = getOpenWorldSectById(sectId);
+  if (!G || !G.P || !sect) return { ok: false, error: 'Không tìm thấy Sơn Môn.' };
+  const selfId = getSelfPlayerId(G);
+  if (normUid(sect.leader_user_id) !== normUid(selfId)) {
+    return { ok: false, code: 'FORBIDDEN', error: 'Chỉ Tông Chủ mới có quyền Đóng / Mở Cửa Sơn Môn!' };
+  }
+  if (policy !== 'open' && policy !== 'closed') {
+    return { ok: false, code: 'INVALID_POLICY', error: 'Chế độ cổng không hợp lệ.' };
+  }
+
+  let serverRes = null;
+  if (_transport && typeof _transport.setGatePolicy === 'function' && (!(_transport.isSchemaReady) || _transport.isSchemaReady())) {
+    try {
+      serverRes = await _transport.setGatePolicy({ sectId: sect.id, policy });
+    } catch (err) {
+      if (err?.status !== 404) return { ok: false, error: `Lỗi cập nhật cổng: ${err?.message || err}` };
+    }
+    if (serverRes && serverRes.ok === false) return serverRes;
+  }
+
+  const updated = (serverRes && serverRes.sect)
+    ? normalizeSectRow(serverRes.sect)
+    : normalizeSectRow({ ...sect, gate_policy: policy, updated_at: new Date().toISOString() });
+  _sectsById.set(updated.id, updated);
+  syncLocalPlayerSectOwnership(G, { silent: true });
+  broadcastGameEvent('sect_state_sync', { eventType: 'UPDATE', sect: updated });
+  G.saveNowMilestone?.('sect_gate_policy') || G.autoSave?.('sect_gate_policy');
+  G.say?.(
+    updated.gate_policy === 'open'
+      ? `🚪 Sơn Môn [${updated.sect_name}] đã MỞ CỬA đón khách thăm quan Tầng 1–3! (Cửa Tầng 4 vẫn khóa cứng)`
+      : `🔒 Sơn Môn [${updated.sect_name}] đã ĐÓNG CỬA bế quan — Hộ Sơn Trận chặn người lạ đi & bay vào!`,
+    4.5,
+  );
+  return { ok: true, gate_policy: updated.gate_policy, sect: updated };
+}
+
+export async function repairSectGates(G, sectId, target = 'outer') {
+  const P = G && G.P;
+  const sect = getOpenWorldSectById(sectId);
+  if (!P || !sect) return { ok: false, error: 'Không tìm thấy Sơn Môn.' };
+  const selfId = getSelfPlayerId(G);
+  if (normUid(sect.leader_user_id) !== normUid(selfId)) {
+    return { ok: false, code: 'FORBIDDEN', error: 'Chỉ Tông Chủ mới được sửa chữa cổng Sơn Môn!' };
+  }
+  if (!['outer', 'inner', 'both'].includes(target)) {
+    return { ok: false, code: 'INVALID_TARGET', error: 'Mục tiêu sửa không hợp lệ.' };
+  }
+
+  let cost = 0;
+  let newOut = sect.gate_hp;
+  let newIn = sect.inner_gate_hp;
+  if ((target === 'outer' || target === 'both') && sect.gate_hp < sect.gate_max_hp) {
+    cost += Math.max(250, Math.ceil((sect.gate_max_hp - sect.gate_hp) * 0.12));
+    newOut = sect.gate_max_hp;
+  }
+  if ((target === 'inner' || target === 'both') && sect.inner_gate_hp < sect.inner_gate_max_hp) {
+    cost += Math.max(400, Math.ceil((sect.inner_gate_max_hp - sect.inner_gate_hp) * 0.10));
+    newIn = sect.inner_gate_max_hp;
+  }
+  if (cost <= 0) {
+    return { ok: false, code: 'FULL_HP', error: 'Cổng đang nguyên vẹn 100% HP!' };
+  }
+  if ((P.gold || 0) < cost) {
+    return { ok: false, code: 'INSUFFICIENT_GOLD', error: `Không đủ Linh Thạch (cần ${cost.toLocaleString('vi-VN')} LT).` };
+  }
+
+  let serverRes = null;
+  if (_transport && typeof _transport.repairGates === 'function' && (!(_transport.isSchemaReady) || _transport.isSchemaReady())) {
+    try {
+      serverRes = await _transport.repairGates({ sectId: sect.id, target });
+    } catch (err) {
+      if (err?.status !== 404) return { ok: false, error: `Lỗi sửa cổng: ${err?.message || err}` };
+    }
+    if (serverRes && serverRes.ok === false) return serverRes;
+  }
+
+  let updated = null;
+  if (serverRes && serverRes.ok && serverRes.sect) {
+    updated = normalizeSectRow(serverRes.sect);
+    if (Number.isFinite(Number(serverRes.gold_left))) P.gold = Number(serverRes.gold_left);
+    else P.gold -= cost;
+    if (Number.isFinite(Number(serverRes.save_revision))) syncKnownServerRevision(serverRes.save_revision);
+  } else {
+    P.gold -= cost;
+    updated = normalizeSectRow({
+      ...sect,
+      gate_hp: newOut,
+      inner_gate_hp: newIn,
+      status: (newOut > 0 && newIn > 0 && sect.flag_capture_progress <= 0 && sect.flag_alive) ? 'active' : sect.status,
+      updated_at: new Date().toISOString(),
+    });
+  }
+  _sectsById.set(updated.id, updated);
+  syncLocalPlayerSectOwnership(G, { silent: true });
+  broadcastGameEvent('sect_state_sync', { eventType: 'UPDATE', sect: updated });
+  audio.playLevelUp?.();
+  G.saveNowMilestone?.('sect_repair') || G.autoSave?.('sect_repair');
+  return { ok: true, target, gold_spent: cost, sect: updated };
 }
 
 export async function dissolveLocalOpenWorldSect(G) {
@@ -1727,35 +1950,79 @@ export function openSectTerritoryBuildModal(G, sectOrId, initialTab = 'facilitie
     } else {
       const coreCount = disciples.filter((d) => d.rank === 'core' || d.rank === 'personal').length;
       const elderCount = disciples.filter((d) => !!d.officeRole).length;
+      const isClosed = sect.gate_policy === 'closed';
+      const outPct = Math.round(Math.max(0, Math.min(100, (sect.gate_hp / Math.max(1, sect.gate_max_hp)) * 100)));
+      const inPct = Math.round(Math.max(0, Math.min(100, (sect.inner_gate_hp / Math.max(1, sect.inner_gate_max_hp)) * 100)));
+      const outCost = sect.gate_hp < sect.gate_max_hp ? Math.max(250, Math.ceil((sect.gate_max_hp - sect.gate_hp) * 0.12)) : 0;
+      const inCost = sect.inner_gate_hp < sect.inner_gate_max_hp ? Math.max(400, Math.ceil((sect.inner_gate_max_hp - sect.inner_gate_hp) * 0.10)) : 0;
+      const outStatusTxt = sect.gate_hp <= 0 ? '💥 Đã Vỡ' : (isClosed ? '🔒 Đang Đóng' : '🚪 Đang Mở');
+      const flagProg = Math.round(Number(sect.flag_capture_progress || 0));
+      const flagBadge = !sect.flag_alive
+        ? { bg: '#FEE2E2', bd: '#991B1B', col: '#7F1D1D', txt: '🔥 Cờ Trấn Phái Đã Thất Thủ!' }
+        : flagProg > 0
+          ? { bg: '#FEF3C7', bd: '#B45309', col: '#7C2D12', txt: `⚠️ Xâm Nhập Vòng Tròn Cờ (${flagProg}%)!` }
+          : { bg: '#E6F5EA', bd: '#146630', col: '#14532D', txt: '🛡️ Cờ Trấn Phái: An Toàn (Vững Chắc)' };
+      const logs = Array.isArray(sect.defense_logs) ? sect.defense_logs.slice(0, isMob ? 3 : 6) : [];
+      const logsHtml = logs.length
+        ? logs.map((lg) => {
+            const dt = lg.ts ? new Date(lg.ts) : null;
+            const hhmm = dt && Number.isFinite(dt.getTime()) ? dt.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : '--:--';
+            return `<div style="font-size:10.5px;color:#1D1409;padding:3px 5px;border-bottom:1px dashed #D7C28D;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b>[${hhmm}]</b> ${escapeHtml(lg.detail || lg.actor_name || '')}</div>`;
+          }).join('')
+        : `<div style="font-size:10.5px;color:#5C4626;padding:4px 5px">Chưa có chiến báo tấn công nào — Sơn Môn bình yên 24/24.</div>`;
+
       bodyHtml = `
         <div class="${isMob ? 'mob-md-split' : 'ui-grid-2-eq'}">
-          <section class="ui-panel mob-no-scroll">
-            <div class="ui-panel-title">🛡️ Hộ Sơn Trận &amp; Võ Học Phản Công</div>
-            <div class="mob-detail-kv">
-              <div>Cổng Chính: <b>${sect.gate_hp}/${sect.gate_max_hp}</b></div>
-              <div>Class Gốc: <b>${escapeHtml(founderFac.n)}</b></div>
-              <div>Chức Vụ: <b>${elderCount} Trưởng Lão</b></div>
-              <div>Nòng Cốt: <b>${coreCount} đệ tử</b></div>
+          <section class="ui-panel mob-no-scroll" style="display:flex;flex-direction:column;gap:5px">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-shrink:0">
+              <span style="font-size:11.5px;font-weight:800;color:#3B1E06">🚪 Chế Độ Cổng &amp; 2 Thanh Máu</span>
+              <span style="font-size:10px;font-weight:800;padding:2px 6px;border-radius:4px;background:${isClosed ? '#991B1B' : '#146630'};color:#FFFFFF">${isClosed ? '🔒 ĐÓNG CỬA' : '🚪 MỞ CỬA'}</span>
             </div>
-            <div style="font-size:11px;color:#146630;font-weight:700;background:#E6F5EA;border:1px solid #146630;border-radius:4px;padding:5px 7px">
-              🛡️ Hộ Sơn Trận: Chặn 100% đạn tầm xa, AoE &amp; chiêu khóa mục tiêu từ ngoài tường!
+            ${isLeader ? `<button type="button" id="owGatePolicyBtn" class="ui-btn ui-btn-sm ${isClosed ? 'ui-btn-jade' : 'ui-btn-danger'}" style="max-width:none;width:100%;font-weight:800">
+              ${isClosed ? '🚪 Mở Cửa Sơn Môn (Đón Khách)' : '🔒 Đóng Cửa Sơn Môn (Cấm Ra/Vào)'}
+            </button>` : ''}
+            <div style="background:#FFFDF4;border:1px solid #C29F52;border-radius:6px;padding:5px 7px">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;font-size:10.5px;color:#1D1409;margin-bottom:3px">
+                <b>1. Cổng Chính Tầng 1 · ${outStatusTxt}</b>
+                <span><b>${sect.gate_hp}/${sect.gate_max_hp}</b></span>
+              </div>
+              <div style="display:flex;align-items:center;gap:6px">
+                <div style="flex:1;height:8px;background:#E7D9B4;border-radius:4px;overflow:hidden;border:1px solid #A88032">
+                  <div style="width:${outPct}%;height:100%;background:${outPct > 35 ? '#15803D' : '#B91C1C'}"></div>
+                </div>
+                ${isLeader ? `<button type="button" class="ui-btn ui-btn-xs ${outCost > 0 ? 'ui-btn-gold' : 'ui-btn-sec'}" data-ow-repair="outer" ${outCost > 0 ? '' : 'disabled'}>${outCost > 0 ? `🛠️ Sửa (${outCost})` : 'Đầy'}</button>` : ''}
+              </div>
             </div>
-            <div style="font-size:11px;color:#3B1E06;background:#FFFDF4;border:1px solid #C29F52;border-radius:4px;padding:5px 7px">
-              ⚔️ Khi Cổng bị đánh: Toàn bộ đệ tử lao ra dùng kỹ năng bản môn <b>${escapeHtml(founderFac.n)}</b> (dây neo 650px).
+            <div style="background:#FFFDF4;border:1px solid #A88032;border-radius:6px;padding:5px 7px">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;font-size:10.5px;color:#1D1409;margin-bottom:3px">
+                <b>2. Cửa Tầng Môn Chủ (T4) · 🔒 Chỉ Môn Chủ</b>
+                <span><b>${sect.inner_gate_hp}/${sect.inner_gate_max_hp}</b></span>
+              </div>
+              <div style="display:flex;align-items:center;gap:6px">
+                <div style="flex:1;height:8px;background:#E7D9B4;border-radius:4px;overflow:hidden;border:1px solid #8C5B16">
+                  <div style="width:${inPct}%;height:100%;background:${inPct > 35 ? '#B45309' : '#B91C1C'}"></div>
+                </div>
+                ${isLeader ? `<button type="button" class="ui-btn ui-btn-xs ${inCost > 0 ? 'ui-btn-gold' : 'ui-btn-sec'}" data-ow-repair="inner" ${inCost > 0 ? '' : 'disabled'}>${inCost > 0 ? `🛠️ Sửa (${inCost})` : 'Đầy'}</button>` : ''}
+              </div>
+            </div>
+            <div style="font-size:10.5px;font-weight:800;color:${flagBadge.col};background:${flagBadge.bg};border:1px solid ${flagBadge.bd};border-radius:5px;padding:4px 7px">
+              ${flagBadge.txt}
             </div>
           </section>
-          <aside class="ui-panel mob-no-scroll">
-            <div class="ui-panel-title">🫥 Mật Thất Nòng Cốt &amp; Nghị Sự</div>
-            <div style="display:flex;flex-direction:column;gap:6px;flex:1">
-              <div style="font-size:11px;color:#1D1409;background:#FFFDF4;border:1px solid #C29F52;border-radius:4px;padding:6px 8px">
-                Trạng thái Đệ Tử Nòng Cốt khi báo động:
-                <b style="color:${alarm.mobilizeCore ? '#A31616' : '#146630'}">${alarm.mobilizeCore ? '⚔️ Tử Chiến Cùng Cổng' : '🫥 Tự Động Ẩn Náu Mật Thất (Miễn ST)'}</b>
-              </div>
-              ${isLeader ? `<button type="button" id="owMobilizeCoreBtn" class="ui-btn ui-btn-sm ${alarm.mobilizeCore ? 'ui-btn-jade' : 'ui-btn-danger'}" style="max-width:none;width:100%">
-                ${alarm.mobilizeCore ? '🫥 Chuyển Nòng Cốt Về Ẩn Náu' : '⚔️ Lệnh Huy Động Nòng Cốt Tử Chiến'}
+          <aside class="ui-panel mob-no-scroll" style="display:flex;flex-direction:column;gap:5px">
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;font-weight:800;color:#3B1E06">
+              <span>📜 Chiến Báo 24/24 &amp; Thủ Thành</span>
+              <span style="font-size:10px;color:#5C4626">${escapeHtml(founderFac.n)} · ${elderCount} TL · ${coreCount} NC</span>
+            </div>
+            <div style="flex:1;min-height:0;background:#FFFDF4;border:1px solid #C29F52;border-radius:6px;overflow:hidden">
+              ${logsHtml}
+            </div>
+            <div style="display:flex;gap:5px;flex-shrink:0">
+              ${isLeader ? `<button type="button" id="owMobilizeCoreBtn" class="ui-btn ui-btn-xs ${alarm.mobilizeCore ? 'ui-btn-jade' : 'ui-btn-danger'}" style="flex:1;max-width:none">
+                ${alarm.mobilizeCore ? '🫥 Ẩn Náu Nòng Cốt' : '⚔️ Huy Động Nòng Cốt'}
               </button>` : ''}
-              ${isLeader ? `<button type="button" id="owAssemblyToggleBtn" class="ui-btn ui-btn-sm ${sect.assembly_open ? 'ui-btn-danger' : 'ui-btn-gold'}" style="max-width:none;width:100%">
-                ${sect.assembly_open ? '🔒 Đóng Lệnh Nghị Sự (Khóa Tầng 3–4)' : '📣 Mở Lệnh Triệu Tập Nghị Sự'}
+              ${isLeader ? `<button type="button" id="owAssemblyToggleBtn" class="ui-btn ui-btn-xs ${sect.assembly_open ? 'ui-btn-danger' : 'ui-btn-gold'}" style="flex:1;max-width:none">
+                ${sect.assembly_open ? '🔒 Đóng Nghị Sự' : '📣 Mở Nghị Sự T3'}
               </button>` : ''}
             </div>
           </aside>
@@ -1835,6 +2102,25 @@ export function openSectTerritoryBuildModal(G, sectOrId, initialTab = 'facilitie
             render();
           };
         });
+        const gatePolBtn = pageEl.querySelector('#owGatePolicyBtn');
+        if (gatePolBtn) {
+          gatePolBtn.onclick = async () => {
+            gatePolBtn.disabled = true;
+            const nextPol = sect.gate_policy === 'closed' ? 'open' : 'closed';
+            const r = await setSectGatePolicy(G, sect.id, nextPol);
+            showToast(r.ok ? (nextPol === 'closed' ? '🔒 Đã Đóng Cửa Sơn Môn!' : '🚪 Đã Mở Cửa Sơn Môn đón khách!') : `⚠ ${r.error}`, r.ok ? 'success' : 'error');
+            render();
+          };
+        }
+        pageEl.querySelectorAll('[data-ow-repair]').forEach((b) => {
+          b.onclick = async () => {
+            b.disabled = true;
+            const tgt = b.dataset.owRepair;
+            const r = await repairSectGates(G, sect.id, tgt);
+            showToast(r.ok ? `🛠️ Đã sửa phục hồi 100% HP (-${(r.gold_spent || 0).toLocaleString('vi-VN')} LT)!` : `⚠ ${r.error}`, r.ok ? 'success' : 'error');
+            render();
+          };
+        });
         pageEl.querySelector('#owMobilizeCoreBtn')?.addEventListener('click', () => {
           audio.playUI();
           const curA = getSectAlarmState(sect.id);
@@ -1879,6 +2165,31 @@ function sendSiegeEmergencyAlert(G, sect, message) {
   });
 }
 
+function pushLocalDefenseLog(sect, event, actorId, actorName, detail, nowMs) {
+  const logs = Array.isArray(sect.defense_logs) ? sect.defense_logs.slice(0, 19) : [];
+  const last = logs[0];
+  if (
+    last
+    && last.event === event
+    && last.actor_id === actorId
+    && !event.endsWith('_breached')
+    && event !== 'flag_fallen'
+    && event !== 'flag_circle_entered'
+    && Math.abs(nowMs - new Date(last.ts).getTime()) < 30_000
+  ) {
+    return;
+  }
+  logs.unshift({
+    ts: new Date(nowMs).toISOString(),
+    event,
+    actor_id: actorId,
+    actor_name: actorName || 'Tu Sĩ Lạ',
+    sect_name: sect.sect_name,
+    detail,
+  });
+  sect.defense_logs = logs.slice(0, 20);
+}
+
 export function tryDamageSectGates(G, originX, originY, hitRadius, rawDmg, explicitNowMs = null) {
   if (!G || !G.P || G.dungeon || G.inCelestialRealm || G.inHomestead || G.inSect) return 0;
   const selfId = getSelfPlayerId(G);
@@ -1886,49 +2197,283 @@ export function tryDamageSectGates(G, originX, originY, hitRadius, rawDmg, expli
   let hitCount = 0;
 
   for (const sect of _sectsById.values()) {
-    if (isSectMember(sect, selfId)) continue;
-    if (sect.gate_hp <= 0) continue;
-    const gate = getSectGateCoords(sect);
-    if (Math.hypot(gate.x - originX, gate.y - originY) > hitRadius + 105) continue;
+    const isLeader = normUid(sect.leader_user_id) === normUid(selfId);
+    const isMember = isSectMember(sect, selfId);
 
-    if (isSectShieldActive(sect, nowMs)) {
-      G.say?.(`🛡️ [${sect.sect_name}] đang trong Khiên Bảo Hộ 15 phút — chưa thể công phá Cổng Sơn Môn!`, 2.5);
-      continue;
-    }
-
-    const dmg = Math.max(15, Math.min(850, Math.round(rawDmg * 1.15)));
-    sect.gate_hp = Math.max(0, sect.gate_hp - dmg);
-    sect.status = 'under_siege';
-    sect.last_attacked_at = new Date(nowMs).toISOString();
-    hitCount++;
-
-    triggerSectDefenseAlarm(G, sect, { id: selfId, x: G.P?.x ?? originX, y: G.P?.y ?? originY });
-
-    if (Array.isArray(G.FX)) {
-      G.FX.push({ k: 't', x: gate.x, y: gate.y - 38, txt: `⚔️ -${dmg} Cổng`, c: '#ff7043', life: 0.9, m: 0.9 });
-      G.FX.push({ k: 'r', x: gate.x, y: gate.y, r: 52, c: '#ff5252', life: 0.3, m: 0.3 });
-    }
-    audio.playHit?.();
-
-    const alertMsg = sect.gate_hp <= 0
-      ? `🚨 KHẨN CẤP: Cổng Sơn Môn [${sect.sect_name}] đã bị [${G.P.name}] đánh vỡ — 4 tầng đã mở khóa công thành!`
-      : `🚨 KHẨN CẤP: [${G.P.name}] đang công phá Cổng Sơn Môn [${sect.sect_name}] (HP: ${sect.gate_hp}/${sect.gate_max_hp})!`;
-    sendSiegeEmergencyAlert(G, sect, alertMsg);
-
-    if (_transport && typeof _transport.damageGate === 'function' && (!(_transport.isSchemaReady) || _transport.isSchemaReady())) {
-      _transport.damageGate({ sectId: sect.id, damage: dmg }).then((res) => {
-        if (res && res.ok && res.sect) {
-          const norm = normalizeSectRow(res.sect);
-          if (norm) _sectsById.set(norm.id, norm);
+    // --- 1) CỔNG CHÍNH TẦNG 1 (Outsiders only; breaking to 0 HP NEVER removes Flag!) ---
+    if (!isMember && sect.gate_hp > 0) {
+      const gate = getSectGateCoords(sect);
+      if (Math.hypot(gate.x - originX, gate.y - originY) <= hitRadius + 105) {
+        if (isSectShieldActive(sect, nowMs)) {
+          G.say?.(`🛡️ [${sect.sect_name}] đang trong Khiên Bảo Hộ 15 phút — chưa thể công phá Cổng Sơn Môn!`, 2.5);
+          continue;
         }
-      }).catch(() => {});
+        const dmg = Math.max(15, Math.min(850, Math.round(rawDmg * 1.15)));
+        const prevHp = sect.gate_hp;
+        sect.gate_hp = Math.max(0, sect.gate_hp - dmg);
+        sect.status = 'under_siege';
+        sect.last_attacked_at = new Date(nowMs).toISOString();
+        // HARD LAW: Breaking Main Gate NEVER destroys Flag or changes leader!
+        hitCount++;
+
+        const evType = (sect.gate_hp <= 0 && prevHp > 0) ? 'outer_gate_breached' : 'outer_gate_attack';
+        pushLocalDefenseLog(
+          sect,
+          evType,
+          selfId,
+          G.P.name,
+          evType === 'outer_gate_breached'
+            ? `[${G.P.name}] đã đánh vỡ Cổng Chính Tầng 1! Cờ Trấn Phái tại Tầng 4 vẫn còn nguyên vẹn.`
+            : `[${G.P.name}] đang tấn công Cổng Chính Tầng 1 (còn ${sect.gate_hp}/${sect.gate_max_hp} HP).`,
+          nowMs,
+        );
+
+        triggerSectDefenseAlarm(G, sect, { id: selfId, x: G.P?.x ?? originX, y: G.P?.y ?? originY });
+
+        if (Array.isArray(G.FX)) {
+          G.FX.push({ k: 't', x: gate.x, y: gate.y - 38, txt: `⚔️ -${dmg} Cổng Chính`, c: '#ff7043', life: 0.9, m: 0.9 });
+          G.FX.push({ k: 'r', x: gate.x, y: gate.y, r: 52, c: '#ff5252', life: 0.3, m: 0.3 });
+        }
+        audio.playHit?.();
+
+        const alertMsg = sect.gate_hp <= 0
+          ? `🚨 KHẨN CẤP: Cổng Chính [${sect.sect_name}] đã bị [${G.P.name}] đánh vỡ! (Cờ Trấn Phái Tầng 4 vẫn nguyên vẹn)`
+          : `🚨 KHẨN CẤP: [${G.P.name}] đang công phá Cổng Chính [${sect.sect_name}] (HP: ${sect.gate_hp}/${sect.gate_max_hp})!`;
+        sendSiegeEmergencyAlert(G, sect, alertMsg);
+
+        if (_transport && typeof _transport.damageGate === 'function' && (!(_transport.isSchemaReady) || _transport.isSchemaReady())) {
+          _transport.damageGate({ sectId: sect.id, damage: dmg }).then((res) => {
+            if (res && res.ok && res.sect) {
+              const norm = normalizeSectRow(res.sect);
+              if (norm) _sectsById.set(norm.id, norm);
+            }
+          }).catch(() => {});
+        }
+        broadcastGameEvent('sect_state_sync', { eventType: 'UPDATE', sect });
+        if (sect.gate_hp <= 0) {
+          G.say?.(`💥 Cổng Chính [${sect.sect_name}] đã VỠ TAN! Cờ Trấn Phái Tầng 4 vẫn nguyên vẹn — tiến lên công phá Cửa Tầng Môn Chủ!`, 5);
+        }
+        continue;
+      }
     }
-    broadcastGameEvent('sect_state_sync', { eventType: 'UPDATE', sect });
-    if (sect.gate_hp <= 0) {
-      G.say?.(`💥 Cổng Sơn Môn [${sect.sect_name}] đã VỠ TAN! Đánh xuyên Đệ Tử Viện → Trưởng Lão Viện → Đại Điện Chưởng Môn để chiếm Cờ Trấn Phái!`, 5);
+
+    // --- 2) CỬA TẦNG 4 — TẦNG MÔN CHỦ (Anyone except Sect Creator; breaking to 0 HP unlocks Tier 4 ONLY!) ---
+    if (!isLeader && sect.inner_gate_hp > 0) {
+      const ig = getSectInnerGateCoords(sect);
+      if (Math.hypot(ig.x - originX, (ig.y + ig.stepHeight * 0.4) - originY) <= hitRadius + 125) {
+        if (isSectShieldActive(sect, nowMs)) {
+          G.say?.(`🛡️ [${sect.sect_name}] đang trong Khiên Bảo Hộ 15 phút — chưa thể công phá Cửa Tầng Môn Chủ!`, 2.5);
+          continue;
+        }
+        // Anti-cheat: if outer gate is CLOSED and intact, outsider cannot reach inner gate
+        if (sect.gate_policy === 'closed' && sect.gate_hp > 0 && !isMember) {
+          G.say?.('🔒 Phải phá vỡ Cổng Chính Tầng 1 trước khi công phá Cửa Tầng Môn Chủ!', 2.6);
+          continue;
+        }
+
+        const dmg = Math.max(15, Math.min(950, Math.round(rawDmg * 1.15)));
+        const prevInnerHp = sect.inner_gate_hp;
+        sect.inner_gate_hp = Math.max(0, sect.inner_gate_hp - dmg);
+        sect.status = 'under_siege';
+        sect.last_attacked_at = new Date(nowMs).toISOString();
+        hitCount++;
+
+        const evType = (sect.inner_gate_hp <= 0 && prevInnerHp > 0) ? 'inner_gate_breached' : 'inner_gate_attack';
+        pushLocalDefenseLog(
+          sect,
+          evType,
+          selfId,
+          G.P.name,
+          evType === 'inner_gate_breached'
+            ? `[${G.P.name}] đã phá vỡ Cửa Tầng 4 (Đại Điện Chưởng Môn)! Vòng Tròn Cờ đang bị đe dọa!`
+            : `[${G.P.name}] đang tấn công Cửa Tầng Môn Chủ (còn ${sect.inner_gate_hp}/${sect.inner_gate_max_hp} HP).`,
+          nowMs,
+        );
+
+        triggerSectDefenseAlarm(G, sect, { id: selfId, x: G.P?.x ?? originX, y: G.P?.y ?? originY });
+
+        if (Array.isArray(G.FX)) {
+          G.FX.push({ k: 't', x: ig.x, y: ig.y - 36, txt: `⚔️ -${dmg} Cửa Tầng 4`, c: '#fbbf24', life: 0.95, m: 0.95 });
+          G.FX.push({ k: 'r', x: ig.x, y: ig.y, r: 58, c: '#f59e0b', life: 0.35, m: 0.35 });
+        }
+        audio.playHit?.();
+
+        const alertMsg = sect.inner_gate_hp <= 0
+          ? `🚨 BÁO ĐỘNG ĐỎ: Cửa Tầng Môn Chủ (Tầng 4) [${sect.sect_name}] đã bị [${G.P.name}] phá vỡ!`
+          : `🚨 KHẨN CẤP: [${G.P.name}] đang công phá Cửa Tầng Môn Chủ [${sect.sect_name}] (${sect.inner_gate_hp}/${sect.inner_gate_max_hp} HP)!`;
+        sendSiegeEmergencyAlert(G, sect, alertMsg);
+
+        if (_transport && typeof _transport.damageInnerGate === 'function' && (!(_transport.isSchemaReady) || _transport.isSchemaReady())) {
+          _transport.damageInnerGate({ sectId: sect.id, damage: dmg }).then((res) => {
+            if (res && res.ok && res.sect) {
+              const norm = normalizeSectRow(res.sect);
+              if (norm) _sectsById.set(norm.id, norm);
+            }
+          }).catch(() => {});
+        }
+        broadcastGameEvent('sect_state_sync', { eventType: 'UPDATE', sect });
+        if (sect.inner_gate_hp <= 0) {
+          G.say?.(`💥 Cửa Tầng Môn Chủ (Tầng 4) đã VỠ! Cờ Trấn Phái vẫn đứng vững — tiến vào Vòng Tròn Cờ để hạ Cờ!`, 5);
+        }
+      }
     }
   }
   return hitCount;
+}
+
+/**
+ * Server-authoritative (with offline-test local parity) Flag Circle Tick!
+ * Enforces:
+ *   (a) actor != owner AND actor not member
+ *   (b) inner_gate_hp <= 0 (anti fly-hack / wall-clip!)
+ *   (c) distance(player, flagAltar) <= flag_circle_radius
+ *   (d) 5%/sec progression -> 100% after 20s continuous presence
+ *   (e) Flag falls ONLY when flag_capture_progress >= 100!
+ */
+export async function tickSectFlagCircle(G, sectId, playerX, playerY, explicitNowMs = null) {
+  const P = G && G.P;
+  const sect = getOpenWorldSectById(sectId);
+  if (!P || !sect) return { ok: false, code: 'NOT_FOUND', error: 'Sơn Môn không tồn tại.' };
+  const selfId = getSelfPlayerId(G);
+  const nowMs = explicitNowMs != null ? explicitNowMs : getSyncedWorldNowMs();
+
+  if (!sect.flag_alive) {
+    return { ok: false, code: 'FLAG_ALREADY_FALLEN', flag_alive: false, sect };
+  }
+  if (isSectMember(sect, selfId)) {
+    return { ok: false, code: 'FORBIDDEN', error: 'Thành viên không thể chiếm Cờ của chính mình.' };
+  }
+  if (isSectShieldActive(sect, nowMs)) {
+    return { ok: false, code: 'SHIELD_ACTIVE', error: 'Sơn Môn đang có Khiên Bảo Hộ 15 phút.' };
+  }
+  if (sect.inner_gate_hp > 0) {
+    return {
+      ok: false,
+      code: 'INNER_GATE_INTACT',
+      inner_gate_hp: sect.inner_gate_hp,
+      flag_alive: true,
+      error: 'Chống gian lận: Cửa Tầng Môn Chủ (Tầng 4) chưa bị phá vỡ — không thể chiếm Vòng Tròn Cờ!',
+    };
+  }
+
+  const flag = getSectFlagCoords(sect);
+  const dist = Math.hypot(playerX - flag.x, playerY - flag.y);
+  const radius = sect.flag_circle_radius || SECT_CAPTURE_CIRCLE_RADIUS;
+  if (dist > radius) {
+    return {
+      ok: false,
+      code: 'OUTSIDE_FLAG_CIRCLE',
+      distance: Math.round(dist * 10) / 10,
+      radius,
+      flag_capture_progress: sect.flag_capture_progress,
+      flag_alive: true,
+      sect,
+    };
+  }
+
+  let serverRes = null;
+  if (_transport && typeof _transport.flagCircleTick === 'function' && (!(_transport.isSchemaReady) || _transport.isSchemaReady())) {
+    try {
+      serverRes = await _transport.flagCircleTick({ sectId: sect.id, playerX, playerY });
+    } catch (err) {
+      if (err?.status !== 404) return { ok: false, error: err?.message || 'Lỗi máy chủ' };
+    }
+    if (serverRes && serverRes.ok === false) return serverRes;
+    if (serverRes && serverRes.ok && serverRes.sect) {
+      const norm = normalizeSectRow(serverRes.sect);
+      if (norm) _sectsById.set(norm.id, norm);
+      broadcastGameEvent('sect_state_sync', { eventType: 'UPDATE', sect: norm || sect });
+      return { ...serverRes, sect: norm || sect };
+    }
+  }
+
+  // Deterministic local mirror (100% parity with Migration 012 SQL!)
+  const gapSec = sect.flag_last_tick_at
+    ? Math.max(0, (nowMs - new Date(sect.flag_last_tick_at).getTime()) / 1000)
+    : 999;
+
+  if (sect.flag_capturing_user_id && normUid(sect.flag_capturing_user_id) !== normUid(selfId) && gapSec < SECT_FLAG_DECAY_GRACE_SEC) {
+    return { ok: false, code: 'ALREADY_CAPTURING', error: 'Đang có người khác đứng trong Vòng Tròn Cờ!' };
+  }
+
+  let prog;
+  if (sect.flag_capturing_user_id && normUid(sect.flag_capturing_user_id) === normUid(selfId) && gapSec < SECT_FLAG_DECAY_GRACE_SEC) {
+    const dtSec = Math.max(0, Math.min(2.5, gapSec));
+    prog = Math.min(100, Math.round((sect.flag_capture_progress + dtSec * (100 / SECT_FLAG_CIRCLE_DURATION_SEC)) * 100) / 100);
+  } else {
+    prog = 2.5;
+    pushLocalDefenseLog(sect, 'flag_circle_entered', selfId, P.name, `⚠️ [${P.name}] đã xâm nhập Vòng Tròn Cờ Trấn Phái tại Tầng 4!`, nowMs);
+  }
+
+  sect.flag_capture_progress = prog;
+  sect.flag_capturing_user_id = selfId;
+  sect.flag_capturing_name = P.name || 'Kẻ Công Thành';
+  sect.flag_last_tick_at = new Date(nowMs).toISOString();
+  sect.status = prog >= 100 ? 'fallen' : 'under_siege';
+  sect.updated_at = new Date(nowMs).toISOString();
+
+  let flagFallen = false;
+  if (prog >= 100) {
+    flagFallen = true;
+    sect.flag_alive = false;
+    sect.siege_vulnerable = true;
+    pushLocalDefenseLog(sect, 'flag_fallen', selfId, P.name, `🔥 Cờ Trấn Phái [${sect.sect_name}] đã bị [${P.name}] hạ gục sau khi đứng giữ trọn Vòng Tròn Cờ!`, nowMs);
+    sendSiegeEmergencyAlert(G, sect, `🔥 BÁO ĐỘNG ĐỎ: Cờ Trấn Phái [${sect.sect_name}] đã bị [${P.name}] hạ gục!`);
+    G.say?.(`🔥 Cờ Trấn Phái [${sect.sect_name}] đã BỊ HẠ GỤC (100%)! Sơn Môn đã thất thủ!`, 5.5);
+  }
+
+  broadcastGameEvent('sect_state_sync', { eventType: 'UPDATE', sect });
+  return {
+    ok: true,
+    flag_capture_progress: sect.flag_capture_progress,
+    flag_fallen: flagFallen,
+    flag_alive: sect.flag_alive,
+    distance: Math.round(dist * 10) / 10,
+    radius,
+    sect,
+  };
+}
+
+export async function decaySectFlagCircle(G, sectId, explicitNowMs = null) {
+  const sect = getOpenWorldSectById(sectId);
+  if (!sect || !sect.flag_alive || sect.flag_capture_progress <= 0) {
+    return { ok: true, flag_capture_progress: sect?.flag_capture_progress || 0, flag_alive: sect?.flag_alive !== false, sect };
+  }
+  const nowMs = explicitNowMs != null ? explicitNowMs : getSyncedWorldNowMs();
+
+  if (_transport && typeof _transport.flagDecayCheck === 'function' && (!(_transport.isSchemaReady) || _transport.isSchemaReady())) {
+    try {
+      const serverRes = await _transport.flagDecayCheck({ sectId: sect.id });
+      if (serverRes && serverRes.ok && serverRes.sect) {
+        const norm = normalizeSectRow(serverRes.sect);
+        if (norm) _sectsById.set(norm.id, norm);
+        broadcastGameEvent('sect_state_sync', { eventType: 'UPDATE', sect: norm || sect });
+        return { ...serverRes, sect: norm || sect };
+      }
+    } catch { /* fallback local decay */ }
+  }
+
+  const gapSec = sect.flag_last_tick_at
+    ? Math.max(0, (nowMs - new Date(sect.flag_last_tick_at).getTime()) / 1000)
+    : 999;
+  const selfId = getSelfPlayerId(G);
+  const selfIsMember = isSectMember(sect, selfId);
+  const selfWasCapturer = normUid(sect.flag_capturing_user_id) === normUid(selfId);
+
+  if (selfWasCapturer || selfIsMember || gapSec >= SECT_FLAG_DECAY_GRACE_SEC) {
+    const drop = (gapSec >= 15 || selfIsMember)
+      ? 100
+      : Math.max(15, Math.max(0, gapSec - SECT_FLAG_DECAY_GRACE_SEC) * 12);
+    sect.flag_capture_progress = Math.max(0, Math.round((sect.flag_capture_progress - drop) * 100) / 100);
+    if (sect.flag_capture_progress <= 0) {
+      sect.flag_capturing_user_id = null;
+      sect.flag_capturing_name = null;
+      sect.flag_last_tick_at = null;
+    }
+    sect.updated_at = new Date(nowMs).toISOString();
+    broadcastGameEvent('sect_state_sync', { eventType: 'UPDATE', sect });
+  }
+  return { ok: true, flag_capture_progress: sect.flag_capture_progress, flag_alive: sect.flag_alive, sect };
 }
 
 export async function reportSectDefenderWiped(G, sectId, reason = 'leader_killed') {
@@ -2218,11 +2763,46 @@ export function updateOpenWorldSects(G, dt) {
   for (const sect of _sectsById.values()) {
     const b = getSectBounds(sect);
     const flag = getSectFlagCoords(sect);
+    const flagRad = sect.flag_circle_radius || SECT_CAPTURE_CIRCLE_RADIUS;
     const distToFlag = Math.hypot(P.x - flag.x, P.y - flag.y);
     const insideCompound = P.x >= b.left && P.x <= b.right && P.y >= b.top && P.y <= b.bottom;
     const member = isSectMember(sect, selfId);
 
-    if (!member && !sect.siege_vulnerable && !isSectShieldActive(sect, nowMs) && sect.gate_hp <= 0 && insideCompound) {
+    // --- NEW 24/24 AUTHORITATIVE FLAG CIRCLE CHECK (Only standing inside Flag Circle threatens Flag!) ---
+    if (sect.flag_alive && !isSectShieldActive(sect, nowMs)) {
+      if (!member && sect.inner_gate_hp <= 0 && distToFlag <= flagRad && P.hp > 0) {
+        triggerSectDefenseAlarm(G, sect, { id: selfId, x: P.x, y: P.y });
+        if (realNow >= _flagTickLockUntil) {
+          _flagTickLockUntil = realNow + 1000;
+          tickSectFlagCircle(G, sect.id, P.x, P.y, nowMs);
+        }
+      } else if (normUid(sect.flag_capturing_user_id) === normUid(selfId) && selfId && sect.flag_capture_progress > 0) {
+        // Capturer stepped out of Flag Circle or died -> decay progress back to 0%, Flag stays alive!
+        if (distToFlag > flagRad || P.hp <= 0) {
+          if (realNow >= _flagTickLockUntil) {
+            _flagTickLockUntil = realNow + 1200;
+            decaySectFlagCircle(G, sect.id, nowMs);
+            if (P.hp <= 0) {
+              G.say?.('💀 Bạn đã bị hạ gục trong Vòng Tròn Cờ — Cờ Trấn Phái vẫn đứng vững!', 3.6);
+            } else {
+              G.say?.('🚩 Bạn đã rời Vòng Tròn Cờ — tiến độ chiếm Cờ đang hồi về 0%, Cờ Trấn Phái vẫn nguyên vẹn!', 3.6);
+            }
+          }
+        }
+      } else if (sect.flag_capture_progress > 0 && sect.flag_last_tick_at) {
+        const gapSec = (nowMs - new Date(sect.flag_last_tick_at).getTime()) / 1000;
+        if (gapSec >= SECT_FLAG_DECAY_GRACE_SEC) {
+          sect.flag_capture_progress = Math.max(0, Math.round((sect.flag_capture_progress - dt * 10) * 100) / 100);
+          if (sect.flag_capture_progress <= 0) {
+            sect.flag_capturing_user_id = null;
+            sect.flag_capturing_name = null;
+            sect.flag_last_tick_at = null;
+          }
+        }
+      }
+    }
+
+    if (!member && !sect.siege_vulnerable && !isSectShieldActive(sect, nowMs) && sect.gate_hp <= 0 && sect.inner_gate_hp <= 0 && insideCompound) {
       const liveDefendersNearby = [...(G.remotePlayers?.values() || [])].some(
         (rp) => rp && isSectMember(sect, rp.id) && (rp.hp || 0) > 0 && Math.hypot(rp.x - sect.center_x, rp.y - sect.center_y) <= sect.radius + 320
       );
@@ -2793,15 +3373,18 @@ export function renderOpenWorldSects(ctx, G, vLeft, vRight, vTop, vBottom, now, 
       ctx.setLineDash([]);
     }
 
-    // Hộ Sơn Trận Outer Luminous Perimeter Rim (4 sides, leaving gap ONLY at South Main Gate!)
-    ctx.strokeStyle = sect.capturer_user_id
-      ? 'rgba(239, 68, 68, 0.88)'
-      : shielded
-        ? 'rgba(56, 189, 248, 0.85)'
-        : isMine
-          ? 'rgba(245, 196, 81, 0.82)'
-          : 'rgba(251, 146, 60, 0.72)';
-    ctx.lineWidth = 6;
+    // Hộ Sơn Trận Outer Luminous Perimeter Rim (4 sides; seals Main Gate too when gate_policy === 'closed' & gate_hp > 0!)
+    const closedSealed = sect.gate_policy === 'closed' && sect.gate_hp > 0;
+    ctx.strokeStyle = (sect.capturer_user_id || sect.flag_capture_progress > 0)
+      ? 'rgba(239, 68, 68, 0.90)'
+      : closedSealed
+        ? 'rgba(56, 189, 248, 0.92)'
+        : shielded
+          ? 'rgba(56, 189, 248, 0.85)'
+          : isMine
+            ? 'rgba(245, 196, 81, 0.82)'
+            : 'rgba(251, 146, 60, 0.72)';
+    ctx.lineWidth = closedSealed ? 8 : 6;
     ctx.beginPath();
     ctx.moveTo(b.cx + SECT_GATE_HALF_WIDTH, b.bottom);
     ctx.lineTo(b.right, b.bottom);
@@ -2809,63 +3392,85 @@ export function renderOpenWorldSects(ctx, G, vLeft, vRight, vTop, vBottom, now, 
     ctx.lineTo(b.left, b.top);
     ctx.lineTo(b.left, b.bottom);
     ctx.lineTo(b.cx - SECT_GATE_HALF_WIDTH, b.bottom);
+    if (closedSealed) {
+      ctx.lineTo(b.cx + SECT_GATE_HALF_WIDTH, b.bottom);
+    }
     ctx.stroke();
 
-    // Tier 4 Flag Capture Circle right in front of Đại Điện Chưởng Môn
-    if (flag.y + 180 >= vTop && flag.y - 180 <= vBottom) {
-      ctx.fillStyle = sect.capturer_user_id
-        ? 'rgba(239, 68, 68, 0.24)'
-        : sect.siege_vulnerable
-          ? 'rgba(250, 204, 21, 0.25)'
-          : 'rgba(245, 196, 81, 0.16)';
-      ctx.strokeStyle = sect.capturer_user_id ? '#ef4444' : sect.siege_vulnerable ? '#fde047' : '#A88032';
-      ctx.lineWidth = 3;
-      ctx.setLineDash([8, 6]);
+    // Closed Energy Dome Overlay across the Main Gate arch when gate_policy === 'closed'
+    if (closedSealed && b.bottom >= vTop - 160 && b.bottom <= vBottom + 160) {
+      const pulse = 0.22 + Math.sin(now * 4.2) * 0.08;
+      ctx.fillStyle = `rgba(56, 189, 248, ${pulse.toFixed(2)})`;
+      ctx.fillRect(b.cx - SECT_GATE_HALF_WIDTH, b.bottom - 18, SECT_GATE_HALF_WIDTH * 2, 30);
+    }
+
+    // Tier 4 Authoritative Flag Circle (Vòng Tròn Trận Pháp Cờ Trấn Phái — radius = flag_circle_radius!)
+    const flagRad = sect.flag_circle_radius || SECT_CAPTURE_CIRCLE_RADIUS;
+    if (flag.y + flagRad + 80 >= vTop && flag.y - flagRad - 80 <= vBottom) {
+      const fProg = Number(sect.flag_capture_progress || 0);
+      const isIntruded = sect.flag_alive && (fProg > 0 || !!sect.capturer_user_id);
+      const pulseAlpha = isIntruded ? (0.24 + Math.sin(now * 6.5) * 0.10) : 0.16;
+
+      ctx.fillStyle = !sect.flag_alive
+        ? 'rgba(71, 85, 105, 0.25)'
+        : isIntruded
+          ? `rgba(239, 68, 68, ${pulseAlpha.toFixed(2)})`
+          : 'rgba(16, 185, 129, 0.15)';
+      ctx.strokeStyle = !sect.flag_alive ? '#94a3b8' : isIntruded ? '#ef4444' : '#d97706';
+      ctx.lineWidth = isIntruded ? 4.5 : 3;
+      ctx.setLineDash(isIntruded ? [10, 5] : [12, 6]);
       ctx.beginPath();
-      ctx.arc(flag.x, flag.y, SECT_CAPTURE_CIRCLE_RADIUS, 0, Math.PI * 2);
+      ctx.arc(flag.x, flag.y, flagRad, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.setLineDash([]);
 
-      if (sect.capturer_user_id && sect.capture_started_at) {
+      // Inner ornate golden rune ring
+      ctx.strokeStyle = !sect.flag_alive ? 'rgba(148, 163, 184, 0.4)' : isIntruded ? 'rgba(254, 202, 202, 0.8)' : 'rgba(250, 204, 21, 0.72)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(flag.x, flag.y, flagRad - 12, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Radial capture progress arc (0% -> 100%) when stranger stands inside Flag Circle!
+      if (sect.flag_alive && fProg > 0) {
+        const ratio = Math.max(0, Math.min(1, fProg / 100));
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 8;
+        ctx.beginPath();
+        ctx.arc(flag.x, flag.y, flagRad + 8, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
+        ctx.stroke();
+      } else if (sect.capturer_user_id && sect.capture_started_at) {
         const elapsedSec = Math.max(0, (nowMs - new Date(sect.capture_started_at).getTime()) / 1000);
         const prog = Math.min(1, elapsedSec / SECT_CAPTURE_DURATION_SEC);
-        const remSec = Math.max(0, Math.ceil(SECT_CAPTURE_DURATION_SEC - elapsedSec));
-        const mm = String(Math.floor(remSec / 60)).padStart(2, '0');
-        const ss = String(remSec % 60).padStart(2, '0');
-
         ctx.strokeStyle = '#fbbf24';
         ctx.lineWidth = 6;
         ctx.beginPath();
-        ctx.arc(flag.x, flag.y, SECT_CAPTURE_CIRCLE_RADIUS + 8, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * prog);
+        ctx.arc(flag.x, flag.y, flagRad + 8, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * prog);
         ctx.stroke();
-
-        ctx.font = '800 13px system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        const capLbl = `🚩 ${sect.capturer_name || 'Địch'} ĐANG CHIẾM CỜ TRẤN PHÁI · ${mm}:${ss}`;
-        const tw = Math.ceil(ctx.measureText(capLbl).width) + 20;
-        ctx.fillStyle = 'rgba(124, 29, 18, 0.94)';
-        ctx.beginPath(); ctx.roundRect(flag.x - tw / 2, flag.y - 134, tw, 24, 6); ctx.fill();
-        ctx.strokeStyle = '#fde047'; ctx.lineWidth = 1.5; ctx.stroke();
-        ctx.fillStyle = '#fef08a';
-        ctx.fillText(capLbl, flag.x, flag.y - 118);
       }
     }
 
-    // Golden-ward barrier lines on Tier 2->3 and Tier 3->4 stairs when peace mode & assembly closed
-    if (sect.gate_hp > 0 && !sect.assembly_open) {
+    // Golden-ward barrier line on Tier 2->3 when peace & assembly closed;
+    // ALWAYS draw heavy golden locked ward on Tier 3->4 (Cửa Tầng Môn Chủ) while inner_gate_hp > 0!
+    if (sect.gate_hp > 0 && !sect.assembly_open && z.yWall23 >= vTop - 40 && z.yWall23 <= vBottom + 40) {
       ctx.strokeStyle = 'rgba(245, 158, 11, 0.72)';
       ctx.lineWidth = 3;
       ctx.setLineDash([6, 6]);
-      for (const wy of [z.yWall23, z.yWall34]) {
-        if (wy >= vTop - 40 && wy <= vBottom + 40) {
-          ctx.beginPath();
-          ctx.moveTo(b.cx - SECT_STAIRS_HALF_WIDTH, wy);
-          ctx.lineTo(b.cx + SECT_STAIRS_HALF_WIDTH, wy);
-          ctx.stroke();
-        }
-      }
+      ctx.beginPath();
+      ctx.moveTo(b.cx - SECT_STAIRS_HALF_WIDTH, z.yWall23);
+      ctx.lineTo(b.cx + SECT_STAIRS_HALF_WIDTH, z.yWall23);
+      ctx.stroke();
       ctx.setLineDash([]);
+    }
+    if (sect.inner_gate_hp > 0 && z.yWall34 >= vTop - 120 && z.yWall34 <= vBottom + 120) {
+      const pulse = 0.72 + Math.sin(now * 5.0) * 0.2;
+      ctx.strokeStyle = `rgba(245, 158, 11, ${pulse.toFixed(2)})`;
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(b.cx - SECT_STAIRS_HALF_WIDTH - 6, z.yWall34 + 4);
+      ctx.lineTo(b.cx + SECT_STAIRS_HALF_WIDTH + 6, z.yWall34 + 4);
+      ctx.stroke();
     }
     ctx.restore();
 
@@ -2932,19 +3537,63 @@ export function renderOpenWorldSects(ctx, G, vLeft, vRight, vTop, vBottom, now, 
           ctx.fillStyle = '#FFFBE2';
           ctx.strokeStyle = '#8C5B16';
           ctx.lineWidth = 1.8;
-          ctx.beginPath(); ctx.roundRect(gate.x - tw / 2, gate.y - 134, tw, 24, 6); ctx.fill(); ctx.stroke();
+          ctx.beginPath(); ctx.roundRect(gate.x - tw / 2, gate.y - 154, tw, 24, 6); ctx.fill(); ctx.stroke();
           ctx.fillStyle = '#3B1E06';
-          ctx.fillText(title, gate.x, gate.y - 118);
+          ctx.fillText(title, gate.x, gate.y - 138);
 
-          const bw = 136;
+          // Gate Policy Pill Badge (MỞ CỬA vs ĐÓNG CỬA vs ĐÃ VỠ)
+          const polClosed = sect.gate_policy === 'closed';
+          const polTxt = sect.gate_hp <= 0 ? '💥 CỔNG CHÍNH ĐÃ VỠ' : (polClosed ? '🔒 ĐÓNG CỬA (Cấm Người Lạ)' : '🚪 MỞ CỬA (Đón Khách T1–T3)');
+          ctx.font = '800 10.5px system-ui, sans-serif';
+          const pw = Math.ceil(ctx.measureText(polTxt).width) + 16;
+          ctx.fillStyle = sect.gate_hp <= 0 ? '#7F1D1D' : (polClosed ? '#991B1B' : '#146630');
+          ctx.beginPath(); ctx.roundRect(gate.x - pw / 2, gate.y - 126, pw, 18, 5); ctx.fill();
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillText(polTxt, gate.x, gate.y - 113.5);
+
+          const bw = 148;
           const ratio = Math.max(0, Math.min(1, sect.gate_hp / Math.max(1, sect.gate_max_hp)));
           ctx.fillStyle = 'rgba(20, 12, 8, 0.88)';
-          ctx.fillRect(gate.x - bw / 2, gate.y - 106, bw, 10);
+          ctx.fillRect(gate.x - bw / 2, gate.y - 104, bw, 10);
           ctx.fillStyle = sect.gate_hp > 0 ? (ratio > 0.35 ? '#22c55e' : '#ef4444') : '#9ca3af';
-          ctx.fillRect(gate.x - bw / 2 + 1, gate.y - 105, (bw - 2) * ratio, 8);
+          ctx.fillRect(gate.x - bw / 2 + 1, gate.y - 103, (bw - 2) * ratio, 8);
           ctx.fillStyle = '#FFFFFF';
           ctx.font = '800 10px system-ui, sans-serif';
-          ctx.fillText(sect.gate_hp > 0 ? `Cổng Sơn Môn: ${sect.gate_hp}/${sect.gate_max_hp}` : '💥 CỔNG ĐÃ VỠ', gate.x, gate.y - 86);
+          ctx.fillText(sect.gate_hp > 0 ? `Cổng Chính: ${sect.gate_hp}/${sect.gate_max_hp}` : '💥 CỔNG ĐÃ VỠ (Cờ T4 vẫn còn)', gate.x, gate.y - 84);
+          ctx.restore();
+        },
+      });
+    }
+
+    // 5B. TIER 4 MASTER GATE ARCH (Cửa Tầng Môn Chủ — ALWAYS LOCKED + Golden Padlock + Dedicated HP Bar!)
+    const ig = getSectInnerGateCoords(sect);
+    if (ig.y >= vTop - 200 && ig.y <= vBottom + 200 && ig.x >= vLeft - 240 && ig.x <= vRight + 240) {
+      renderQueue.push({
+        y: ig.y + 30,
+        draw: () => {
+          const igKey = sect.inner_gate_hp > 0 ? 'sect_grand_gate' : 'sect_main_gate_broken';
+          assets.drawSprite(ctx, igKey, ig.x, ig.y - 14, 224, 174, false);
+          ctx.save();
+          ctx.textAlign = 'center';
+          const lbl = sect.inner_gate_hp > 0 ? '🔒 CỬA TẦNG MÔN CHỦ (Chỉ Môn Chủ)' : '💥 CỬA TẦNG 4 ĐÃ VỠ';
+          ctx.font = '800 11.5px system-ui, sans-serif';
+          const lw = Math.ceil(ctx.measureText(lbl).width) + 18;
+          ctx.fillStyle = sect.inner_gate_hp > 0 ? '#7C2D12' : '#450A0A';
+          ctx.strokeStyle = '#F5C451';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath(); ctx.roundRect(ig.x - lw / 2, ig.y - 70, lw, 20, 5); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#FEF08A';
+          ctx.fillText(lbl, ig.x, ig.y - 56.5);
+
+          const ibw = 148;
+          const iratio = Math.max(0, Math.min(1, sect.inner_gate_hp / Math.max(1, sect.inner_gate_max_hp)));
+          ctx.fillStyle = 'rgba(20, 12, 8, 0.90)';
+          ctx.fillRect(ig.x - ibw / 2, ig.y - 46, ibw, 10);
+          ctx.fillStyle = sect.inner_gate_hp > 0 ? (iratio > 0.35 ? '#f59e0b' : '#ef4444') : '#9ca3af';
+          ctx.fillRect(ig.x - ibw / 2 + 1, ig.y - 45, (ibw - 2) * iratio, 8);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = '800 10px system-ui, sans-serif';
+          ctx.fillText(`Cửa Tầng 4: ${sect.inner_gate_hp}/${sect.inner_gate_max_hp}`, ig.x, ig.y - 26);
           ctx.restore();
         },
       });
@@ -3042,17 +3691,39 @@ export function renderOpenWorldSects(ctx, G, vLeft, vRight, vTop, vBottom, now, 
           const sway = Math.sin(now * 3.4 + flag.x * 0.01) * 0.08;
           assets.drawSwayingSprite(ctx, 'sect_claim_flag', flag.x, flag.y + 20, 96, 128, false, sway);
           ctx.save();
-          ctx.font = '800 11.5px system-ui, sans-serif';
           ctx.textAlign = 'center';
+          // Top Flag Circle status / active capture banner (always Y-sorted above Palace clouds!)
+          const fProg = Number(sect.flag_capture_progress || 0);
+          if (sect.flag_alive && fProg > 0) {
+            ctx.font = '800 12.5px system-ui, sans-serif';
+            const capLbl = `⚠️ ${sect.flag_capturing_name || 'Kẻ Lạ'} ĐANG CHIẾM VÒNG CỜ · ${Math.round(fProg)}%`;
+            const tw = Math.ceil(ctx.measureText(capLbl).width) + 22;
+            ctx.fillStyle = 'rgba(127, 29, 29, 0.95)';
+            ctx.beginPath(); ctx.roundRect(flag.x - tw / 2, flag.y - 102, tw, 24, 6); ctx.fill();
+            ctx.strokeStyle = '#fde047'; ctx.lineWidth = 1.6; ctx.stroke();
+            ctx.fillStyle = '#fef08a';
+            ctx.fillText(capLbl, flag.x, flag.y - 86);
+          } else {
+            ctx.font = '800 11.5px system-ui, sans-serif';
+            const calmLbl = sect.flag_alive ? '🛡️ Cờ Vững Chắc' : '🔥 Cờ Trấn Phái Đã Bị Hạ';
+            const cw = Math.ceil(ctx.measureText(calmLbl).width) + 18;
+            ctx.fillStyle = sect.flag_alive ? 'rgba(20, 83, 45, 0.92)' : 'rgba(127, 29, 29, 0.92)';
+            ctx.beginPath(); ctx.roundRect(flag.x - cw / 2, flag.y - 98, cw, 20, 5); ctx.fill();
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillText(calmLbl, flag.x, flag.y - 84.5);
+          }
+          ctx.font = '800 11.5px system-ui, sans-serif';
           const sub = isMine
-            ? '[E] Quản Lý Sơn Môn 4 Tầng · Phong Chức · Nâng Cấp'
-            : sect.siege_vulnerable
-              ? '🚩 Đứng vào Đài Cắm Cờ Tầng 4 đủ 5 phút để định đoạt!'
-              : `👑 Chưởng Môn: ${sect.leader_name}`;
+            ? '[E] Quản Lý Sơn Môn 4 Tầng · Đóng/Mở Cửa · Sửa Cổng'
+            : !sect.flag_alive
+              ? '🔥 Cờ Trấn Phái đã bị hạ!'
+              : sect.inner_gate_hp <= 0
+                ? '🚩 Đứng trong Vòng Tròn Cờ để hạ Cờ Trấn Phái!'
+                : `👑 Chưởng Môn: ${sect.leader_name}`;
           const sw = Math.ceil(ctx.measureText(sub).width) + 18;
           ctx.fillStyle = 'rgba(24, 15, 8, 0.88)';
           ctx.beginPath(); ctx.roundRect(flag.x - sw / 2, flag.y + 30, sw, 20, 5); ctx.fill();
-          ctx.fillStyle = sect.siege_vulnerable ? '#fde047' : '#ffe39c';
+          ctx.fillStyle = sect.inner_gate_hp <= 0 ? '#fde047' : '#ffe39c';
           ctx.fillText(sub, flag.x, flag.y + 44);
           ctx.restore();
         },
