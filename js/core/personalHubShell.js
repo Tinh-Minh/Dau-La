@@ -14,6 +14,7 @@
 
 import { realmLabel, xpNeed, MAX_LV } from '../config/constants.js';
 import { computeDaoHanh } from '../entities/player.js';
+import { normalizeVisibilityPrefs } from '../render/cultivationAuraSystem.js';
 import { audio } from './audio.js';
 import { openPage, closeAllPages, isMobilePopupViewport } from './uiManager.js';
 
@@ -77,13 +78,21 @@ export function openPersonalHubPage(G, cfg = {}) {
     return `<button type="button" class="jx-vtab ${isAct ? 'active' : ''}" data-hub-tab="${t.id}" aria-selected="${isAct ? 'true' : 'false'}"><span class="vt-ico">${t.icon}</span><span class="vt-lbl">${t.label}</span>${badge}</button>`;
   }).join('');
 
+  const vis = normalizeVisibilityPrefs(P.visibilityPrefs);
+  const realmParts = [];
+  if (vis.showRealm) realmParts.push(realmLabel(P.lv || 1));
+  if (vis.showLevel) realmParts.push(`Lv.${P.lv || 1}`);
+  const realmPillHtml = realmParts.length > 0
+    ? `<span class="jx-inv-realm-pill">${esc(realmParts.join(' · '))}</span>`
+    : `<span class="jx-inv-realm-pill">Ẩn Tu Vi</span>`;
+
   const contentClass = cfg.contentClass ? ` ${cfg.contentClass}` : '';
   const wrappedBodyHtml = `
     <div class="jx-hub-root jx-inv-root" data-personal-hub="1" data-hub-active="${esc(activeTab)}">
       <header class="jx-inv-header jx-hub-header">
         <div class="jx-inv-title-wrap">
           <span class="jx-inv-title">${cfg.icon ? `${cfg.icon} ` : ''}${esc(isMob && cfg.mobileTitle ? cfg.mobileTitle : (cfg.title || 'Cá Nhân'))}</span>
-          <span class="jx-inv-realm-pill">${esc(realmLabel(P.lv || 1))} · Lv.${P.lv || 1}</span>
+          ${realmPillHtml}
         </div>
         <div class="jx-inv-currencies">
           <span class="jx-curr-pill" title="Linh Thạch">🪙 <span data-ui-gold="1">${fmtNum(P.gold || 0)}</span> <span class="c-lbl">LT</span></span>

@@ -10,7 +10,7 @@ import { guardMax, playerAtk, playerSkillAtk, getDetailedStats } from '../entiti
 import { audio } from '../core/audio.js';
 import { isFlyingMounted, canLandHere } from './mounts.js';
 import { damageEquippedDurability } from './forging.js';
-import { tryDamageRemotePlayers } from '../services/realtimeMultiplayer.js';
+import { tryDamageRemotePlayers, broadcastSkillVfx } from '../services/realtimeMultiplayer.js';
 import { tryDamageSectGates, enforceOpenWorldSectBarrier, getAllOpenWorldSects } from './openWorldSect.js';
 import { checkAnySectBarrierBlock, emitBarrierBlockedFx } from './sectLivingAI.js';
 
@@ -195,6 +195,23 @@ export function playerAttack(G, aimOverride = null) {
 
   const handOx = P.x + Math.cos(a) * 20;
   const handOy = P.y + Math.sin(a) * 20;
+
+  // Sync basic attack visual VFX to all nearby online players in real time!
+  broadcastSkillVfx(G, {
+    skillId: `basic_${sp.id}`,
+    kind: prof.fxKind || (isRanged ? 'slash' : 'sword_slash'),
+    weaponType: prof.group || 'sword',
+    elemColor: prof.primary || sp.c || '#80deea',
+    elemColor2: prof.secondary || '#ffffff',
+    originX: P.x,
+    originY: P.y,
+    targetX: P.x + Math.cos(a) * Math.min(basicRange, 180),
+    targetY: P.y + Math.sin(a) * Math.min(basicRange, 180),
+    angle: a,
+    range: basicRange,
+    radius: 75,
+    step,
+  });
 
   // Real-time PK / Duel check against online players & Open-World Sect Main Gates (never in peaceful private maps)
   if (!G.inHomestead && !G.inSect) {
@@ -384,6 +401,24 @@ export function castSkill(G, i, aimOverride = null) {
 
   const skillName = branch.name ? `${s.n} · ${branch.name}` : s.n;
   FX.push({ k: 't', x: P.x, y: P.y - 46, txt: skillName, c, life: 1.35, m: 1.35 });
+
+  // Sync skill VFX broadcast to all nearby online players in real time!
+  broadcastSkillVfx(G, {
+    skillId: s.id || `skill_${i}`,
+    kind: s.t || s.aimType || 'aoe',
+    weaponType: s.weaponType || null,
+    elemColor: c,
+    elemColor2: (sig && sig.secondaryColor) || '#ffffff',
+    originX: P.x,
+    originY: P.y,
+    targetX: aim.targetX ?? (P.x + Math.cos(a) * Math.min(skillRange, 240)),
+    targetY: aim.targetY ?? (P.y + Math.sin(a) * Math.min(skillRange, 240)),
+    angle: a,
+    range: skillRange,
+    radius: s.aoeRadius || s.r || 120,
+    step: i,
+    rarity: ring ? (ring.tier || 0) : 0,
+  });
 
   // Root Bone Injury backlash (5% Max HP damage occasionally when casting skills)
   const rbPen = getRootBonePenalties(P);
@@ -625,6 +660,15 @@ export function playerDash(G) {
   P.animState = 'dash';
   P.animDuration = 0.22;
   P.animTimer = 0.22;
+  broadcastSkillVfx(G, {
+    skillId: 'dash',
+    kind: 'dash',
+    elemColor: '#80deea',
+    elemColor2: '#ffffff',
+    originX: P.x,
+    originY: P.y,
+    angle: P.face || 0,
+  });
   if (P.absorbing) {
     P.absorbing = null;
     G.say('Đã hủy hấp thụ Hồn Hoàn!', 2);

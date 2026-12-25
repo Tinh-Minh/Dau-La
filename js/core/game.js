@@ -35,7 +35,8 @@ import { resolveEntityCollisions, pointInRect } from './collision.js';
 import { hasSave, saveGameState, loadGameState, saveRawAccountPayload, clearSave } from './saveSystem.js';
 import { authService, purgeLegacyAuthStorage } from '../services/authService.js';
 import { initSupabaseCloud, getCloudStatus, setGlobalSessionReplacedHandler } from '../services/supabaseCloud.js';
-import { initRealtimeMultiplayer, updateRealtimeMultiplayer, stopRealtimeMultiplayer, getSelfPlayerId, setSessionLockHandlers, announceSessionClaimed } from '../services/realtimeMultiplayer.js';
+import { initRealtimeMultiplayer, updateRealtimeMultiplayer, stopRealtimeMultiplayer, getSelfPlayerId, setSessionLockHandlers, announceSessionClaimed, broadcastAppearanceUpdate } from '../services/realtimeMultiplayer.js';
+import { normalizeVisibilityPrefs } from '../render/cultivationAuraSystem.js';
 import { grantTeleportGrace } from '../services/antiCheat.js';
 initSupabaseCloud();
 import { openProfile } from '../systems/profileUI.js';
@@ -258,6 +259,7 @@ G.openWorldMap = (tab = null) => openWorldMapModal(G, tab);
 G.openDungeons100 = (filter = 'open') => openDungeon100Lobby(G, filter);
 G.openDungeon100RewardModal = (settlement, dungeonDef) => openDungeon100RewardModal(G, settlement, dungeonDef);
 G.openSettings = () => openSettingsUI(G);
+G.broadcastAppearanceUpdate = () => broadcastAppearanceUpdate(G);
 G.showModal = (title, html, opts = {}) => openLegacyModal(G, title, html, opts);
 G.closeAllPages = () => closeAllPages(G);
 G.openForge = (id = null) => openForgeUI(G, id);
@@ -737,7 +739,11 @@ function applyLoadedSaveData(data, forcedSlot = null) {
       G.compactAllyFx = !!rt.hudFlags.compactAllyFx;
       G.pkMode = rt.hudFlags.pkMode || 'peace';
     }
+    if (rt.visibilityPrefs && typeof rt.visibilityPrefs === 'object') {
+      G.P.visibilityPrefs = normalizeVisibilityPrefs(rt.visibilityPrefs);
+    }
   }
+  G.P.visibilityPrefs = normalizeVisibilityPrefs(G.P.visibilityPrefs || slotData.P.visibilityPrefs);
   ensureSkillLoadout(G.P, G.sp);
   recalcStats(G.P);
   if (rt && Number.isFinite(Number(rt.hp))) G.P.hp = Math.max(1, Math.min(G.P.mhp, Math.round(Number(rt.hp))));
