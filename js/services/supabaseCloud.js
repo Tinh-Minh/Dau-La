@@ -914,6 +914,51 @@ export function initSupabaseCloud() {
         body: { p_sect_id: sectId, p_damage: damage, p_token: token },
       });
     },
+    async damageInnerGate({ sectId, damage }) {
+      if (!_openWorldSectsSchemaReady) return null;
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'NO_TOKEN' };
+      return sbFetch('/rest/v1/rpc/rpc_sect_damage_inner_gate', {
+        method: 'POST',
+        body: { p_sect_id: sectId, p_damage: damage, p_token: token },
+      });
+    },
+    async setGatePolicy({ sectId, policy }) {
+      if (!_openWorldSectsSchemaReady) return null;
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'NO_TOKEN', error: 'Chưa đăng nhập.' };
+      return sbFetch('/rest/v1/rpc/rpc_sect_set_gate_policy', {
+        method: 'POST',
+        body: { p_sect_id: sectId, p_policy: policy, p_token: token },
+      });
+    },
+    async repairGates({ sectId, target }) {
+      if (!_openWorldSectsSchemaReady) return null;
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'NO_TOKEN', error: 'Chưa đăng nhập.' };
+      return sbFetch('/rest/v1/rpc/rpc_sect_repair_gates', {
+        method: 'POST',
+        body: { p_sect_id: sectId, p_target: target, p_token: token },
+      });
+    },
+    async flagCircleTick({ sectId, playerX, playerY }) {
+      if (!_openWorldSectsSchemaReady) return null;
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'NO_TOKEN' };
+      return sbFetch('/rest/v1/rpc/rpc_sect_flag_circle_tick', {
+        method: 'POST',
+        body: { p_sect_id: sectId, p_player_x: playerX, p_player_y: playerY, p_token: token },
+      });
+    },
+    async flagDecayCheck({ sectId }) {
+      if (!_openWorldSectsSchemaReady) return null;
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'NO_TOKEN' };
+      return sbFetch('/rest/v1/rpc/rpc_sect_flag_decay_check', {
+        method: 'POST',
+        body: { p_sect_id: sectId, p_token: token },
+      });
+    },
     async reportDefenderWiped({ sectId, reason }) {
       if (!_openWorldSectsSchemaReady) return null;
       const token = getCloudToken();

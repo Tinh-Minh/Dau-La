@@ -164,7 +164,7 @@ test('Multiplayer broadcast syncs Appearance, Skill VFX, Companions, Sects & Vis
     remotePlayers: new Map(),
     FX: [],
     compactAllyFx: false,
-    say: () => {},
+    say: () => { },
   };
 
   const snapA = buildAppearanceSnapshot(GA);

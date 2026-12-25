@@ -153,12 +153,13 @@ await test('4. Closed Perimeter Wall Barrier: blocks 100% walking & flying over 
   assert.equal(blockedNorth, true, 'Flying over North perimeter wall MUST be blocked');
   assert.ok(Math.hypot(gOut.P.x - sect.center_x, gOut.P.y - sect.center_y) > R, 'Pushed strictly back outside wall');
 
-  // Outsider trying to pass through INTACT South Main Gate (gate_hp > 0) -> BLOCKED!
+  // Outsider trying to pass through INTACT CLOSED South Main Gate (gate_policy='closed', gate_hp > 0) -> BLOCKED!
+  sect.gate_policy = 'closed';
   const gate = getSectGateCoords(sect);
   gOut.P.x = gate.x;
   gOut.P.y = gate.y - 4;
   const blockedIntactGate = enforceOpenWorldSectBarrier(gOut, gate.x, gate.y + 45);
-  assert.equal(blockedIntactGate, true, 'Outsider MUST be blocked by intact Main Gate doors');
+  assert.equal(blockedIntactGate, true, 'Outsider MUST be blocked by intact CLOSED Main Gate doors');
 
   // Sect Leader passing through South Main Gate -> ALLOWED freely!
   const gLeader = makeMockG('usr_leader_a', 'Bang Chủ A', gate.x, gate.y - 4, 3000, false);

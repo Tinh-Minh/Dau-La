@@ -817,8 +817,8 @@ export function tryDamageRemotePlayers(G, originX, originY, radius, rawDmg, isSk
     if (!isSameLayer(G, rp)) continue;
     if (Math.hypot(rp.x - originX, rp.y - originY) > radius) continue;
 
-    // HARD LAW: Hộ Sơn Trận blocks 100% attacks from outsiders targeting players inside an intact Sect!
-    const blockedSect = checkAnySectBarrierBlock(G.P, rp, getAllOpenWorldSects());
+    // HARD LAW: Hộ Sơn Trận & Locked Tier-4 Master Gate block 100% ranged/AoE attacks across sealed gates!
+    const blockedSect = checkAnySectBarrierBlock(G.P, rp, getAllOpenWorldSects(), selfId);
     if (blockedSect) {
       emitBarrierBlockedFx(G, rp.x, rp.y, blockedSect.id);
       continue;

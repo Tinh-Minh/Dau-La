@@ -23,11 +23,11 @@ import { getWeaponAuraProfile } from '../systems/forging.js';
 // Canonical Hilt Pivot & Dimensions for all 7 Weapon Types
 // `hiltX`, `hiltY` are normalized [0..1] inside weapon sprite where the hand grips the handle.
 export const WEAPON_HILT_PIVOTS = {
-  sword:     { hiltX: 0.50, hiltY: 0.80, baseAngle: 0.40, drawW: 34, drawH: 52, scale: 1.02 },
-  blade:     { hiltX: 0.50, hiltY: 0.82, baseAngle: 0.44, drawW: 38, drawH: 56, scale: 1.08 },
-  spear:     { hiltX: 0.50, hiltY: 0.68, baseAngle: 0.50, drawW: 36, drawH: 62, scale: 1.10 },
-  fist:      { hiltX: 0.50, hiltY: 0.54, baseAngle: 0.14, drawW: 22, drawH: 22, scale: 0.85 },
-  bow_dart:  { hiltX: 0.50, hiltY: 0.56, baseAngle: 0.24, drawW: 32, drawH: 46, scale: 0.96 },
+  sword: { hiltX: 0.50, hiltY: 0.80, baseAngle: 0.40, drawW: 34, drawH: 52, scale: 1.02 },
+  blade: { hiltX: 0.50, hiltY: 0.82, baseAngle: 0.44, drawW: 38, drawH: 56, scale: 1.08 },
+  spear: { hiltX: 0.50, hiltY: 0.68, baseAngle: 0.50, drawW: 36, drawH: 62, scale: 1.10 },
+  fist: { hiltX: 0.50, hiltY: 0.54, baseAngle: 0.14, drawW: 22, drawH: 22, scale: 0.85 },
+  bow_dart: { hiltX: 0.50, hiltY: 0.56, baseAngle: 0.24, drawW: 32, drawH: 46, scale: 0.96 },
   fan_music: { hiltX: 0.50, hiltY: 0.82, baseAngle: 0.34, drawW: 32, drawH: 42, scale: 0.94 },
   staff_orb: { hiltX: 0.50, hiltY: 0.72, baseAngle: 0.32, drawW: 34, drawH: 58, scale: 1.04 },
 };
@@ -36,23 +36,23 @@ export const WEAPON_HILT_PIVOTS = {
 // Calibrated directly to the pixel palm coordinates of `walk_outfit_male.png` / `walk_outfit_female.png`!
 // dir8: 0=S, 1=SE, 2=E, 3=NE, 4=N, 5=NW, 6=W, 7=SW
 const BASE_HAND_SOCKETS_BY_DIR8 = [
-  { x:  8, y: -23, zOrder: 'front',  side:  1 }, // 0: S  (front-right palm)
-  { x:  9, y: -23, zOrder: 'front',  side:  1 }, // 1: SE
-  { x: 10, y: -24, zOrder: 'front',  side:  1 }, // 2: E
-  { x:  8, y: -25, zOrder: 'front',  side:  1 }, // 3: NE
-  { x:  7, y: -25, zOrder: 'behind', side:  1 }, // 4: N  (back-facing -> behind torso!)
-  { x: -8, y: -25, zOrder: 'front',  side: -1 }, // 5: NW
+  { x: 8, y: -23, zOrder: 'front', side: 1 }, // 0: S  (front-right palm)
+  { x: 9, y: -23, zOrder: 'front', side: 1 }, // 1: SE
+  { x: 10, y: -24, zOrder: 'front', side: 1 }, // 2: E
+  { x: 8, y: -25, zOrder: 'front', side: 1 }, // 3: NE
+  { x: 7, y: -25, zOrder: 'behind', side: 1 }, // 4: N  (back-facing -> behind torso!)
+  { x: -8, y: -25, zOrder: 'front', side: -1 }, // 5: NW
   { x: -10, y: -24, zOrder: 'front', side: -1 }, // 6: W
-  { x: -9, y: -23, zOrder: 'front',  side: -1 }, // 7: SW
+  { x: -9, y: -23, zOrder: 'front', side: -1 }, // 7: SW
 ];
 
 // Subtle per-weapon-group palm adjustment so spears, heavy blades, fans & staves sit naturally in hand
 const GROUP_SOCKET_TWEAK = {
-  sword:     { dx: 0, dy: 0 },
-  blade:     { dx: 1, dy: -1 },
-  spear:     { dx: 1, dy: -2 },
-  fist:      { dx: -1, dy: 1 },
-  bow_dart:  { dx: 1, dy: -2 },
+  sword: { dx: 0, dy: 0 },
+  blade: { dx: 1, dy: -1 },
+  spear: { dx: 1, dy: -2 },
+  fist: { dx: -1, dy: 1 },
+  bow_dart: { dx: 1, dy: -2 },
   fan_music: { dx: 0, dy: -1 },
   staff_orb: { dx: 1, dy: -1 },
 };
@@ -78,8 +78,8 @@ export const WEAPON_GRIP_REGISTRY = (() => {
           dir8: d,
           zOrder: b.zOrder,
           side: b.side,
-          idle:   { x: sx, y: sy },
-          walk:   { x: sx + b.side * 1, y: sy - 1 },
+          idle: { x: sx, y: sy },
+          walk: { x: sx + b.side * 1, y: sy - 1 },
           attack: { x: sx + b.side * 2, y: sy - 2 },
         });
       }
