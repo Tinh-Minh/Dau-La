@@ -19,7 +19,7 @@
 
 /* 1. TOP-RIGHT RIBBON (#topTools) — Thanh công cụ sơn mài viền đồng */
 #topTools {
-  right: 12px !important;
+  right: var(--hud-edge-gap, 12px) !important;
   top: 8px !important;
   gap: 4px !important;
   padding: 4px 6px !important;
@@ -27,8 +27,8 @@
   border: 1.5px solid var(--jx-gold) !important;
   border-radius: 8px !important;
   box-shadow: var(--jx-shadow), inset 0 1px 0 rgba(255, 227, 156, 0.24) !important;
-  max-width: calc(100vw - 310px);
-  flex-wrap: wrap;
+  max-width: calc((100vw - 364px) / var(--ui-scale, 1));
+  flex-wrap: nowrap;
   justify-content: flex-end;
 }
 
@@ -94,7 +94,7 @@
   transform: translateX(-50%) !important;
   padding: 5px 8px !important;
   gap: 4px !important;
-  max-width: calc(100vw - 24px) !important;
+  max-width: calc((100vw - 24px) / var(--ui-scale, 1)) !important;
   background: linear-gradient(180deg, rgba(30, 21, 15, 0.94) 0%, rgba(12, 9, 7, 0.97) 100%) !important;
   border: 2px solid var(--jx-gold) !important;
   border-radius: 10px !important;
@@ -381,6 +381,73 @@ body.ui-page-open #quickUseBar {
 #R .sk-ult {
   border-color: #ce93d8 !important;
   background: radial-gradient(circle at 40% 30%, rgba(106, 27, 154, 0.92), rgba(44, 10, 66, 0.96)) !important;
+}
+
+/* Tablet Landscape (961px .. 1220px, e.g., 1024x768) — Keep #pcHotbar, #worldChat, #companionCmdBar & #quickUseBar 100% collision-free */
+@media (min-width: 961px) and (max-width: 1220px) {
+  #topTools button {
+    width: 28px !important;
+    height: 28px !important;
+    font-size: 12.5px !important;
+  }
+  #pcHotbar {
+    padding: 4px 6px !important;
+    gap: 3px !important;
+  }
+  #pcHotbar button {
+    width: clamp(44px, 4.4vw, 54px) !important;
+    height: 44px !important;
+  }
+  #pcHotbar button b {
+    max-width: 48px;
+    font-size: 8.5px !important;
+  }
+  #pcHotbar button[data-k="martialArts"] {
+    margin-left: 3px;
+  }
+  #worldChat {
+    width: 236px !important;
+    bottom: 66px !important;
+  }
+  #companionCmdBar {
+    bottom: 66px !important;
+    padding: 2px 6px !important;
+  }
+  #companionCmdBar button {
+    padding: 0 6px !important;
+    font-size: 10px !important;
+  }
+  #quickUseBar {
+    right: 10px !important;
+    bottom: 66px !important;
+    padding: 3px 6px !important;
+  }
+  #quickUseBar button[data-qslot] {
+    width: 46px !important;
+    height: 30px !important;
+  }
+}
+
+/* Desktop Full HD (>= 1600px, e.g., 1920x1080) — Balanced anchor spacing without bloat */
+@media (min-width: 1600px) {
+  #zoomTools {
+    right: var(--hud-edge-gap, 16px) !important;
+  }
+  #worldChat {
+    left: var(--hud-edge-gap, 16px) !important;
+    width: 300px !important;
+    bottom: 76px !important;
+  }
+  #quickUseBar {
+    right: var(--hud-edge-gap, 16px) !important;
+    bottom: 76px !important;
+  }
+  #pcHotbar {
+    bottom: 14px !important;
+  }
+  #companionCmdBar {
+    bottom: 80px !important;
+  }
 }
 
 @media (max-width: 960px) {

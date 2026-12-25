@@ -9,11 +9,6 @@
    ========================================================================== */
 
 :root {
-  --sa-top: env(safe-area-inset-top, 0px);
-  --sa-right: env(safe-area-inset-right, 0px);
-  --sa-bottom: env(safe-area-inset-bottom, 0px);
-  --sa-left: env(safe-area-inset-left, 0px);
-
   --hud-glass: rgba(13, 22, 36, 0.56);
   --hud-glass-solid: rgba(13, 22, 36, 0.92);
   --hud-border: rgba(255, 255, 255, 0.24);
@@ -22,11 +17,6 @@
   --hud-hp: #4ADE80;
   --hud-mp: #38BDF8;
   --hud-danger: #DC2626;
-
-  --mm-size: clamp(76px, 21dvh, 96px);
-  --atk-size: clamp(58px, 14.8dvh, 72px);
-  --sk-size: clamp(38px, 10.2dvh, 46px);
-  --sub-size: clamp(36px, 9.2dvh, 44px);
 }
 
 /* Force-landscape blocker overlay (hidden on landscape & PC) */
@@ -89,8 +79,11 @@ body.mode-mobile #ui {
   overscroll-behavior: none;
 }
 
-/* Hide legacy #L bar on Mobile (consolidated into Top-Right + #mobileMoreDrawer + #R) */
-body.mode-mobile #L {
+/* Hide legacy #L bar & un-reparented PC dock widgets on Mobile (consolidated into #mobileMoreDrawer + #R) */
+body.mode-mobile #L,
+body.mode-mobile #ui > #zoomTools,
+body.mode-mobile #ui > #companionCmdBar,
+body.mode-mobile #ui > #quickUseBar {
   display: none !important;
 }
 
@@ -482,17 +475,17 @@ body.mode-mobile #mobileDrawerModules #zoomTools button {
   font-variant-numeric: tabular-nums;
 }
 
-/* 3. BOTTOM-CENTER COMPACT WORLD CHAT (#worldChat) — Replaces removed bottom-center HP bar */
+/* 3. BOTTOM-CENTER COMPACT WORLD CHAT (#worldChat) — Strictly inside [Joystick.right + 10px, #R.left - 10px] */
 body.mode-mobile #worldChat {
   display: flex !important;
   top: auto !important;
-  bottom: max(6px, var(--sa-bottom)) !important;
+  bottom: max(6px, var(--safe-bottom, 0px)) !important;
   left: 50% !important;
   right: auto !important;
   transform: translateX(-50%) !important;
-  width: clamp(210px, 34vw, 310px) !important;
-  max-width: calc(100vw - 360px) !important;
-  max-height: 110px !important;
+  width: clamp(192px, 32vw, 290px) !important;
+  max-width: calc(100vw - var(--joy-zone-size, 114px) - (var(--sub-size, 34px) + var(--atk-size, 54px) + var(--sk-size, 36px) * 2 + 64px) - 36px) !important;
+  max-height: 104px !important;
   z-index: 35 !important;
   border-radius: 9px !important;
   background: rgba(11, 22, 38, 0.78) !important;
@@ -568,8 +561,9 @@ body.mode-mobile #worldChat .wc-foot button {
 
 @media (max-width: 720px) {
   body.mode-mobile #worldChat {
-    width: clamp(184px, 31vw, 240px) !important;
-    max-width: calc(100vw - 320px) !important;
+    left: calc(50% - 22px) !important;
+    width: clamp(180px, 31vw, 224px) !important;
+    max-width: calc(100vw - var(--joy-zone-size, 108px) - 216px - 28px) !important;
   }
 }
 
@@ -586,12 +580,12 @@ body.mode-mobile #hagglePopup {
 /* 5. BOTTOM-RIGHT FAN/ARC COMBAT CLUSTER (#R) */
 body.mode-mobile #R {
   position: absolute !important;
-  right: max(10px, var(--sa-right)) !important;
-  bottom: max(8px, var(--sa-bottom)) !important;
+  right: max(10px, var(--safe-right, 0px)) !important;
+  bottom: max(8px, var(--safe-bottom, 0px)) !important;
   top: auto !important;
   left: auto !important;
-  width: calc(var(--sub-size) + var(--atk-size) + var(--sk-size) * 2 + 56px) !important;
-  height: calc(var(--sk-size) * 3.55 + 66px) !important;
+  width: calc(var(--sub-size) + var(--atk-size) + var(--sk-size) * 2 + 44px) !important;
+  height: calc(var(--sk-size) * 3.4 + 54px) !important;
   display: block !important;
   pointer-events: none !important;
   z-index: 20;
@@ -634,7 +628,7 @@ body.mode-mobile #R button.dash-btn[data-k="d"] {
   height: var(--sub-size) !important;
   border-radius: 50% !important;
   right: 2px !important;
-  bottom: calc(var(--sub-size) + 20px) !important;
+  bottom: calc(var(--sub-size) + 16px) !important;
   padding: 0 !important;
   display: flex !important;
   flex-direction: column !important;
@@ -670,7 +664,7 @@ body.mode-mobile #R button.interact-btn[data-k="e"] {
   height: var(--sub-size) !important;
   border-radius: 50% !important;
   right: 2px !important;
-  bottom: calc(var(--sub-size) * 2 + 34px) !important;
+  bottom: calc(var(--sub-size) * 2 + 26px) !important;
   padding: 0 !important;
   display: flex !important;
   flex-direction: column !important;
@@ -688,7 +682,7 @@ body.mode-mobile #R button.kc-btn[data-k="khinhcong"] {
   height: var(--sub-size) !important;
   border-radius: 50% !important;
   right: 2px !important;
-  bottom: calc(var(--sub-size) * 3 + 48px) !important;
+  bottom: calc(var(--sub-size) * 3 + 36px) !important;
   padding: 0 !important;
   display: flex !important;
   flex-direction: column !important;
@@ -794,44 +788,44 @@ body.mode-mobile #R button.sk-btn .sk-name {
   pointer-events: none;
 }
 
-/* Exact collision-free fan/arc coordinates */
+/* Exact collision-free proportional fan/arc coordinates (strictly 1:1 circular buttons, >= 8px gaps) */
 body.mode-mobile #R button[data-k="s0"] {
-  right: calc(var(--sub-size) + var(--atk-size) + 32px) !important;
-  bottom: 16px !important;
+  right: calc(var(--sub-size) + var(--atk-size) + 22px) !important;
+  bottom: 14px !important;
 }
 body.mode-mobile #R button[data-k="s1"] {
-  right: calc(var(--sub-size) + var(--atk-size) + 22px) !important;
-  bottom: calc(var(--sk-size) + 38px) !important;
+  right: calc(var(--sub-size) + var(--atk-size) + 16px) !important;
+  bottom: calc(var(--sk-size) + 32px) !important;
 }
 body.mode-mobile #R button[data-k="s2"] {
-  right: calc(var(--sub-size) + 24px) !important;
-  bottom: calc(var(--atk-size) + 34px) !important;
+  right: calc(var(--sub-size) + 18px) !important;
+  bottom: calc(var(--atk-size) + 28px) !important;
 }
 body.mode-mobile #R button[data-k="s3"] {
-  right: calc(var(--sub-size) + var(--atk-size) + var(--sk-size) + 52px) !important;
-  bottom: calc(var(--sk-size) * 0.65 + 24px) !important;
+  right: calc(var(--sub-size) + var(--atk-size) + var(--sk-size) + 38px) !important;
+  bottom: calc(var(--sk-size) * 0.6 + 22px) !important;
 }
 body.mode-mobile #R button[data-k="s4"] {
-  right: calc(var(--sub-size) + var(--atk-size) + var(--sk-size) + 34px) !important;
-  bottom: calc(var(--sk-size) * 2 + 46px) !important;
+  right: calc(var(--sub-size) + var(--atk-size) + var(--sk-size) + 24px) !important;
+  bottom: calc(var(--sk-size) * 1.9 + 40px) !important;
 }
 body.mode-mobile #R button[data-k="s5"] {
   right: calc(var(--sub-size) + var(--atk-size) + 4px) !important;
-  bottom: calc(var(--sk-size) * 2.55 + 58px) !important;
+  bottom: calc(var(--sk-size) * 2.4 + 48px) !important;
 }
 body.mode-mobile #R button[data-k="s6"] {
-  right: calc(var(--sub-size) + 8px) !important;
-  bottom: calc(var(--sk-size) * 2.55 + 60px) !important;
+  right: calc(var(--sub-size) + 10px) !important;
+  bottom: calc(var(--sk-size) * 2.4 + 50px) !important;
 }
 
-/* 6. R1 CIRCULAR CANCEL SKILL ZONE (#skillCancelZone) — Above s5/s6, left of minimap */
+/* 6. R1 CIRCULAR CANCEL SKILL ZONE (#skillCancelZone) — Above s5/s6, below minimap, zero overlap */
 body.mode-mobile #skillCancelZone {
   box-sizing: border-box !important;
   top: auto !important;
   left: auto !important;
   transform: none !important;
-  right: calc(max(10px, var(--sa-right)) + var(--sub-size) + var(--sk-size) + 22px) !important;
-  bottom: calc(max(8px, var(--sa-bottom)) + var(--sk-size) * 3.55 + 78px) !important;
+  right: calc(max(10px, var(--safe-right, 0px)) + var(--sub-size) + var(--sk-size) + 20px) !important;
+  bottom: calc(max(8px, var(--safe-bottom, 0px)) + var(--sk-size) * 3.45 + 62px) !important;
   width: var(--sk-size) !important;
   height: var(--sk-size) !important;
   padding: 0 !important;
@@ -853,17 +847,17 @@ body.mode-mobile #skillCancelZone.active {
   box-shadow: 0 0 20px rgba(248, 113, 113, 0.85) !important;
 }
 
-/* 7. DEDICATED MULTI-TOUCH MOBILE JOYSTICK ZONE (#mobileJoystickZone — >=148x148px, z-index above Canvas) */
+/* 7. DEDICATED MULTI-TOUCH MOBILE JOYSTICK ZONE (#mobileJoystickZone — proportional thumb ergonomics) */
 #mobileJoystickZone {
   display: none;
 }
 
 body.mode-mobile #mobileJoystickZone {
   position: fixed !important;
-  left: calc(max(8px, var(--sa-left)) + 4px) !important;
-  bottom: calc(max(8px, var(--sa-bottom)) + 4px) !important;
-  width: 148px !important;
-  height: 148px !important;
+  left: calc(16px + var(--safe-left, 0px)) !important;
+  bottom: calc(14px + var(--safe-bottom, 0px)) !important;
+  width: var(--joy-zone-size, clamp(108px, 28dvh, 136px)) !important;
+  height: var(--joy-zone-size, clamp(108px, 28dvh, 136px)) !important;
   z-index: 28 !important;
   display: flex !important;
   align-items: center !important;
@@ -882,8 +876,8 @@ body.mode-pc #mobileJoystickZone {
 }
 
 #mobileJoystickBase {
-  width: 96px;
-  height: 96px;
+  width: var(--joy-base-size, clamp(76px, 21dvh, 96px));
+  height: var(--joy-base-size, clamp(76px, 21dvh, 96px));
   border-radius: 50%;
   background: rgba(13, 22, 36, 0.34);
   border: 2px solid rgba(255, 255, 255, 0.42);
@@ -902,8 +896,8 @@ body.mode-pc #mobileJoystickZone {
 }
 
 #mobileJoystickKnob {
-  width: 38px;
-  height: 38px;
+  width: var(--joy-knob-size, clamp(32px, 8.6dvh, 40px));
+  height: var(--joy-knob-size, clamp(32px, 8.6dvh, 40px));
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.50);
   border: 1.5px solid rgba(255, 255, 255, 0.82);

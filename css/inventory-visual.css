@@ -1045,6 +1045,8 @@
 
   .jx-item-popover {
     width: min(275px, 46%);
+    max-height: calc(100% - 14px);
+    overflow-y: auto;
     padding: 8px;
     gap: 5px;
     border-radius: 10px;

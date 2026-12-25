@@ -1345,11 +1345,21 @@ export function renderDungeon100Overlay(ctx, G, VW, VH, now) {
     ctx.restore();
   }
 
-  // C. COMPACT COLLAPSIBLE LIVE TOP-10 CONTRIBUTION HUD (Below Minimap, Cream-Gold WCAG AAA!)
+  // C. COMPACT COLLAPSIBLE LIVE TOP-10 CONTRIBUTION HUD (Strictly below Minimap & above Mobile Skill Cluster!)
   ctx.save();
-  const boxW = isMob ? 196 : 236;
-  const x = VW - boxW - 12;
-  const y = isMob ? 114 : 206;
+  const compactMob = isMob && (VH <= 380 || VW <= 700);
+  const mmSizeEst = isMob
+    ? (compactMob ? Math.round(Math.max(72, Math.min(78, VH * 0.19))) : Math.round(Math.max(72, Math.min(88, VH * 0.195))))
+    : 112;
+  const boxW = isMob ? (compactMob ? 168 : 186) : 236;
+  const x = VW - boxW - (isMob ? 10 : 12);
+  const y = isMob ? (8 + mmSizeEst + 6) : 206;
+
+  // Compute safe vertical room above bottom-right mobile combat cluster (#R) so Top Cống Hiến NEVER overlaps s5/s6/Khinh!
+  const skEst = compactMob ? 34 : Math.round(Math.max(36, Math.min(42, VH * 0.098)));
+  const rTopY = isMob ? (VH - (8 + Math.round(skEst * 3.4 + 54))) : (VH - 120);
+  const availH = Math.max(36, rTopY - y - 8);
+  const maxRowsByRoom = Math.max(0, Math.floor((availH - 42) / 15));
 
   const inst = dg.instance;
   const gateOpen = inst && inst.status === 'open_recruiting';
@@ -1360,8 +1370,9 @@ export function renderDungeon100Overlay(ctx, G, VW, VH, now) {
   const sorted = [...(dg.contributions?.values() || [])]
     .map((c) => ({ ...c, score: c.damage_dealt + Math.floor(c.damage_tanked * 0.25) + Math.floor(c.healing_done * 0.35) }))
     .sort((a, b) => b.score - a.score);
-  const showRows = dg.leaderboardCollapsed ? [] : sorted.slice(0, isMob ? 3 : 6);
-  const boxH = 44 + showRows.length * 16 + (dg.liteRaidMode ? 15 : 0);
+  const maxMobRows = Math.min(isMob ? 3 : 6, maxRowsByRoom);
+  const showRows = dg.leaderboardCollapsed ? [] : sorted.slice(0, maxMobRows);
+  const boxH = Math.min(availH, 38 + showRows.length * 15 + (dg.liteRaidMode && availH >= 56 ? 14 : 0));
 
   ctx.fillStyle = 'rgba(255, 251, 226, 0.94)';
   ctx.strokeStyle = '#A88032';
