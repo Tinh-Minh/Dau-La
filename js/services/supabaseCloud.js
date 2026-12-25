@@ -218,6 +218,55 @@ export const HybridSupabaseAuthAdapter = {
     return LocalStorageAuthAdapter.logout();
   },
 
+  async changePassword({ currentPassword, newPassword, confirmPassword } = {}) {
+    const cur = String(currentPassword || '');
+    const next = String(newPassword || '');
+    const conf = confirmPassword !== undefined ? String(confirmPassword) : next;
+
+    if (!cur) {
+      return { ok: false, field: 'currentPassword', error: 'MISSING_CURRENT_PASSWORD', message: 'Vui lòng nhập mật khẩu hiện tại.' };
+    }
+    if (next.length < 6) {
+      return { ok: false, field: 'newPassword', error: 'WEAK_NEW_PASSWORD', message: 'Mật khẩu mới cần tối thiểu 6 ký tự.' };
+    }
+    if (next.length > 128) {
+      return { ok: false, field: 'newPassword', error: 'PASSWORD_TOO_LONG', message: 'Mật khẩu mới tối đa 128 ký tự.' };
+    }
+    if (next !== conf) {
+      return { ok: false, field: 'confirmPassword', error: 'PASSWORD_MISMATCH', message: 'Xác nhận mật khẩu mới không khớp.' };
+    }
+    if (next === cur) {
+      return { ok: false, field: 'newPassword', error: 'SAME_PASSWORD', message: 'Mật khẩu mới không được trùng mật khẩu hiện tại.' };
+    }
+
+    const token = getCloudToken();
+    if (!token) {
+      return { ok: false, error: 'AUTH_REQUIRED', message: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.' };
+    }
+
+    try {
+      const res = await sbFetch('/rest/v1/rpc/rpc_change_password', {
+        method: 'POST',
+        body: {
+          p_current_password: cur,
+          p_new_password: next,
+          p_token: token,
+        },
+      });
+      if (!res || !res.ok) {
+        return {
+          ok: false,
+          field: res?.field || null,
+          error: res?.error || 'CHANGE_PASSWORD_FAILED',
+          message: res?.message || res?.error || 'Không thể đổi mật khẩu lúc này.',
+        };
+      }
+      return { ok: true, message: res.message || 'Đổi mật khẩu thành công.' };
+    } catch {
+      return { ok: false, error: 'NETWORK_ERROR', message: 'Mất kết nối mạng. Vui lòng thử lại.' };
+    }
+  },
+
   async getCurrentUser() {
     const u = await LocalStorageAuthAdapter.getCurrentUser();
     if (!u || u.isGuest || !getCloudToken()) return null;

@@ -278,6 +278,8 @@ export function buildAppearanceSnapshot(G) {
     mountId: P.activeMountId || 'wind_wolf',
     isMounted: !!P.mounted,
     khinhCongActive: !!P.khinhCongActive,
+    khinhCongAlt: Math.round(P.khinhCongAlt || 0),
+    med: !!(P.med || P.absorbing),
     lv: P.lv || 1,
     realm: realmLabel(P.lv || 1),
     realmLayer: (((P.lv || 1) - 1) % 9) + 1,
@@ -334,6 +336,8 @@ function applyAppearanceToRemote(target, snap) {
   if (snap.mountId) target.mountId = String(snap.mountId).slice(0, 32);
   if (snap.isMounted != null) { target.isMounted = !!snap.isMounted; target.mounted = !!snap.isMounted; }
   if (snap.khinhCongActive != null) target.khinhCongActive = !!snap.khinhCongActive;
+  if (snap.khinhCongAlt != null) target.khinhCongAlt = Number(snap.khinhCongAlt) || 0;
+  if (snap.med != null) target.med = !!snap.med;
   if (snap.lv != null) target.lv = Math.max(1, Math.min(120, Number(snap.lv) || 1));
   if (snap.realm) target.realm = sanitizePlayerDisplay(snap.realm, 32);
   if (snap.ascended != null) target.ascended = !!snap.ascended;

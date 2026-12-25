@@ -375,6 +375,11 @@ export function emitMountSummonAura(G, x, y, mounted = true) {
 
 export function setClickToMoveTarget(G, wx, wy) {
   if (!G || !G.P) return;
+  // Strict PC Control Law: Mouse is Attack & Skill Aiming ONLY — NEVER click-to-move on PC!
+  if (G.controlMode === 'pc') {
+    clearClickToMoveTarget(G);
+    return;
+  }
   if (!G.P.locomotion) G.P.locomotion = createLocomotionState(G.P.dir8 || 0);
   G.P.locomotion.clickTarget = { x: wx, y: wy, life: 0.75, maxLife: 0.75 };
 }

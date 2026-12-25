@@ -50,6 +50,75 @@ export function formatCharacterOverheadLabel({
 }
 
 /**
+ * Single Source of Truth for Hero Sprite Identity across ALL postures (normal / fly / meditate / mounted).
+ * NEVER swaps the player's equipped outfit/appearance to an unrelated generic sprite!
+ */
+export function resolveUnifiedHeroSpriteKey(entity) {
+  if (!entity) return 'outfit_male_tier0';
+  const gender = entity.gender === 'female' ? 'female' : 'male';
+  return entity.outfitKey || getPlayerOutfitSprite(entity, gender, entity.appearance || null);
+}
+
+function drawKhinhCongWindCloud(ctx, x, feetY, facingX, now, color = '#7DD3FC') {
+  ctx.save();
+  ctx.translate(x, feetY + 3);
+  // Flowing translucent wind & spirit cloud ribbons directly beneath flying feet
+  const drift = Math.sin(now * 7.2) * 3;
+  const grad = ctx.createRadialGradient(0, 0, 2, 0, 0, 28);
+  grad.addColorStop(0, 'rgba(255, 255, 255, 0.72)');
+  grad.addColorStop(0.5, 'rgba(186, 230, 253, 0.42)');
+  grad.addColorStop(1, 'rgba(186, 230, 253, 0)');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.ellipse(-facingX * 4, 0, 26, 7.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = color;
+  ctx.globalAlpha = 0.62;
+  ctx.lineWidth = 1.6;
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 3; i++) {
+    const oy = -2 + i * 3;
+    const len = 16 + i * 5 + Math.sin(now * 9 + i * 2) * 3;
+    ctx.beginPath();
+    ctx.moveTo(-facingX * (4 + i * 3), oy);
+    ctx.quadraticCurveTo(-facingX * (10 + i * 4), oy + drift * 0.35, -facingX * (4 + i * 3 + len), oy - 1);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawMeditationCushion(ctx, x, feetY, now, absorbing = false) {
+  ctx.save();
+  // Ground lotus formation circle
+  ctx.translate(x, feetY - 1);
+  ctx.save();
+  ctx.scale(1, 0.44);
+  ctx.rotate(now * (absorbing ? 2.2 : 1.1));
+  ctx.strokeStyle = absorbing ? 'rgba(255, 213, 74, 0.72)' : 'rgba(128, 222, 234, 0.64)';
+  ctx.lineWidth = 2.0;
+  ctx.beginPath();
+  ctx.arc(0, 0, 31, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+
+  // Warm woven meditation cushion (tọa bồ đoàn) seated directly under hero
+  ctx.fillStyle = absorbing ? '#9A5B0B' : '#7A4E12';
+  ctx.strokeStyle = '#F5C451';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.ellipse(0, 1, 17, 6.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = 'rgba(255, 243, 196, 0.45)';
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 11, 3.4, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+/**
  * Unified 9-Layer Character Renderer for BOTH Local Player and Remote Online Players!
  */
 export function drawCharacterUnified(ctx, entity, {
@@ -80,7 +149,7 @@ export function drawCharacterUnified(ctx, entity, {
   const gender = entity.gender === 'female' ? 'female' : 'male';
   const classId = entity.classId || 'lamnganthao';
   const classColor = entity.classColor || '#80deea';
-  const outfitKey = entity.outfitKey || getPlayerOutfitSprite(entity, gender, entity.appearance || null);
+  const outfitKey = resolveUnifiedHeroSpriteKey(entity);
   const activeMount = entity.mounted ? (entity.mountObj || getMountById(entity.mountId || entity.activeMountId || 'wind_wolf')) : null;
   const alpha = entity.alpha != null ? entity.alpha : 1.0;
 
@@ -95,18 +164,9 @@ export function drawCharacterUnified(ctx, entity, {
     ctx.restore();
   }
 
-  // Meditation ground formation circle
+  // Meditation cushion + ground formation circle (underneath hero)
   if (med) {
-    ctx.save();
-    ctx.translate(x, feetY - 2);
-    ctx.scale(1, 0.45);
-    ctx.rotate(now * (entity.absorbing ? 2.4 : 1.3));
-    ctx.strokeStyle = entity.absorbing ? 'rgba(255, 213, 74, 0.70)' : 'rgba(128, 222, 234, 0.65)';
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.arc(0, 0, 32, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
+    drawMeditationCushion(ctx, x, feetY, now, !!entity.absorbing);
   }
 
   // Compute exact hero position (on ground, on mount, or Khinh Công flight)
@@ -134,13 +194,18 @@ export function drawCharacterUnified(ctx, entity, {
       heroFeetY = feetY + (activeMount.seatOffsetY || -20) - (activeMount.altitude || 0);
     }
   } else if (kcAlt > 1 || kcActive) {
-    const lift = kcAlt > 1 ? kcAlt : 26;
-    const altRatio = Math.min(1, lift / 28);
+    // Khinh Công Aerial Flight: hover same exact hero cleanly above ground with wind/cloud ribbon below!
+    const baseLift = kcAlt > 1 ? Math.max(24, kcAlt) : 28;
+    const hoverBob = Math.sin(now * 5.0) * 3.8;
+    const lift = baseLift + hoverBob;
+    const altRatio = Math.min(1, lift / 32);
     ctx.save();
-    ctx.globalAlpha = 0.28 - altRatio * 0.10;
-    drawGroundShadow(ctx, x, feetY, 17 - altRatio * 5, 6.5 - altRatio * 2);
+    ctx.globalAlpha = 0.26 - altRatio * 0.10;
+    drawGroundShadow(ctx, x, feetY, 16 - altRatio * 5, 6 - altRatio * 2);
     ctx.restore();
     heroFeetY = feetY - lift;
+    riderTilt = facingX * (entity.moving ? 0.11 : 0.05);
+    drawKhinhCongWindCloud(ctx, heroX, heroFeetY, facingX, now, classColor);
   } else {
     drawGroundShadow(ctx, x, feetY, med || extraLift > 4 ? 14 : 18, 7);
   }
@@ -209,23 +274,24 @@ export function drawCharacterUnified(ctx, entity, {
     drawGrippedWeapon(ctx, gripArgs);
   }
 
-  // Layer 5: Authentic Original Illustrated Hero Body
+  // Layer 5: Authentic Original Illustrated Hero Body — 100% SAME HERO across Idle, Walk, Mounted, Khinh Công & Meditation!
   ctx.save();
   ctx.globalAlpha = alpha;
-  const heroMoving = !activeMount && !kcActive && (animState === 'run' || !!entity.moving);
-  const pSprite = kcActive ? (gender === 'female' ? 'khinh_cong_female' : 'khinh_cong_male') : outfitKey;
-  const drewHero = !kcActive && drawHero8Dir(ctx, {
+  const heroMoving = !activeMount && !kcActive && !med && (animState === 'run' || !!entity.moving);
+  const resolvedPosture = activeMount ? 'mounted' : (kcActive ? 'fly' : (med ? 'meditate' : (heroMoving ? 'run' : 'idle')));
+  const drewHero = drawHero8Dir(ctx, {
     x: heroX + lungeX * 0.6,
     feetY: heroFeetY + lungeY * 0.45 - extraLift,
     outfitKey,
     gender,
     dir8,
     facingX,
-    animState: activeMount ? 'mounted' : (heroMoving ? 'run' : 'idle'),
+    animState: resolvedPosture,
     animPhase,
     mounted: !!activeMount,
     meditating: med,
-    inShallowWater: !!entity.inShallowWater,
+    khinhCong: kcActive,
+    inShallowWater: !kcActive && !!entity.inShallowWater,
     weaponItem: null, // Weapon aura handled cleanly by weaponGripSystem
     worldScale: activeMount ? worldScale * 0.92 : worldScale,
     extraRot: extraRot + riderTilt,
@@ -234,8 +300,9 @@ export function drawCharacterUnified(ctx, entity, {
     now,
   });
   if (!drewHero) {
-    assets.drawAnimatedEntity(ctx, pSprite, heroX, heroFeetY, kcActive ? 70 : 66, kcActive ? 70 : 66, {
-      flipX: shouldFlipSprite(pSprite, facingX),
+    // Fallback STILL uses exact same `outfitKey` — NEVER swaps to generic khinh_cong_* sprite!
+    assets.drawAnimatedEntity(ctx, outfitKey, heroX, heroFeetY, 68, 68, {
+      flipX: shouldFlipSprite(outfitKey, facingX),
       moving: heroMoving,
       now,
       phase: animPhase,

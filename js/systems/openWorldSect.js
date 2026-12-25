@@ -3049,7 +3049,7 @@ export function openCaptureDecisionModal(G, sect) {
     subtitle: alreadyHasSect ? 'Đã có Sơn Môn: Chỉ được Phá Hủy Cờ' : 'Chọn Chiếm Đóng hoặc Xóa Bỏ Tông Môn',
     theme: 'parchment',
     bodyHtml,
-    footerRightHtml: `<span style="font-size:11.5px;color:#4D391F">Xác thực đủ 300s trên máy chủ Supabase</span>`,
+    footerRightHtml: `<span style="font-size:11.5px;color:#4D391F">Giữ vững vòng chiếm cờ 300s để hạ cờ</span>`,
     onClose: () => { _decisionModalOpenForId = null; },
     onMount: (pageEl) => {
       const occBtn = pageEl.querySelector('#owCapOccupyBtn');
