@@ -85,7 +85,8 @@ import { initUIManager, openLegacyModal, closeAllPages, syncMobileViewportClass 
 import { openSettingsUI } from '../systems/settingsUI.js';
 import { toggleKhinhCong, updateKhinhCong, canCrossDeepSea, isKhinhCongFlying, enforceDeepSeaShorelineBlock } from '../systems/khinhCong.js';
 import { updateBiomeWeather } from '../systems/biomeWeather.js';
-import { updateOpenWorldSects, enforceOpenWorldSectBarrier, tryInteractOpenWorldSect, hydratePlayerSectFromSave } from '../systems/openWorldSect.js';
+import { updateOpenWorldSects, enforceOpenWorldSectBarrier, tryInteractOpenWorldSect, hydratePlayerSectFromSave, getAllOpenWorldSects } from '../systems/openWorldSect.js';
+import { interceptProjectileBySectBarriers } from '../systems/sectLivingAI.js';
 import {
   claimCloudSessionForUser,
   saveLocalSmart,
@@ -359,7 +360,7 @@ G.syncCompanions = () => {
 G.shoot = (x, y, a, v, d, own, c, r = 6, lv = 1, slow = 0, extra = {}) => {
   const safeDmg = Number.isFinite(Number(d)) ? Math.max(1, Math.round(Number(d))) : 1;
   const safeLv = Number.isFinite(Number(lv)) ? Math.max(1, Math.round(Number(lv))) : 1;
-  G.B.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, d: safeDmg, own, c, r, lv: safeLv, slow, life: 1.5, ...extra });
+  G.B.push({ x, y, originX: x, originY: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, d: safeDmg, own, c, r, lv: safeLv, slow, life: 1.5, ...extra });
 };
 
 G.onEnemyKilled = (e) => {
@@ -1952,7 +1953,15 @@ function update(dt) {
 
   for (let i = G.B.length - 1; i >= 0; i--) {
     const b = G.B[i];
+    const prevBx = b.x;
+    const prevBy = b.y;
     b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
+
+    // HARD LAW: Hộ Sơn Trận intercepts 100% ranged projectiles crossing into an Open-World Sect from outside!
+    if (!dg && !inCel && !inHs && !inSc && interceptProjectileBySectBarriers(G, b, prevBx, prevBy, getAllOpenWorldSects())) {
+      G.B.splice(i, 1);
+      continue;
+    }
 
     // Faction-specific projectile trail particles (elemental colors, never hardcoded orange!)
     if (b.trail && Math.random() < 0.58) {

@@ -25,7 +25,9 @@ import {
   handleIncomingSectSiegeAlert,
   isInsideHostileSiegeTerritory,
   onRemotePlayerKilledInSiege,
+  getAllOpenWorldSects,
 } from '../systems/openWorldSect.js';
+import { checkAnySectBarrierBlock, emitBarrierBlockedFx } from '../systems/sectLivingAI.js';
 import { ingestRealtimeDungeonInstanceChange } from '../systems/dungeonPortalScheduler.js';
 
 function getRealtimeWsUrl() {
@@ -597,6 +599,13 @@ export function tryDamageRemotePlayers(G, originX, originY, radius, rawDmg, isSk
   for (const rp of G.remotePlayers.values()) {
     if (!isSameLayer(G, rp)) continue;
     if (Math.hypot(rp.x - originX, rp.y - originY) > radius) continue;
+
+    // HARD LAW: Hộ Sơn Trận blocks 100% attacks from outsiders targeting players inside an intact Sect!
+    const blockedSect = checkAnySectBarrierBlock(G.P, rp, getAllOpenWorldSects());
+    if (blockedSect) {
+      emitBarrierBlockedFx(G, rp.x, rp.y, blockedSect.id);
+      continue;
+    }
 
     const isDuelTarget = G.activeDuel && G.activeDuel.targetId === rp.id;
     const inSectSiege = isInsideHostileSiegeTerritory(G, rp.x, rp.y);
