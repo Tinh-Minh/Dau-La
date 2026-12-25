@@ -21,6 +21,7 @@ import {
   isPointInWater,
 } from '../config/worldData.js';
 import { audio } from '../core/audio.js';
+import { isTabHidden } from '../core/tabLifecycleManager.js';
 
 export const LIGHTNING_TELEGRAPH_SEC = 1.5;
 export const LIGHTNING_RADIUS = 78;
@@ -49,6 +50,12 @@ export function resetBiomeWeatherRuntime() {
   envRuntime.coldExposure = 0;
   envRuntime.poisonTickAcc = 0;
   envRuntime.lastState = null;
+}
+
+export function clearBiomeWeatherTransient() {
+  envRuntime.activeStrikes.clear();
+  envRuntime.mirage = null;
+  envRuntime.poisonTickAcc = 0;
 }
 
 export function isNearFreshWater(x, y, radius = 340) {
@@ -285,11 +292,13 @@ export function getActiveMirage() {
  */
 export function updateBiomeWeather(G, dt, explicitNowMs = null) {
   if (!G || !G.P || !Number.isFinite(dt) || dt <= 0) return null;
+  if (isTabHidden()) return envRuntime.lastState || null;
+  const safeDt = Math.min(0.05, Math.max(0, dt));
   if (G.dungeon || G.inCelestialRealm || G.inHomestead || G.inSect) {
     G.envState = null;
     envRuntime.activeStrikes.clear();
     envRuntime.mirage = null;
-    if (G.P.shockTimer > 0) G.P.shockTimer = Math.max(0, G.P.shockTimer - dt);
+    if (G.P.shockTimer > 0) G.P.shockTimer = Math.max(0, G.P.shockTimer - safeDt);
     return null;
   }
 
@@ -300,19 +309,19 @@ export function updateBiomeWeather(G, dt, explicitNowMs = null) {
   envRuntime.lastState = st;
 
   if (P.shockTimer > 0) {
-    P.shockTimer = Math.max(0, P.shockTimer - dt);
+    P.shockTimer = Math.max(0, P.shockTimer - safeDt);
   }
 
   // Smooth frost exposure ramp
   if (st.coldActive) {
-    envRuntime.coldExposure = Math.min(1, envRuntime.coldExposure + dt * 0.35);
+    envRuntime.coldExposure = Math.min(1, envRuntime.coldExposure + safeDt * 0.35);
   } else {
-    envRuntime.coldExposure = Math.max(0, envRuntime.coldExposure - dt * 0.7);
+    envRuntime.coldExposure = Math.max(0, envRuntime.coldExposure - safeDt * 0.7);
   }
 
   // 1. Toxic Swamp Miasma gentle DoT (non-lethal floor at 1 HP)
   if (st.toxicActive && st.poisonDpsPct > 0 && P.hp > 1) {
-    envRuntime.poisonTickAcc += dt;
+    envRuntime.poisonTickAcc += safeDt;
     if (envRuntime.poisonTickAcc >= 1.2) {
       envRuntime.poisonTickAcc = 0;
       const dmg = Math.max(1, Math.round((P.mhp || 100) * st.poisonDpsPct * 1.2));

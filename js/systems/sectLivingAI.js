@@ -21,6 +21,7 @@
 // ============================================================================
 
 import { FACTION_BY_ID, FACTIONS } from '../config/factions.js';
+import { isTabHidden, VFX_HARD_CAPS } from '../core/tabLifecycleManager.js';
 import {
   SECT_FACILITIES,
   SECT_FACILITY_BY_KEY,
@@ -761,14 +762,36 @@ export function updateSectLivingAI(G, dt, sectsList, isMemberFn) {
       else if (npc.y <= yW12 + 64 && onStX) { const u = (yW12 + 64 - npc.y) / 64; npc.zElevation = 1 + u; npc.onSectStairs = true; npc.zVisualLiftPx = Math.round(6 + u * 16); }
       else { npc.zElevation = 1; npc.onSectStairs = false; npc.zVisualLiftPx = 6; }
 
-      // Periodic ambient speech bubble
+      // Periodic ambient speech bubble (strictly skipped while tab is hidden + hard capped <= 20)
       npc.speechCooldown = Math.max(0, sNum(npc.speechCooldown, 5) - safeDt);
       if (npc.speechCooldown <= 0) {
         npc.speechCooldown = 9 + (i % 6) * 2.4;
-        const tpl = getDiscipleTemplate(npc.templateId);
-        const lines = tpl.ambientLines || ['Tu luyện chăm chỉ!'];
-        npc.speechText = lines[Math.floor(nowMs / 5000 + i) % lines.length];
-        npc.speechTimer = 3.6;
+        if (!isTabHidden()) {
+          let activeBubbles = 0;
+          for (let bi = 0; bi < npcs.length; bi++) {
+            if (npcs[bi] && npcs[bi].speechTimer > 0) activeBubbles += 1;
+          }
+          if (activeBubbles < VFX_HARD_CAPS.speechBubbles) {
+            const tpl = getDiscipleTemplate(npc.templateId);
+            const lines = tpl.ambientLines || ['Tu luyện chăm chỉ!'];
+            npc.speechText = lines[Math.floor(nowMs / 5000 + i) % lines.length];
+            npc.speechTimer = 3.6;
+          }
+        }
+      }
+    }
+  }
+}
+
+export function clearAllSectSpeechBubbles(sectsList = []) {
+  if (!Array.isArray(sectsList)) return;
+  for (let s = 0; s < sectsList.length; s++) {
+    const npcs = sectsList[s]?._livingNpcs;
+    if (!Array.isArray(npcs)) continue;
+    for (let i = 0; i < npcs.length; i++) {
+      if (npcs[i]) {
+        npcs[i].speechTimer = 0;
+        npcs[i].speechText = '';
       }
     }
   }

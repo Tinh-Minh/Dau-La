@@ -1,17 +1,32 @@
 import { drawFactionSkillFX, drawSignatureParticle } from './skillAnimations.js';
 import { TIER_COLORS, TIER_STROKE } from '../config/constants.js';
+import { isTabHidden, enforceFxHardCaps } from '../core/tabLifecycleManager.js';
+
+export function spawnFxSafe(FX, entry) {
+  if (!Array.isArray(FX) || !entry || isTabHidden()) return false;
+  FX.push(entry);
+  if (!FX.__dtdlGuardedFx) enforceFxHardCaps(FX);
+  return true;
+}
 
 export function updateFX(FX, dt) {
+  if (!Array.isArray(FX)) return;
+  if (isTabHidden()) {
+    FX.length = 0;
+    return;
+  }
+  const safeDt = Math.min(Math.max(Number(dt) || 0, 0), 0.05);
   for (let i = FX.length - 1; i >= 0; i--) {
     const f = FX[i];
-    f.life -= dt;
+    f.life -= safeDt;
     if (f.k === 'p' || f.k === 'dust' || f.k === 'leaf' || f.k === 'sig_particle') {
-      f.x += (f.vx || 0) * dt;
-      f.y += (f.vy || 0) * dt;
-      if (f.k === 'leaf' || f.k === 'sig_particle') f.rot = (f.rot || 0) + dt * 7;
+      f.x += (f.vx || 0) * safeDt;
+      f.y += (f.vy || 0) * safeDt;
+      if (f.k === 'leaf' || f.k === 'sig_particle') f.rot = (f.rot || 0) + safeDt * 7;
     }
     if (f.life <= 0) FX.splice(i, 1);
   }
+  enforceFxHardCaps(FX);
 }
 
 export function drawRootedVines(ctx, e, now) {
