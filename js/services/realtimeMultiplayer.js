@@ -26,6 +26,7 @@ import {
   isInsideHostileSiegeTerritory,
   onRemotePlayerKilledInSiege,
 } from '../systems/openWorldSect.js';
+import { ingestRealtimeDungeonInstanceChange } from '../systems/dungeonPortalScheduler.js';
 
 function getRealtimeWsUrl() {
   return `${SUPABASE_URL.replace(/^https:/, 'wss:').replace(/^http:/, 'ws:')}/realtime/v1/websocket?apikey=${encodeURIComponent(SUPABASE_PUBLISHABLE_KEY)}&vsn=1.0.0`;
@@ -338,6 +339,11 @@ function handleIncomingBroadcast(G, evt, payload) {
   if (!G.remotePlayers) G.remotePlayers = new Map();
 
   switch (evt) {
+    case 'dungeon_portal_opened': {
+      ingestRealtimeDungeonInstanceChange(G, { eventType: 'INSERT', new: payload });
+      break;
+    }
+
     case 'pos': {
       const moveCheck = validateMovementSample(payload);
       if (!moveCheck.ok) return;
@@ -739,6 +745,7 @@ function connectSocket(G) {
         postgres_changes: [
           { event: 'INSERT', schema: 'public', table: 'world_chat_messages' },
           { event: '*', schema: 'public', table: 'open_world_sects' },
+          { event: '*', schema: 'public', table: 'dungeon_instances' },
         ],
       },
     }, nextRef(), joinRef);
@@ -791,6 +798,8 @@ function connectSocket(G) {
         const tbl = msg.payload?.data?.table || msg.payload?.table || '';
         if (tbl === 'open_world_sects') {
           ingestRealtimeSectChange(activeG || G, msg.payload);
+        } else if (tbl === 'dungeon_instances') {
+          ingestRealtimeDungeonInstanceChange(activeG || G, msg.payload);
         } else {
           handleIncomingPostgresChat(activeG || G, msg.payload);
         }

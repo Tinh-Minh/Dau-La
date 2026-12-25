@@ -47,9 +47,10 @@ function formatRateSummary(rates) {
   return parts.join(' · ');
 }
 
-export function openDungeon100Lobby(G, initialFilter = null) {
+export function openDungeon100Lobby(G, initialFilter = null, focusDungeonId = null) {
   if (!G || !G.P) return;
   if (initialFilter != null) _tierFilter = initialFilter;
+  if (focusDungeonId) _searchQuery = '';
 
   const render = () => {
     const nowMs = getSyncedWorldNowMs();
@@ -59,6 +60,7 @@ export function openDungeon100Lobby(G, initialFilter = null) {
     const openCount = enriched.filter((x) => x.st.isOpen).length;
 
     const filtered = enriched.filter(({ d, st }) => {
+      if (focusDungeonId && d.id === focusDungeonId) return true;
       if (_tierFilter === 'open' && !st.isOpen) return false;
       if (typeof _tierFilter === 'number' && d.tier !== _tierFilter) return false;
       if (q && !d.name.toLowerCase().includes(q) && !d.finalBoss.name.toLowerCase().includes(q) && !d.themeLabel.toLowerCase().includes(q)) {
@@ -66,6 +68,9 @@ export function openDungeon100Lobby(G, initialFilter = null) {
       }
       return true;
     });
+    if (focusDungeonId) {
+      filtered.sort((a, b) => (a.d.id === focusDungeonId ? -1 : b.d.id === focusDungeonId ? 1 : 0));
+    }
 
     const filterBtns = [
       ['open', `🔥 Đang Mở Cổng 15p (${openCount})`],

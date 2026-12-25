@@ -1,19 +1,18 @@
 {
-  "version": "2.2.1",
-  "build": "202612250510",
+  "version": "2.2.2",
+  "build": "202612251105",
   "channel": "stable",
   "shellVersion": 2,
-  "shellCache": "dtdl-shell-v25",
+  "shellCache": "dtdl-shell-v26",
   "runtimeCache": "dtdl-runtime-v12",
   "minShellVersion": 2,
-  "notes": "Bản cập nhật v2.2.1 (Khóa Cứng 1 Tài Khoản / 1 Thiết Bị — Đá Phiên Cũ Tức Thì < 1 Giây Chuẩn Ngọc Rồng Online): Áp dụng Migration 010 trên Supabase Live tạo bảng nguồn sự thật public.user_active_sessions (RLS deny-all) cùng RPC rpc_verify_active_session, ép claim_game_session luôn sinh UUID mới bằng gen_random_uuid() và siết chặt kiểm tra session_token trên smart_save_player/restore_save_backup/rpc_market_buy_listing_safe (0 nhánh bypass NULL); phía Client đẩy tín hiệu đá tức thì qua kênh Realtime riêng session_lock:<user_id> (< 0.7 giây), dự phòng Web Worker Heartbeat 5 giây, lớp chặn SESSION_REPLACED toàn cục và khóa cứng màn hình máy bị đá (chỉ 1 nút Về Màn Hình Đăng Nhập).",
+  "notes": "Bản cập nhật v2.2.2 (Thông Báo Bí Cảnh 2 Nhịp Trong Tab Tin Nhắn Hệ Thống — Snapshot Cục Bộ Khi Đăng Nhập + Tin [Mới Mở] Thời Gian Thực): Vừa vào game / đăng nhập lại, riêng máy người đó tự động nhận loạt tin nhắn danh sách toàn bộ Bí Cảnh đang mở (sắp xếp Bậc 5 -> Bậc 1, bấm trực tiếp vào để mở Sảnh Bí Cảnh, tuyệt đối không ghi DB world_chat_messages và không spam người khác); khi đang chơi có Bí Cảnh mới mở cổng, tự động đẩy đúng 1 dòng [Mới Mở] kèm chấm đỏ trên tab Hệ Thống (khóa chống trùng announcedDungeonInstanceIds theo từng phiên).",
   "changelog": [
-    "Khóa Cứng Phiên Duy Nhất Trên PostgreSQL Supabase (database/migration_010_strict_single_device_session.sql — đã chạy trực tiếp lên DB Live): tạo bảng public.user_active_sessions bật RLS deny-all 100%, nâng cấp claim_game_session luôn sinh gen_random_uuid() mới đồng bộ 2 bảng, tạo RPC rpc_verify_active_session và khóa chặt smart_save_player, restore_save_backup, rpc_market_buy_listing_safe (cấm tuyệt đối bypass NULL)",
-    "Đá Phiên Cũ Tức Thì < 1 Giây (js/services/realtimeMultiplayer.js, js/services/supabaseCloud.js, js/core/smartSaveManager.js, js/core/game.js): đăng ký kênh Realtime riêng theo tài khoản session_lock:<user_id> phát SESSION_CLAIMED ngay khi thiết bị mới đăng nhập để thiết bị cũ gọi rpc_verify_active_session chống giả mạo và đá tức thì trong ~650ms; kết hợp Web Worker Heartbeat dự phòng mỗi 5 giây (không bị trình duyệt đóng băng khi ẩn tab) và bộ chặn SESSION_REPLACED toàn cục ở sbFetch",
-    "Khóa Cứng Màn Hình Máy Bị Đá forceKickSessionReplaced (js/core/smartSaveManager.js, js/core/game.js, js/core/input.js): đặt cờ window.__DTDL_SESSION_KICKED__ & gamePausedForSessionKick, đóng băng toàn bộ vòng update/WASD/chuột/cảm ứng/ESC, ngắt ngay smartSaveManager + Web Worker + Realtime + xóa token RAM, hiển thị hộp thoại Vàng Kem WCAG AAA không thể tắt kèm duy nhất 1 nút Về Màn Hình Đăng Nhập",
-    "Cô lập tuyệt đối giữa nhiều tài khoản: kiểm chứng thật 2 BrowserContext tách biệt hoàn toàn trên Chrome cho cả 2 kịch bản (cùng Nick A bị đá trong 649ms; 2 Nick A & B chơi song song 15 giây ổn định 0 đá nhầm)"
+    "Nhịp 1 — Snapshot Cục Bộ Khi Vào Game / Đăng Nhập Lại (js/systems/dungeonPortalScheduler.js, js/services/chatService.js, js/core/game.js): ngay sau khi xóa sạch tin công khai cũ theo sessionLoginAt, nạp cục bộ toàn bộ Bí Cảnh đang mở hợp lệ (sắp xếp Bậc 5 -> Bậc 1) vào riêng tab Hệ Thống của người vừa đăng nhập (0 dòng ghi vào world_chat_messages, 0 ảnh hưởng tới người chơi khác đang online), khóa toàn bộ instance.id vào announcedDungeonInstanceIds để không bao giờ lặp lại",
+    "Nhịp 2 — Thông Báo [Mới Mở] Thời Gian Thực (js/systems/dungeonPortalScheduler.js, js/services/realtimeMultiplayer.js): lắng nghe Realtime INSERT bảng dungeon_instances kết hợp vòng đồng bộ; hễ có Bí Cảnh mới chưa nằm trong announcedDungeonInstanceIds lập tức đẩy đúng 1 dòng nổi bật [Mới Mở] kèm chấm đỏ #chatSysDot trên tab Hệ Thống (tự tắt khi mở tab Hệ Thống)",
+    "Tương Tác Trực Tiếp & Chuẩn WCAG AAA PC/Mobile (js/systems/chatUI.js, js/systems/dungeonUI.js, game.html): bấm trực tiếp vào bất kỳ dòng thông báo Bí Cảnh nào trong mini-chat hoặc Chat Toàn Trang để mở thẳng Sảnh 100 Bí Cảnh tập trung vào đúng Bí Cảnh đó; render chuyển tab 0ms không chờ mạng; kiểm chứng 2 người chơi song song trên Chrome thật (0 lỗi WCAG, 0 spam sau 20 giây, cô lập tuyệt đối khi out/vào lại)"
   ],
-  "updatedAt": "2026-12-25T05:10:00+07:00",
+  "updatedAt": "2026-12-25T11:05:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",

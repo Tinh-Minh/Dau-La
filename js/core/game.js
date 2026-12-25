@@ -4,7 +4,7 @@ import { grantRandomWorldManualDrop } from '../systems/manualDropPool.js';
 import { rollPillRecipeDrop } from '../config/pillRecipes100.js';
 import { rollDivineFurnaceDiscovery } from '../config/furnaces.js';
 import { openDungeon100Lobby, openDungeon100RewardModal } from '../systems/dungeonUI.js';
-import { tickDungeonPortalScheduler, dismissGlobalPortalBanner, resetDungeonBannerSession } from '../systems/dungeonPortalScheduler.js';
+import { tickDungeonPortalScheduler, dismissGlobalPortalBanner, resetDungeonBannerSession, initLoginDungeonSystemNotices } from '../systems/dungeonPortalScheduler.js';
 import { recordDungeonContribution, handleDungeon100PlayerDown } from '../systems/dungeonEngine.js';
 import { chatService, resetPublicChatSession } from '../services/chatService.js';
 import { privateChatService } from '../services/privateChatService.js';
@@ -272,6 +272,8 @@ G.forceReturnToLogin = async () => {
   G.networkFreezeReason = null;
   G.gamePausedForSessionKick = false;
   if (typeof window !== 'undefined') window.__DTDL_SESSION_KICKED__ = false;
+  resetPublicChatSession();
+  resetDungeonBannerSession();
   G.D = null;
   closeAllPages(G);
   showAuthScreen('login');
@@ -649,6 +651,7 @@ function startNewGame(soulIdx, gender, charName, targetSlot = null) {
   spawnInitialWorld();
   resetPublicChatSession();
   resetDungeonBannerSession();
+  initLoginDungeonSystemNotices(G).catch(() => {});
   privateChatService.hydrateOnLogin(G).catch(() => {});
   ov.hidden = true;
   ov.classList.remove('bag-mode', 'xianxia-modal');
@@ -758,6 +761,7 @@ function applyLoadedSaveData(data, forcedSlot = null) {
   spawnInitialWorld();
   resetPublicChatSession();
   resetDungeonBannerSession();
+  initLoginDungeonSystemNotices(G).catch(() => {});
   privateChatService.hydrateOnLogin(G).catch(() => {});
   G.syncCompanions();
   syncCompanionCommandBarUI(G);

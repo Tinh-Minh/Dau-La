@@ -16,6 +16,7 @@ const seenIds = new Set();
 const realtimeCache = [];
 const chatListeners = new Set();
 let _sessionLoginAtMs = getSyncedWorldNowMs();
+let _unreadSystemCount = 0;
 
 export function purgeLegacyPublicChatStorage() {
   try {
@@ -40,9 +41,75 @@ export function resetPublicChatSession(loginAtMs = getSyncedWorldNowMs()) {
   purgeLegacyPublicChatStorage();
   seenIds.clear();
   realtimeCache.length = 0;
+  _unreadSystemCount = 0;
   _sessionLoginAtMs = Number.isFinite(Number(loginAtMs)) ? Number(loginAtMs) : getSyncedWorldNowMs();
   notifyChatListeners({ type: 'session_reset', sessionLoginAt: _sessionLoginAtMs });
   return _sessionLoginAtMs;
+}
+
+export function getUnreadSystemCount() {
+  return _unreadSystemCount;
+}
+
+export function markSystemNoticesRead() {
+  if (_unreadSystemCount !== 0) {
+    _unreadSystemCount = 0;
+    notifyChatListeners({ type: 'system_read' });
+  }
+}
+
+/**
+ * STRICT LOCAL-ONLY System Chat push:
+ * - Inserts strictly into this client's RAM realtimeCache (channel: 'system').
+ * - NEVER writes to Supabase `public.world_chat_messages`.
+ * - NEVER broadcasts over Realtime WebSocket to other online players.
+ * - NEVER persists to localStorage / sessionStorage.
+ */
+export function pushLocalSystemMessage({
+  id = null,
+  text,
+  sender = 'Hệ Thống',
+  dungeonId = null,
+  instanceId = null,
+  kind = 'system',
+  dungeonNotice = false,
+  markUnread = false,
+  ts = null,
+} = {}) {
+  const cleanText = String(text || '').trim().slice(0, 260);
+  if (!cleanText) return false;
+  const msgId = String(id || `sys_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`);
+  if (seenIds.has(msgId)) return false;
+
+  const nowTs = Number.isFinite(Number(ts)) ? Math.max(_sessionLoginAtMs, Number(ts)) : Math.max(_sessionLoginAtMs, getSyncedWorldNowMs());
+  const msg = {
+    id: msgId,
+    channel: 'system',
+    senderId: 'system',
+    sender: String(sender || 'Hệ Thống').slice(0, 32),
+    text: cleanText,
+    itemCard: null,
+    dungeonId: dungeonId ? String(dungeonId) : null,
+    instanceId: instanceId ? String(instanceId) : null,
+    kind: String(kind || 'system'),
+    dungeonNotice: Boolean(dungeonNotice || dungeonId || String(kind || '').startsWith('dungeon_')),
+    localOnly: true,
+    ts: nowTs,
+  };
+
+  seenIds.add(msgId);
+  if (seenIds.size > 400) {
+    const first = seenIds.values().next().value;
+    if (first) seenIds.delete(first);
+  }
+  realtimeCache.push(msg);
+  realtimeCache.sort((a, b) => (a.ts || 0) - (b.ts || 0));
+  if (realtimeCache.length > MAX_MSGS) realtimeCache.splice(0, realtimeCache.length - MAX_MSGS);
+  if (markUnread) {
+    _unreadSystemCount = Math.min(99, _unreadSystemCount + 1);
+  }
+  notifyChatListeners(msg);
+  return msg;
 }
 
 // Purge any legacy localStorage chat cache immediately on module load
@@ -100,7 +167,7 @@ export function ingestIncomingChatMessage(rawMsg, opts = {}) {
 export function getRealtimeChatSnapshot(channel = 'all') {
   const filtered = realtimeCache.filter((m) => m && m.id && (m.ts || 0) >= _sessionLoginAtMs);
   if (channel === 'all') return filtered;
-  if (channel === 'world') return filtered.filter((m) => m.channel === 'world' || m.channel === 'system');
+  if (channel === 'world') return filtered.filter((m) => m.channel === 'world' || (m.channel === 'system' && !m.dungeonNotice));
   return filtered.filter((m) => m.channel === channel);
 }
 
@@ -148,6 +215,9 @@ export const chatService = {
   getMessages: (channel) => activeAdapter.getMessages(channel),
   postMessage: (payload) => activeAdapter.postMessage(payload),
   postSystemNotice: (text) => activeAdapter.postSystemNotice(text),
+  pushLocalSystemMessage,
+  getUnreadSystemCount,
+  markSystemNoticesRead,
   ingestIncoming: ingestIncomingChatMessage,
   subscribe: subscribeChatUpdates,
   getSnapshot: getRealtimeChatSnapshot,
