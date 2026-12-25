@@ -1635,6 +1635,20 @@ export function renderWorld(ctx, G, VW, VH, now) {
       drawGroundRing(ctx, r, now);
     }
 
+    // Active 1v1 Duel Arena Boundary Ring (light golden-crimson ring + crossed swords badge!)
+    if (G.activeDuel && Number.isFinite(G.activeDuel.centerX) && Number.isFinite(G.activeDuel.centerY)) {
+      const ad = G.activeDuel;
+      ctx.save();
+      ctx.strokeStyle = ad.active ? 'rgba(239, 68, 68, 0.72)' : 'rgba(250, 204, 21, 0.78)';
+      ctx.lineWidth = 3.5;
+      ctx.setLineDash([12, 8]);
+      ctx.beginPath();
+      ctx.arc(ad.centerX, ad.centerY, ad.radius || 420, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
     // Real-time online players (Unified Character Pipeline — 100% synced outfits, weapons, mounts, Spirit Rings, Ultra Instinct Aura & visibilityPrefs!)
     const remotePlayers = getVisibleRemotePlayers(G);
     for (let i = 0; i < remotePlayers.length; i++) {

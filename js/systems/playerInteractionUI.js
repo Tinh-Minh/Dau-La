@@ -1,9 +1,36 @@
-// Remote Player Context Menu, PK Mode Toggle, Duel / Party / Trade / Whisper / Friend UI
-// Styled with the balanced sapphire-blue theme and compact mobile-friendly sizing.
+// ============================================================================
+// REMOTE PLAYER INTERACTION POPUP, PRIVACY MASKING (`******`) & 15s INVITE PROMPTS
+// (v2.9.0 — Fixed `onMount` wiring, 100% real 7 actions, compact tight shell!)
+// ============================================================================
 
-import { openPage, closeAllPages } from '../core/uiManager.js';
-import { broadcastGameEvent, getSelfPlayerId } from '../services/realtimeMultiplayer.js';
+import { openPage, closeAllPages, showToast, isMobilePopupViewport } from '../core/uiManager.js';
 import { inCity } from '../config/worldData.js';
+import {
+  DUEL_INVITE_TIMEOUT_MS,
+  maskRemotePlayerInfo,
+  togglePkRedMode,
+  sendDuelInvite,
+  acceptDuelInvite,
+  declineDuelInvite,
+  sendPartyInvite,
+  acceptPartyInvite,
+  declinePartyInvite,
+  leaveParty,
+  isPartyMember,
+  sendFriendRequest,
+  respondFriendRequest,
+  removeFriend,
+  getFriendRelationStatus,
+  sendWaveEmote,
+  sendInteractionWhisper,
+  setInteractionUiHooks,
+} from './playerInteractionSystem.js';
+import {
+  sendTradeInvite,
+  acceptTradeInvite,
+  declineTradeInvite,
+  openTradeWindow,
+} from './directTradeUI.js';
 
 function esc(s) {
   return String(s == null ? '' : s)
@@ -13,133 +40,159 @@ function esc(s) {
     .replace(/"/g, '&quot;');
 }
 
+let _activeMenuTargetId = null;
+
+export function refreshOpenRemotePlayerMenuIfTarget(G, targetId) {
+  if (!G || !targetId || !_activeMenuTargetId) return false;
+  if (String(_activeMenuTargetId).toLowerCase() !== String(targetId).toLowerCase()) return false;
+  if (typeof document === 'undefined' || !document.querySelector('[data-page-id="remotePlayerMenu"]')) {
+    _activeMenuTargetId = null;
+    return false;
+  }
+  const rp = G.remotePlayers?.get(targetId);
+  if (!rp) return false;
+  return openRemotePlayerMenu(G, rp);
+}
+
 export function openRemotePlayerMenu(G, rp) {
   if (!G || !G.P || !rp) return false;
-  const selfId = getSelfPlayerId(G);
-  const mySafe = !!(G.isSafe?.() || inCity(G.P.x, G.P.y));
-  const pkBadge = rp.pkMode === 'pk'
-    ? '<span style="color:#A31616;font-weight:800">● Chế độ PK</span>'
-    : '<span style="color:#146630;font-weight:700">● Hòa Bình</span>';
-  const hpPct = Math.max(0, Math.min(100, Math.round(((rp.hp || 0) / Math.max(1, rp.mhp || 1)) * 100)));
+  _activeMenuTargetId = String(rp.id || '');
+  const info = maskRemotePlayerInfo(rp);
+  const isMob = isMobilePopupViewport();
+  const mySafe = Boolean(G.isSafe?.() || inCity(G.P.x, G.P.y));
+
+  const pkBadge = info.pkMode === 'pk'
+    ? '<span style="color:#991B1B;font-weight:800">● PK Đỏ</span>'
+    : '<span style="color:#146630;font-weight:800">● Hòa Bình</span>';
+
+  const sameParty = isPartyMember(G, rp.id);
+  const partyLabel = sameParty ? '👥 Rời Tổ Đội' : '👥 Mời Tổ Đội';
+  const partyCls = sameParty ? 'ui-btn-sec' : 'ui-btn-jade';
+
+  const friendRel = getFriendRelationStatus(G, rp.id);
+  const friendLabel = friendRel === 'accepted'
+    ? '✓ Bạn Bè (Hủy)'
+    : friendRel === 'incoming_pending'
+      ? '✅ Đồng Ý Kết Bạn'
+      : friendRel === 'outgoing_pending'
+        ? '⏳ Đã Gửi (Hủy)'
+        : '🤝 Kết Bạn';
+  const friendCls = friendRel === 'accepted' || friendRel === 'incoming_pending' ? 'ui-btn-jade' : 'ui-btn-sec';
+
+  const pkBtnLabel = G.pkMode === 'pk' ? '🕊️ Tắt PK Đỏ' : '💀 Bật PK Đỏ';
+  const pkBtnCls = G.pkMode === 'pk' ? 'ui-btn-sec' : 'ui-btn-danger';
 
   const html = `
-    <div style="display:flex;flex-direction:column;gap:8px;max-width:440px;margin:0 auto">
-      <div class="ui-panel" style="padding:10px">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-          <div>
-            <div style="font-size:15px;font-weight:800;color:#3B1E06">${esc(rp.name)}</div>
-            <div style="font-size:11.5px;color:#4D391F">Lv.${rp.lv || 1} · ${esc(rp.realm || 'Phàm Nhân')} · ${esc(rp.soulName || 'Tán Tu')}</div>
-            ${rp.sectName ? `<div style="font-size:11px;color:#104B8C;font-weight:700">Sơn môn: ${esc(rp.sectName)}</div>` : ''}
+    <div class="rp-menu-stack" style="display:flex;flex-direction:column;gap:${isMob ? '6px' : '8px'};width:100%">
+      <div class="ui-panel" style="padding:${isMob ? '7px 9px' : '10px 12px'}">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+          <div style="min-width:0;flex:1">
+            <div style="font-size:${isMob ? '13.5px' : '15px'};font-weight:800;color:#3B1E06;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(info.name)}</div>
+            <div class="rp-meta-line" style="font-size:${isMob ? '11px' : '12px'};color:#4D391F;font-weight:700;margin-top:1px">${esc(info.levelText)} · ${esc(info.realmText)} · ${esc(info.classText)}</div>
+            ${info.sectName ? `<div style="font-size:10.5px;color:#104B8C;font-weight:800;margin-top:1px">🏯 Sơn môn: ${esc(info.sectName)}</div>` : ''}
           </div>
-          <div style="text-align:right;font-size:11px">
+          <div style="text-align:right;font-size:${isMob ? '10.5px' : '11.5px'};flex-shrink:0">
             <div>${pkBadge}</div>
-            <div style="color:#875000;font-weight:700">ĐH: ${Number(rp.daoHanh || 0).toLocaleString('vi-VN')}</div>
+            <div class="rp-daohanh-line" style="color:#875000;font-weight:800;margin-top:2px">${esc(info.daoHanhText)}</div>
           </div>
         </div>
-        <div style="margin-top:6px;background:var(--popup-track-bg,#E2CE8A);border-radius:3px;height:10px;overflow:hidden;border:1px solid var(--popup-slot-border,#9E7B34)">
-          <div style="height:100%;width:${hpPct}%;background:linear-gradient(90deg,#B32424,#1B7A3B)"></div>
+        <div style="margin-top:6px;background:var(--popup-track-bg,#E2CE8A);border-radius:4px;height:9px;overflow:hidden;border:1px solid var(--popup-slot-border,#9E7B34)">
+          <div style="height:100%;width:${info.hpPct}%;${info.hpBarStyle}"></div>
         </div>
-        <div style="font-size:10.5px;color:#4D391F;font-weight:700;text-align:right;margin-top:2px">HP: ${rp.hp || 0} / ${rp.mhp || 100}</div>
+        <div class="rp-hp-line" style="font-size:10.5px;color:#3B1E06;font-weight:800;text-align:right;margin-top:2px">${esc(info.hpText)}</div>
       </div>
 
-      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px">
-        <button type="button" class="ui-btn ui-btn-gold" data-rp-act="duel">⚔️ Mời Tỉ Thí (1v1)</button>
-        <button type="button" class="ui-btn ui-btn-danger" data-rp-act="pk">${G.pkMode === 'pk' ? '🕊 Tắt PK Đỏ' : '💀 Bật PK Đỏ'}</button>
-        <button type="button" class="ui-btn ui-btn-jade" data-rp-act="party">👥 Mời Tổ Đội</button>
-        <button type="button" class="ui-btn ui-btn-sec" data-rp-act="trade">⚖️ Giao Dịch</button>
-        <button type="button" class="ui-btn ui-btn-sec" data-rp-act="friend">🤝 Kết Bạn</button>
-        <button type="button" class="ui-btn ui-btn-sec" data-rp-act="emote">👋 Vẫy Chào</button>
+      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:${isMob ? '5px' : '6px'}">
+        <button type="button" class="ui-btn ui-btn-sm ui-btn-gold" data-rp-act="duel" style="max-width:none;width:100%">⚔️ Mời Tỉ Thí (1v1)</button>
+        <button type="button" class="ui-btn ui-btn-sm ${pkBtnCls}" data-rp-act="pk" style="max-width:none;width:100%">${pkBtnLabel}</button>
+        <button type="button" class="ui-btn ui-btn-sm ${partyCls}" data-rp-act="party" style="max-width:none;width:100%">${partyLabel}</button>
+        <button type="button" class="ui-btn ui-btn-sm ui-btn-sec" data-rp-act="trade" style="max-width:none;width:100%">⚖️ Giao Dịch</button>
+        <button type="button" class="ui-btn ui-btn-sm ${friendCls}" data-rp-act="friend" style="max-width:none;width:100%">${friendLabel}</button>
+        <button type="button" class="ui-btn ui-btn-sm ui-btn-sec" data-rp-act="emote" style="max-width:none;width:100%">👋 Vẫy Chào</button>
       </div>
 
-      <div class="ui-panel" style="padding:8px">
-        <div style="font-size:11px;font-weight:700;color:#3B1E06;margin-bottom:4px">💬 Nhắn mật cho ${esc(rp.name)}</div>
-        <div style="display:flex;gap:6px">
-          <input id="rpWhisperInput" class="ui-input" placeholder="Nhập lời nhắn..." maxlength="120" style="flex:1">
-          <button type="button" class="ui-btn ui-btn-gold" data-rp-act="whisper">Gửi</button>
+      <div class="ui-panel" style="padding:${isMob ? '6px 8px' : '8px 10px'}">
+        <div style="font-size:11px;font-weight:800;color:#3B1E06;margin-bottom:4px">💬 Nhắn mật cho ${esc(info.name)}</div>
+        <div style="display:flex;gap:6px;align-items:center">
+          <input id="rpWhisperInput" class="ui-input" placeholder="Nhập lời nhắn..." maxlength="220" style="flex:1;min-width:0;padding:5px 8px;font-size:12px">
+          <button type="button" class="ui-btn ui-btn-sm ui-btn-gold" data-rp-act="whisper" style="flex-shrink:0">Gửi</button>
         </div>
       </div>
 
-      ${mySafe ? '<div style="font-size:10.5px;color:#104B8C;font-weight:700;text-align:center">ℹ Đang trong vùng an toàn (thành): chỉ có thể Tỉ Thí 1v1, không PK Đỏ.</div>' : ''}
+      ${mySafe && !isMob ? '<div style="font-size:10.5px;color:#104B8C;font-weight:700;text-align:center">ℹ Vùng An Toàn: chỉ có thể Tỉ Thí 1v1, không bật PK Đỏ.</div>' : ''}
     </div>
   `;
 
   openPage(G, {
     id: 'remotePlayerMenu',
-    title: `Tương tác: ${rp.name}`,
+    title: `Tương tác: ${info.name}`,
+    mobileTitle: `Tương tác: ${info.name}`,
     icon: '👤',
-    theme: 'ink',
+    theme: 'parchment',
+    pageClass: 'ui-page-compact',
     bodyHtml: html,
-    onBind: (body) => {
-      body.querySelectorAll('[data-rp-act]').forEach((btn) => {
-        btn.addEventListener('click', () => {
+    footerLeftHtml: isMob ? '' : 'Nhấn ESC hoặc X để đóng',
+    footerRightHtml: isMob ? '' : '<button type="button" class="ui-btn ui-btn-sec ui-btn-sm" data-page-close="1">Đóng</button>',
+    onClose: () => { _activeMenuTargetId = null; },
+    onMount: (pageEl) => {
+      const whisperInp = pageEl.querySelector('#rpWhisperInput');
+      const doWhisper = async () => {
+        const txt = (whisperInp?.value || '').trim();
+        const res = await sendInteractionWhisper(G, rp, txt);
+        if (res.ok) {
+          if (whisperInp) whisperInp.value = '';
+        } else {
+          showToast(`⚠ ${res.error || 'Chưa nhập lời nhắn'}`, 'error', 2600);
+        }
+      };
+
+      whisperInp?.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter') {
+          ev.preventDefault();
+          doWhisper();
+        }
+      });
+
+      pageEl.querySelectorAll('[data-rp-act]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
           const act = btn.getAttribute('data-rp-act');
           if (act === 'duel') {
-            broadcastGameEvent('pk_duel_req', {
-              fromId: selfId,
-              fromName: G.P.name,
-              fromLv: G.P.lv,
-              toId: rp.id,
-            });
-            G.say(`⚔️ Đã gửi lời mời Tỉ Thí đến ${rp.name}!`, 3.5);
-            closeAllPages(G);
+            const res = sendDuelInvite(G, rp);
+            if (!res.ok) showToast(`⚠ ${res.error}`, 'error', 2800);
+            else closeAllPages(G);
           } else if (act === 'pk') {
-            G.pkMode = G.pkMode === 'pk' ? 'peace' : 'pk';
-            G.say(G.pkMode === 'pk' ? '💀 Đã BẬT chế độ PK Đỏ! (Chỉ đánh được ngoài thành)' : '🕊 Đã chuyển về chế độ Hòa Bình.', 3.5);
-            closeAllPages(G);
+            togglePkRedMode(G);
+            openRemotePlayerMenu(G, rp);
           } else if (act === 'party') {
-            broadcastGameEvent('party_req', {
-              fromId: selfId,
-              fromName: G.P.name,
-              fromLv: G.P.lv,
-              toId: rp.id,
-            });
-            G.say(`👥 Đã gửi lời mời Tổ Đội đến ${rp.name}!`, 3.5);
-            closeAllPages(G);
+            if (isPartyMember(G, rp.id)) {
+              leaveParty(G);
+              openRemotePlayerMenu(G, rp);
+            } else {
+              const res = sendPartyInvite(G, rp);
+              if (!res.ok) showToast(`⚠ ${res.error}`, 'error', 2800);
+              else closeAllPages(G);
+            }
           } else if (act === 'trade') {
-            broadcastGameEvent('trade_req', {
-              fromId: selfId,
-              fromName: G.P.name,
-              toId: rp.id,
-            });
-            G.say(`⚖️ Đã gửi yêu cầu Giao Dịch đến ${rp.name}!`, 3.5);
-            if (typeof G.openMarket === 'function') G.openMarket('direct');
+            const res = sendTradeInvite(G, rp);
+            if (!res.ok) showToast(`⚠ ${res.error}`, 'error', 2800);
             else closeAllPages(G);
           } else if (act === 'friend') {
-            if (!Array.isArray(G.P.friends)) G.P.friends = [];
-            if (!G.P.friends.some((f) => f.id === rp.id)) {
-              G.P.friends.push({ id: rp.id, name: rp.name, addedAt: Date.now() });
-              G.autoSave?.();
+            btn.disabled = true;
+            const rel = getFriendRelationStatus(G, rp.id);
+            if (rel === 'accepted' || rel === 'outgoing_pending') {
+              await removeFriend(G, rp.id, rp.name);
+            } else if (rel === 'incoming_pending') {
+              await respondFriendRequest(G, rp.id, rp.name, true);
+            } else {
+              const res = await sendFriendRequest(G, rp);
+              if (!res.ok) showToast(`⚠ ${res.error}`, 'error', 2800);
             }
-            broadcastGameEvent('friend_req', {
-              fromId: selfId,
-              fromName: G.P.name,
-              toId: rp.id,
-            });
-            G.say(`🤝 Đã kết bạn với ${rp.name}!`, 3.5);
-            closeAllPages(G);
+            openRemotePlayerMenu(G, rp);
           } else if (act === 'emote') {
-            broadcastGameEvent('emote', {
-              fromId: selfId,
-              fromName: G.P.name,
-              text: '👋 Chào đạo hữu!',
-            });
-            if (G.FX) G.FX.push({ k: 't', x: G.P.x, y: G.P.y - 44, txt: '👋 Chào đạo hữu!', c: '#fde68a', life: 2.0, m: 2.0 });
-            closeAllPages(G);
+            const res = sendWaveEmote(G, rp);
+            if (res.ok) closeAllPages(G);
           } else if (act === 'whisper') {
-            const inp = body.querySelector('#rpWhisperInput');
-            const txt = (inp?.value || '').trim();
-            if (!txt) {
-              G.say('Hãy nhập nội dung lời nhắn!', 2);
-              return;
-            }
-            broadcastGameEvent('whisper', {
-              fromId: selfId,
-              fromName: G.P.name,
-              toId: rp.id,
-              text: txt,
-            });
-            G.say(`💬 [Mật → ${rp.name}]: ${txt}`, 3.5);
-            closeAllPages(G);
+            await doWhisper();
           }
         });
       });
@@ -148,93 +201,121 @@ export function openRemotePlayerMenu(G, rp) {
   return true;
 }
 
-export function openIncomingDuelPrompt(G, payload) {
-  const selfId = getSelfPlayerId(G);
+function openTimedInvitePrompt(G, { id, icon, title, message, subtext, acceptLabel, acceptCls = 'ui-btn-gold', expiresAt, onAccept, onDecline }) {
+  const endMs = Number(expiresAt) || (Date.now() + DUEL_INVITE_TIMEOUT_MS);
+  let timerId = null;
+
   openPage(G, {
-    id: 'incomingDuel',
-    title: 'Lời mời Tỉ Thí 1v1',
-    icon: '⚔️',
-    theme: 'ink',
+    id,
+    title,
+    mobileTitle: title,
+    icon,
+    theme: 'parchment',
+    pageClass: 'ui-page-compact',
     bodyHtml: `
-      <div style="text-align:center;display:flex;flex-direction:column;gap:10px;padding:12px">
-        <div style="font-size:14px;color:#1D1409"><b>${esc(payload.fromName)}</b> (Lv.${payload.fromLv || 1}) muốn Tỉ Thí với bạn!</div>
-        <div style="font-size:11.5px;color:#4D391F">Thua trận Tỉ Thí không rớt đồ, không mất tu vi.</div>
-        <div style="display:flex;gap:8px;justify-content:center">
-          <button type="button" class="ui-btn ui-btn-gold" id="duelAcceptBtn">⚔️ Nhận lời</button>
-          <button type="button" class="ui-btn ui-btn-sec" id="duelDeclineBtn">Từ chối</button>
+      <div style="text-align:center;display:flex;flex-direction:column;gap:8px;padding:6px 4px">
+        <div style="font-size:13.5px;color:#1D1409;font-weight:700">${message}</div>
+        <div style="font-size:11px;color:#4D391F">${subtext}</div>
+        <div id="invCountdownLbl" style="font-size:11.5px;font-weight:800;color:#991B1B">⏱ Tự động từ chối sau: ${Math.max(1, Math.ceil((endMs - Date.now()) / 1000))}s</div>
+        <div style="display:flex;gap:8px;justify-content:center;margin-top:4px">
+          <button type="button" class="ui-btn ui-btn-sm ${acceptCls}" id="invAcceptBtn">${acceptLabel}</button>
+          <button type="button" class="ui-btn ui-btn-sm ui-btn-sec" id="invDeclineBtn">Từ Chối</button>
         </div>
       </div>
     `,
-    onBind: (body) => {
-      body.querySelector('#duelAcceptBtn')?.addEventListener('click', () => {
-        G.activeDuel = {
-          targetId: payload.fromId,
-          targetName: payload.fromName,
-          startedAt: Date.now(),
-        };
-        broadcastGameEvent('pk_duel_reply', {
-          fromId: selfId,
-          fromName: G.P.name,
-          toId: payload.fromId,
-          accepted: true,
-        });
-        G.say(`⚔️ Bắt đầu Tỉ Thí với ${payload.fromName}!`, 4);
-        closeAllPages(G);
+    onClose: () => { if (timerId) clearInterval(timerId); },
+    onMount: (pageEl) => {
+      const lbl = pageEl.querySelector('#invCountdownLbl');
+      timerId = setInterval(() => {
+        const rem = Math.ceil((endMs - Date.now()) / 1000);
+        if (rem <= 0) {
+          clearInterval(timerId);
+          onDecline?.();
+          closeAllPages(G);
+        } else if (lbl) {
+          lbl.textContent = `⏱ Tự động từ chối sau: ${rem}s`;
+        }
+      }, 400);
+
+      pageEl.querySelector('#invAcceptBtn')?.addEventListener('click', async () => {
+        if (timerId) clearInterval(timerId);
+        await onAccept?.();
       });
-      body.querySelector('#duelDeclineBtn')?.addEventListener('click', () => {
-        broadcastGameEvent('pk_duel_reply', {
-          fromId: selfId,
-          fromName: G.P.name,
-          toId: payload.fromId,
-          accepted: false,
-        });
+      pageEl.querySelector('#invDeclineBtn')?.addEventListener('click', () => {
+        if (timerId) clearInterval(timerId);
+        onDecline?.();
         closeAllPages(G);
       });
     },
+  });
+}
+
+export function openIncomingDuelPrompt(G, payload) {
+  openTimedInvitePrompt(G, {
+    id: 'incomingDuel',
+    icon: '⚔️',
+    title: 'Lời Mời Tỉ Thí 1v1',
+    message: `<b>${esc(payload.fromName)}</b> muốn mời bạn Tỉ Thí 1v1!`,
+    subtext: 'Đếm ngược 3-2-1 · Thua không mất đồ, không tăng PK Đỏ.',
+    acceptLabel: '⚔️ Chấp Nhận',
+    acceptCls: 'ui-btn-gold',
+    expiresAt: payload.expiresAt,
+    onAccept: () => { acceptDuelInvite(G, payload); closeAllPages(G); },
+    onDecline: () => declineDuelInvite(G, payload),
   });
 }
 
 export function openIncomingPartyPrompt(G, payload) {
-  const selfId = getSelfPlayerId(G);
-  openPage(G, {
+  openTimedInvitePrompt(G, {
     id: 'incomingParty',
-    title: 'Lời mời Tổ Đội',
     icon: '👥',
-    theme: 'ink',
-    bodyHtml: `
-      <div style="text-align:center;display:flex;flex-direction:column;gap:10px;padding:12px">
-        <div style="font-size:14px;color:#1D1409"><b>${esc(payload.fromName)}</b> (Lv.${payload.fromLv || 1}) mời bạn vào Tổ Đội!</div>
-        <div style="display:flex;gap:8px;justify-content:center">
-          <button type="button" class="ui-btn ui-btn-jade" id="partyAcceptBtn">Đồng ý</button>
-          <button type="button" class="ui-btn ui-btn-sec" id="partyDeclineBtn">Từ chối</button>
-        </div>
-      </div>
-    `,
-    onBind: (body) => {
-      body.querySelector('#partyAcceptBtn')?.addEventListener('click', () => {
-        if (!Array.isArray(G.partyMembers)) G.partyMembers = [];
-        if (!G.partyMembers.some((m) => m.id === payload.fromId)) {
-          G.partyMembers.push({ id: payload.fromId, name: payload.fromName });
-        }
-        broadcastGameEvent('party_reply', {
-          fromId: selfId,
-          fromName: G.P.name,
-          toId: payload.fromId,
-          accepted: true,
-        });
-        G.say(`👥 Đã gia nhập tổ đội của ${payload.fromName}!`, 4);
-        closeAllPages(G);
-      });
-      body.querySelector('#partyDeclineBtn')?.addEventListener('click', () => {
-        broadcastGameEvent('party_reply', {
-          fromId: selfId,
-          fromName: G.P.name,
-          toId: payload.fromId,
-          accepted: false,
-        });
-        closeAllPages(G);
-      });
-    },
+    title: 'Lời Mời Tổ Đội',
+    message: `<b>${esc(payload.fromName)}</b> mời bạn gia nhập Tổ Đội!`,
+    subtext: 'Không đánh nhầm đồng đội · Chia sẻ Tu Vi khi săn quái cùng khu vực.',
+    acceptLabel: '👥 Chấp Nhận',
+    acceptCls: 'ui-btn-jade',
+    expiresAt: payload.expiresAt,
+    onAccept: () => { acceptPartyInvite(G, payload); closeAllPages(G); },
+    onDecline: () => declinePartyInvite(G, payload),
   });
 }
 
+export function openIncomingTradePrompt(G, payload) {
+  openTimedInvitePrompt(G, {
+    id: 'incomingTrade',
+    icon: '⚖️',
+    title: 'Lời Mời Giao Dịch 1-1',
+    message: `<b>${esc(payload.fromName)}</b> muốn Giao Dịch vật phẩm / Linh Thạch với bạn!`,
+    subtext: 'Cơ chế 2 lần Khóa & Xác Nhận nguyên tử chống lừa đảo.',
+    acceptLabel: '⚖️ Chấp Nhận',
+    acceptCls: 'ui-btn-gold',
+    expiresAt: payload.expiresAt,
+    onAccept: async () => { await acceptTradeInvite(G, payload); },
+    onDecline: () => declineTradeInvite(G, payload),
+  });
+}
+
+export function openIncomingFriendPrompt(G, payload) {
+  openTimedInvitePrompt(G, {
+    id: 'incomingFriend',
+    icon: '🤝',
+    title: 'Lời Mời Kết Bạn',
+    message: `<b>${esc(payload.fromName)}</b> muốn kết bạn với bạn!`,
+    subtext: 'Lời mời cũng được lưu trong danh sách Bạn Bè để đồng ý bất cứ lúc nào.',
+    acceptLabel: '🤝 Chấp Nhận',
+    acceptCls: 'ui-btn-jade',
+    expiresAt: Date.now() + 20_000,
+    onAccept: async () => { await respondFriendRequest(G, payload.fromId, payload.fromName, true); closeAllPages(G); },
+    onDecline: async () => { await respondFriendRequest(G, payload.fromId, payload.fromName, false); },
+  });
+}
+
+// Register UI callbacks into playerInteractionSystem cleanly (avoids circular imports!)
+setInteractionUiHooks({
+  refreshOpenMenu: refreshOpenRemotePlayerMenuIfTarget,
+  openDuelPrompt: openIncomingDuelPrompt,
+  openPartyPrompt: openIncomingPartyPrompt,
+  openFriendPrompt: openIncomingFriendPrompt,
+  openTradePrompt: openIncomingTradePrompt,
+  openTradeWindow,
+});

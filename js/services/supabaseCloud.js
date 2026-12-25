@@ -7,6 +7,7 @@ import { LocalStorageSaveAdapter, setSaveAdapter, purgeLegacyLocalSaves } from '
 import { LocalStorageMarketAdapter, setMarketAdapter } from './marketService.js';
 import { LocalStorageChatAdapter, setChatAdapter, ingestIncomingChatMessage, getChatSessionLoginAt } from './chatService.js';
 import { setPrivateChatTransport } from './privateChatService.js';
+import { setSocialInteractionTransport } from '../systems/playerInteractionSystem.js';
 import { LocalStorageArenaAdapter, NPC_ARENA_MASTERS, setArenaAdapter } from './arenaService.js';
 import { setAntiCheatReporter } from './antiCheat.js';
 import { setSmartSaveRpcTransport, recordSuccessfulCloudRpc } from '../core/smartSaveManager.js';
@@ -24,9 +25,9 @@ let _ramActiveSessionToken = '';
 let _globalSessionReplacedHandler = null;
 
 let _chatBroadcastHook = null;
-let _openWorldSectsSchemaReady = true; // Migration 006/008/011 is live on Supabase; always allow public sect listing on join!
+let _openWorldSectsSchemaReady = true; // Migration 006/008/011/012 is live on Supabase; always allow public sect listing on join!
 let _dungeons100SchemaReady = false;
-let _privateMessagesSchemaReady = false;
+let _privateMessagesSchemaReady = true; // Migration 009/013 live on Supabase
 let _worldClockSchemaReady = false;
 let _sessionCheckSchemaReady = true; // Migration 010 live on Supabase
 export function setChatRealtimeBroadcaster(fn) {
@@ -1038,6 +1039,54 @@ export function initSupabaseCloud() {
           p_token: token,
         },
       });
+    },
+  });
+
+  setSocialInteractionTransport({
+    async friendRequest(targetUserId) {
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'NO_TOKEN', error: 'Chưa đăng nhập.' };
+      return sbFetch('/rest/v1/rpc/rpc_friend_request', { method: 'POST', body: { p_target_user_id: targetUserId, p_token: token } });
+    },
+    async friendRespond(requesterUserId, accept) {
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'NO_TOKEN' };
+      return sbFetch('/rest/v1/rpc/rpc_friend_respond', { method: 'POST', body: { p_requester_user_id: requesterUserId, p_accept: !!accept, p_token: token } });
+    },
+    async friendRemove(targetUserId) {
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'NO_TOKEN' };
+      return sbFetch('/rest/v1/rpc/rpc_friend_remove', { method: 'POST', body: { p_target_user_id: targetUserId, p_token: token } });
+    },
+    async friendList() {
+      const token = getCloudToken();
+      if (!token) return { ok: false, friends: [], pending: [] };
+      return sbFetch('/rest/v1/rpc/rpc_friend_list', { method: 'POST', body: { p_token: token } });
+    },
+    async tradeCreateSession(partnerUserId) {
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'NO_TOKEN' };
+      return sbFetch('/rest/v1/rpc/rpc_trade_create_session', { method: 'POST', body: { p_partner_user_id: partnerUserId, p_token: token } });
+    },
+    async tradeUpdateOffer(tradeId, items, gold) {
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'NO_TOKEN' };
+      return sbFetch('/rest/v1/rpc/rpc_trade_update_offer', { method: 'POST', body: { p_trade_id: tradeId, p_items: items || [], p_gold: Math.max(0, Math.floor(Number(gold) || 0)), p_token: token } });
+    },
+    async tradeLock(tradeId, locked) {
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'NO_TOKEN' };
+      return sbFetch('/rest/v1/rpc/rpc_trade_lock', { method: 'POST', body: { p_trade_id: tradeId, p_locked: !!locked, p_token: token } });
+    },
+    async tradeConfirm(tradeId) {
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'NO_TOKEN' };
+      return sbFetch('/rest/v1/rpc/rpc_trade_confirm', { method: 'POST', body: { p_trade_id: tradeId, p_token: token } });
+    },
+    async tradeCancel(tradeId) {
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'NO_TOKEN' };
+      return sbFetch('/rest/v1/rpc/rpc_trade_cancel', { method: 'POST', body: { p_trade_id: tradeId, p_token: token } });
     },
   });
 

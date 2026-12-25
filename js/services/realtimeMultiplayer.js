@@ -10,7 +10,23 @@ import { getRegionAt, inCity } from '../config/worldData.js';
 import { getPlayerOutfitSprite, getPlayerWeaponSprite } from '../core/assetLoader.js';
 import { getEquippedWeaponType } from '../config/items.js';
 import { normalizeVisibilityPrefs } from '../render/cultivationAuraSystem.js';
-import { openRemotePlayerMenu, openIncomingDuelPrompt, openIncomingPartyPrompt } from '../systems/playerInteractionUI.js';
+import { openRemotePlayerMenu, openIncomingDuelPrompt, openIncomingPartyPrompt, openIncomingTradePrompt } from '../systems/playerInteractionUI.js';
+import {
+  setInteractionRealtimeHooks,
+  notifyRemoteAppearanceChanged,
+  startActiveDuel,
+  finishActiveDuel,
+  isDuelCombatLive,
+  isPartyMember,
+  addMemberToPartyOnAccept,
+  applyIncomingPartySync,
+  handleIncomingPartyExpShare,
+  handleIncomingFriendRequest,
+  handleIncomingFriendReply,
+  handleIncomingFriendRemoved,
+  handleIncomingWaveEmote,
+} from '../systems/playerInteractionSystem.js';
+import { setTradeBroadcaster, handleIncomingTradeEvent } from '../systems/directTradeUI.js';
 import { computeDaoHanh, playerAtk } from '../entities/player.js';
 import {
   computeEnvelopeDigest,
@@ -268,6 +284,7 @@ export function buildAppearanceSnapshot(G) {
     rings,
     visibilityPrefs: normalizeVisibilityPrefs(P.visibilityPrefs),
     sectName: P.sect?.name || '',
+    pkMode: G.pkMode === 'pk' ? 'pk' : 'peace',
   };
 }
 
@@ -326,6 +343,7 @@ function applyAppearanceToRemote(target, snap) {
     target.visibilityPrefs = normalizeVisibilityPrefs(snap.visibilityPrefs);
   }
   if (snap.sectName !== undefined) target.sectName = sanitizePlayerDisplay(snap.sectName || '', 32);
+  if (snap.pkMode) target.pkMode = snap.pkMode === 'pk' ? 'pk' : 'peace';
 }
 
 function spawnRemoteSkillVfx(G, payload) {
@@ -450,6 +468,12 @@ setSectRealtimeHooks({
   broadcast: broadcastGameEvent,
   getSelfId: getSelfPlayerId,
 });
+setInteractionRealtimeHooks({
+  broadcast: broadcastGameEvent,
+  getSelfId: getSelfPlayerId,
+  broadcastAppearance: broadcastAppearanceUpdate,
+});
+setTradeBroadcaster(broadcastGameEvent);
 
 function handleIncomingPostgresChat(G, payload) {
   const rec = payload?.data?.record || payload?.record || null;
@@ -491,7 +515,7 @@ function handleIncomingBroadcast(G, evt, payload) {
   } else if (evt === 'player_appearance_update' || evt === 'companions_sync') {
     if (!checkRateLimit(`rt_app:${senderId}`, 10, 1000)) return;
   } else {
-    if (!checkRateLimit(`rt_evt:${senderId}`, 5, 2000)) {
+    if (!checkRateLimit(`rt_evt:${senderId}`, 14, 2000)) {
       recordViolation(senderId, 'broadcast_spam', evt);
       return;
     }
@@ -514,7 +538,9 @@ function handleIncomingBroadcast(G, evt, payload) {
       const existing = G.remotePlayers.get(senderId);
       if (existing) {
         applyAppearanceToRemote(existing, payload);
+        if (payload.pkMode) existing.pkMode = payload.pkMode === 'pk' ? 'pk' : 'peace';
         existing.lastSeen = Date.now();
+        notifyRemoteAppearanceChanged(G, senderId);
       }
       break;
     }
@@ -649,39 +675,55 @@ function handleIncomingBroadcast(G, evt, payload) {
       break;
     }
 
-    case 'whisper': {
-      if (payload.toId !== selfId) return;
-      const mod = moderateChatMessage({ senderId, senderName: payload.fromName, channel: 'world', text: payload.text, skipRateLimit: true });
-      if (!mod.ok) return;
-      G.say(`💬 [Mật] ${mod.sender}: ${mod.text}`, 5);
-      if (G.broadcastSystem) G.broadcastSystem(`💬 [Mật từ ${mod.sender}]: ${mod.text}`);
+    case 'emote_wave': {
+      handleIncomingWaveEmote(G, { ...payload, fromId: senderId });
       break;
     }
 
-    case 'pk_duel_req': {
-      if (payload.toId !== selfId) return;
-      openIncomingDuelPrompt(G, payload);
+    case 'whisper': {
+      if (String(payload.toId || '').toLowerCase() !== String(selfId).toLowerCase()) return;
+      const added = ingestIncomingPrivateDm(G, {
+        id: payload.msgId || `wh_${senderId}_${payload.ts || Date.now()}`,
+        senderId,
+        receiverId: selfId,
+        senderName: payload.fromName || 'Tu Sĩ',
+        receiverName: G.P?.name || 'Tu Sĩ',
+        content: payload.text || '',
+        ts: payload.ts || Date.now(),
+      });
+      if (added && typeof G.refreshChat === 'function') G.refreshChat(true);
+      G.say?.(`💬 [Mật] ${sanitizePlayerDisplay(payload.fromName || 'Tu Sĩ')}: ${sanitizePlayerDisplay(payload.text || '', 120)}`, 5);
+      break;
+    }
+
+    case 'pk_duel_req':
+    case 'duel_invite': {
+      if (String(payload.toId || '').toLowerCase() !== String(selfId).toLowerCase()) return;
+      openIncomingDuelPrompt(G, { ...payload, fromId: senderId });
       break;
     }
 
     case 'pk_duel_reply': {
-      if (payload.toId !== selfId) return;
+      if (String(payload.toId || '').toLowerCase() !== String(selfId).toLowerCase()) return;
       if (payload.accepted) {
-        G.activeDuel = {
-          targetId: payload.fromId,
+        startActiveDuel(G, {
+          targetId: senderId,
           targetName: payload.fromName,
-          startedAt: Date.now(),
-        };
-        G.say(`⚔️ ${payload.fromName} đã nhận lời Tỉ Thí! Bắt đầu giao chiến!`, 4.5);
+          centerX: payload.centerX,
+          centerY: payload.centerY,
+          startedAt: Number(payload.startedAt) || Date.now(),
+        });
       } else {
-        G.say(`${payload.fromName} đã từ chối lời mời Tỉ Thí.`, 3.5);
+        G._pendingDuelOut = null;
+        G.say(`${sanitizePlayerDisplay(payload.fromName)} đã từ chối lời mời Tỉ Thí.`, 3.5);
       }
       break;
     }
 
     case 'pk_hit': {
-      if (payload.toId !== selfId) return;
-      const inDuelWithAttacker = G.activeDuel && G.activeDuel.targetId === senderId;
+      if (String(payload.toId || '').toLowerCase() !== String(selfId).toLowerCase()) return;
+      const inDuelWithAttacker = Boolean(G.activeDuel && String(G.activeDuel.targetId).toLowerCase() === String(senderId).toLowerCase());
+      if (!inDuelWithAttacker && isPartyMember(G, senderId)) return; // Hard friendly-fire guard!
       const inSectSiege = isInsideHostileSiegeTerritory(G, G.P.x, G.P.y);
       if (!inDuelWithAttacker && !inSectSiege && (G.isSafe?.() || inCity(G.P.x, G.P.y))) return;
 
@@ -694,12 +736,16 @@ function handleIncomingBroadcast(G, evt, payload) {
       });
       if (!hitCheck.ok) return;
 
-      const dmg = hitCheck.dmg;
-      G.P.hp = Math.max(0, G.P.hp - dmg);
+      const dmg = Math.max(1, Math.round(Number(hitCheck.dmg) || 1));
+      if (inDuelWithAttacker) {
+        G.P.hp = Math.max(1, Math.round((Number(G.P.hp) || 1) - dmg));
+      } else {
+        G.P.hp = Math.max(0, Math.round((Number(G.P.hp) || 0) - dmg));
+      }
       if (G.FX) {
         G.FX.push({ k: 't', x: G.P.x, y: G.P.y - 28, txt: `-${dmg}`, c: '#ff5252', life: 0.9, m: 0.9 });
       }
-      if (G.P.hp <= 0) {
+      if ((inDuelWithAttacker && G.P.hp <= 1) || (!inDuelWithAttacker && G.P.hp <= 0)) {
         const winnerName = sanitizePlayerDisplay(attackerRp?.name || payload.fromName || 'Đối thủ');
         const isDuel = !!inDuelWithAttacker;
         broadcastGameEvent('pk_defeat', {
@@ -709,9 +755,7 @@ function handleIncomingBroadcast(G, evt, payload) {
           isDuel,
         });
         if (isDuel) {
-          G.activeDuel = null;
-          G.P.hp = Math.max(1, Math.round(G.P.mhp * 0.35));
-          G.say(`⚔️ Bạn đã bại trong trận Tỉ Thí với ${winnerName}! (Giữ nguyên đồ & tu vi)`, 5);
+          finishActiveDuel(G, { won: false, reason: 'ko', opponentName: winnerName });
         } else {
           grantTeleportGrace(selfId, 3000);
           G.say(`💀 Bạn bị ${winnerName} đánh bại! Hồi sinh tại Thiên Thành.`, 5);
@@ -724,21 +768,19 @@ function handleIncomingBroadcast(G, evt, payload) {
     }
 
     case 'pk_defeat': {
-      if (payload.toId !== selfId) return;
+      if (String(payload.toId || '').toLowerCase() !== String(selfId).toLowerCase()) return;
       const loserRp = G.remotePlayers.get(senderId);
-      const isActiveDuel = G.activeDuel?.targetId === senderId;
-      // Reject spoofed duel victory if no duel active or opponent still had high HP
+      const isActiveDuel = Boolean(G.activeDuel && String(G.activeDuel.targetId).toLowerCase() === String(senderId).toLowerCase());
       if (payload.isDuel && !isActiveDuel) {
         recordViolation(senderId, 'spoofed_duel_defeat', 'No active duel');
         return;
       }
-      if (loserRp && (loserRp.hp || 0) > Math.max(50, (loserRp.mhp || 100) * 0.6)) {
+      if (!payload.reason && loserRp && (loserRp.hp || 0) > Math.max(50, (loserRp.mhp || 100) * 0.6)) {
         recordViolation(senderId, 'suspicious_pk_defeat', `hp=${loserRp.hp}/${loserRp.mhp}`);
         return;
       }
       if (payload.isDuel && isActiveDuel) {
-        G.activeDuel = null;
-        G.say(`🏆 Bạn đã CHIẾN THẮNG trận Tỉ Thí với ${sanitizePlayerDisplay(payload.fromName)}!`, 5);
+        finishActiveDuel(G, { won: true, reason: payload.reason || 'ko', opponentName: sanitizePlayerDisplay(payload.fromName) });
       } else {
         onRemotePlayerKilledInSiege(G, senderId);
         G.say(`⚔️ Bạn đã đánh bại ${sanitizePlayerDisplay(payload.fromName)}!`, 4.5);
@@ -766,40 +808,61 @@ function handleIncomingBroadcast(G, evt, payload) {
       break;
     }
 
-    case 'party_req': {
-      if (payload.toId !== selfId) return;
-      openIncomingPartyPrompt(G, payload);
+    case 'party_req':
+    case 'party_invite': {
+      if (String(payload.toId || '').toLowerCase() !== String(selfId).toLowerCase()) return;
+      openIncomingPartyPrompt(G, { ...payload, fromId: senderId });
       break;
     }
 
     case 'party_reply': {
-      if (payload.toId !== selfId) return;
+      if (String(payload.toId || '').toLowerCase() !== String(selfId).toLowerCase()) return;
       if (payload.accepted) {
-        if (!Array.isArray(G.partyMembers)) G.partyMembers = [];
-        if (!G.partyMembers.some((m) => m.id === payload.fromId)) {
-          G.partyMembers.push({ id: payload.fromId, name: payload.fromName });
-        }
-        G.say(`👥 ${payload.fromName} đã gia nhập tổ đội!`, 4);
+        addMemberToPartyOnAccept(G, senderId, payload.fromName);
+        G.say(`👥 ${sanitizePlayerDisplay(payload.fromName)} đã gia nhập Tổ Đội!`, 4);
       } else {
-        G.say(`${payload.fromName} đã từ chối lời mời tổ đội.`, 3);
+        G.say(`${sanitizePlayerDisplay(payload.fromName)} đã từ chối lời mời tổ đội.`, 3);
       }
       break;
     }
 
-    case 'trade_req': {
-      if (payload.toId !== selfId) return;
-      G.say(`⚖️ ${payload.fromName} muốn giao dịch với bạn! Hãy mở Chợ/Giao Dịch.`, 5);
+    case 'party_sync': {
+      applyIncomingPartySync(G, { ...payload, fromId: senderId });
       break;
     }
 
-    case 'friend_req': {
-      if (payload.toId !== selfId) return;
-      if (!Array.isArray(G.P.friends)) G.P.friends = [];
-      if (!G.P.friends.some((f) => f.id === payload.fromId)) {
-        G.P.friends.push({ id: payload.fromId, name: payload.fromName, addedAt: Date.now() });
-        G.autoSave?.();
-      }
-      G.say(`🤝 ${payload.fromName} đã kết bạn với bạn!`, 4);
+    case 'party_exp_share': {
+      handleIncomingPartyExpShare(G, { ...payload, fromId: senderId });
+      break;
+    }
+
+    case 'trade_req':
+    case 'trade_invite':
+    case 'trade_start':
+    case 'trade_state_sync':
+    case 'trade_completed':
+    case 'trade_cancel': {
+      const normalizedEvt = evt === 'trade_req' ? 'trade_invite' : evt;
+      handleIncomingTradeEvent(G, normalizedEvt, { ...payload, fromId: senderId }, openIncomingTradePrompt);
+      break;
+    }
+
+    case 'friend_req':
+    case 'friend_request': {
+      if (String(payload.toId || '').toLowerCase() !== String(selfId).toLowerCase()) return;
+      handleIncomingFriendRequest(G, { ...payload, fromId: senderId });
+      break;
+    }
+
+    case 'friend_reply': {
+      if (String(payload.toId || '').toLowerCase() !== String(selfId).toLowerCase()) return;
+      handleIncomingFriendReply(G, { ...payload, fromId: senderId });
+      break;
+    }
+
+    case 'friend_removed': {
+      if (String(payload.toId || '').toLowerCase() !== String(selfId).toLowerCase()) return;
+      handleIncomingFriendRemoved(G, { ...payload, fromId: senderId });
       break;
     }
 
@@ -824,12 +887,15 @@ export function tryDamageRemotePlayers(G, originX, originY, radius, rawDmg, isSk
       continue;
     }
 
-    const isDuelTarget = G.activeDuel && G.activeDuel.targetId === rp.id;
+    const isDuelTarget = Boolean(G.activeDuel && String(G.activeDuel.targetId).toLowerCase() === String(rp.id).toLowerCase());
+    if (isDuelTarget && !isDuelCombatLive(G)) continue; // Wait for 3-2-1 countdown to finish!
+    if (!isDuelTarget && isPartyMember(G, rp.id)) continue; // HARD LAW: NEVER damage teammates even when PK Red is ON!
+
     const inSectSiege = isInsideHostileSiegeTerritory(G, rp.x, rp.y);
     const isRedPkAllowed = (G.pkMode === 'pk' || inSectSiege) && !G.isSafe?.() && !rp.safe;
     if (!isDuelTarget && !isRedPkAllowed) continue;
 
-    const finalDmg = Math.max(5, Math.round(rawDmg * (isSkill ? 0.9 : 0.7)));
+    const finalDmg = Math.max(5, Math.round((Number(rawDmg) || 10) * (isSkill ? 0.9 : 0.7)));
     broadcastGameEvent('pk_hit', {
       fromId: selfId,
       fromName: G.P.name,

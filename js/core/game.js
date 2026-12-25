@@ -98,6 +98,7 @@ import {
 } from '../systems/locomotion8Dir.js';
 import { updateBiomeWeather } from '../systems/biomeWeather.js';
 import { updateOpenWorldSects, enforceOpenWorldSectBarrier, tryInteractOpenWorldSect, hydratePlayerSectFromSave, getAllOpenWorldSects, flushOfflineSectDefenseReports, resetDeliveredSectDefenseLogs, refreshOpenWorldSects } from '../systems/openWorldSect.js';
+import { updateActiveDuelState, renderPartyHud, refreshFriendList, sharePartyKillReward } from '../systems/playerInteractionSystem.js';
 import { interceptProjectileBySectBarriers } from '../systems/sectLivingAI.js';
 import {
   claimCloudSessionForUser,
@@ -383,6 +384,7 @@ G.onEnemyKilled = (e) => {
   if (!e || e.dead) return;
   e.dead = 1;
   G.gainXP(e.xp || 20);
+  sharePartyKillReward(G, e.xp || 20, e.t);
   G.P.gold += Math.max(1, Math.round((e.xp || 20) * 0.08));
   maybeDropLoot(G, e);
   notifyHiddenQuestEnemyKilled(G, e);
@@ -672,6 +674,8 @@ function startNewGame(soulIdx, gender, charName, targetSlot = null) {
   resetDeliveredSectDefenseLogs();
   initLoginDungeonSystemNotices(G).catch(() => {});
   privateChatService.hydrateOnLogin(G).catch(() => {});
+  refreshFriendList(G).catch(() => {});
+  renderPartyHud(G);
   refreshOpenWorldSects(G, true).catch(() => {});
   ov.hidden = true;
   ov.classList.remove('bag-mode', 'xianxia-modal');
@@ -788,6 +792,8 @@ function applyLoadedSaveData(data, forcedSlot = null) {
   resetDeliveredSectDefenseLogs();
   initLoginDungeonSystemNotices(G).catch(() => {});
   privateChatService.hydrateOnLogin(G).catch(() => {});
+  refreshFriendList(G).catch(() => {});
+  renderPartyHud(G);
   if (Array.isArray(data?.pendingSectDefenseLogs) && data.pendingSectDefenseLogs.length > 0) {
     flushOfflineSectDefenseReports(G, data.pendingSectDefenseLogs);
   }
@@ -1610,6 +1616,11 @@ function update(dt) {
   updatePortalRespawns(G, dt);
   updateMonsterCampStreamer(G, dt);
   updateRealtimeMultiplayer(G, dt);
+  updateActiveDuelState(G);
+  if (Array.isArray(G.partyMembers) && G.partyMembers.length >= 2) {
+    G._partyHudTick = (G._partyHudTick || 0) + dt;
+    if (G._partyHudTick >= 0.45) { G._partyHudTick = 0; renderPartyHud(G); }
+  }
   updateWorldClock(G.worldClock, dt);
   updateInWorldFishing(G, dt);
   updateEconomy(G, dt);
