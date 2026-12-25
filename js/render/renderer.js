@@ -1686,6 +1686,8 @@ export function renderWorld(ctx, G, VW, VH, now) {
             mounted: Boolean(rp.isMounted ?? rp.mounted),
             mountId: rp.mountId || 'wind_wolf',
             khinhCongActive: !!rp.khinhCongActive,
+            khinhCongAlt: Number(rp.khinhCongAlt || 0),
+            med: !!rp.med,
             dir8: Number.isInteger(rp.dir8) ? rp.dir8 : 0,
             facingX: rp._facingX || 1,
             moving: rMoving,
@@ -1846,10 +1848,11 @@ export function renderWorld(ctx, G, VW, VH, now) {
     }
 
     // Player + Mount (Ground/Flying) + Khinh Công Aerial Flight + Real 4-Frame Stride Animation!
+    // STRICT CONSISTENCY: Always uses the player's EXACT equipped `baseOutfitSprite` across Walk, Khinh Công & Meditation!
     const kcActive = !!P.khinhCongActive;
     const kcAlt = P.khinhCongAlt || 0;
     const baseOutfitSprite = getPlayerOutfitSprite(P, G.gender, G.appearance);
-    const pSprite = kcActive ? (G.gender === 'female' ? 'khinh_cong_female' : 'khinh_cong_male') : baseOutfitSprite;
+    const pSprite = baseOutfitSprite;
     const activeMount = getActiveMount(P);
     const isFlying = !!(activeMount && (activeMount.canFly || activeMount.type === 'flying')) || kcActive;
     const pMoving = !P.med && !P.absorbing && ((G.input && G.input.getMoveVec().mag > 0.1) || P.dt > 0);

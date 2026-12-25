@@ -184,6 +184,7 @@ export function playerAttack(G, aimOverride = null) {
   const rawA = playerAtk(P) * (step === 2 ? 1.24 : 1.0);
   P.face = a;
   if (Math.abs(Math.cos(a)) > 0.05) P.facingX = Math.cos(a) < 0 ? -1 : 1;
+  P.dir8 = ((Math.round((a + Math.PI / 2) / (Math.PI / 4)) % 8) + 8) % 8;
   P.med = false;
 
   P.animState = 'attack';
@@ -391,6 +392,7 @@ export function castSkill(G, i, aimOverride = null) {
   const c = (ring && TIER_COLORS[ring.tier]) || (sig && sig.primaryColor) || '#ffd54a';
   P.face = a;
   if (Math.abs(Math.cos(a)) > 0.05) P.facingX = Math.cos(a) < 0 ? -1 : 1;
+  P.dir8 = ((Math.round((a + Math.PI / 2) / (Math.PI / 4)) % 8) + 8) % 8;
 
   P.animState = 'cast';
   P.activeSkillIdx = i;
@@ -411,8 +413,8 @@ export function castSkill(G, i, aimOverride = null) {
     elemColor2: (sig && sig.secondaryColor) || '#ffffff',
     originX: P.x,
     originY: P.y,
-    targetX: aim.targetX ?? (P.x + Math.cos(a) * Math.min(skillRange, 240)),
-    targetY: aim.targetY ?? (P.y + Math.sin(a) * Math.min(skillRange, 240)),
+    targetX: aim.x ?? (P.x + Math.cos(a) * Math.min(skillRange, 240)),
+    targetY: aim.y ?? (P.y + Math.sin(a) * Math.min(skillRange, 240)),
     angle: a,
     range: skillRange,
     radius: s.aoeRadius || s.r || 120,

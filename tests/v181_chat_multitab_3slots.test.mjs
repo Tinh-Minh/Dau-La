@@ -158,7 +158,7 @@ async function run() {
     const gameSrc = fs.readFileSync(path.join(ROOT, 'js/core/game.js'), 'utf8');
     assert.ok(gameSrc.includes('armed-hero-showcase') && gameSrc.includes('armed-hero-mini'), 'Class creator must display armed hero (character + weapon)');
     assert.ok(gameSrc.includes('creator-skill-card'), 'Class creator must render structured skill cards');
-    assert.ok(gameSrc.includes('btnCreateNewChar'), '3-slot screen must render Create New button with disabled lock at 3/3');
+    assert.ok(gameSrc.includes('data-create-slot') && gameSrc.includes('canCreateCharacter'), '3-slot screen must render per-slot Create button with 3/3 cap guard');
   }
 
   console.log('V181_CHAT_MULTITAB_3SLOTS_TEST_OK');

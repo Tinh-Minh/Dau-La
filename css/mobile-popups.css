@@ -1043,14 +1043,15 @@ body.mode-mobile #ov > p.hint {
 html.is-mobile #ov #menu,
 body.is-mobile #ov #menu,
 body.mode-mobile #ov #menu {
-  margin: 0 !important;
-  width: min(94vw, 620px) !important;
+  margin: 0 auto !important;
+  width: 100% !important;
+  max-width: 100% !important;
   gap: 5px !important;
 }
 html.is-mobile #ov #menu:has(.creator-shell),
 body.is-mobile #ov #menu:has(.creator-shell),
 body.mode-mobile #ov #menu:has(.creator-shell) {
-  width: min(96vw, 880px) !important;
+  width: 100% !important;
 }
 html.is-mobile #ov .auth-card,
 body.is-mobile #ov .auth-card,

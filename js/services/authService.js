@@ -219,6 +219,26 @@ export const LocalStorageAuthAdapter = {
     return { ok: true };
   },
 
+  async changePassword({ currentPassword, newPassword, confirmPassword } = {}) {
+    const cur = String(currentPassword || '');
+    const next = String(newPassword || '');
+    const conf = confirmPassword !== undefined ? String(confirmPassword) : next;
+    if (!cur) return { ok: false, field: 'currentPassword', error: 'MISSING_CURRENT_PASSWORD', message: 'Vui lòng nhập mật khẩu hiện tại.' };
+    if (next.length < 6) return { ok: false, field: 'newPassword', error: 'WEAK_NEW_PASSWORD', message: 'Mật khẩu mới cần tối thiểu 6 ký tự.' };
+    if (next !== conf) return { ok: false, field: 'confirmPassword', error: 'PASSWORD_MISMATCH', message: 'Xác nhận mật khẩu mới không khớp.' };
+    if (next === cur) return { ok: false, field: 'newPassword', error: 'SAME_PASSWORD', message: 'Mật khẩu mới không được trùng mật khẩu hiện tại.' };
+    const sess = readSession();
+    if (!sess) return { ok: false, error: 'AUTH_REQUIRED', message: 'Vui lòng đăng nhập lại.' };
+    const users = readUsers();
+    const found = users.find((x) => x.id === sess.id);
+    if (!found) return { ok: false, error: 'ACCOUNT_NOT_FOUND', message: 'Không tìm thấy tài khoản.' };
+    const vRes = await verifyPasswordHash(cur, found.passwordHash);
+    if (!vRes.ok) return { ok: false, field: 'currentPassword', error: 'WRONG_CURRENT_PASSWORD', message: 'Mật khẩu hiện tại không đúng.' };
+    found.passwordHash = await hashPassword(next);
+    writeUsers(users);
+    return { ok: true, message: 'Đổi mật khẩu thành công.' };
+  },
+
   async getCurrentUser() {
     return readSession();
   },
@@ -235,5 +255,8 @@ export const authService = {
   login: (payload) => activeAdapter.login(payload),
   loginGuest: () => activeAdapter.loginGuest(),
   logout: () => activeAdapter.logout(),
+  changePassword: (payload) => (typeof activeAdapter.changePassword === 'function'
+    ? activeAdapter.changePassword(payload)
+    : Promise.resolve({ ok: false, error: 'UNSUPPORTED', message: 'Chưa hỗ trợ đổi mật khẩu.' })),
   getCurrentUser: () => activeAdapter.getCurrentUser(),
 };

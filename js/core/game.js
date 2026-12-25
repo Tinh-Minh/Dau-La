@@ -906,9 +906,9 @@ let showExtraSouls = false;
 
 function showAuthScreen(tab = 'login', errObj = null) {
   ov.hidden = false;
-  ov.classList.remove('bag-mode', 'xianxia-modal');
+  ov.classList.remove('bag-mode', 'xianxia-modal', 'creator-mode');
   ov.querySelector('h1').textContent = 'Đấu Tu Đại Lục';
-  ov.querySelector('p').textContent = 'Thế giới Tu Tiên 100% Trực Tuyến — Đăng nhập hoặc tạo tài khoản mới để bắt đầu hành trình.';
+  ov.querySelector('p').textContent = 'Đăng nhập hoặc tạo tài khoản để bắt đầu hành trình tu tiên.';
 
   const isReg = tab === 'register';
   const errUser = errObj && errObj.field === 'username' ? errObj.error : (!errObj?.field && errObj?.error ? errObj.error : '');
@@ -918,8 +918,8 @@ function showAuthScreen(tab = 'login', errObj = null) {
   menu.innerHTML = `
   <div class="auth-card${isReg ? ' is-register' : ''}" style="background:linear-gradient(135deg,#FFFCE0 0%,#FFF7BC 48%,#FFFDF4 100%);border:2px solid #A88032;color:#1D1409;box-shadow:0 12px 32px rgba(20,12,4,0.45)">
     <div class="auth-tabs" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px">
-      <button type="button" data-atab="login" class="${!isReg ? '' : 'btn-sec'}" style="font-weight:800;${!isReg ? 'background:#7A4E12;color:#FFFFFF;border:1.5px solid #5A3508' : 'background:#F5E5A4;color:#3B1E06;border:1.5px solid #C29F52'}">⚔ Đăng Nhập</button>
-      <button type="button" data-atab="register" class="${isReg ? '' : 'btn-sec'}" style="font-weight:800;${isReg ? 'background:#7A4E12;color:#FFFFFF;border:1.5px solid #5A3508' : 'background:#F5E5A4;color:#3B1E06;border:1.5px solid #C29F52'}">✨ Tạo Tài Khoản Mới</button>
+      <button type="button" data-atab="login" class="${!isReg ? '' : 'btn-sec'}" style="font-weight:800;${!isReg ? 'background:#7A4E12;color:#FFFFFF;border:1.5px solid #5A3508' : 'background:#F5E5A4;color:#3B1E06;border:1.5px solid #C29F52'}">Đăng Nhập</button>
+      <button type="button" data-atab="register" class="${isReg ? '' : 'btn-sec'}" style="font-weight:800;${isReg ? 'background:#7A4E12;color:#FFFFFF;border:1.5px solid #5A3508' : 'background:#F5E5A4;color:#3B1E06;border:1.5px solid #C29F52'}">Tạo Tài Khoản</button>
     </div>
 
     <div class="${isReg ? 'auth-reg-grid' : ''}">
@@ -955,12 +955,7 @@ function showAuthScreen(tab = 'login', errObj = null) {
       </div>` : ''}
     </div>
 
-    ${!isReg ? `
-    <div class="auth-note" style="font-size:12px;color:#3B1E06;background:#FFFDF4;border:1px solid #C29F52;border-radius:6px;padding:7px 10px;margin:2px 0 4px">
-      🌐 <b>Máy chủ 100% Trực Tuyến:</b> Dữ liệu nhân vật tự động lưu ngầm trên máy chủ. Mở tab mới luôn yêu cầu đăng nhập lại để bảo vệ tài khoản.
-    </div>` : ''}
-
-    <button type="button" data-submit="${isReg ? 'register' : 'login'}" style="background:#7A4E12;color:#FFFFFF;font-weight:800;border:1.5px solid #5A3508">${isReg ? '✨ Tạo Tài Khoản & Bắt Đầu' : '⚔ Đăng Nhập Vào Đại Lục'}</button>
+    <button type="button" data-submit="${isReg ? 'register' : 'login'}" style="background:#7A4E12;color:#FFFFFF;font-weight:800;border:1.5px solid #5A3508">${isReg ? 'Tạo Tài Khoản & Bắt Đầu' : 'Đăng Nhập Vào Đại Lục'}</button>
   </div>`;
 
   // Explicitly clear inputs after DOM mount to defeat browser autofill on new tabs
@@ -1078,8 +1073,9 @@ function showCharacterSlotsScreen(accountSave) {
   const nextEmpty = firstEmptySlotIndex(slots);
   let pendingDeleteSlot = null;
 
-  ov.querySelector('h1').textContent = 'Đấu Tu Đại Lục — Chọn Nhân Vật';
-  ov.querySelector('p').textContent = `Tài khoản: ${G.user ? G.user.displayName : 'Khách'} (${G.user?.username || 'khach'}) · Đã tạo ${usedCount}/${MAX_CHARACTER_SLOTS} nhân vật · Chế độ: ${G.controlMode === 'pc' ? 'PC' : 'Mobile'}`;
+  ov.classList.remove('bag-mode', 'xianxia-modal', 'creator-mode');
+  ov.querySelector('h1').textContent = 'Chọn Nhân Vật';
+  ov.querySelector('p').textContent = `${G.user ? G.user.displayName : 'Đạo Hữu'} (${usedCount}/${MAX_CHARACTER_SLOTS})`;
 
   const renderSlots = () => {
     const cardsHtml = slots.map((slotChar, idx) => {
@@ -1097,34 +1093,33 @@ function showCharacterSlotsScreen(accountSave) {
         const isDeleting = pendingDeleteSlot === idx;
 
         return `<article class="char-slot-card occupied${idx === activeSlot ? ' is-active' : ''}" data-slot-card="${idx}">
-          <div class="char-slot-badge">Slot ${idx + 1}/${MAX_CHARACTER_SLOTS}</div>
+          <div class="char-slot-badge">Ô ${idx + 1}/${MAX_CHARACTER_SLOTS}</div>
           <div class="armed-hero-stage slot-hero-stage">
             <img class="ah-body" src="assets/sprites/${heroKey}.png" alt="${escapeHtml(tempP.name)}">
             <img class="ah-wpn ${auraCls}" src="assets/sprites/${wpnKey}.png" alt="Vũ khí ${escapeHtml(soul.n)}">
           </div>
           <div class="char-slot-name">${escapeHtml(tempP.name)}</div>
           <div class="char-slot-class">${escapeHtml(soul.n)} · ${gender === 'female' ? 'Nữ' : 'Nam'}</div>
-          <div class="char-slot-meta">${escapeHtml(realmLabel(tempP.lv))} (Cấp ${tempP.lv})</div>
+          <div class="char-slot-meta">${escapeHtml(realmLabel(tempP.lv))} · Cấp ${tempP.lv}</div>
           <div class="char-slot-power">Đạo Hạnh: <b>${dh.toLocaleString('vi-VN')}</b></div>
           <div class="char-slot-actions">
-            <button type="button" data-enter-slot="${idx}"${isPrimaryEnter ? ' data-enter="1"' : ''}>▶ Vào Game</button>
+            <button type="button" data-enter-slot="${idx}"${isPrimaryEnter ? ' data-enter="1"' : ''}>Vào Game</button>
             ${isDeleting
               ? `<div class="char-slot-confirm-row">
                   <button type="button" data-del-confirm="${idx}" class="btn-danger-solid">Xác nhận xóa</button>
                   <button type="button" data-del-cancel="1" class="btn-sec">Hủy</button>
                 </div>`
-              : `<button type="button" data-del-ask="${idx}" class="btn-sec">🗑️ Xóa nhân vật</button>`}
+              : `<button type="button" data-del-ask="${idx}" class="btn-sec">Xóa nhân vật</button>`}
           </div>
         </article>`;
       }
 
       return `<article class="char-slot-card empty" data-slot-card="${idx}">
-        <div class="char-slot-badge empty">Slot ${idx + 1}/${MAX_CHARACTER_SLOTS} — Trống</div>
-        <div class="char-slot-empty-icon">✦</div>
-        <div class="char-slot-name">Ô Nhân Vật Trống</div>
-        <div class="char-slot-meta">Có thể tạo mới 1 trong 23 Môn Phái với tiến trình &amp; túi đồ riêng biệt.</div>
+        <div class="char-slot-badge empty">Ô ${idx + 1}/${MAX_CHARACTER_SLOTS}</div>
+        <div class="char-slot-empty-icon">+</div>
+        <div class="char-slot-name">Ô Trống</div>
         <div class="char-slot-actions">
-          <button type="button" data-create-slot="${idx}">✨ Tạo Nhân Vật</button>
+          <button type="button" data-create-slot="${idx}">Tạo Nhân Vật</button>
         </div>
       </article>`;
     }).join('');
@@ -1133,10 +1128,7 @@ function showCharacterSlotsScreen(accountSave) {
       <div class="char-slots-shell">
         <div class="char-slots-grid">${cardsHtml}</div>
         <div class="char-slots-footer">
-          <button type="button" id="btnCreateNewChar" data-create-new="1"${allowCreate ? '' : ' disabled'}>
-            ${allowCreate ? `✨ Tạo Nhân Vật Mới (${usedCount}/${MAX_CHARACTER_SLOTS})` : `🔒 Đã đạt tối đa ${MAX_CHARACTER_SLOTS}/${MAX_CHARACTER_SLOTS} nhân vật`}
-          </button>
-          <button type="button" data-logout="1" class="btn-sec">🚪 Đăng xuất</button>
+          <button type="button" data-logout="1" class="btn-sec">Đăng xuất</button>
         </div>
       </div>`;
   };
@@ -1205,10 +1197,11 @@ function showCharacterSlotsScreen(accountSave) {
 
 let creatorFilter = 'all';
 let creatorTargetSlot = 0;
+let creatorSkillTab = 'active';
 
 function showTitleMenu(targetSlot = null) {
   if (!G.user || G.user.isGuest || !G.user.id || G.user.id === 'guest_offline') {
-    showAuthScreen('login', { field: 'username', error: 'Vui lòng đăng nhập tài khoản trực tuyến hợp lệ để tạo nhân vật.' });
+    showAuthScreen('login', { field: 'username', error: 'Vui lòng đăng nhập tài khoản để tạo nhân vật.' });
     return false;
   }
   const existingSlots = Array.isArray(G.accountSlots) ? G.accountSlots : [null, null, null];
@@ -1223,8 +1216,9 @@ function showTitleMenu(targetSlot = null) {
 
   ov.hidden = false;
   ov.classList.remove('bag-mode', 'xianxia-modal');
-  ov.querySelector('h1').textContent = `Tạo Nhân Vật (Slot ${creatorTargetSlot + 1}/${MAX_CHARACTER_SLOTS}) — 23 Môn Phái`;
-  ov.querySelector('p').textContent = `Tài khoản: ${G.user ? G.user.displayName : 'Khách'} · Đang dùng ${usedCount}/${MAX_CHARACTER_SLOTS} slot · Chọn Môn Phái để xem ngoại hình cầm vũ khí và bảng kỹ năng chi tiết.`;
+  ov.classList.add('creator-mode');
+  ov.querySelector('h1').textContent = 'Tạo Nhân Vật';
+  ov.querySelector('p').textContent = '';
 
   const selectedSoul = SOULS[creatorSoulIdx] || SOULS[0];
   const selHeroKey = getClassHeroSprite(selectedSoul.id, creatorGender);
@@ -1232,19 +1226,10 @@ function showTitleMenu(targetSlot = null) {
   const roleTag = getFactionRoleTag(selectedSoul);
   const statBars = getFactionStatBars(selectedSoul);
 
-  const slotRibbonHtml = [0, 1, 2].map((idx) => {
-    const occupied = Boolean(existingSlots[idx] && existingSlots[idx].P);
-    const activeCls = idx === creatorTargetSlot ? ' creating' : (occupied ? ' used' : '');
-    const lbl = occupied
-      ? `Slot ${idx + 1}: ${escapeHtml(existingSlots[idx].P.name)}`
-      : (idx === creatorTargetSlot ? `Slot ${idx + 1}: Đang tạo` : `Slot ${idx + 1}: Trống`);
-    return `<span class="slot-pill-mini${activeCls}">${lbl}</span>`;
-  }).join('');
-
   const filters = [
-    ['all', `Tất cả (${SOULS.length} Phái)`],
-    ['legacy', '6 Võ Hồn Cổ Điển'],
-    ['new', '17 Phái Tân Lập'],
+    ['all', `Tất cả (${SOULS.length})`],
+    ['legacy', 'Võ Hồn Cổ Điển'],
+    ['new', 'Phái Tân Lập'],
   ];
 
   let factionCardsHtml = '';
@@ -1255,17 +1240,22 @@ function showTitleMenu(targetSlot = null) {
     const heroKey = getClassHeroSprite(s.id, creatorGender);
     const wpnKey = s.weaponSprite || getClassWeaponSprite(s.id);
     const sel = i === creatorSoulIdx ? ' selected' : '';
+    const fRole = getFactionRoleTag(s);
     factionCardsHtml += `<div class="class-card${sel}" data-soul="${i}">
       <div class="armed-hero-stage armed-hero-mini">
         <img class="ah-body" src="assets/sprites/${heroKey}.png" alt="${escapeHtml(s.n)}">
-        <img class="ah-wpn" src="assets/sprites/${wpnKey}.png" alt="Vũ khí ${escapeHtml(s.n)}">
+        <img class="ah-wpn" src="assets/sprites/${wpnKey}.png" alt="${escapeHtml(s.n)}">
       </div>
-      <div class="c-title">${i + 1}. ${escapeHtml(s.n)}</div>
-      <div class="c-desc">${escapeHtml(s.element || 'Linh')} · <small>${escapeHtml(s.basicRangeLabel || 'Cận chiến')}</small></div>
+      <div class="c-title">${escapeHtml(s.n)}</div>
+      <div class="c-desc">${escapeHtml(s.element || 'Linh')} · ${escapeHtml(fRole)}</div>
     </div>`;
   }
 
-  const activeSkillCardsHtml = (selectedSoul.sk || []).map((sk, idx) => {
+  const activeSkills = selectedSoul.sk || [];
+  const passiveSkills = selectedSoul.passives || [];
+  const showPassives = creatorSkillTab === 'passive' && passiveSkills.length > 0;
+
+  const activeSkillCardsHtml = activeSkills.map((sk, idx) => {
     const roleLbl = SKILL_ROLE_LABELS[sk.slotRole] || `Chiêu ${idx + 1}`;
     const iconKey = sk.icon || 'skicon_slash';
     return `<div class="creator-skill-card${sk.ultimate ? ' is-ult' : ''}">
@@ -1275,18 +1265,13 @@ function showTitleMenu(targetSlot = null) {
           <span class="csc-name">${idx + 1}. ${escapeHtml(sk.n)}</span>
           <span class="csc-role-tag${sk.ultimate ? ' ult' : ''}">${escapeHtml(roleLbl)}</span>
         </div>
-        <div class="csc-pills">
-          <span class="csc-pill">⏱ Hồi ${sk.cd}s</span>
-          <span class="csc-pill">💧 ${sk.c} Nội Lực</span>
-          <span class="csc-pill">🎯 ${escapeHtml(sk.rangeLabel || `Tầm ${sk.range || 300}px`)}</span>
-          <span class="csc-pill">⚔ Hệ số ×${sk.d}</span>
-        </div>
         <div class="csc-desc">${escapeHtml(sk.desc || 'Kỹ năng đặc trưng môn phái.')}</div>
+        <div class="csc-meta">Hồi ${sk.cd}s · ${sk.c} Nội lực</div>
       </div>
     </div>`;
   }).join('');
 
-  const passiveCardsHtml = (selectedSoul.passives || []).map((ps) => `
+  const passiveCardsHtml = passiveSkills.map((ps) => `
     <div class="creator-skill-card is-passive">
       <div class="csc-icon-box"><img src="assets/sprites/${ps.icon || 'skicon_passive'}.png" alt="${escapeHtml(ps.n)}"></div>
       <div class="csc-body">
@@ -1309,54 +1294,60 @@ function showTitleMenu(targetSlot = null) {
 
   const html = `
     <div class="creator-shell">
-      <div class="creator-top-bar">
-        <div class="slot-ribbon">${slotRibbonHtml}</div>
+      <header class="creator-top-bar">
+        <div class="creator-top-left">
+          <button type="button" data-view-slots="1" class="btn-sec creator-back-btn">← Quay lại</button>
+          <span class="creator-screen-title">Tạo Nhân Vật</span>
+        </div>
         <div class="creator-controls-row">
           <div class="creator-name-field">
             <label for="charNameInp">Tên Đạo Hiệu</label>
             <input id="charNameInp" type="text" maxlength="24" value="${escapeHtml(creatorName)}" placeholder="Nhập tên nhân vật...">
           </div>
           <div class="gender-bar">
-            <button type="button" data-gen="male" class="${creatorGender === 'male' ? '' : 'btn-sec'}">♂ Nam</button>
-            <button type="button" data-gen="female" class="${creatorGender === 'female' ? '' : 'btn-sec'}">♀ Nữ</button>
+            <button type="button" data-gen="male" class="${creatorGender === 'male' ? '' : 'btn-sec'}">Nam</button>
+            <button type="button" data-gen="female" class="${creatorGender === 'female' ? '' : 'btn-sec'}">Nữ</button>
           </div>
+        </div>
+      </header>
+
+      <div class="creator-3col-body">
+        <section class="creator-factions-col">
           <div class="faction-filter-bar">${filters.map(([k, lbl]) =>
             `<button type="button" data-ffilter="${k}" class="${creatorFilter === k ? '' : 'btn-sec'}">${lbl}</button>`
           ).join('')}</div>
-        </div>
-      </div>
+          <div class="class-grid faction-grid-23 creator-faction-list">${factionCardsHtml}</div>
+        </section>
 
-      <div class="class-grid faction-grid-23 creator-faction-strip">${factionCardsHtml}</div>
-
-      <div class="creator-detail-grid">
         <section class="creator-hero-col">
           <div class="armed-hero-stage armed-hero-showcase">
-            <img class="ah-body" src="assets/sprites/${selHeroKey}.png" alt="${escapeHtml(selectedSoul.n)} (${creatorGender === 'female' ? 'Nữ' : 'Nam'})">
-            <img class="ah-wpn" src="assets/sprites/${selWpnKey}.png" alt="Vũ khí ${escapeHtml(selectedSoul.n)}">
+            <img class="ah-body" src="assets/sprites/${selHeroKey}.png" alt="${escapeHtml(selectedSoul.n)}">
+            <img class="ah-wpn" src="assets/sprites/${selWpnKey}.png" alt="${escapeHtml(selectedSoul.n)}">
           </div>
           <div class="creator-class-title">${escapeHtml(selectedSoul.n)}</div>
           <div class="creator-class-badges">
-            <span class="cc-badge elem">Hệ: ${escapeHtml(selectedSoul.element || 'Linh')}</span>
+            <span class="cc-badge elem">${escapeHtml(selectedSoul.element || 'Linh')}</span>
             <span class="cc-badge role">${escapeHtml(roleTag)}</span>
-            <span class="cc-badge range">${escapeHtml(selectedSoul.basicRangeLabel || 'Cận chiến')}</span>
           </div>
           <p class="creator-class-lore">${escapeHtml(selectedSoul.d || '')}</p>
           <div class="creator-stat-bars">${statBarsHtml}</div>
+          <button type="button" data-start="1" class="creator-start-btn">Bắt Đầu Hành Tẩu</button>
         </section>
 
         <section class="creator-skills-col">
-          <div class="creator-skills-header">📜 Bộ Kỹ Năng Môn Phái (${(selectedSoul.sk || []).length} Chủ Động · ${(selectedSoul.passives || []).length} Bị Động)</div>
+          <div class="creator-skills-header">
+            <span>Bộ Kỹ Năng Môn Phái</span>
+            ${passiveSkills.length > 0 ? `
+              <div class="creator-skill-tabs">
+                <button type="button" data-sktab="active" class="${!showPassives ? '' : 'btn-sec'}">Chủ Động (${activeSkills.length})</button>
+                <button type="button" data-sktab="passive" class="${showPassives ? '' : 'btn-sec'}">Bị Động (${passiveSkills.length})</button>
+              </div>
+            ` : ''}
+          </div>
           <div class="creator-skills-scroll">
-            ${activeSkillCardsHtml}
-            ${passiveCardsHtml}
+            ${showPassives ? passiveCardsHtml : activeSkillCardsHtml}
           </div>
         </section>
-      </div>
-
-      <div class="btn-row creator-footer-bar">
-        <button type="button" data-start="1">⚔ Tạo &amp; Vào Game — ${escapeHtml(selectedSoul.n)} (Slot ${creatorTargetSlot + 1})</button>
-        <button type="button" data-view-slots="1" class="btn-sec">📋 Xem 3 Slot (${usedCount}/${MAX_CHARACTER_SLOTS})</button>
-        <button type="button" data-logout="1" class="btn-sec">Đăng xuất</button>
       </div>
     </div>`;
 
@@ -1369,6 +1360,7 @@ function showTitleMenu(targetSlot = null) {
     if (card) {
       audio.unlock(); audio.playUI();
       creatorSoulIdx = +card.dataset.soul;
+      creatorSkillTab = 'active';
       showTitleMenu(creatorTargetSlot);
       return;
     }
@@ -1377,6 +1369,7 @@ function showTitleMenu(targetSlot = null) {
     audio.unlock(); audio.playUI();
     if (b.dataset.gen) { creatorGender = b.dataset.gen; showTitleMenu(creatorTargetSlot); }
     else if (b.dataset.ffilter) { creatorFilter = b.dataset.ffilter; showTitleMenu(creatorTargetSlot); }
+    else if (b.dataset.sktab) { creatorSkillTab = b.dataset.sktab; showTitleMenu(creatorTargetSlot); }
     else if (b.dataset.viewSlots) { await showPostLoginScreen(true); }
     else if (b.dataset.logout) { await authService.logout(); G.user = null; showAuthScreen('login'); }
     else if (b.dataset.start) startNewGame(creatorSoulIdx, creatorGender, creatorName, creatorTargetSlot);
@@ -1436,12 +1429,16 @@ function handleAction(k, extraAim = null) {
     interact(G);
   }
   else if (k === 'mount') { if (G.P.khinhCongActive) toggleKhinhCong(G, false); toggleMount(G); }
-  else if (k === 'khinhcong') toggleKhinhCong(G);
+  else if (k === 'khinhcong') {
+    toggleKhinhCong(G);
+    G.broadcastAppearanceUpdate?.();
+  }
   else if (k === 'm') {
     if (G.P.khinhCongActive) { toggleKhinhCong(G); if (G.P.khinhCongActive) return; }
     if (G.P.mounted) { toggleMount(G); if (G.P.mounted) return; }
     G.P.med = !G.P.med;
     G.P.absorbing = null;
+    G.broadcastAppearanceUpdate?.();
     G.scheduleDebouncedSave?.('meditation_toggle', 1500);
   }
   else if (k === 'u') attemptBreakthrough(G);
@@ -1536,6 +1533,12 @@ G.input = bindInput(cv, () => ({ VW, VH }), {
       const z = Math.max(0.10, G.cam.zoom || 1);
       const wx = G.cam.cx + (q.x - VW / 2) / z;
       const wy = G.cam.cy + (q.y - VH / 2) / z;
+      // Immediately sync mouseWorld on click so PC basic attack & skill cast always aim at exact cursor point!
+      if (G.controlMode === 'pc') {
+        G.mouseWorld.x = wx;
+        G.mouseWorld.y = wy;
+        G.mouseWorld.valid = Number.isFinite(wx) && Number.isFinite(wy);
+      }
       const hit = findClickableNpcAt(G, wx, wy, z);
       if (hit) {
         audio.playUI();
@@ -1543,6 +1546,11 @@ G.input = bindInput(cv, () => ({ VW, VH }), {
         if (dist <= 360 || G.inSect || G.inHomestead || G.isSafe()) {
           G.pendingNpcInteract = null;
           interactWithClickableTarget(G, hit);
+        } else if (G.controlMode === 'pc') {
+          // Strict PC Control Law: NEVER auto-walk via mouse click!
+          G.pendingNpcInteract = null;
+          clearClickToMoveTarget(G);
+          G.say(`Hãy di chuyển lại gần ${hit.label} bằng phím WASD để tương tác.`, 1.8);
         } else {
           G.pendingNpcInteract = hit;
           G.say(`Đang tiến lại gần ${hit.label}...`, 1.8);
@@ -1550,7 +1558,12 @@ G.input = bindInput(cv, () => ({ VW, VH }), {
         return true;
       }
       G.pendingNpcInteract = null;
-      // Click-to-Move on empty open world / safe terrain (PC & Mobile tap-to-walk)
+      // Strict PC Control Law: Click-to-Move is COMPLETELY DISABLED on PC (mouse = Basic Attack + Skill Aim ONLY!)
+      if (G.controlMode === 'pc') {
+        clearClickToMoveTarget(G);
+        return false; // Let input.js fire Basic Attack immediately toward (wx, wy)!
+      }
+      // Mobile Touch: tap-to-walk on open terrain when not dragging Joystick
       const hitEnemy = (G.E || []).some((e) => !e.dead && Math.hypot(e.x - wx, e.y - wy) < (e.r || 18) + 22);
       if (!hitEnemy && !G.fishing && !G.D) {
         setClickToMoveTarget(G, wx, wy);

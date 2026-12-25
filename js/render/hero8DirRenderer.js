@@ -34,7 +34,8 @@ export const HERO_ANIM_LAYOUT = {
   run:      { startCol: 0, frames: 4 }, // Full 4-frame stride cycle (Left -> Pass -> Right -> Pass)
   attack:   { startCol: 0, frames: 4 },
   mounted:  { startCol: 1, frames: 1 }, // Clean seated original hero posture on mount
-  meditate: { startCol: 1, frames: 1 },
+  fly:      { startCol: 1, frames: 1 }, // Same hero gliding smoothly during Khinh Công
+  meditate: { startCol: 1, frames: 1 }, // Same hero seated calmly during Meditation
 };
 
 /**
@@ -139,6 +140,7 @@ export function drawHero8Dir(ctx, {
   animPhase = 0,
   mounted = false,
   meditating = false,
+  khinhCong = false,
   inShallowWater = false,
   weaponItem = null,
   worldScale = 1.0,
@@ -155,7 +157,7 @@ export function drawHero8Dir(ctx, {
   if (!walkImg && !staticImg) return false;
 
   const drawSize = Math.round(68 * worldScale);
-  const isMoving = animState === 'run' && !mounted && !meditating;
+  const isMoving = animState === 'run' && !mounted && !meditating && !khinhCong;
   const d8 = ((Math.round(dir8 || 0) % 8) + 8) % 8;
 
   // All original hero walk strips face RIGHT (+1); flip cleanly for West / NW / SW or explicit left facing
@@ -169,8 +171,14 @@ export function drawHero8Dir(ctx, {
   let scaleY = 1;
   let bobY = 0;
   if (meditating) {
-    bobY = -5 + Math.sin(now * 3.0) * 2.8;
-    scaleY = 1 + Math.sin(now * 3.0) * 0.015;
+    // Seated calmly on meditation cushion — compact lower silhouette with serene breathing glow
+    bobY = -3 + Math.sin(now * 2.8) * 1.6;
+    scaleY = 0.90 + Math.sin(now * 2.8) * 0.012;
+    scaleX = 1.04;
+  } else if (khinhCong) {
+    // Same hero soaring lightly on wind currents
+    bobY = Math.sin(now * 5.0) * 1.6;
+    scaleY = 1.02;
   } else if (mounted) {
     bobY = Math.sin(animPhase * Math.PI * 0.5) * 1.4;
   } else if (isMoving) {
@@ -187,7 +195,7 @@ export function drawHero8Dir(ctx, {
   if (extraRot) ctx.rotate(extraRot);
 
   // Subtle ankle shallow-water clip when wading on foot
-  if (inShallowWater && !mounted) {
+  if (inShallowWater && !mounted && !khinhCong) {
     ctx.beginPath();
     ctx.rect(-drawSize, -drawSize * 1.25, drawSize * 2, drawSize * 1.25 - 5);
     ctx.clip();
@@ -196,10 +204,10 @@ export function drawHero8Dir(ctx, {
   ctx.scale(flipX ? -scaleX : scaleX, scaleY);
   if (hitFlash) ctx.filter = 'brightness(2.05)';
 
-  if (walkImg && !meditating && walkImg.naturalWidth >= 4 && walkImg.naturalHeight > 0) {
+  if (walkImg && walkImg.naturalWidth >= 4 && walkImg.naturalHeight > 0) {
     const frame = resolveHeroSheetFrame(
       d8,
-      isMoving ? 'run' : (mounted ? 'mounted' : 'idle'),
+      isMoving ? 'run' : (mounted ? 'mounted' : (khinhCong ? 'fly' : (meditating ? 'meditate' : 'idle'))),
       animPhase,
       walkImg.naturalWidth,
       walkImg.naturalHeight
@@ -210,7 +218,6 @@ export function drawHero8Dir(ctx, {
       -drawSize / 2, -drawSize, drawSize, drawSize
     );
   } else if (staticImg) {
-    // Intact original hero sprite while walk strip finishes loading or during meditation
     ctx.drawImage(staticImg, -drawSize / 2, -drawSize, drawSize, drawSize);
   }
 

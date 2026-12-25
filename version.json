@@ -1,17 +1,18 @@
 {
-  "version": "2.9.4",
-  "build": "202612252135",
+  "version": "2.9.5",
+  "build": "202612252355",
   "channel": "stable",
   "shellVersion": 2,
-  "shellCache": "dtdl-shell-v40",
+  "shellCache": "dtdl-shell-v41",
   "runtimeCache": "dtdl-runtime-v19",
   "minShellVersion": 2,
-  "notes": "Bản đại tu tỉ lệ & định vị UI End-to-End v2.9.4 (Strict Layout-Only, 0 thay đổi logic/database): (1) Xây dựng bảng biến tỉ lệ động duy nhất css/ui-scale-tokens.css chuẩn Safe-Area (tai thỏ/đục lỗ), đơn vị dvw/dvh/clamp() cho đủ 4 tầng thiết bị (Mobile Compact 667x375/800x360, Mobile Standard 844x390/915x412, Tablet 1024x768, Desktop HD/FHD 1280x720/1920x1080) tương thích tuyệt đối thanh trượt UI Scale 85%–115%; (2) Căn chỉnh toàn luồng Đăng Nhập -> Đăng Ký -> Tạo Nhân Vật (0 scroll trên 360px, cân đối 1920x1080) và 6 vùng HUD (khóa hành lang #dungeonHudBar 0 đè trên cả Tablet 1024x768, neo #partyHudBox & Top Cống Hiến gọn dưới Minimap, giữ 100% nút vòng cung #R tròn đều 1:1 cách #worldChat >= 10px và Joystick tỉ lệ ngón cái); (3) Chuẩn hóa tỉ lệ toàn bộ 17 popup/dialog (PersonalHubShell 7 tab dọc, Sơn Môn, 100 Bí Cảnh, Bản Đồ 72/28 PC, Chợ, Nhiệm Vụ, Lôi Đài, Gia Viên, Chat, Tương Tác Người Chơi, Giao Dịch 2 bên & Hộp thoại hệ thống) giữ nguyên 100% Zero-Flash & WCAG AAA.",
+  "notes": "Bản nâng cấp toàn diện v2.9.5 (UI Sạch Rác · Tạo Nhân Vật 3 Cột · Đồng Nhất Nhân Vật Khinh Công/Thiền · Chuột PC Tấn Công/Nhắm Chiêu · Đổi Mật Khẩu Thật): (1) Sửa triệt để lỗi màn hình Chọn Nhân Vật bị đẩy lệch phải (căn giữa sai số <= 2px trên 1280x720, 1920x1080 & 800x360), bỏ nút thừa Tạo Nhân Vật Mới ở đáy, dọn câu thừa và icon lỗi; (2) Đại tu Tạo Nhân Vật thành bố cục 3 cột rộng thoáng trong đúng 1 khung hình (Trái: 23 phái 4-5 hàng rõ nét, Giữa: nhân vật + 4 chỉ số + Bắt Đầu Hành Tẩu, Phải: 6 kỹ năng chủ động + tab Bị Động sạch số px thô); (3) Đồng nhất 100% tạo hình nhân vật hiện tại khi bay Khinh Công (kèm mây gió dưới chân) và ngồi Thiền (trên tọa bồ đoàn + trận pháp) đồng bộ sang Multiplayer; (4) Chuột PC chỉ Đánh Thường & định vị tung chiêu (tắt hoàn toàn Click-to-Move trên PC, di chuyển 100% bằng WASD 8 hướng; giữ nguyên Joystick Mobile); (5) Tổng vệ sinh 100% thông tin kỹ thuật phía Server khỏi toàn bộ giao diện & Cài Đặt; (6) Triển khai chức năng Đổi Mật Khẩu an toàn (Migration 015 rpc_change_password xác thực bcrypt mật khẩu cũ) ngay trong Cài Đặt trên PC & Mobile.",
   "changelog": [
-    "Hệ Thống Biến Tỉ Lệ Động Duy Nhất (css/ui-scale-tokens.css, game.html): Chuẩn hóa --safe-top/right/bottom/left, thang chữ --ui-font-xs..title, biến hành lang HUD (--hud-edge-gap, --mm-size, --joy-zone-size, --atk-size, --sk-size, --sub-size) và khung popup/PersonalHubShell (--popup-w/h, --hub-w/h, --hub-rail-w, --compact-w) tương thích an toàn --ui-scale 0.85..1.15 không tràn mép màn hình",
-    "Căn Chỉnh End-to-End Luồng Vào Game, 6 Vùng HUD & 17 Popup Trên 7 Kích Thước Thiết Bị (css/style.css, css/hud-jx2.css, css/mobile-ui.css, css/ui-pages.css, css/mobile-popups.css, css/personal-hub-unified.css, css/inventory-visual.css, js/render/hud.js, js/systems/dungeonEngine.js): Sửa tràn ô input Đăng Nhập trên 1920x1080 (box-sizing: border-box), khóa hành lang #dungeonHudBar trên Tablet 1024x768, neo #partyHudBox và Top Cống Hiến tránh đè cụm kỹ năng Mobile, ẩn cụm dock PC lạc khỏi Mobile HUD ngoài #mobileDrawerModules, giữ nguyên 0% thay đổi logic & database"
+    "Chọn Nhân Vật Cân Đối Tuyệt Đối & Tạo Nhân Vật 3 Cột Thoáng Rộng (js/core/game.js, css/style.css, css/mobile-popups.css): Sửa lỗi container #menu 560px đẩy lệch phải, căn giữa 3 slot sai số <= 2px, xóa nút trùng Tạo Nhân Vật Mới và câu mô tả thừa; tái thiết kế màn hình Tạo Nhân Vật 3 cột (Danh sách 23 phái | Nhân vật & 4 chỉ số & Bắt Đầu Hành Tẩu | Bộ 6 kỹ năng Chủ Động + tab Bị Động sạch thông số px thô)",
+    "Đồng Nhất 100% Nhân Vật Khi Khinh Công & Thiền + Chuột PC Chỉ Tấn Công/Nhắm Chiêu (js/render/unifiedCharacterRenderer.js, js/render/renderer.js, js/render/hero8DirRenderer.js, js/services/realtimeMultiplayer.js, js/systems/locomotion8Dir.js, js/systems/combat.js): Xóa bỏ hoàn toàn nhánh đổi sang sprite khinh_cong_male/female, giữ 100% trang phục/vũ khí hiện tại khi bay Khinh Công & ngồi Thiền kèm đồng bộ Multiplayer; tắt triệt để Click-to-Move trên PC để click chuột trái đánh thường và phím 1-6/Q nhắm đúng tọa độ chuột",
+    "Dọn Sạch 100% Thuật Ngữ Server & Thêm Đổi Mật Khẩu Thật (database/migration_015_change_password_rpc.sql, js/services/supabaseCloud.js, js/services/authService.js, js/systems/settingsUI.js, js/systems/openWorldSect.js, game.html): Gỡ sạch toàn bộ nhãn kỹ thuật phía Server khỏi Cài Đặt và giao diện; áp dụng Migration 015 (rpc_change_password, 0 DROP/DELETE/TRUNCATE) lên DB thật và tích hợp form Đổi Mật Khẩu 3 ô có ẩn/hiện mật khẩu ngay trong Cài Đặt PC & Mobile"
   ],
-  "updatedAt": "2026-12-25T21:35:00+07:00",
+  "updatedAt": "2026-12-25T23:55:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",
