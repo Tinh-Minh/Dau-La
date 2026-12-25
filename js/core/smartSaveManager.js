@@ -15,12 +15,42 @@ import { escapeHtml } from './sanitize.js';
 
 export const PERIODIC_CLOUD_SAVE_MS = 50_000; // Beat 1: 50s periodic silent sync (45–60s NRO spec)
 export const STAT_DEBOUNCE_MS = 2_000;        // Beat 2: 2s burst debounce for stat/skill changes
-export const SESSION_HEARTBEAT_MS = 5_000;    // Layer 2: 5s backup single-device session verification
+export const SESSION_HEARTBEAT_MS = 9_000;    // Layer 2: 9s backup single-device verification (Layer 1 Realtime handles <1s kick)
+export const RECENT_RPC_SKIP_MS = 8_000;      // Skip redundant heartbeat if any cloud RPC succeeded within last 8s
+export const RETRY_BACKOFF_MS = [2_000, 4_000, 6_000]; // 3 silent retries before hard-locking on sustained outage
+export const MIN_OUTAGE_DURATION_MS = 15_000; // Require >= 15s sustained failure span before freezing screen
+export const OFFLINE_GRACE_MS = 6_000;        // Ignore brief < 6s Android WebView / Wi-Fi<->4G offline blips
 export const MAX_BACKUP_SLOTS = 3;            // Server-side admin rotating backup slots (hidden from player UI)
 export const MAX_RECONNECT_ATTEMPTS = 5;
 
 let _kickKeyBlocker = null;
 let _verifyInFlight = false;
+let _returnResyncAt = 0;
+
+// Runtime timing overrides (used only by automated unit tests to run deterministic fast simulations)
+let _timings = {
+  heartbeatMs: SESSION_HEARTBEAT_MS,
+  recentRpcSkipMs: RECENT_RPC_SKIP_MS,
+  retryBackoffMs: [...RETRY_BACKOFF_MS],
+  minOutageMs: MIN_OUTAGE_DURATION_MS,
+  offlineGraceMs: OFFLINE_GRACE_MS,
+  reconnectRetryMs: 3_000,
+};
+
+export function setNetworkTimingsForTest(overrides = null) {
+  if (!overrides) {
+    _timings = {
+      heartbeatMs: SESSION_HEARTBEAT_MS,
+      recentRpcSkipMs: RECENT_RPC_SKIP_MS,
+      retryBackoffMs: [...RETRY_BACKOFF_MS],
+      minOutageMs: MIN_OUTAGE_DURATION_MS,
+      offlineGraceMs: OFFLINE_GRACE_MS,
+      reconnectRetryMs: 3_000,
+    };
+    return;
+  }
+  _timings = { ..._timings, ...overrides };
+}
 
 const state = {
   userId: null,
@@ -29,12 +59,20 @@ const state = {
   saveRevision: 1,
   dirty: false,
   sessionLocked: false,      // true on SESSION_REPLACED -> hard-freezes gameplay & blocks ALL saves
-  disconnected: false,       // true on offline / consecutive server errors -> hard-freezes gameplay
-  syncStatus: 'connecting',  // 'cloud_synced' | 'syncing' | 'session_replaced' | 'disconnected' | 'rate_limited'
+  authExpired: false,        // true on HTTP 401 / expired auth token -> accurate Auth Expired modal (NEVER misreported as network loss)
+  disconnected: false,       // true ONLY on sustained real network loss -> hard-freezes gameplay until network returns
+  stabilizing: false,        // true during silent background retries (>=2 fails) -> subtle non-blocking pill ONLY
+  syncStatus: 'connecting',  // 'cloud_synced' | 'syncing' | 'stabilizing' | 'session_replaced' | 'auth_expired' | 'disconnected' | 'rate_limited'
   lastCloudSaveAt: 0,
   lastCloudAttemptAt: 0,
+  lastCloudSuccessAt: 0,
+  lastHeartbeatAt: 0,
+  firstFailureAt: 0,
   retryAfterUntil: 0,
   consecutiveErrors: 0,
+  backoffStep: 0,
+  backoffTimer: null,
+  offlineGraceTimer: null,
 
   // Single-Flight Mutex Queue (guarantees strictly 1 in-flight smart_save_player at a time!)
   inFlight: false,
@@ -84,6 +122,14 @@ export function syncKnownServerRevision(rev) {
   }
 }
 
+function syncStabilizePillUi() {
+  if (typeof document === 'undefined') return;
+  const pill = document.getElementById('netStabilizePill');
+  if (!pill) return;
+  const shouldShow = Boolean(state.stabilizing && !state.disconnected && !state.sessionLocked && !state.authExpired);
+  pill.hidden = !shouldShow;
+}
+
 export function clearDisconnectOverlays() {
   if (typeof window !== 'undefined' && _kickKeyBlocker) {
     window.removeEventListener('keydown', _kickKeyBlocker, true);
@@ -92,16 +138,20 @@ export function clearDisconnectOverlays() {
     _kickKeyBlocker = null;
   }
   if (typeof document === 'undefined') return;
-  const d1 = document.getElementById('nroDisconnectOverlay');
-  if (d1) d1.remove();
-  const d2 = document.getElementById('nroOfflineOverlay');
-  if (d2) d2.remove();
+  for (const id of ['nroDisconnectOverlay', 'nroOfflineOverlay', 'nroAuthExpiredOverlay']) {
+    const el = document.getElementById(id);
+    if (el) el.remove();
+  }
+  syncStabilizePillUi();
 }
 
 export function resetSmartSaveState() {
   if (state.debounceTimer) { clearTimeout(state.debounceTimer); state.debounceTimer = null; }
   if (state.reconnectTimer) { clearTimeout(state.reconnectTimer); state.reconnectTimer = null; }
+  if (state.backoffTimer) { clearTimeout(state.backoffTimer); state.backoffTimer = null; }
+  if (state.offlineGraceTimer) { clearTimeout(state.offlineGraceTimer); state.offlineGraceTimer = null; }
   _verifyInFlight = false;
+  _returnResyncAt = 0;
   if (typeof window !== 'undefined') window.__DTDL_SESSION_KICKED__ = false;
   state.userId = null;
   state.isCloudUser = false;
@@ -109,12 +159,18 @@ export function resetSmartSaveState() {
   state.saveRevision = 1;
   state.dirty = false;
   state.sessionLocked = false;
+  state.authExpired = false;
   state.disconnected = false;
+  state.stabilizing = false;
   state.syncStatus = 'connecting';
   state.lastCloudSaveAt = 0;
   state.lastCloudAttemptAt = 0;
+  state.lastCloudSuccessAt = 0;
+  state.lastHeartbeatAt = 0;
+  state.firstFailureAt = 0;
   state.retryAfterUntil = 0;
   state.consecutiveErrors = 0;
+  state.backoffStep = 0;
   state.inFlight = false;
   state.inFlightPromise = null;
   state.pendingSave = false;
@@ -128,11 +184,41 @@ export function resetSmartSaveState() {
   clearDisconnectOverlays();
 }
 
+/**
+ * Called automatically whenever ANY Supabase cloud RPC succeeds (save, chat, dungeon, market, clock, heartbeat).
+ * Immediately clears transient failure streaks, cancels backoff timers, and hides the stabilizing pill!
+ */
+export function recordSuccessfulCloudRpc(nowMs = Date.now()) {
+  state.lastCloudSuccessAt = nowMs;
+  state.consecutiveErrors = 0;
+  state.firstFailureAt = 0;
+  state.backoffStep = 0;
+  if (state.backoffTimer) {
+    clearTimeout(state.backoffTimer);
+    state.backoffTimer = null;
+  }
+  if (state.offlineGraceTimer) {
+    clearTimeout(state.offlineGraceTimer);
+    state.offlineGraceTimer = null;
+  }
+  if (state.stabilizing) {
+    state.stabilizing = false;
+    syncStabilizePillUi();
+  }
+  if (!state.sessionLocked && !state.authExpired && !state.disconnected) {
+    if (state.syncStatus === 'stabilizing' || state.syncStatus === 'connecting') {
+      state.syncStatus = 'cloud_synced';
+    }
+  }
+}
+
 export function getSmartSaveStatus() {
   const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
   let effectiveStatus = state.syncStatus;
   if (state.sessionLocked) effectiveStatus = 'session_replaced';
-  else if (state.disconnected || !isOnline) effectiveStatus = 'disconnected';
+  else if (state.authExpired) effectiveStatus = 'auth_expired';
+  else if (state.disconnected) effectiveStatus = 'disconnected';
+  else if (state.stabilizing) effectiveStatus = 'stabilizing';
   return {
     ...state,
     online: isOnline,
@@ -144,10 +230,12 @@ export function getSmartSaveStatus() {
 export function formatSyncStatusLabel(code) {
   switch (code) {
     case 'cloud_synced': return 'Trực tuyến · Tự lưu';
+    case 'stabilizing': return '🟡 Đang ổn định kết nối...';
     case 'syncing':
     case 'pending_sync':
     case 'rate_limited': return 'Đang đồng bộ...';
     case 'session_replaced': return 'Đã ngắt kết nối';
+    case 'auth_expired': return 'Phiên đăng nhập hết hạn';
     case 'disconnected': return 'Mất kết nối máy chủ';
     default: return 'Đang kết nối...';
   }
@@ -186,7 +274,11 @@ export async function claimCloudSessionForUser(user, deviceInfo = '') {
       state.sessionToken = res.session_token;
       state.saveRevision = Number(res.save_revision ?? 1);
       state.lastCloudSaveAt = res.last_cloud_save_at ? new Date(res.last_cloud_save_at).getTime() : 0;
+      state.lastCloudSuccessAt = Date.now();
+      state.authExpired = false;
+      state.stabilizing = false;
       state.syncStatus = 'cloud_synced';
+      syncStabilizePillUi();
       if (uiHandlers.onSessionClaimedSuccess) {
         try { uiHandlers.onSessionClaimedSuccess(user.id, state.sessionToken); } catch { /* ignore */ }
       }
@@ -244,8 +336,8 @@ async function executeSingleCloudSave(G, { isMilestone = false, reason = 'period
   if (!state.isCloudUser || !rpcTransport || !G || !G.P || !G.user || G.user.isGuest) {
     return { ok: false, code: 'AUTH_REQUIRED', blocked: true };
   }
-  if (state.sessionLocked) {
-    return { ok: false, code: 'SESSION_REPLACED', blocked: true };
+  if (state.sessionLocked || state.authExpired) {
+    return { ok: false, code: state.sessionLocked ? 'SESSION_REPLACED' : 'AUTH_EXPIRED', blocked: true };
   }
   if (state.disconnected) {
     return { ok: false, code: 'DISCONNECTED', blocked: true };
@@ -253,8 +345,13 @@ async function executeSingleCloudSave(G, { isMilestone = false, reason = 'period
 
   const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
   if (!isOnline) {
-    triggerOfflineDisconnectFreeze(G, 'Mất kết nối tới máy chủ — Vui lòng kiểm tra đường truyền mạng');
-    return { ok: false, code: 'DISCONNECTED', blocked: true };
+    // Queue pending save & use resilient offline grace instead of instant false-freeze on brief 4G/Wi-Fi blip!
+    state.pendingSave = true;
+    state.pendingIsMilestone = state.pendingIsMilestone || !!isMilestone;
+    state.pendingReason = isMilestone ? reason : (state.pendingReason || reason);
+    state.pendingGameRef = G;
+    if (!keepalive) handleBrowserOfflineEvent(G);
+    return { ok: false, code: 'OFFLINE_GRACE', queued: true };
   }
 
   if (!keepalive && nowMs < state.retryAfterUntil) {
@@ -295,19 +392,24 @@ async function executeSingleCloudSave(G, { isMilestone = false, reason = 'period
       state.saveRevision = Number(res.save_revision ?? (state.saveRevision + 1));
       state.dirty = false;
       state.retryAfterUntil = 0;
-      state.consecutiveErrors = 0;
       state.lastCloudSaveAt = nowMs;
       state.syncStatus = 'cloud_synced';
       state.lastError = null;
+      recordSuccessfulCloudRpc(nowMs);
       return { ok: true, saveRevision: state.saveRevision, backedUp: !!res.backed_up };
     }
 
     const code = res?.code || res?.error || 'CLOUD_ERROR';
 
-    // PHA 3: Instant NRO Kick on SESSION_REPLACED / UNAUTHORIZED (Hard-freeze + force Login!)
-    if (code === 'SESSION_REPLACED' || res?.error === 'SESSION_REPLACED' || code === 'UNAUTHORIZED') {
+    // STATE 1: Instant NRO Kick on SESSION_REPLACED (Hard-freeze + force Login!)
+    if (code === 'SESSION_REPLACED' || res?.error === 'SESSION_REPLACED') {
       forceKickSessionReplaced(G, res?.message || res?.error);
       return { ok: false, code: 'SESSION_REPLACED' };
+    }
+
+    // STATE 3: Auth / Token Expired (HTTP 401 / UNAUTHORIZED) — NEVER misreport as network disconnect!
+    if (code === 'UNAUTHORIZED' || code === 'AUTH_EXPIRED') {
+      return await handleAuthExpiredError(G, res?.message || res?.error);
     }
 
     // PHA 2: Silent Server-Revision Resync (NEVER show REVISION_CONFLICT popup!)
@@ -342,18 +444,23 @@ async function executeSingleCloudSave(G, { isMilestone = false, reason = 'period
       return { ok: false, code: 'SANITY_REJECTED' };
     }
 
-    state.consecutiveErrors += 1;
+    state.pendingSave = true;
+    state.pendingIsMilestone = state.pendingIsMilestone || !!isMilestone;
+    state.pendingReason = isMilestone ? reason : (state.pendingReason || reason);
+    state.pendingGameRef = G;
     state.lastError = res?.error || code;
-    if (state.consecutiveErrors >= 2) {
-      triggerOfflineDisconnectFreeze(G, 'Mất kết nối tới máy chủ — Vui lòng kiểm tra đường truyền mạng');
-    }
+    if (!keepalive) handleTransientNetworkFailure(G, { code, message: state.lastError }, nowMs);
     return { ok: false, code };
   } catch (err) {
-    state.consecutiveErrors += 1;
     state.lastError = String(err?.message || err);
-    if (!keepalive && state.consecutiveErrors >= 2) {
-      triggerOfflineDisconnectFreeze(G, 'Mất kết nối tới máy chủ — Vui lòng kiểm tra đường truyền mạng');
+    if (err?.isAuthExpired || err?.status === 401) {
+      return await handleAuthExpiredError(G, 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
     }
+    state.pendingSave = true;
+    state.pendingIsMilestone = state.pendingIsMilestone || !!isMilestone;
+    state.pendingReason = isMilestone ? reason : (state.pendingReason || reason);
+    state.pendingGameRef = G;
+    if (!keepalive) handleTransientNetworkFailure(G, err, nowMs);
     return { ok: false, code: 'NETWORK_ERROR', error: state.lastError };
   }
 }
@@ -446,8 +553,8 @@ export async function tickSmartSave(G, nowMs = Date.now()) {
   }
   const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
   if (!isOnline) {
-    triggerOfflineDisconnectFreeze(G, 'Mất kết nối tới máy chủ — Vui lòng kiểm tra đường truyền mạng');
-    return { skipped: true, disconnected: true };
+    handleBrowserOfflineEvent(G);
+    return { skipped: true, offlineGrace: true };
   }
   if (nowMs < state.retryAfterUntil) return { skipped: true, rateLimited: true };
 
@@ -484,19 +591,239 @@ export function flushOnLeaveSave(G) {
 export async function handleIncomingSessionClaimedPush(G, incomingSessionToken) {
   if (!G || !G.P || state.sessionLocked || !state.sessionToken || !incomingSessionToken) return { skipped: true };
   if (String(incomingSessionToken) === String(state.sessionToken)) return { skipped: true, self: true };
-  return verifyAndResyncSession(G, { bypassInFlight: true });
+  return verifyAndResyncSession(G, { bypassInFlight: true, bypassRecentSkip: true });
 }
 
-// Beat 3 Return + 5s Web Worker Heartbeat + Realtime Push Server Check
+// ============================================================================
+// RESILIENT MOBILE NETWORK MONITOR (4 Strictly Separated States!)
+//   1) SESSION_REPLACED -> Instant <1s hard-kick (zero delay)
+//   2) Transient glitch (1–2 fails, timeout, 429/502/503/504, brief <6s offline)
+//      -> Silent 3-step backoff retry (2s -> 4s -> 6s) + subtle HUD pill only (0 freeze!)
+//   3) Auth/Token Expired (HTTP 401) -> Silent refresh or accurate "Phiên đăng nhập đã hết hạn"
+//   4) Sustained genuine network loss (>=3 failed retries spanning >=15s OR sustained offline + probe fail)
+//      -> NRO blocking overlay, auto-unlocks smoothly when network & ACTIVE session recover!
+// ============================================================================
+async function runLightweightReachabilityProbe() {
+  if (typeof fetch !== 'function') return false;
+  if (typeof location === 'undefined' || !location.origin || location.origin === 'null') return false;
+  try {
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const t = ctrl ? setTimeout(() => ctrl.abort(), 5000) : null;
+    try {
+      const res = await fetch(`${location.origin}/version.json?probe=${Date.now()}`, {
+        method: 'GET',
+        cache: 'no-store',
+        signal: ctrl ? ctrl.signal : undefined,
+      });
+      return Boolean(res && res.ok);
+    } finally {
+      if (t) clearTimeout(t);
+    }
+  } catch {
+    return false;
+  }
+}
+
+export async function handleAuthExpiredError(G, customMsg = null) {
+  if (state.sessionLocked || state.authExpired) {
+    return { ok: false, code: 'AUTH_EXPIRED', blocked: true };
+  }
+  // Try 1 silent session refresh if transport supports refreshAuth
+  if (rpcTransport && typeof rpcTransport.refreshAuth === 'function') {
+    try {
+      const refreshed = await rpcTransport.refreshAuth();
+      if (refreshed && refreshed.ok) {
+        recordSuccessfulCloudRpc();
+        return { ok: true, refreshed: true };
+      }
+    } catch { /* fall through to accurate auth-expired modal */ }
+  }
+  forceKickAuthExpired(G, customMsg || 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại để tiếp tục.');
+  return { ok: false, code: 'AUTH_EXPIRED' };
+}
+
+export function forceKickAuthExpired(G, customMsg = 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.') {
+  if (state.sessionLocked) return;
+  const alreadyMounted = state.authExpired && typeof document !== 'undefined' && !!document.getElementById('nroAuthExpiredOverlay');
+  state.authExpired = true;
+  state.stabilizing = false;
+  state.disconnected = false;
+  state.pendingSave = false;
+  state.dirty = false;
+  state.syncStatus = 'auth_expired';
+  if (state.debounceTimer) { clearTimeout(state.debounceTimer); state.debounceTimer = null; }
+  if (state.backoffTimer) { clearTimeout(state.backoffTimer); state.backoffTimer = null; }
+  if (state.offlineGraceTimer) { clearTimeout(state.offlineGraceTimer); state.offlineGraceTimer = null; }
+  if (state.reconnectTimer) { clearTimeout(state.reconnectTimer); state.reconnectTimer = null; }
+  syncStabilizePillUi();
+
+  if (G) {
+    G.networkFrozen = true;
+    G.networkFreezeReason = 'auth_expired';
+    G.pause = 1;
+  }
+  if (uiHandlers.onFreezeGameplay) uiHandlers.onFreezeGameplay(G, 'auth_expired');
+
+  if (alreadyMounted) return;
+  mountBlockingNroModal(
+    'nroAuthExpiredOverlay',
+    '🔑 Phiên Đăng Nhập Đã Hết Hạn',
+    escapeHtml(customMsg),
+    `<button type="button" id="nroAuthExpiredLoginBtn" class="ui-btn ui-btn-gold" style="font-weight:800">Về Màn Hình Đăng Nhập</button>`,
+    (el, actions) => {
+      const btn = actions.querySelector('#nroAuthExpiredLoginBtn');
+      if (btn) {
+        btn.onclick = () => {
+          el.remove();
+          clearDisconnectOverlays();
+          if (uiHandlers.onReturnToLogin) uiHandlers.onReturnToLogin(G);
+          else if (G?.forceReturnToLogin) G.forceReturnToLogin();
+          else if (typeof location !== 'undefined') location.reload();
+        };
+      }
+    }
+  );
+}
+
+function handleTransientNetworkFailure(G, _err = null, nowMs = Date.now()) {
+  if (state.sessionLocked || state.authExpired || state.disconnected) return;
+  if (!state.firstFailureAt) state.firstFailureAt = nowMs;
+  state.consecutiveErrors += 1;
+
+  // From failure #2 onwards, show ONLY the non-blocking stabilizing pill while silently retrying!
+  if (state.consecutiveErrors >= 2) {
+    state.stabilizing = true;
+    state.syncStatus = 'stabilizing';
+    syncStabilizePillUi();
+  }
+
+  // Already scheduled a background retry step -> let single-flight backoff ladder progress cleanly
+  if (state.backoffTimer) return;
+
+  const schedule = _timings.retryBackoffMs || RETRY_BACKOFF_MS;
+  const elapsed = nowMs - state.firstFailureAt;
+
+  if (state.backoffStep < schedule.length) {
+    const delayMs = schedule[state.backoffStep];
+    state.backoffStep += 1;
+    state.backoffTimer = setTimeout(() => {
+      state.backoffTimer = null;
+      if (state.sessionLocked || state.authExpired || state.disconnected) return;
+      verifyAndResyncSession(G, { bypassRecentSkip: true, fromBackoff: true });
+    }, delayMs);
+    return;
+  }
+
+  // All 3 backoff retries exhausted! Ensure total sustained outage duration >= minOutageMs before locking.
+  if (elapsed < _timings.minOutageMs) {
+    const waitMore = Math.max(50, _timings.minOutageMs - elapsed);
+    state.backoffTimer = setTimeout(() => {
+      state.backoffTimer = null;
+      if (state.sessionLocked || state.authExpired || state.disconnected) return;
+      verifyAndResyncSession(G, { bypassRecentSkip: true, fromBackoff: true });
+    }, waitMore);
+    return;
+  }
+
+  // Genuine sustained network outage confirmed (>= 3 retries failed & >= 15s sustained)!
+  state.stabilizing = false;
+  syncStabilizePillUi();
+  triggerOfflineDisconnectFreeze(G, 'Mất kết nối tới máy chủ — Vui lòng kiểm tra đường truyền mạng');
+}
+
+/**
+ * Resilient Browser `offline` Event Handler:
+ * Ignores brief < 6s Android WebView / 4G<->Wi-Fi switching blips; only locks if offline persists
+ * AND a live network probe confirms real loss of connectivity.
+ */
+export function handleBrowserOfflineEvent(G) {
+  if (!G || !G.P || state.sessionLocked || state.authExpired || state.disconnected) return;
+  if (state.offlineGraceTimer) return; // Already counting down offline grace!
+
+  state.offlineGraceTimer = setTimeout(async () => {
+    state.offlineGraceTimer = null;
+    if (state.sessionLocked || state.authExpired || state.disconnected) return;
+
+    const stillOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+    // Always verify with an actual fetch probe before ever locking the player's screen!
+    if (rpcTransport && typeof rpcTransport.checkSession === 'function' && state.sessionToken) {
+      try {
+        const res = await rpcTransport.checkSession(state.sessionToken);
+        if (res && (res.error === 'SESSION_REPLACED' || res.code === 'SESSION_REPLACED')) {
+          forceKickSessionReplaced(G, res.message || res.error);
+          return;
+        }
+        if (res && res.ok && (res.valid || res.status === 'ACTIVE')) {
+          recordSuccessfulCloudRpc();
+          return;
+        }
+      } catch { /* probe failed below */ }
+    } else if (!stillOffline) {
+      const ok = await runLightweightReachabilityProbe();
+      if (ok) {
+        recordSuccessfulCloudRpc();
+        return;
+      }
+    }
+
+    if (stillOffline || state.consecutiveErrors >= 2) {
+      state.stabilizing = false;
+      syncStabilizePillUi();
+      triggerOfflineDisconnectFreeze(G, 'Mất kết nối tới máy chủ — Vui lòng kiểm tra đường truyền mạng');
+    } else {
+      handleTransientNetworkFailure(G, { code: 'OFFLINE_PROBE_FAILED' });
+    }
+  }, _timings.offlineGraceMs);
+}
+
+/**
+ * Resilient Browser `online` Event Handler:
+ * Immediately cancels any pending offline grace timer; if frozen, verifies ACTIVE session and
+ * smoothly unlocks gameplay without forcing re-login!
+ */
+export async function handleBrowserOnlineEvent(G) {
+  if (state.offlineGraceTimer) {
+    clearTimeout(state.offlineGraceTimer);
+    state.offlineGraceTimer = null;
+  }
+  if (!G || !G.P || state.sessionLocked || state.authExpired) return { skipped: true };
+  if (state.disconnected) {
+    return attemptReconnectNow(G);
+  }
+  if (state.stabilizing || state.consecutiveErrors > 0) {
+    return verifyAndResyncSession(G, { bypassRecentSkip: true });
+  }
+  return { ok: true, skipped: true };
+}
+
+// Beat 3 Return + 9s Web Worker Heartbeat + Realtime Push Server Check (Single-Flight!)
 export async function verifyAndResyncSession(G, opts = {}) {
   if (!G || !G.P || !G.user || G.user.isGuest) return { skipped: true };
-  if (!state.isCloudUser || !rpcTransport || !state.sessionToken || state.sessionLocked) return { skipped: true };
+  if (!state.isCloudUser || !rpcTransport || !state.sessionToken || state.sessionLocked || state.authExpired) return { skipped: true };
   if (_verifyInFlight && !opts.bypassInFlight) return { skipped: true, inFlight: true };
+
+  const nowMs = Date.now();
+  // Skip redundant periodic heartbeat if ANY cloud RPC (save, chat, dungeon, market, clock) just succeeded < 8s ago!
+  if (
+    opts.fromHeartbeat &&
+    !opts.bypassRecentSkip &&
+    !opts.bypassInFlight &&
+    !opts.fromBackoff &&
+    state.consecutiveErrors === 0 &&
+    state.lastCloudSuccessAt > 0 &&
+    (nowMs - state.lastCloudSuccessAt) < _timings.recentRpcSkipMs
+  ) {
+    return { ok: true, skipped: true, recentRpc: true };
+  }
 
   const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
   if (!isOnline) {
-    triggerOfflineDisconnectFreeze(G, 'Mất kết nối tới máy chủ — Vui lòng kiểm tra đường truyền mạng');
-    return { ok: false, code: 'DISCONNECTED' };
+    if (opts.fromBackoff) {
+      handleTransientNetworkFailure(G, { code: 'OFFLINE' }, nowMs);
+    } else {
+      handleBrowserOfflineEvent(G);
+    }
+    return { ok: false, code: 'OFFLINE_GRACE' };
   }
 
   if (typeof rpcTransport.checkSession !== 'function') {
@@ -505,36 +832,44 @@ export async function verifyAndResyncSession(G, opts = {}) {
   }
 
   _verifyInFlight = true;
+  state.lastHeartbeatAt = nowMs;
   try {
     const res = await rpcTransport.checkSession(state.sessionToken);
-    if (res && (res.error === 'SESSION_REPLACED' || res.code === 'SESSION_REPLACED' || res.code === 'UNAUTHORIZED')) {
+    if (res && (res.error === 'SESSION_REPLACED' || res.code === 'SESSION_REPLACED')) {
       forceKickSessionReplaced(G, res.message || res.error);
       return { ok: false, code: 'SESSION_REPLACED', error: 'SESSION_REPLACED' };
     }
+    if (res && (res.code === 'AUTH_EXPIRED' || res.code === 'UNAUTHORIZED')) {
+      return await handleAuthExpiredError(G, res.message || res.error);
+    }
     if (res && res.ok && (res.valid || res.status === 'ACTIVE')) {
-      state.consecutiveErrors = 0;
+      recordSuccessfulCloudRpc(Date.now());
       if (Number.isFinite(Number(res.save_revision))) {
         state.saveRevision = Math.max(state.saveRevision, Number(res.save_revision));
       }
       state.keepalivePendingResync = false;
       return { ok: true, valid: true, status: 'ACTIVE', saveRevision: state.saveRevision, payload: res.payload || null };
     }
+    handleTransientNetworkFailure(G, { code: res?.code || 'CHECK_FAILED' }, Date.now());
     return { ok: false, code: res?.code || 'CHECK_FAILED' };
-  } catch {
-    state.consecutiveErrors += 1;
-    if (state.consecutiveErrors >= 2) {
-      triggerOfflineDisconnectFreeze(G, 'Mất kết nối tới máy chủ — Vui lòng kiểm tra đường truyền mạng');
+  } catch (err) {
+    if (err?.isAuthExpired || err?.status === 401) {
+      return await handleAuthExpiredError(G, 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
     }
-    return { ok: false, code: 'NETWORK_ERROR' };
+    handleTransientNetworkFailure(G, err, Date.now());
+    return { ok: false, code: 'NETWORK_ERROR', transient: true };
   } finally {
     _verifyInFlight = false;
   }
 }
 
 export async function resyncSessionRevisionOnReturn(G) {
-  if (!G || !G.P || state.sessionLocked) return { skipped: true };
-  // Always check session validity when tab regains focus so kicked tabs detect SESSION_REPLACED immediately
-  return verifyAndResyncSession(G);
+  if (!G || !G.P || state.sessionLocked || state.authExpired) return { skipped: true };
+  const now = Date.now();
+  // Deduplicate simultaneous visibilitychange + focus bursts within 1500ms
+  if (now - _returnResyncAt < 1500) return { skipped: true, deduped: true };
+  _returnResyncAt = now;
+  return verifyAndResyncSession(G, { bypassRecentSkip: true });
 }
 
 // ============================================================================
@@ -656,8 +991,12 @@ export function triggerOfflineDisconnectFreeze(G, detail = 'Mất kết nối t�
   if (state.sessionLocked) return; // Kick dialog takes absolute priority!
   const alreadyFrozen = state.disconnected;
   state.disconnected = true;
+  state.stabilizing = false;
   state.syncStatus = 'disconnected';
   if (state.debounceTimer) { clearTimeout(state.debounceTimer); state.debounceTimer = null; }
+  if (state.backoffTimer) { clearTimeout(state.backoffTimer); state.backoffTimer = null; }
+  if (state.offlineGraceTimer) { clearTimeout(state.offlineGraceTimer); state.offlineGraceTimer = null; }
+  syncStabilizePillUi();
 
   if (G) {
     G.networkFrozen = true;
@@ -727,7 +1066,7 @@ export async function attemptReconnectNow(G) {
       state.reconnectAttempt += 1;
       const el = typeof document !== 'undefined' ? document.getElementById('nroOfflineStatus') : null;
       if (el) el.textContent = `Chưa có mạng — thử lại lần ${state.reconnectAttempt}/${MAX_RECONNECT_ATTEMPTS}...`;
-      state.reconnectTimer = setTimeout(() => attemptReconnectNow(G), 3000);
+      state.reconnectTimer = setTimeout(() => attemptReconnectNow(G), _timings.reconnectRetryMs || 3000);
     } else {
       const el = typeof document !== 'undefined' ? document.getElementById('nroOfflineStatus') : null;
       if (el) el.textContent = 'Không có kết nối mạng. Vui lòng bật lại mạng hoặc quay về Màn Hình Đăng Nhập.';
@@ -740,16 +1079,19 @@ export async function attemptReconnectNow(G) {
       ? await rpcTransport.checkSession(state.sessionToken)
       : { ok: true, valid: true };
 
-    if (res && (res.code === 'SESSION_REPLACED' || res.code === 'UNAUTHORIZED')) {
-      triggerSessionReplacedKick(G, res.error);
+    if (res && (res.code === 'SESSION_REPLACED' || res.error === 'SESSION_REPLACED')) {
+      triggerSessionReplacedKick(G, res.message || res.error);
       return { ok: false, code: 'SESSION_REPLACED' };
     }
+    if (res && (res.code === 'AUTH_EXPIRED' || res.code === 'UNAUTHORIZED')) {
+      return await handleAuthExpiredError(G, res.message || res.error);
+    }
 
-    if (res && res.ok && res.valid) {
+    if (res && res.ok && (res.valid || res.status === 'ACTIVE')) {
       state.disconnected = false;
-      state.consecutiveErrors = 0;
       state.reconnectAttempt = 0;
       state.syncStatus = 'cloud_synced';
+      recordSuccessfulCloudRpc(Date.now());
       if (Number.isFinite(Number(res.save_revision))) {
         state.saveRevision = Math.max(state.saveRevision, Number(res.save_revision));
       }
@@ -779,7 +1121,7 @@ export async function attemptReconnectNow(G) {
     state.reconnectAttempt += 1;
     const el = typeof document !== 'undefined' ? document.getElementById('nroOfflineStatus') : null;
     if (el) el.textContent = `Máy chủ chưa phản hồi — thử lại lần ${state.reconnectAttempt}/${MAX_RECONNECT_ATTEMPTS}...`;
-    state.reconnectTimer = setTimeout(() => attemptReconnectNow(G), 3000);
+    state.reconnectTimer = setTimeout(() => attemptReconnectNow(G), _timings.reconnectRetryMs || 3000);
   } else {
     const el = typeof document !== 'undefined' ? document.getElementById('nroOfflineStatus') : null;
     if (el) el.textContent = 'Mất kết nối tới máy chủ. Bấm "Thử kết nối lại" hoặc "Về Màn Hình Đăng Nhập".';

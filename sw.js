@@ -3,7 +3,7 @@
 //   Cloudflare Pages deploy takes effect IMMEDIATELY upon opening the Web / APK / EXE thin shell!
 // - Only static sprite images under /assets/sprites/* use Cache-First in RUNTIME_CACHE to save 4G data.
 
-const SHELL_CACHE = 'dtdl-shell-v28';
+const SHELL_CACHE = 'dtdl-shell-v29';
 const RUNTIME_CACHE = 'dtdl-runtime-v13';
 
 self.addEventListener('install', () => {
@@ -52,10 +52,19 @@ self.addEventListener('message', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;
-  if (req.method !== 'GET') return;
-
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;
+
+  // 0. STRICT BYPASS: Never intercept, cache, or proxy any Supabase API / RPC / Realtime traffic!
+  // Prevents Android WebView / Mobile Chrome Service Worker interference causing false network errors.
+  if (
+    url.hostname.endsWith('.supabase.co') ||
+    url.hostname.endsWith('.supabase.in') ||
+    url.origin !== self.location.origin
+  ) {
+    return;
+  }
+
+  if (req.method !== 'GET') return;
 
   // 1. Metadata & Service Worker: strictly no-store
   if (

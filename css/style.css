@@ -79,6 +79,191 @@ canvas {
   font-size: 16px;
 }
 
+/* Top Multi-Floor Dungeon Status Bar (DOM, WCAG AAA Cream-Gold, Zero-Overlap Safe Zone on Mobile & PC) */
+#dungeonHudBar {
+  position: fixed;
+  top: 54px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(490px, calc(100vw - 560px));
+  max-width: calc(100vw - 560px);
+  box-sizing: border-box;
+  padding: 6px 10px 6px;
+  border-radius: 9px;
+  background: linear-gradient(180deg, #FFFCE0 0%, #F6E7A8 100%);
+  border: 2px solid #8C5B16;
+  box-shadow: 0 4px 14px rgba(24, 14, 4, 0.35);
+  color: #1D1409;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  pointer-events: none;
+  z-index: 26;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+#dungeonHudBar[hidden],
+body.ui-page-open #dungeonHudBar {
+  display: none !important;
+}
+#dungeonHudBar .dhb-row1 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  line-height: 1.2;
+}
+#dungeonHudBar .dhb-floor {
+  flex: 0 0 auto;
+  background: #7A4E12;
+  color: #FFFFFF;
+  font-weight: 800;
+  font-size: 12px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  white-space: nowrap;
+}
+#dungeonHudBar .dhb-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: 800;
+  font-size: 12.5px;
+  color: #3B1E06;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#dungeonHudBar .dhb-tier {
+  flex: 0 0 auto;
+  font-weight: 800;
+  font-size: 11.5px;
+  color: #5C3A0E;
+  white-space: nowrap;
+}
+#dungeonHudBar .dhb-meta {
+  flex: 0 0 auto;
+  font-weight: 800;
+  font-size: 11px;
+  color: #7C1D12;
+  white-space: nowrap;
+}
+#dungeonHudBar .dhb-track {
+  width: 100%;
+  height: 4px;
+  border-radius: 2px;
+  background: #E5D18C;
+  overflow: hidden;
+}
+#dungeonHudBar .dhb-fill {
+  height: 100%;
+  background: #A86408;
+  transition: width 0.25s ease;
+}
+#dungeonHudBar .dhb-row2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #1D1409;
+  white-space: nowrap;
+  overflow: hidden;
+}
+#dungeonHudBar .dhb-mobs {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+#dungeonHudBar .dhb-boss {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#dungeonHudBar .dhb-boss.cleared {
+  color: #146630;
+}
+
+/* Mobile Safe-Zone Override: strictly bounded between Player HUD Left & Right Cluster! */
+body.mode-mobile #dungeonHudBar,
+html.is-mobile #dungeonHudBar {
+  top: max(6px, var(--sa-top, 0px));
+  left: var(--mob-hud-left-w, 272px);
+  right: var(--mob-hud-right-w, 162px);
+  transform: none;
+  width: auto;
+  max-width: min(356px, calc(100vw - var(--mob-hud-left-w, 272px) - var(--mob-hud-right-w, 162px)));
+  margin-left: auto;
+  margin-right: auto;
+  padding: 4px 6px 4px;
+  border-width: 1.6px;
+  border-radius: 7px;
+  gap: 2px;
+}
+body.mode-mobile #dungeonHudBar .dhb-row1,
+html.is-mobile #dungeonHudBar .dhb-row1 {
+  gap: 4px;
+}
+body.mode-mobile #dungeonHudBar .dhb-floor,
+html.is-mobile #dungeonHudBar .dhb-floor {
+  font-size: 10.5px;
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+body.mode-mobile #dungeonHudBar .dhb-name,
+html.is-mobile #dungeonHudBar .dhb-name {
+  font-size: 10.5px;
+}
+body.mode-mobile #dungeonHudBar .dhb-tier,
+html.is-mobile #dungeonHudBar .dhb-tier {
+  font-size: 10px;
+}
+body.mode-mobile #dungeonHudBar .dhb-meta,
+html.is-mobile #dungeonHudBar .dhb-meta {
+  font-size: 10px;
+}
+body.mode-mobile #dungeonHudBar .dhb-track,
+html.is-mobile #dungeonHudBar .dhb-track {
+  height: 3px;
+}
+body.mode-mobile #dungeonHudBar .dhb-row2,
+html.is-mobile #dungeonHudBar .dhb-row2 {
+  gap: 5px;
+  font-size: 10.5px;
+}
+
+/* Subtle Non-Blocking Network Stabilizing Pill (shown only during background transient retry >= 2) */
+#netStabilizePill {
+  position: fixed;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 251, 226, 0.96);
+  border: 1.5px solid #B45309;
+  color: #3B1E06;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 11px;
+  font-weight: 800;
+  box-shadow: 0 3px 10px rgba(20, 12, 4, 0.35);
+  pointer-events: none;
+  z-index: 35;
+  white-space: nowrap;
+}
+#netStabilizePill[hidden] {
+  display: none !important;
+}
+body.mode-mobile #netStabilizePill,
+html.is-mobile #netStabilizePill {
+  top: auto;
+  bottom: max(6px, var(--sa-bottom, 0px));
+  left: max(10px, var(--sa-left, 0px));
+  transform: none;
+  font-size: 10px;
+  padding: 3px 8px;
+}
+
 /* Camera Zoom Pill (PC + Mobile) */
 #zoomTools {
   position: absolute;

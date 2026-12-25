@@ -9,7 +9,7 @@ import { LocalStorageChatAdapter, setChatAdapter, ingestIncomingChatMessage, get
 import { setPrivateChatTransport } from './privateChatService.js';
 import { LocalStorageArenaAdapter, NPC_ARENA_MASTERS, setArenaAdapter } from './arenaService.js';
 import { setAntiCheatReporter } from './antiCheat.js';
-import { setSmartSaveRpcTransport } from '../core/smartSaveManager.js';
+import { setSmartSaveRpcTransport, recordSuccessfulCloudRpc } from '../core/smartSaveManager.js';
 import { initServerWorldClockSync } from '../core/worldClock.js';
 import { setOpenWorldSectTransport } from '../systems/openWorldSect.js';
 import { setDungeon100Transport } from '../systems/dungeonPortalScheduler.js';
@@ -66,7 +66,10 @@ function setCloudToken(token, _ignoredRemember = false, ownerUserId = null) {
   purgeLegacyAuthStorage();
 }
 
-async function sbFetch(path, { method = 'GET', body = null, timeoutMs = 6500, keepalive = false } = {}) {
+const DEFAULT_FETCH_TIMEOUT_MS = 14_000; // Mobile 4G/Wi-Fi resilient request timeout (14s)
+const HEARTBEAT_TIMEOUT_MS = 12_000;     // Resilient heartbeat timeout (12s)
+
+async function sbFetch(path, { method = 'GET', body = null, timeoutMs = DEFAULT_FETCH_TIMEOUT_MS, keepalive = false } = {}) {
   const ctrl = !keepalive && typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
   try {
@@ -85,11 +88,21 @@ async function sbFetch(path, { method = 'GET', body = null, timeoutMs = 6500, ke
       const txt = await res.text().catch(() => '');
       const err = new Error(`HTTP ${res.status}: ${txt.slice(0, 140)}`);
       err.status = res.status;
+      if (res.status === 401) {
+        err.isAuthExpired = true;
+        err.code = 'AUTH_EXPIRED';
+      } else if (res.status === 429 || res.status === 502 || res.status === 503 || res.status === 504) {
+        err.isTransient = true;
+        err.code = `HTTP_${res.status}`;
+      }
       throw err;
     }
     const text = await res.text();
     cloudState.connected = true;
+    cloudState.lastSyncAt = Date.now();
     cloudState.lastError = null;
+    // Notify network monitor that cloud connectivity is live (resets any transient retry counter!)
+    try { recordSuccessfulCloudRpc(cloudState.lastSyncAt); } catch { /* ignore */ }
     const parsed = text ? JSON.parse(text) : null;
     // LAYER 3 — Global API Session Interceptor: ANY RPC returning SESSION_REPLACED immediately triggers hard kick!
     if (
@@ -105,6 +118,10 @@ async function sbFetch(path, { method = 'GET', body = null, timeoutMs = 6500, ke
     }
     return parsed;
   } catch (err) {
+    if (err && (err.name === 'AbortError' || err.name === 'TypeError')) {
+      err.isTransient = true;
+      err.code = err.name === 'AbortError' ? 'TIMEOUT' : 'NETWORK_TRANSIENT';
+    }
     cloudState.lastError = String(err?.message || err);
     throw err;
   } finally {
@@ -745,11 +762,11 @@ export function initSupabaseCloud() {
     },
     async checkSession(sessionToken) {
       const token = getCloudToken();
-      if (!token) return { ok: false, valid: false, code: 'UNAUTHORIZED', error: 'SESSION_REPLACED' };
+      if (!token) return { ok: false, valid: false, code: 'AUTH_EXPIRED', error: 'AUTH_EXPIRED', message: 'Phiên đăng nhập đã hết hạn' };
       if (!sessionToken) return { ok: false, valid: false, code: 'SESSION_REPLACED', error: 'SESSION_REPLACED', message: 'Tài khoản đã được đăng nhập ở thiết bị khác' };
       const res = await sbFetch('/rest/v1/rpc/rpc_verify_active_session', {
         method: 'POST',
-        timeoutMs: 5000,
+        timeoutMs: HEARTBEAT_TIMEOUT_MS,
         body: { p_token: token, p_session_token: sessionToken },
       });
       if (res && res.ok && (res.status === 'ACTIVE' || res.valid === true)) {
@@ -760,7 +777,13 @@ export function initSupabaseCloud() {
           save_revision: res.save_revision,
         };
       }
-      return res || { ok: false, valid: false, code: 'SESSION_REPLACED', error: 'SESSION_REPLACED', message: 'Tài khoản đã được đăng nhập ở thiết bị khác' };
+      if (res && (res.error === 'SESSION_REPLACED' || res.code === 'SESSION_REPLACED')) {
+        return res;
+      }
+      if (res && (res.code === 'UNAUTHORIZED' || res.code === 'AUTH_EXPIRED')) {
+        return { ok: false, valid: false, code: 'AUTH_EXPIRED', error: 'AUTH_EXPIRED', message: res.message || 'Phiên đăng nhập đã hết hạn' };
+      }
+      return res || { ok: false, valid: false, code: 'CHECK_FAILED' };
     },
     async smartSave({ sessionToken, expectedRevision, isMilestone, milestoneReason, payload, keepalive = false }) {
       const token = getCloudToken();
