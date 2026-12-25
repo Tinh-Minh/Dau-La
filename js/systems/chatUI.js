@@ -9,7 +9,7 @@ import { marketService } from '../services/marketService.js';
 import { openDungeon100Lobby } from './dungeonUI.js';
 import { MAX_BAG, ITEM_COLORS, getMarketPrice, addItemToBag, syncFurnaceOwnershipOnReceive } from '../config/items.js';
 import { audio } from '../core/audio.js';
-import { openPage, showToast, getPageNavToken, bumpPageNavToken, isMobilePopupViewport } from '../core/uiManager.js';
+import { openPage, showToast, getPageNavToken, bumpPageNavToken, isMobilePopupViewport, replaceChildrenAtomic } from '../core/uiManager.js';
 
 let activeFullChatRefresh = null;
 
@@ -529,7 +529,7 @@ export function initWorldChatUI(G) {
       if (sig === lastRenderedSig) return;
       lastRenderedSig = sig;
       if (!miniPartnerId) {
-        listEl.innerHTML = `<div class="chat-line" style="color:#ffe082">💌 Chưa có tin nhắn riêng. Bấm ⤢ để chọn người nhắn hoặc bấm tên người chơi ở kênh Thế Giới!</div>`;
+        replaceChildrenAtomic(listEl, `<div class="chat-line" style="color:#ffe082">💌 Chưa có tin nhắn riêng. Bấm ⤢ để chọn người nhắn hoặc bấm tên người chơi ở kênh Thế Giới!</div>`);
       } else {
         const hdr = `<div class="chat-line" style="color:#ffd54f;border-bottom:1px solid rgba(255,213,79,0.28);padding-bottom:3px;margin-bottom:3px">💌 Riêng với <b>${escapeHtml(miniPartnerName || miniPartnerId)}</b> <button type="button" data-open-dm-full="1" class="btn-mini" style="float:right">Đổi người</button></div>`;
         const rows = tail.map((m) => {
@@ -537,7 +537,7 @@ export function initWorldChatUI(G) {
           const tStr = new Date(m.ts).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
           return `<div class="chat-line" data-dmid="${escapeHtml(m.id)}"><span class="ct">[${tStr}]</span> <b style="color:${isMine ? '#ffd54f' : '#80deea'}">${isMine ? 'Bạn' : escapeHtml(m.senderName)}:</b> ${escapeHtml(m.content)}</div>`;
         }).join('');
-        listEl.innerHTML = hdr + (rows || '<div class="chat-line" style="color:#cbbba0">Hãy nhắn tin riêng...</div>');
+        replaceChildrenAtomic(listEl, hdr + (rows || '<div class="chat-line" style="color:#cbbba0">Hãy nhắn tin riêng...</div>'));
       }
       listEl.scrollTop = listEl.scrollHeight;
       return;
@@ -551,10 +551,10 @@ export function initWorldChatUI(G) {
     if (sig === lastRenderedSig) return;
     lastRenderedSig = sig;
     if (!tail.length) {
-      listEl.innerHTML = `<div class="chat-line" style="color:#cbbba0;font-style:italic">Chưa có tin nhắn mới trong phiên này.</div>`;
+      replaceChildrenAtomic(listEl, `<div class="chat-line" style="color:#cbbba0;font-style:italic">Chưa có tin nhắn mới trong phiên này.</div>`);
       return;
     }
-    listEl.innerHTML = tail.map((m) => {
+    replaceChildrenAtomic(listEl, tail.map((m) => {
       const tStr = new Date(m.ts).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
       let cardHtml = '';
       if (m.itemCard) {
@@ -577,7 +577,7 @@ export function initWorldChatUI(G) {
         return `<div class="chat-line ${cls}" data-msgid="${escapeHtml(m.id || '')}" style="margin:2px 0;padding:3px 5px;border-radius:4px;background:${isNew ? 'rgba(180,45,24,0.34)' : 'rgba(122,78,18,0.28)'};border-left:2.5px solid ${isNew ? '#ffab40' : '#ffd54f'}"><button type="button" data-open-dungeon-id="${escapeHtml(m.dungeonId)}" style="all:unset;cursor:pointer;display:block;width:100%;color:${isNew ? '#FFF3C4' : '#FFE89E'};font-weight:${isNew ? '700' : '600'};line-height:1.35"><span class="ct">[${tStr}]</span> ${escapeHtml(m.text)}</button></div>`;
       }
       return `<div class="chat-line ${cls}" data-msgid="${escapeHtml(m.id || '')}"><span class="ct">[${tStr}]</span> ${senderEl} ${escapeHtml(m.text)}${cardHtml}</div>`;
-    }).join('');
+    }).join(''));
     listEl.scrollTop = listEl.scrollHeight;
   }
 

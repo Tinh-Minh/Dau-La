@@ -153,8 +153,51 @@ export function initUIManager(G) {
   syncHudVisibility(G);
 }
 
+export function replaceChildrenAtomic(el, html) {
+  if (!el) return;
+  const tpl = document.createElement('template');
+  tpl.innerHTML = String(html || '');
+  el.replaceChildren(tpl.content);
+}
+
+function ensurePersistentShell(root) {
+  let pageEl = root.querySelector(':scope > .ui-page');
+  if (pageEl && pageEl._uiHeader && pageEl._uiBody && pageEl._uiFooter) {
+    return pageEl;
+  }
+  const tpl = document.createElement('template');
+  tpl.innerHTML = `
+    <div class="ui-page" role="dialog" aria-modal="true">
+      <header class="ui-header">
+        <div class="ui-header-left"></div>
+        <div class="ui-header-right">
+          <div class="ui-res-slot"></div>
+          <button type="button" class="ui-close-btn" data-ui-close="1" aria-label="Đóng">✕</button>
+        </div>
+      </header>
+      <main class="ui-body"></main>
+      <footer class="ui-footer">
+        <div class="ui-footer-left"></div>
+        <div class="ui-footer-right"></div>
+      </footer>
+    </div>
+  `;
+  root.replaceChildren(tpl.content);
+  pageEl = root.querySelector(':scope > .ui-page');
+  pageEl._uiHeader = pageEl.querySelector(':scope > .ui-header');
+  pageEl._uiHeaderLeft = pageEl._uiHeader.querySelector(':scope > .ui-header-left');
+  pageEl._uiHeaderRight = pageEl._uiHeader.querySelector(':scope > .ui-header-right');
+  pageEl._uiResSlot = pageEl._uiHeaderRight.querySelector(':scope > .ui-res-slot');
+  pageEl._uiCloseBtn = pageEl._uiHeaderRight.querySelector(':scope > [data-ui-close]');
+  pageEl._uiBody = pageEl.querySelector(':scope > .ui-body');
+  pageEl._uiFooter = pageEl.querySelector(':scope > .ui-footer');
+  pageEl._uiFooterLeft = pageEl._uiFooter.querySelector(':scope > .ui-footer-left');
+  pageEl._uiFooterRight = pageEl._uiFooter.querySelector(':scope > .ui-footer-right');
+  return pageEl;
+}
+
 /**
- * Open a full-screen Xianxia UI Page.
+ * Open a full-screen Xianxia UI Page (Zero-Flash Persistent Shell + Atomic DOM Swap).
  * @param {object} G - Game state
  * @param {object} cfg - Page configuration
  */
@@ -189,86 +232,142 @@ export function openPage(G, cfg) {
   const theme = cfg.theme === 'parchment' ? 'ui-theme-parchment' : 'ui-theme-ink';
   const showBack = pageStack.length > 0 || !!cfg.onBack;
   const hasTabs = Array.isArray(cfg.tabs) && cfg.tabs.length > 0;
+  const pageId = cfg.id || 'page';
+  const showResOnMob = /^(bag|warehouse|commerce_|shop_|sect_|alchemy|forging|stall|auction|commission)/.test(pageId) || !!cfg.showResourcesOnMobile;
+  const mobTitle = cfg.mobileTitle || cfg.title || '';
 
-  const tabsHtml = hasTabs
-    ? `<nav class="ui-nav-tabs" role="tablist">
+  // Reuse persistent `.ui-page` shell DOM node so backdrop & frame NEVER blink/re-animate!
+  const pageEl = ensurePersistentShell(root);
+  pageEl.onclick = null;
+  pageEl.className = `ui-page ${theme} ${cfg.pageClass || ''}`.trim();
+  pageEl.dataset.pageId = pageId;
+  pageEl.dataset.showRes = showResOnMob ? '1' : '0';
+
+  const headerEl = pageEl._uiHeader;
+  headerEl.className = `ui-header ${hasTabs ? 'has-tabs' : ''}`.trim();
+
+  // 1) Update Header Left (Back button + Title + Subtitle) atomically
+  const headerLeftHtml = `
+    ${showBack ? `<button type="button" class="ui-back-btn" data-ui-back="1" title="Quay lại">← ${cfg.backLabel || 'Quay lại'}</button>` : ''}
+    <div class="ui-title-block">
+      <h2 class="ui-title">${cfg.icon ? `<span class="ui-title-ico">${cfg.icon}</span>` : ''}${isMob ? mobTitle : (cfg.title || '')}</h2>
+      ${!isMob && cfg.subtitle ? `<div class="ui-subtitle">${cfg.subtitle}</div>` : ''}
+    </div>
+  `;
+  if (pageEl._lastHeaderLeftHtml !== headerLeftHtml) {
+    replaceChildrenAtomic(pageEl._uiHeaderLeft, headerLeftHtml);
+    pageEl._lastHeaderLeftHtml = headerLeftHtml;
+  }
+
+  // 2) Update Tabs Nav — PRESERVE exact same `.ui-nav-tabs` & button DOM nodes when switching tabs!
+  let navEl = headerEl.querySelector(':scope > .ui-nav-tabs');
+  if (hasTabs) {
+    const tabsSig = cfg.tabs.map((t) => `${t.id}:${t.icon || ''}:${t.label}:${t.badge || ''}`).join('|');
+    if (navEl && navEl.dataset.tabsSig === tabsSig) {
+      navEl.querySelectorAll('[data-uitab]').forEach((btn) => {
+        const isAct = btn.dataset.uitab === cfg.activeTab;
+        btn.classList.toggle('active', isAct);
+        btn.setAttribute('aria-selected', isAct ? 'true' : 'false');
+      });
+    } else {
+      const tpl = document.createElement('template');
+      tpl.innerHTML = `<nav class="ui-nav-tabs" role="tablist" data-tabs-sig="${tabsSig.replace(/"/g, '&quot;')}">
         ${cfg.tabs.map((t) => `
           <button type="button" class="ui-nav-tab ${t.id === cfg.activeTab ? 'active' : ''}" data-uitab="${t.id}" role="tab" aria-selected="${t.id === cfg.activeTab ? 'true' : 'false'}">
             ${t.icon ? `<span class="ui-tab-ico">${t.icon}</span>` : ''}<span>${t.label}</span>${t.badge ? `<span class="ui-tab-badge">${t.badge}</span>` : ''}
           </button>
         `).join('')}
-      </nav>`
-    : '';
+      </nav>`;
+      const nextNav = tpl.content.firstElementChild;
+      if (navEl) navEl.replaceWith(nextNav);
+      else headerEl.insertBefore(nextNav, pageEl._uiHeaderRight);
+      navEl = nextNav;
+    }
+  } else if (navEl) {
+    navEl.remove();
+  }
 
-  const defaultResources = G.P
-    ? `<div class="ui-res-pills">
-        <span class="ui-res-pill" title="Linh Thạch"><img src="assets/sprites/ico_spirit_stone.png" alt="LT"><span>${(G.P.gold || 0).toLocaleString('vi-VN')}</span></span>
-        <span class="ui-res-pill" title="Hồn Tinh"><img src="assets/sprites/ico_soul_crystal.png" alt="HT"><span>${(G.P.spiritCrystal || 0).toLocaleString('vi-VN')}</span></span>
-      </div>`
-    : '';
+  // 3) Update Header Resources — preserve default currency <img> icons in-place!
+  const resSlot = pageEl._uiResSlot;
+  if (cfg.resourcesHtml === undefined) {
+    if (G.P) {
+      const existingGold = resSlot.querySelector('[data-res-gold]');
+      const existingCrys = resSlot.querySelector('[data-res-crys]');
+      const goldStr = (G.P.gold || 0).toLocaleString('vi-VN');
+      const crysStr = (G.P.spiritCrystal || 0).toLocaleString('vi-VN');
+      if (existingGold && existingCrys) {
+        if (existingGold.textContent !== goldStr) existingGold.textContent = goldStr;
+        if (existingCrys.textContent !== crysStr) existingCrys.textContent = crysStr;
+      } else {
+        replaceChildrenAtomic(resSlot, `<div class="ui-res-pills">
+          <span class="ui-res-pill" title="Linh Thạch"><img src="assets/sprites/ico_spirit_stone.png" width="16" height="16" alt="LT"><span data-res-gold="1">${goldStr}</span></span>
+          <span class="ui-res-pill" title="Hồn Tinh"><img src="assets/sprites/ico_soul_crystal.png" width="16" height="16" alt="HT"><span data-res-crys="1">${crysStr}</span></span>
+        </div>`);
+      }
+      pageEl._lastCustomResHtml = undefined;
+    } else if (resSlot.childNodes.length) {
+      resSlot.replaceChildren();
+    }
+  } else if (pageEl._lastCustomResHtml !== cfg.resourcesHtml) {
+    replaceChildrenAtomic(resSlot, cfg.resourcesHtml || '');
+    pageEl._lastCustomResHtml = cfg.resourcesHtml;
+  }
 
-  const resourcesHtml = cfg.resourcesHtml !== undefined ? cfg.resourcesHtml : defaultResources;
-  const pageId = cfg.id || 'page';
-  const showResOnMob = /^(bag|warehouse|commerce_|shop_|sect_|alchemy|forging|stall|auction|commission)/.test(pageId) || !!cfg.showResourcesOnMobile;
-  const mobTitle = cfg.mobileTitle || cfg.title || '';
+  if (pageEl._uiCloseBtn) {
+    pageEl._uiCloseBtn.title = isMob ? 'Đóng' : 'Đóng (ESC)';
+  }
 
-  // On Mobile: strip PC shortcut hints & redundant "Đóng (ESC)" buttons; only keep footer if explicit action buttons exist
-  let footerBlock = '';
+  // 4) Update Body atomically (unless caller already updated its own persistent shell in-place)
+  const bodyEl = pageEl._uiBody;
+  bodyEl.className = `ui-body ${cfg.bodyClass || ''}`.trim();
+  if (!cfg.preserveCustomBody) {
+    replaceChildrenAtomic(bodyEl, cfg.bodyHtml || '');
+    bodyEl.scrollTop = 0;
+    bodyEl.querySelectorAll('.ui-panel, .ui-scroll').forEach((el) => {
+      el.scrollTop = 0;
+    });
+  }
+
+  // 5) Update Footer atomically (keep hidden on Mobile unless explicit mobileFooterHtml exists)
+  const footerEl = pageEl._uiFooter;
   if (isMob) {
     const mobFoot = cfg.mobileFooterHtml || '';
     if (mobFoot) {
-      footerBlock = `<footer class="ui-footer mob-footer-keep"><div class="ui-footer-right">${mobFoot}</div></footer>`;
+      footerEl.hidden = false;
+      footerEl.className = 'ui-footer mob-footer-keep';
+      pageEl._uiFooterLeft.replaceChildren();
+      replaceChildrenAtomic(pageEl._uiFooterRight, mobFoot);
+    } else {
+      footerEl.hidden = true;
+      footerEl.className = 'ui-footer';
     }
   } else {
-    footerBlock = `
-      <footer class="ui-footer">
-        <div class="ui-footer-left">${cfg.footerLeftHtml || '<span class="ui-hk-hint">Nhấn <b>ESC</b> hoặc <b>✕</b> để đóng</span>'}</div>
-        <div class="ui-footer-right">${cfg.footerRightHtml || ''}</div>
-      </footer>`;
+    footerEl.hidden = false;
+    footerEl.className = 'ui-footer';
+    const leftHtml = cfg.footerLeftHtml || '<span class="ui-hk-hint">Nhấn <b>ESC</b> hoặc <b>✕</b> để đóng</span>';
+    const rightHtml = cfg.footerRightHtml || '';
+    if (pageEl._lastFooterLeft !== leftHtml) {
+      replaceChildrenAtomic(pageEl._uiFooterLeft, leftHtml);
+      pageEl._lastFooterLeft = leftHtml;
+    }
+    if (pageEl._lastFooterRight !== rightHtml) {
+      replaceChildrenAtomic(pageEl._uiFooterRight, rightHtml);
+      pageEl._lastFooterRight = rightHtml;
+    }
   }
 
-  root.innerHTML = `
-    <div class="ui-page ${theme} ${cfg.pageClass || ''}" data-page-id="${pageId}" data-show-res="${showResOnMob ? '1' : '0'}" role="dialog" aria-modal="true">
-      <header class="ui-header ${hasTabs ? 'has-tabs' : ''}">
-        <div class="ui-header-left">
-          ${showBack ? `<button type="button" class="ui-back-btn" data-ui-back="1" title="Quay lại">← ${cfg.backLabel || 'Quay lại'}</button>` : ''}
-          <div class="ui-title-block">
-            <h2 class="ui-title">${cfg.icon ? `<span class="ui-title-ico">${cfg.icon}</span>` : ''}${isMob ? mobTitle : (cfg.title || '')}</h2>
-            ${!isMob && cfg.subtitle ? `<div class="ui-subtitle">${cfg.subtitle}</div>` : ''}
-          </div>
-        </div>
-        ${tabsHtml}
-        <div class="ui-header-right">
-          ${resourcesHtml}
-          <button type="button" class="ui-close-btn" data-ui-close="1" title="${isMob ? 'Đóng' : 'Đóng (ESC)'}" aria-label="Đóng">✕</button>
-        </div>
-      </header>
-      <main class="ui-body ${cfg.bodyClass || ''}">
-        ${cfg.bodyHtml || ''}
-      </main>
-      ${footerBlock}
-    </div>
-  `;
-
-  root.hidden = false;
+  if (root.hidden) root.hidden = false;
   syncHudVisibility(G);
 
-  const pageEl = root.querySelector('.ui-page');
-  const bodyEl = pageEl.querySelector('.ui-body');
-  if (bodyEl) bodyEl.scrollTop = 0;
-  pageEl.querySelectorAll('.ui-panel, .ui-scroll').forEach((el) => {
-    el.scrollTop = 0;
-  });
-
   activePage = {
-    id: cfg.id || 'page',
+    id: pageId,
     reopen: cfg.reopen || null,
     onClose: cfg.onClose || null,
     onEsc: cfg.onEsc || null,
   };
 
   // Wire header controls
-  const closeBtn = pageEl.querySelector('[data-ui-close]');
+  const closeBtn = pageEl._uiCloseBtn;
   if (closeBtn) {
     closeBtn.onclick = () => {
       audio.playUI();
@@ -336,7 +435,13 @@ export function closeAllPages(G = boundG) {
   pageStack.length = 0;
   if (backdropEl) {
     backdropEl.hidden = true;
-    backdropEl.innerHTML = '';
+    const p = backdropEl.querySelector(':scope > .ui-page');
+    if (p && p._uiBody) {
+      p.onclick = null;
+      p._uiBody.replaceChildren();
+    } else {
+      backdropEl.replaceChildren();
+    }
   }
   if (G && G.ov) {
     G.ov.hidden = true;

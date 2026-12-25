@@ -132,11 +132,12 @@
   justify-content: center;
   cursor: pointer;
   line-height: 1;
-  transition: transform 0.12s ease, filter 0.12s ease;
+  transition: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
-.jx-inv-close-btn:hover { filter: brightness(1.12); transform: scale(1.04); }
-.jx-inv-close-btn:active { transform: scale(0.95); }
+.jx-inv-close-btn:hover { background-color: #9E2E22; }
+.jx-inv-close-btn:active { background-color: #7B241C; }
 
 /* 2. Main 3-Zone Horizontal Shell: Left Paper-Doll (~48%) | Right 5-Col Bag (~45%) | Far-Right Rail (56px) */
 .jx-inv-main {
@@ -337,12 +338,7 @@
   background: radial-gradient(ellipse at center, rgba(253, 224, 71, 0.45) 0%, rgba(20, 184, 166, 0.16) 55%, transparent 78%);
   box-shadow: 0 0 20px rgba(217, 159, 44, 0.35);
   pointer-events: none;
-  animation: jxArrayPulse 3.6s ease-in-out infinite;
-}
-
-@keyframes jxArrayPulse {
-  0%, 100% { transform: scale(1); opacity: 0.85; }
-  50% { transform: scale(1.06); opacity: 1; }
+  animation: none;
 }
 
 .jx-hero-portrait {
@@ -354,17 +350,11 @@
   height: auto;
   object-fit: contain;
   filter: drop-shadow(0 8px 10px rgba(58, 34, 10, 0.30));
-  transition: transform 0.22s ease;
+  transition: none;
 }
 
 .jx-hero-portrait.flash {
-  animation: jxEquipFlash 0.35s ease;
-}
-
-@keyframes jxEquipFlash {
-  0% { filter: drop-shadow(0 0 0 #F59E0B) brightness(1); transform: scale(1); }
-  50% { filter: drop-shadow(0 0 18px #F59E0B) brightness(1.22); transform: scale(1.03); }
-  100% { filter: drop-shadow(0 8px 10px rgba(58, 34, 10, 0.30)) brightness(1); transform: scale(1); }
+  animation: none;
 }
 
 .jx-hero-companion-mini {
@@ -691,7 +681,7 @@
   transition: transform 0.1s ease, filter 0.12s ease;
 }
 
-.jx-btn:hover { filter: brightness(1.06); }
+.jx-btn:hover { opacity: 1; }
 .jx-btn:active { transform: scale(0.96); }
 .jx-btn:disabled { opacity: 0.45; cursor: not-allowed; filter: none; }
 

@@ -712,8 +712,8 @@ function renderBag(G) {
         if (act === 'open_appearance') { openAppearancePicker(G, false); return; }
         if (act === 'open_wh') { bagViewTab = 'warehouse'; selectedRef = null; renderBag(G); return; }
         if (act === 'go_profile') { G.openProfile(); return; }
-        if (act === 'open_forge') { closeAllPages(G); G.openForge(); return; }
-        if (act === 'open_alchemy') { closeAllPages(G); G.openAlchemy(); return; }
+        if (act === 'open_forge') { G.openForge(); return; }
+        if (act === 'open_alchemy') { G.openAlchemy(); return; }
 
         if (act === 'sort_bag') {
           const merged = [];
@@ -974,7 +974,7 @@ export function openAppearancePicker(G, returnToInn = false) {
       subtitle: `Giới tính hiện tại: ${G.gender === 'female' ? 'Nữ' : 'Nam'}`,
       theme: 'parchment',
       isSubPage: true,
-      onBack: returnToInn ? () => { closeAllPages(G); openShop(G, 'inn'); } : null,
+      onBack: returnToInn ? () => { openShop(G, 'inn'); } : null,
       bodyHtml,
       footerRightHtml: `<button type="button" class="ui-btn ui-btn-sec" data-page-close="1">Đóng</button>`,
       onMount: (pageEl) => {
