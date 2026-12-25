@@ -56,7 +56,11 @@ function ellipsizeText(ctx, text, maxW) {
 
 // Shared Top-Right Minimap geometry (PC: VLTK 2.0 rect; Mobile: 16:9 circular minimap)
 export function getMinimapRect(VW, VH = 390, G = null) {
-  if (G && G.controlMode === 'mobile') {
+  const isMob = !!(
+    (G && G.controlMode === 'mobile') ||
+    (typeof document !== 'undefined' && (document.body?.classList.contains('mode-mobile') || document.documentElement?.classList.contains('is-mobile')))
+  );
+  if (isMob) {
     const sa = getSafeInsets();
     const mmSize = Math.round(Math.max(76, Math.min(96, (VH || 390) * 0.21)));
     const mx = Math.round(VW - Math.max(10, sa.right + 8) - mmSize);
@@ -68,6 +72,95 @@ export function getMinimapRect(VW, VH = 390, G = null) {
   const mx = Math.max(10, VW - mw - 12);
   const my = 52;
   return { x: mx, y: my, w: mw, h: mh, circular: false };
+}
+
+let _lastSyncedHudCssKey = '';
+
+/**
+ * Computes exact non-overlapping top safe zone between Top-Left Player HUD and Top-Right Cluster (`< ⚙️` + Minimap),
+ * syncing `--mob-hud-left-w` / `--mob-hud-right-w` CSS custom properties & `G._hudLayoutRects` for DOM/Canvas HUDs.
+ */
+export function getMobileHudSafeZone(VW, VH, G = null) {
+  const sa = getSafeInsets();
+  const isMob = !!(
+    (G && G.controlMode === 'mobile') ||
+    (typeof document !== 'undefined' && (document.body?.classList.contains('mode-mobile') || document.documentElement?.classList.contains('is-mobile'))) ||
+    VW <= 960 ||
+    VH <= 520
+  );
+
+  // 1. Exact Top-Left Player Status Plate bounds
+  let playerHudRect;
+  if (isMob) {
+    const left = Math.max(10, sa.left + 8);
+    const top = Math.max(8, sa.top + 6);
+    const plateScale = VW <= 720 ? 0.76 : 0.84;
+    const w = Math.ceil(328 * plateScale);
+    const h = Math.ceil(116 * plateScale);
+    playerHudRect = { left, top, right: left + w, bottom: top + h, width: w, height: h };
+  } else {
+    playerHudRect = { left: 10, top: 8, right: 346, bottom: 126, width: 336, height: 118 };
+  }
+
+  // 2. Exact Top-Right Cluster (`#topTools` always-visible top-row buttons + Minimap)
+  const mm = getMinimapRect(VW, VH, G);
+  let rightLeft = mm.x;
+  let rightTop = Math.min(mm.y, 8);
+  let rightBottom = mm.y + mm.h;
+
+  if (typeof document !== 'undefined') {
+    if (isMob) {
+      // Measure ONLY the always-visible top-row buttons (`<`, `⚙️`, and visible Breakthrough pill)
+      // — intentionally ignore `#mobileToolsGrid` dropdown so expanding tools doesn't crush the bar!
+      const selectors = '#topTools > button.mobile-only:not([hidden])';
+      const btns = document.querySelectorAll(selectors);
+      let measuredAny = false;
+      for (const b of btns) {
+        const r = b.getBoundingClientRect();
+        if (r.width > 0 && r.height > 0) {
+          measuredAny = true;
+          if (r.left < rightLeft) rightLeft = r.left;
+          if (r.top < rightTop) rightTop = r.top;
+          if (r.bottom > rightBottom) rightBottom = r.bottom;
+        }
+      }
+      if (!measuredAny) {
+        // Fallback exact geometry when DOM hasn't laid out yet: 8px gap + 28px arrow + 4px gap + 30px gear = 70px
+        rightLeft = Math.min(rightLeft, mm.x - 72);
+      }
+    }
+    // On Desktop PC, #topTools sits above at y=8..46 while the Dungeon Bar sits at y=54 beside the Minimap (mm.x).
+  } else if (isMob) {
+    rightLeft = Math.min(rightLeft, mm.x - 72);
+  }
+
+  const rightClusterRect = {
+    left: Math.floor(rightLeft),
+    top: Math.floor(rightTop),
+    right: VW,
+    bottom: Math.ceil(rightBottom),
+    width: Math.max(0, VW - Math.floor(rightLeft)),
+    height: Math.max(0, Math.ceil(rightBottom) - Math.floor(rightTop)),
+  };
+
+  const margin = isMob ? 6 : 12;
+  const safeLeft = Math.ceil(playerHudRect.right + margin);
+  const safeRight = Math.floor(rightClusterRect.left - margin);
+  const safeWidth = Math.max(120, safeRight - safeLeft);
+  const rightInset = Math.max(8, VW - safeRight);
+
+  if (typeof document !== 'undefined' && document.documentElement) {
+    const key = `${safeLeft}:${rightInset}`;
+    if (key !== _lastSyncedHudCssKey) {
+      _lastSyncedHudCssKey = key;
+      document.documentElement.style.setProperty('--mob-hud-left-w', `${safeLeft}px`);
+      document.documentElement.style.setProperty('--mob-hud-right-w', `${rightInset}px`);
+    }
+  }
+
+  const result = { isMob, playerHudRect, rightClusterRect, minimapRect: mm, safeLeft, safeRight, safeWidth, rightInset };
+  if (G) G._hudLayoutRects = result;
+  return result;
 }
 
 // Shared Top-Left Mobile HUD hit targets (Avatar -> Profile, Quest Card -> Quest Log)
@@ -822,7 +915,8 @@ function drawMobileHUD(ctx, G, VW, VH, now) {
   const wxRegM = getRegionAt(P.x, P.y);
   const wxInfoM = getSyncedWeatherAt(wxRegM ? wxRegM.id : 0);
   const ssHudM = getSmartSaveStatus();
-  const syncIcoM = ssHudM.syncStatus === 'cloud_synced' ? '☁️' : ssHudM.syncStatus === 'session_replaced' || ssHudM.syncStatus === 'disconnected' ? '🔴' : '⏳';
+  const syncIcoM = ssHudM.syncStatus === 'cloud_synced' ? '☁️' : ssHudM.syncStatus === 'stabilizing' ? '🟡' : (ssHudM.syncStatus === 'session_replaced' || ssHudM.syncStatus === 'auth_expired' || ssHudM.syncStatus === 'disconnected') ? '🔴' : '⏳';
+  getMobileHudSafeZone(VW, VH, G);
   ctx.fillStyle = '#e9dcc4';
   ctx.font = '700 10px system-ui, sans-serif';
   ctx.textAlign = 'left';
@@ -1226,7 +1320,8 @@ export function drawHUD(ctx, G, VW, VH, now) {
   const wxReg = getRegionAt(P.x, P.y);
   const wxInfo = getSyncedWeatherAt(wxReg ? wxReg.id : 0);
   const ssHud = getSmartSaveStatus();
-  const syncTag = ssHud.syncStatus === 'cloud_synced' ? '☁️' : ssHud.syncStatus === 'session_replaced' || ssHud.syncStatus === 'disconnected' ? '🔴' : '⏳';
+  const syncTag = ssHud.syncStatus === 'cloud_synced' ? '☁️' : ssHud.syncStatus === 'stabilizing' ? '🟡' : (ssHud.syncStatus === 'session_replaced' || ssHud.syncStatus === 'auth_expired' || ssHud.syncStatus === 'disconnected') ? '🔴' : '⏳';
+  getMobileHudSafeZone(VW, VH, G);
   ctx.fillText(`ĐH ${computeDaoHanh(P).toLocaleString('vi-VN')} · 💎${P.gold} · 🔮${P.spiritCrystal || 0} · ${ci.icon}${ci.timeText} ${wxInfo.icon} · ${syncTag}`, bx, py + 107);
 
   // 3. ACTIVE BUFF & STATUS PILL ROW (Directly below Portrait Plate)

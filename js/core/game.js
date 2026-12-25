@@ -97,6 +97,8 @@ import {
   resyncSessionRevisionOnReturn,
   verifyAndResyncSession,
   triggerOfflineDisconnectFreeze,
+  handleBrowserOfflineEvent,
+  handleBrowserOnlineEvent,
   syncOnReconnect,
   setSmartSaveUiHandlers,
   resetSmartSaveState,
@@ -782,7 +784,7 @@ setSessionLockHandlers({
   },
   onSessionHeartbeat: (gRef) => {
     if (gRef && gRef.P && !gRef.networkFrozen && !gRef.gamePausedForSessionKick) {
-      verifyAndResyncSession(gRef);
+      verifyAndResyncSession(gRef, { fromHeartbeat: true });
     }
   },
 });
@@ -2142,16 +2144,16 @@ if (typeof window !== 'undefined') {
   setInterval(() => {
     if (G && G.P && !G.networkFrozen) tickSmartSave(G);
   }, 5000);
-  // Proactive session heartbeat (detects SESSION_REPLACED / server disconnect even while standing idle)
+  // Proactive session heartbeat (9s resilient single-flight; Layer 1 Realtime handles instant <1s kick)
   setInterval(() => {
-    if (G && G.P && !G.networkFrozen) verifyAndResyncSession(G);
+    if (G && G.P && !G.networkFrozen) verifyAndResyncSession(G, { fromHeartbeat: true });
   }, SESSION_HEARTBEAT_MS);
-  // Pha 3: Instant hard-freeze on browser offline, auto-reconnect on browser online
+  // Resilient mobile offline grace (ignores transient <6s 4G/Wi-Fi blips, auto-unlocks smoothly on online!)
   window.addEventListener('offline', () => {
-    if (G && G.P) triggerOfflineDisconnectFreeze(G, 'Mất kết nối tới máy chủ — Vui lòng kiểm tra đường truyền mạng');
+    if (G && G.P) handleBrowserOfflineEvent(G);
   });
   window.addEventListener('online', () => {
-    if (G && G.P) syncOnReconnect(G);
+    if (G && G.P) handleBrowserOnlineEvent(G);
   });
   // Beat 3: Keepalive flush on tab hide / pagehide / beforeunload, plus silent revision resync on return
   document.addEventListener('visibilitychange', () => {

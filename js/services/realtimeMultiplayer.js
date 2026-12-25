@@ -39,7 +39,7 @@ const IDLE_HEARTBEAT_POS_MS = 2200;
 const STALE_PLAYER_MS = 22000;
 const PHX_HEARTBEAT_MS = 20000;
 const BG_WORKER_TICK_MS = 2000;
-const SESSION_WORKER_VERIFY_MS = 5000; // 5-second backup single-device verification heartbeat inside Web Worker
+const SESSION_WORKER_VERIFY_MS = 9000; // 9-second backup single-device verification heartbeat inside Web Worker (Layer 1 Realtime handles <1s kick)
 
 let ws = null;
 let joinRef = 1;

@@ -35,7 +35,7 @@ import { drawNaturalRiverInChunk, drawLiveWaterfallsAndRiverLife } from '../worl
 import { drawAmbientWorldLife } from '../world/dioramaClusters.js';
 import { drawWorldClimateEffects, drawScreenClimateOverlay } from '../systems/biomeWeather.js';
 import { renderOpenWorldSects } from '../systems/openWorldSect.js';
-import { renderDungeonWorldRich, renderDungeon100Overlay } from '../systems/dungeonEngine.js';
+import { renderDungeonWorldRich, renderDungeon100Overlay, hideDungeonHudBar } from '../systems/dungeonEngine.js';
 import { getActiveGlobalPortalBanner } from '../systems/dungeonPortalScheduler.js';
 import { TRIB_RADIUS } from '../systems/tribulation.js';
 import { renderCelestialRealm } from '../systems/celestialRealm.js';
@@ -2281,6 +2281,8 @@ export function renderWorld(ctx, G, VW, VH, now) {
 
   if (dg && dg.isDungeon100) {
     renderDungeon100Overlay(ctx, G, VW, VH, now);
+  } else {
+    hideDungeonHudBar();
   }
 
   // Global 15-Min Timed Portal Consolidated Banner (shown strictly ONCE per wave on Overworld, with ✕ close button!)

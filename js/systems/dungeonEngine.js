@@ -30,8 +30,95 @@ import {
 import { getSyncedWorldNowMs, WORLD_SEED } from '../core/worldClock.js';
 import { assets } from '../core/assetLoader.js';
 import { audio } from '../core/audio.js';
+import { getMobileHudSafeZone } from '../render/hud.js';
+import { escapeHtml } from '../core/sanitize.js';
 
 export const MAX_DUNGEON_REVIVES = 3;
+
+let _lastDungeonHudSig = '';
+
+export function hideDungeonHudBar() {
+  if (typeof document === 'undefined') return;
+  const el = document.getElementById('dungeonHudBar');
+  if (el && !el.hidden) {
+    el.hidden = true;
+    _lastDungeonHudSig = '';
+  }
+}
+
+export function syncDungeonHudBar(G, VW, VH) {
+  if (typeof document === 'undefined') return null;
+  const el = document.getElementById('dungeonHudBar');
+  if (!el) return null;
+  const dg = G?.dungeon;
+  if (!dg || !dg.isDungeon100) {
+    if (!el.hidden) {
+      el.hidden = true;
+      _lastDungeonHudSig = '';
+    }
+    return null;
+  }
+
+  const safe = getMobileHudSafeZone(VW, VH, G);
+  const isMob = safe.isMob;
+  const aliveMobs = (dg.enemies || []).filter((e) => !e.dead && !e.boss).length;
+  const boss = (dg.enemies || []).find((e) => e.boss);
+  const bossDead = !boss || boss.dead;
+  const elapsedMs = Math.max(0, getSyncedWorldNowMs() - (dg.startedAtMs || getSyncedWorldNowMs()));
+  const mmss = formatCountdownMMSS(elapsedMs);
+  const revLeft = Math.max(0, MAX_DUNGEON_REVIVES - (dg.revivesUsed || 0));
+  const tier = dg.dungeonDef?.tier || 1;
+  const rawName = String(dg.baseName || dg.name || 'Bí Cảnh');
+  const progPct = Math.round(Math.min(100, (dg.floor / Math.max(1, dg.maxFloors)) * 100));
+
+  const sig = `${isMob ? 'm' : 'p'}|${dg.floor}/${dg.maxFloors}|${rawName}|${tier}|${revLeft}|${mmss}|${aliveMobs}|${bossDead ? 1 : 0}|${dg.isFinalFloor ? 1 : 0}`;
+  if (el.hidden) el.hidden = false;
+
+  // Enforce strict safe-zone geometry directly when in mobile so even instant resize/notch/uiScale NEVER clips!
+  if (isMob) {
+    const maxW = Math.min(356, safe.safeWidth);
+    el.style.left = `${safe.safeLeft}px`;
+    el.style.right = `${safe.rightInset}px`;
+    el.style.maxWidth = `${maxW}px`;
+    el.style.width = `${maxW}px`;
+    el.style.transform = 'none';
+  } else {
+    el.style.left = '';
+    el.style.right = '';
+    el.style.maxWidth = '';
+    el.style.width = '';
+    el.style.transform = '';
+  }
+
+  if (sig !== _lastDungeonHudSig) {
+    _lastDungeonHudSig = sig;
+    const floorLabel = isMob ? `T${dg.floor}/${dg.maxFloors}` : `Tầng ${dg.floor} / ${dg.maxFloors}`;
+    const tierLabel = isMob ? `(B${tier})` : `· Bậc ${tier}`;
+    const metaLabel = isMob ? `❤️${revLeft}/${MAX_DUNGEON_REVIVES} · ${mmss}` : `❤️ ${revLeft}/${MAX_DUNGEON_REVIVES} · ⏱ ${mmss}`;
+    const mobsLabel = isMob ? `Quái: ${aliveMobs}` : `👹 Quái còn: ${aliveMobs}`;
+    const bossLabel = bossDead
+      ? (dg.isFinalFloor
+        ? (isMob ? '🏆 Đã hạ Boss Cuối!' : '🏆 Đã hạ Boss Cuối!')
+        : (isMob ? '✨ Boss hạ → Vào Cổng!' : `✨ Đã hạ Boss — Vào Cổng lên Tầng ${dg.floor + 1}!`))
+      : (isMob ? 'Boss: Đang giữ' : `👑 ${dg.isFinalFloor ? 'Boss Cuối' : 'Boss Tầng'}: Đang trấn giữ`);
+
+    el.innerHTML = `
+      <div class="dhb-row1">
+        <span class="dhb-floor">${escapeHtml(floorLabel)}</span>
+        <span class="dhb-name">${escapeHtml(rawName)}</span>
+        <span class="dhb-tier">${escapeHtml(tierLabel)}</span>
+        <span class="dhb-meta">${escapeHtml(metaLabel)}</span>
+      </div>
+      <div class="dhb-track"><div class="dhb-fill" style="width:${progPct}%"></div></div>
+      <div class="dhb-row2">
+        <span class="dhb-mobs">${escapeHtml(mobsLabel)}</span>
+        <span aria-hidden="true">·</span>
+        <span class="dhb-boss${bossDead ? ' cleared' : ''}">${escapeHtml(bossLabel)}</span>
+      </div>
+    `;
+  }
+  return safe;
+}
 
 // Deterministic fast PRNG (Mulberry32) so every (dungeonId, floorNum) has a unique, reproducible layout!
 function makeSeededRng(seed) {
@@ -1238,67 +1325,8 @@ export function renderDungeon100Overlay(ctx, G, VW, VH, now) {
   const mmss = formatCountdownMMSS(elapsedMs);
   const revLeft = Math.max(0, MAX_DUNGEON_REVIVES - (dg.revivesUsed || 0));
 
-  // A. TOP-CENTER CREAM-GOLD WCAG AAA DUNGEON STATUS BAR (Zero overlap PC 1280x720 & Mobile 844x390!)
-  ctx.save();
-  const barW = isMob ? Math.max(230, Math.min(368, VW - 290 - 156)) : Math.min(480, VW - 560);
-  const barH = isMob ? 48 : 56;
-  const bx = isMob ? 290 : Math.round((VW - barW) / 2);
-  const by = isMob ? 6 : 54;
-
-  const grad = ctx.createLinearGradient(bx, by, bx, by + barH);
-  grad.addColorStop(0, '#FFFCE0');
-  grad.addColorStop(1, '#F6E7A8');
-  ctx.fillStyle = grad;
-  ctx.strokeStyle = '#8C5B16';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.roundRect(bx, by, barW, barH, 9);
-  ctx.fill();
-  ctx.stroke();
-
-  // Prominent Floor Pill: "Tầng X / N"
-  const floorTxt = `Tầng ${dg.floor} / ${dg.maxFloors}`;
-  ctx.font = isMob ? '800 11px system-ui, sans-serif' : '800 12.5px system-ui, sans-serif';
-  const fpw = Math.ceil(ctx.measureText(floorTxt).width) + 14;
-  ctx.fillStyle = '#7A4E12';
-  ctx.beginPath();
-  ctx.roundRect(bx + 8, by + 6, fpw, 20, 5);
-  ctx.fill();
-  ctx.fillStyle = '#FFFFFF';
-  ctx.textAlign = 'center';
-  ctx.fillText(floorTxt, bx + 8 + fpw / 2, by + 20);
-
-  // Dungeon Name + Tier + Revives + Timer on Line 1
-  const nameX = bx + 14 + fpw;
-  ctx.textAlign = 'left';
-  ctx.fillStyle = '#3B1E06';
-  ctx.font = isMob ? '800 11px system-ui, sans-serif' : '800 12.5px system-ui, sans-serif';
-  const titleStr = `${dg.baseName || dg.name} · Bậc ${dg.dungeonDef?.tier || 1}`;
-  ctx.fillText(titleStr, nameX, by + 20, Math.max(80, barW - fpw - 132));
-
-  ctx.textAlign = 'right';
-  ctx.fillStyle = '#7C1D12';
-  ctx.font = isMob ? '800 10px system-ui, sans-serif' : '800 11px system-ui, sans-serif';
-  ctx.fillText(`❤️ ${revLeft}/${MAX_DUNGEON_REVIVES} · ⏱ ${mmss}`, bx + barW - 10, by + 20);
-
-  // Small Golden Floor Progress Track
-  const progX = bx + 8;
-  const progY = by + 29;
-  const progW = barW - 16;
-  ctx.fillStyle = '#E5D18C';
-  ctx.fillRect(progX, progY, progW, 4);
-  ctx.fillStyle = '#A86408';
-  ctx.fillRect(progX, progY, progW * Math.min(1, dg.floor / Math.max(1, dg.maxFloors)), 4);
-
-  // Line 2: Remaining Mobs + Boss Objective (High-contrast #1D1409 / #146630)
-  ctx.textAlign = 'left';
-  ctx.font = isMob ? '700 10px system-ui, sans-serif' : '700 11.5px system-ui, sans-serif';
-  const bossTxt = bossDead
-    ? (dg.isFinalFloor ? '🏆 Đã hạ Boss Cuối!' : `✨ Đã hạ Boss — Vào Cổng lên Tầng ${dg.floor + 1}!`)
-    : `👑 ${dg.isFinalFloor ? 'Boss Cuối' : 'Boss Tầng'}: Đang trấn giữ`;
-  ctx.fillStyle = bossDead ? '#146630' : '#1D1409';
-  ctx.fillText(`👹 Quái còn: ${aliveMobs}  ·  ${bossTxt}`, bx + 10, by + (isMob ? 43 : 48), barW - 20);
-  ctx.restore();
+  // A. TOP CREAM-GOLD WCAG AAA DUNGEON STATUS BAR (DOM Safe-Zone Synced: 0px overlap on Mobile 667/800/844 & PC 1280!)
+  syncDungeonHudBar(G, VW, VH);
 
   // B. CENTER-SCREEN FLOOR CLEAR BANNER (When Boss Tầng dies!)
   if (dg.floorClearBanner && dg.floorClearBanner.timer > 0) {

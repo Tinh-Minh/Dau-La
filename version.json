@@ -1,19 +1,17 @@
 {
-  "version": "2.3.0",
-  "build": "202612251200",
+  "version": "2.3.1",
+  "build": "202612251345",
   "channel": "stable",
   "shellVersion": 2,
-  "shellCache": "dtdl-shell-v28",
+  "shellCache": "dtdl-shell-v29",
   "runtimeCache": "dtdl-runtime-v13",
   "minShellVersion": 2,
-  "notes": "Bản cập nhật v2.3.0 (Sơn Môn Lộ Thiên Sống Động — 300 Mẫu Đệ Tử Độc Bản, 9 Khu Công Năng Sản Xuất, 9 Chức Vụ Trưởng Lão/Giáo Tập & Phòng Thủ Bản Môn): Mở rộng toàn diện Sơn Môn 4 tầng lộ thiên với kho 300 mẫu NPC Đệ Tử độc bản không trùng tên/ngoại hình (renderer 2D đa lớp Offscreen Cache 60 FPS), 9 khu công năng sản xuất tính giờ chuẩn Server + bonus +50% Đúng Sở Trường, 8 sprite công trình mới sắc nét trong suốt 4 góc, Hộ Sơn Trận chặn 100% đạn/kỹ năng tầm xa từ ngoài tường, Cổng Chính kích hoạt tổng động viên dùng đúng kỹ năng Class gốc lập phái (0 NaN, dây neo 650px, 0 EXP/Vàng/Loot) và cơ chế Đệ Tử Nòng Cốt tự động ẩn náu Mật Thất miễn sát thương.",
+  "notes": "Bản vá v2.3.1 (Sửa Dứt Điểm Thanh Thông Tin Tầng Bí Cảnh Trên Mobile & Báo Mất Mạng Giả Sau Vài Phút Chơi): Chuyển thanh trạng thái Bí Cảnh sang khung DOM #dungeonHudBar tự đo vùng an toàn giữa HUD Nhân Vật (trái) và Cụm < ⚙️ + Minimap (phải) với 0px chồng lấn trên mọi cỡ điện thoại ngang (667x375, 800x360, 844x390), tinh gọn 2 dòng sắc nét WCAG AAA; đại tu bộ giám sát mạng di động bền bỉ (single-flight heartbeat 9s, timeout 12-14s, miễn 1 nhịp khi RPC khác vừa thành công < 8s, tự thử lại ngầm 3 bước 2s->4s->6s với chấm vàng không chặn thao tác, bỏ qua blip offline < 6s khi chuyển Wi-Fi/4G, tách riêng HTTP 401 hết phiên, giữ đá trùng thiết bị tức thì < 1s, và ép sw.js bypass 100% *.supabase.co).",
   "changelog": [
-    "Database Supabase Migration 011 (database/migration_011_living_sect_facilities_roles.sql — áp dụng trực tiếp lên DB Live, 14/14 bảng bật RLS): bổ sung cột founder_class_id, facilities, npc_disciples, sect_warehouse, last_harvest_at, last_attacked_at trên open_world_sects cùng 4 RPC SECURITY DEFINER (rpc_sect_claim_land, rpc_sect_recruit_or_promote_disciple, rpc_sect_upgrade_and_harvest_facility, rpc_sect_damage_gate) khóa chặt giờ Server & chống tăng tài nguyên ảo",
-    "Kho 300 Mẫu NPC Đệ Tử Độc Bản & Renderer Đa Lớp 60 FPS (js/data/sectDisciples300.js, js/render/discipleSpriteRenderer.js): đủ 300 mẫu disciple_tpl_001..disciple_tpl_300 (0 trùng ID/tên/visualSignature, phủ đủ 9 sở trường), sinh hoạt theo chu kỳ Ngày/Đêm, thoại nền tự nhiên, gắn huy hiệu 9 chức vụ Trưởng Lão/Giáo Tập và hiệu ứng lao động",
-    "9 Khu Công Năng Sản Xuất & 8 Sprite Công Trình Mới (assets/sprites/sect_*.png, js/core/assetLoader.js, js/systems/openWorldSect.js): Vườn Linh Dược, Lò Luyện Đan, Lò Rèn, Ao Câu Linh Ngư, Khu Chăn Nuôi Linh Thú, Khu Luyện Tập, Tàng Kinh Các, Chấp Pháp Đường, Tháp Hộ Sơn & Mật Thất Nòng Cốt; tương tác [E] trực tiếp tại chỗ và quản lý 4 tab chuẩn Mobile Master-Detail 0-overflow",
-    "Phòng Thủ Bản Môn, Hộ Sơn Trận & Ẩn Náu Nòng Cốt (js/systems/sectLivingAI.js, js/systems/combat.js, js/core/game.js, js/services/realtimeMultiplayer.js): Hộ Sơn Trận chặn 100% đạn/AoE/PK tầm xa từ ngoài tường; đánh Cổng Chính kích hoạt tổng động viên dùng kỹ năng của đúng Class gốc lập phái (0 NaN, dây neo 650px, 0 EXP/Gold/Loot, rút quân sau 25s); Đệ Tử Nòng Cốt tự ẩn náu trong Mật Thất miễn sát thương (Tông Chủ có thể bật/tắt Lệnh Tử Chiến)"
+    "Thanh Trạng Thái Bí Cảnh Mobile Vùng An Toàn 0px Chồng Lấn (game.html, css/style.css, js/render/hud.js, js/systems/dungeonEngine.js, js/render/renderer.js): tính vùng an toàn live getMobileHudSafeZone() đồng bộ biến --mob-hud-left-w / --mob-hud-right-w, hiển thị 2 dòng tinh gọn T1/20 · Tên Bí Cảnh (ellipsis) (B5) · ❤️3/3 · 00:02 & Quái · Boss chuẩn WCAG AAA (7.18:1 / 15.56:1), giữ nguyên bản đầy đủ trên Desktop PC",
+    "Chống Báo Mất Kết Nối Mạng Giả Trên Mobile Wi-Fi/4G (js/core/smartSaveManager.js, js/services/supabaseCloud.js, js/services/realtimeMultiplayer.js, js/core/game.js, sw.js): tăng timeout 14s (RPC) & 12s (heartbeat), giãn nhịp heartbeat đơn luồng 9s (tự bỏ qua nếu bất kỳ RPC nào vừa thành công < 8s), tự thử lại ngầm 3 bước (2s -> 4s -> 6s) chỉ hiện nhãn nhỏ '🟡 Đang ổn định kết nối...', vùng đệm 6s bỏ qua blip offline thoáng qua, tách bạch 4 trạng thái (SESSION_REPLACED đá ngay < 1s | Lỗi tạm thời tự hồi | 401 Hết phiên | Mất mạng thực sự >= 15s mới khóa & tự mở khóa êm khi có mạng lại), và ép sw.js bỏ qua hoàn toàn *.supabase.co"
   ],
-  "updatedAt": "2026-12-25T12:00:00+07:00",
+  "updatedAt": "2026-12-25T13:45:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",
