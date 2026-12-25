@@ -9,10 +9,14 @@
 
 import { getSyncedWorldNowMs } from '../core/worldClock.js';
 import { DUNGEONS_100, DUNGEONS_100_BY_ID, DUNGEON_TIER_SPECS, DUNGEON_GATE_DURATION_MS } from '../data/dungeons100.js';
+import { pushLocalSystemMessage } from '../services/chatService.js';
 
 let _transport = null;
 const _liveInstances = new Map(); // dungeonId -> active instance object
-const _notifiedInstanceIds = new Set(); // Per-session RAM dedup lock
+const _notifiedInstanceIds = new Set(); // Per-session RAM dedup lock (banner)
+const announcedDungeonInstanceIds = new Set(); // Per-session RAM dedup lock (System Chat 2-Beat)
+let _loginSnapshotEmitted = false;
+let _loginSnapshotInFlight = false;
 let _announcedOpenWaveKey = null;       // Single consolidated banner wave key
 let _bannerTriggerCount = 0;
 let _activeBanner = null;
@@ -24,6 +28,9 @@ export function setDungeon100Transport(transport) {
 
 export function resetDungeonBannerSession() {
   _notifiedInstanceIds.clear();
+  announcedDungeonInstanceIds.clear();
+  _loginSnapshotEmitted = false;
+  _loginSnapshotInFlight = false;
   _announcedOpenWaveKey = null;
   _bannerTriggerCount = 0;
   _activeBanner = null;
@@ -34,6 +41,8 @@ export function getDungeonBannerStats() {
   return {
     announcedOpenWaveKey: _announcedOpenWaveKey,
     notifiedCount: _notifiedInstanceIds.size,
+    announcedSystemChatIds: [...announcedDungeonInstanceIds],
+    loginSnapshotEmitted: _loginSnapshotEmitted,
     bannerTriggerCount: _bannerTriggerCount,
     activeBanner: _activeBanner,
   };
@@ -425,9 +434,214 @@ export function getCurrentlyOpenDungeons(nowMs = getSyncedWorldNowMs()) {
   return open;
 }
 
+function isValidOpenInstance(inst, nowMs = getSyncedWorldNowMs()) {
+  if (!inst) return false;
+  const status = inst.status || 'open_recruiting';
+  if (status !== 'open_recruiting') return false;
+  const closesAt = Number(inst.gate_closes_at_ms ?? (inst.gate_closes_at ? Date.parse(inst.gate_closes_at) : 0));
+  if (!Number.isFinite(closesAt) || closesAt <= nowMs) return false;
+  const curPlayers = Number(inst.player_count ?? 0);
+  const maxPlayers = Math.max(1, Number(inst.max_players ?? 15));
+  return curPlayers < maxPlayers;
+}
+
+function mapRemoteDungeonRow(row, nowMs = getSyncedWorldNowMs()) {
+  if (!row || !row.dungeon_id) return null;
+  const cur = _liveInstances.get(row.dungeon_id);
+  const def = DUNGEONS_100_BY_ID[row.dungeon_id];
+  return {
+    id: String(row.id || `remote_${row.dungeon_id}_${Math.floor(nowMs / 1000)}`),
+    dungeon_id: row.dungeon_id,
+    dungeon_name: row.dungeon_name || (def ? def.name : row.dungeon_id),
+    tier: Number(row.tier || (def ? def.tier : 1)),
+    max_players: Number(row.max_players || (def ? def.maxPlayers : 15)),
+    player_count: Number(row.player_count || 0),
+    status: row.status || 'open_recruiting',
+    opened_at_ms: Number(row.opened_at_ms || (row.opened_at ? Date.parse(row.opened_at) : nowMs)),
+    gate_closes_at_ms: Number(row.gate_closes_at_ms || (row.gate_closes_at ? Date.parse(row.gate_closes_at) : (nowMs + DUNGEON_GATE_DURATION_MS))),
+    closed_reason: row.closed_reason || null,
+    started_at_ms: row.started_at ? Date.parse(row.started_at) : (cur ? cur.started_at_ms : null),
+    current_floor: Number(row.current_floor || 1),
+    max_floors: Number(row.max_floors || (def ? def.floors : 8)),
+    participants: cur ? cur.participants : new Map(),
+    claimedUserIds: cur ? cur.claimedUserIds : new Set(),
+    cheatFlags: [],
+    isRemote: true,
+  };
+}
+
+function normalizeOpenEntries(rawList, nowMs = getSyncedWorldNowMs()) {
+  const seen = new Set();
+  const out = [];
+  for (const x of (rawList || [])) {
+    const def = x?.dungeon || (x?.dungeon_id ? DUNGEONS_100_BY_ID[x.dungeon_id] : null);
+    const inst = x?.status?.instance || x?.instance || (x?.dungeon_id ? x : null);
+    if (!def || !inst || !inst.id) continue;
+    if (seen.has(inst.id)) continue;
+    if (!isValidOpenInstance(inst, nowMs)) continue;
+    seen.add(inst.id);
+    out.push({ dungeon: def, instance: inst });
+  }
+  out.sort((a, b) => (b.dungeon.tier - a.dungeon.tier) || (a.dungeon.seq - b.dungeon.seq));
+  return out;
+}
+
 /**
- * Tick scheduler in game loop: emits STRICTLY ONE consolidated summary banner per wave
- * (NEVER spams per dungeon, NEVER repeats on polling, Realtime UPDATEs, or map transitions!).
+ * BEAT 1 (LOCAL LOGIN SNAPSHOT ONLY — NEVER writes to DB, NEVER broadcasts to other players!):
+ * Immediately populates the newly logged-in player's System Chat tab with all currently open
+ * Dungeons (sorted Tier 5 -> Tier 1), records every instance.id into `announcedDungeonInstanceIds`,
+ * and NEVER repeats them on subsequent polls, UPDATEs, or map changes.
+ */
+export function emitLoginOpenDungeonsSnapshot(G, nowMs = getSyncedWorldNowMs(), opts = {}) {
+  if (!G || !G.P) return { emitted: false, count: 0 };
+  if (_loginSnapshotEmitted && !opts.force) return { emitted: false, count: 0 };
+  _loginSnapshotEmitted = true;
+
+  const rawList = Array.isArray(opts.openListOverride) ? opts.openListOverride : getCurrentlyOpenDungeons(nowMs);
+  const validOpen = normalizeOpenEntries(rawList, nowMs);
+
+  if (validOpen.length === 0) {
+    pushLocalSystemMessage({
+      id: `sys_dg_empty_${Math.floor(nowMs / 1000)}_${Math.random().toString(36).slice(2, 5)}`,
+      sender: 'Thiên Đạo',
+      text: '📢 Hiện chưa có Bí Cảnh nào đang mở cổng, hệ thống sẽ báo ngay khi có cổng mới.',
+      kind: 'dungeon_snapshot_empty',
+      dungeonNotice: true,
+      markUnread: false,
+      ts: nowMs,
+    });
+    G.refreshChat?.(true);
+    return { emitted: true, count: 0 };
+  }
+
+  pushLocalSystemMessage({
+    id: `sys_dg_hdr_${Math.floor(nowMs / 1000)}_${Math.random().toString(36).slice(2, 5)}`,
+    sender: 'Thiên Đạo',
+    text: `📢 Hiện có ${validOpen.length} Bí Cảnh đang mở cổng trên Đại Lục:`,
+    kind: 'dungeon_snapshot_header',
+    dungeonNotice: true,
+    markUnread: false,
+    ts: nowMs,
+  });
+
+  for (let idx = 0; idx < validOpen.length; idx++) {
+    const { dungeon: d, instance: inst } = validOpen[idx];
+    announcedDungeonInstanceIds.add(String(inst.id));
+    _notifiedInstanceIds.add(String(inst.id));
+    const remMs = Math.max(0, inst.gate_closes_at_ms - nowMs);
+    const curP = Math.max(0, Number(inst.player_count || 0));
+    const maxP = Math.max(1, Number(inst.max_players || d.maxPlayers));
+    pushLocalSystemMessage({
+      id: `sys_dg_snap_${inst.id}`,
+      sender: 'Bí Cảnh',
+      text: `🌀 [Đang Mở] ${d.name} (Bậc ${d.tier}) — Còn ${formatCountdownMMSS(remMs)} · Sĩ số ${curP}/${maxP} · Bấm để xem/vào ngay`,
+      dungeonId: d.id,
+      instanceId: String(inst.id),
+      kind: 'dungeon_snapshot_item',
+      dungeonNotice: true,
+      markUnread: false,
+      ts: nowMs + idx + 1,
+    });
+  }
+
+  G.refreshChat?.(true);
+  return { emitted: true, count: validOpen.length };
+}
+
+/**
+ * BEAT 2 (LIVE NEW PORTAL EVENT — LOCAL PUSH ONLY FROM AUTHORITATIVE dungeon_instances):
+ * Fires strictly ONCE per brand-new open instance whose id is NOT yet in `announcedDungeonInstanceIds`.
+ * Marks System tab unread red dot if player is viewing another chat tab!
+ */
+export function announceNewlyOpenedDungeon(G, dungeonDef, inst, nowMs = getSyncedWorldNowMs()) {
+  if (!G || !G.P || !dungeonDef || !inst || !inst.id) return false;
+  if (!_loginSnapshotEmitted) return false;
+  const iid = String(inst.id);
+  if (announcedDungeonInstanceIds.has(iid)) return false;
+  if (!isValidOpenInstance(inst, nowMs)) return false;
+
+  announcedDungeonInstanceIds.add(iid);
+  _notifiedInstanceIds.add(iid);
+  const maxP = Math.max(1, Number(inst.max_players || dungeonDef.maxPlayers));
+  pushLocalSystemMessage({
+    id: `sys_dg_new_${iid}`,
+    sender: 'Thiên Đạo',
+    text: `🔥 [Mới Mở] Bí Cảnh ${dungeonDef.name} (Bậc ${dungeonDef.tier}) vừa mở cổng trong 15 phút (Tối đa ${maxP} người)! Bấm để vào ngay.`,
+    dungeonId: dungeonDef.id,
+    instanceId: iid,
+    kind: 'dungeon_new_open',
+    dungeonNotice: true,
+    markUnread: true,
+    ts: nowMs,
+  });
+  G.refreshChat?.(true);
+  return true;
+}
+
+/**
+ * Called immediately on login / re-login AFTER `resetPublicChatSession()` & `resetDungeonBannerSession()`:
+ * Syncs live Supabase `dungeon_instances` first (when available), then emits Beat 1 snapshot locally!
+ */
+export async function initLoginDungeonSystemNotices(G, nowMs = getSyncedWorldNowMs(), opts = {}) {
+  if (!G || !G.P) return { emitted: false, count: 0 };
+  if (_loginSnapshotEmitted && !opts.force) return { emitted: false, count: 0 };
+  if (_loginSnapshotInFlight && !opts.force) return { emitted: false, count: 0 };
+  _loginSnapshotInFlight = true;
+  try {
+    if (!opts.openListOverride && _transport && typeof _transport.fetchOpenInstances === 'function') {
+      try {
+        const rows = await _transport.fetchOpenInstances();
+        if (Array.isArray(rows)) {
+          for (const row of rows) {
+            const mapped = mapRemoteDungeonRow(row, nowMs);
+            if (mapped) _liveInstances.set(mapped.dungeon_id, mapped);
+          }
+        }
+      } catch { /* keep deterministic schedule fallback */ }
+    }
+    return emitLoginOpenDungeonsSnapshot(G, nowMs, opts);
+  } finally {
+    _loginSnapshotInFlight = false;
+  }
+}
+
+/**
+ * Ingests Realtime `postgres_changes` (`INSERT` / `UPDATE`) or broadcast events on `public.dungeon_instances`.
+ * - INSERT of a valid open portal -> Beat 2 pushes 1 `[Mới Mở]` notice (deduped by `announcedDungeonInstanceIds`).
+ * - UPDATE (e.g. player_count increasing or closing) -> updates `_liveInstances` silently, ZERO duplicate messages!
+ */
+export function ingestRealtimeDungeonInstanceChange(G, payload, nowMs = getSyncedWorldNowMs()) {
+  if (!payload) return false;
+  const evType = String(payload.eventType || payload.data?.type || payload.type || '').toUpperCase();
+  const row = payload.new || payload.record || payload.data?.record || payload;
+  if (!row || !row.dungeon_id) return false;
+
+  const mapped = mapRemoteDungeonRow(row, nowMs);
+  if (!mapped) return false;
+  _liveInstances.set(mapped.dungeon_id, mapped);
+
+  const def = DUNGEONS_100_BY_ID[mapped.dungeon_id];
+  if (!def) return false;
+
+  // UPDATE events (player_count changing, closing) MUST NEVER trigger duplicate chat or banner spam!
+  if (evType === 'UPDATE' || evType === 'DELETE') {
+    if (mapped.id) announcedDungeonInstanceIds.add(String(mapped.id));
+    return false;
+  }
+
+  // INSERT (or newly opened instance) -> trigger Beat 2 once if not yet announced!
+  if (isValidOpenInstance(mapped, nowMs)) {
+    return announceNewlyOpenedDungeon(G, def, mapped, nowMs);
+  }
+  return false;
+}
+
+/**
+ * Tick scheduler in game loop:
+ *  - Emits STRICTLY ONE consolidated summary banner per wave (anti-spam).
+ *  - Beat 1: If login snapshot hasn't run yet, runs `initLoginDungeonSystemNotices(G)` ONCE.
+ *  - Beat 2: Detects any brand-new open dungeon instance whose ID is not in `announcedDungeonInstanceIds`
+ *    and pushes EXACTLY 1 `[Mới Mở]` local notice to System Chat.
  */
 export function tickDungeonPortalScheduler(G, nowMs = getSyncedWorldNowMs(), opts = {}) {
   if (!G || !G.P) return false;
@@ -435,6 +649,23 @@ export function tickDungeonPortalScheduler(G, nowMs = getSyncedWorldNowMs(), opt
   _lastPollTs = nowMs;
 
   const openList = Array.isArray(opts.openListOverride) ? opts.openListOverride : getCurrentlyOpenDungeons(nowMs);
+
+  // Beat 1 vs Beat 2 System Chat sync (STRICTLY local push — ZERO DB writes!)
+  if (!_loginSnapshotEmitted) {
+    if (opts.openListOverride || !_transport || typeof _transport.fetchOpenInstances !== 'function') {
+      emitLoginOpenDungeonsSnapshot(G, nowMs, opts);
+    } else if (!_loginSnapshotInFlight) {
+      initLoginDungeonSystemNotices(G, nowMs);
+    }
+  } else {
+    const validOpen = normalizeOpenEntries(openList, nowMs);
+    for (const { dungeon: d, instance: inst } of validOpen) {
+      if (!announcedDungeonInstanceIds.has(String(inst.id))) {
+        announceNewlyOpenedDungeon(G, d, inst, nowMs);
+      }
+    }
+  }
+
   if (openList.length > 0) {
     // Stable wave key locked to 15-minute server wave window & unnotified open instances
     const waveBucket = Math.floor(nowMs / (15 * 60 * 1000));
@@ -445,7 +676,7 @@ export function tickDungeonPortalScheduler(G, nowMs = getSyncedWorldNowMs(), opt
     });
 
     // HARD ANTI-SPAM LOCK: Fire STRICTLY ONCE per wave! Never re-fire on poll, UPDATE, or map change!
-    if (hasUnnotified && _announcedOpenWaveKey !== waveKey) {
+    if ((hasUnnotified || _bannerTriggerCount === 0) && _announcedOpenWaveKey !== waveKey) {
       _announcedOpenWaveKey = waveKey;
       for (const x of openList) {
         const iid = x?.status?.instance?.id || x?.dungeon?.id;
@@ -481,28 +712,15 @@ export function tickDungeonPortalScheduler(G, nowMs = getSyncedWorldNowMs(), opt
     _transport.fetchOpenInstances().then((rows) => {
       if (!Array.isArray(rows)) return;
       for (const row of rows) {
-        if (!row || !row.dungeon_id) continue;
-        const cur = _liveInstances.get(row.dungeon_id);
-        const mapped = {
-          id: row.id,
-          dungeon_id: row.dungeon_id,
-          dungeon_name: row.dungeon_name,
-          tier: row.tier,
-          max_players: row.max_players,
-          player_count: row.player_count,
-          status: row.status,
-          opened_at_ms: Date.parse(row.opened_at) || nowMs,
-          gate_closes_at_ms: Date.parse(row.gate_closes_at) || (nowMs + DUNGEON_GATE_DURATION_MS),
-          closed_reason: row.closed_reason || null,
-          started_at_ms: row.started_at ? Date.parse(row.started_at) : null,
-          current_floor: row.current_floor || 1,
-          max_floors: row.max_floors || 8,
-          participants: cur ? cur.participants : new Map(),
-          claimedUserIds: cur ? cur.claimedUserIds : new Set(),
-          cheatFlags: [],
-          isRemote: true,
-        };
-        _liveInstances.set(row.dungeon_id, mapped);
+        const mapped = mapRemoteDungeonRow(row, nowMs);
+        if (!mapped) continue;
+        _liveInstances.set(mapped.dungeon_id, mapped);
+        if (_loginSnapshotEmitted && isValidOpenInstance(mapped, nowMs)) {
+          const def = DUNGEONS_100_BY_ID[mapped.dungeon_id];
+          if (def && !announcedDungeonInstanceIds.has(String(mapped.id))) {
+            announceNewlyOpenedDungeon(G, def, mapped, nowMs);
+          }
+        }
         // Never re-trigger banner on UPDATEs (e.g. player_count changing)
         if (_announcedOpenWaveKey) _notifiedInstanceIds.add(mapped.id);
       }

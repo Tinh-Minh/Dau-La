@@ -6,6 +6,7 @@ import { findAnyFurnaceHolder, detachFurnaceOwnership } from './companionAlchemy
 import { chatService } from '../services/chatService.js';
 import { privateChatService } from '../services/privateChatService.js';
 import { marketService } from '../services/marketService.js';
+import { openDungeon100Lobby } from './dungeonUI.js';
 import { MAX_BAG, ITEM_COLORS, getMarketPrice, addItemToBag, syncFurnaceOwnershipOnReceive } from '../config/items.js';
 import { audio } from '../core/audio.js';
 import { openPage, showToast, getPageNavToken, bumpPageNavToken } from '../core/uiManager.js';
@@ -80,16 +81,22 @@ export function openFullChatPage(G, initialChannel = 'world', initialPartner = n
         </div>`;
       }
       const cls = m.channel === 'system' ? 'sys' : m.channel === 'trade' ? 'trd' : '';
+      const isNewDg = m.kind === 'dungeon_new_open';
+      const dgBtnHtml = m.dungeonId
+        ? `<div style="margin-top:5px"><button type="button" data-open-dungeon-id="${escapeHtml(m.dungeonId)}" class="ui-btn ui-btn-xs ${isNewDg ? 'ui-btn-gold' : 'ui-btn-jade'}" style="font-weight:800">🌀 Xem / Vào Bí Cảnh</button></div>`
+        : '';
       const canDm = m.senderId && m.senderId !== uid && m.senderId !== 'system' && m.senderId !== 'guest';
       const senderBtn = canDm
         ? `<button type="button" data-dm-pick-id="${escapeHtml(m.senderId)}" data-dm-pick-name="${escapeHtml(m.sender)}" title="Nhắn tin riêng 1-1" style="background:none;border:none;padding:0;cursor:pointer;font-weight:800;color:#7C1D12;text-decoration:underline">${escapeHtml(m.sender)} 💌</button>`
         : `<b style="color:${m.channel === 'system' ? '#7C1D12' : m.channel === 'trade' ? '#104B8C' : '#3B1E06'}">${escapeHtml(m.sender)}</b>`;
-      return `<div class="ui-chat-msg ${cls}" data-msgid="${escapeHtml(m.id || '')}">
+      const rowBg = isNewDg ? 'background:#FDEEC2;border-left:3.5px solid #9B1C1C;' : (m.dungeonId ? 'background:#FFFDF4;border-left:3px solid #7A4E12;' : '');
+      return `<div class="ui-chat-msg ${cls}" data-msgid="${escapeHtml(m.id || '')}" ${m.dungeonId ? `data-dg-card="${escapeHtml(m.dungeonId)}"` : ''} style="${rowBg}">
         <div style="display:flex;justify-content:space-between;gap:8px;font-size:11px;color:#4D391F;margin-bottom:2px">
           ${senderBtn}
           <span>[${tStr}]</span>
         </div>
-        <div style="font-size:13px;line-height:1.45;color:#1D1409">${escapeHtml(m.text)}</div>
+        <div style="font-size:13px;line-height:1.45;color:#1D1409;font-weight:${isNewDg ? '700' : '500'}">${escapeHtml(m.text)}</div>
+        ${dgBtnHtml}
         ${cardHtml}
       </div>`;
     }).join('');
@@ -127,7 +134,9 @@ export function openFullChatPage(G, initialChannel = 'world', initialPartner = n
   const render = async () => {
     const navTok = bumpPageNavToken();
     const uid = G.user && G.user.id ? G.user.id : '';
+    if (activeChannel === 'system') chatService.markSystemNoticesRead?.();
     const unreadTotal = privateChatService.getUnreadCount();
+    const sysUnread = chatService.getUnreadSystemCount ? chatService.getUnreadSystemCount() : 0;
 
     let bodyHtml = '';
     if (activeChannel === 'private') {
@@ -247,7 +256,7 @@ export function openFullChatPage(G, initialChannel = 'world', initialPartner = n
       tabs: [
         { id: 'world', icon: '🌍', label: 'Thế Giới' },
         { id: 'trade', icon: '💰', label: 'Mua Bán' },
-        { id: 'system', icon: '📢', label: 'Hệ Thống' },
+        { id: 'system', icon: '📢', label: sysUnread > 0 ? `Hệ Thống (${sysUnread})` : 'Hệ Thống' },
         { id: 'private', icon: '💌', label: unreadTotal > 0 ? `Cá Nhân (${unreadTotal})` : 'Cá Nhân' },
       ],
       activeTab: activeChannel,
@@ -358,6 +367,10 @@ export function openFullChatPage(G, initialChannel = 'world', initialPartner = n
           if (!b || b.dataset.uiClose || b.dataset.uiBack || b.dataset.uitab || b.dataset.pageClose) return;
           audio.playUI();
 
+          if (b.dataset.openDungeonId) {
+            openDungeon100Lobby(G, 'open', b.dataset.openDungeonId);
+            return;
+          }
           if (b.dataset.dmPickId) {
             activePartnerId = b.dataset.dmPickId;
             activePartnerName = b.dataset.dmPickName || b.dataset.dmPickId;
@@ -466,13 +479,20 @@ export function initWorldChatUI(G) {
   const inpEl = box.querySelector('#chatInput');
   const attachBox = box.querySelector('#chatAttachBox');
   const dmDot = box.querySelector('#chatDmDot');
+  const sysDot = box.querySelector('#chatSysDot');
 
   let lastRenderedSig = '';
 
   function syncDmUnreadDot() {
-    if (!dmDot) return;
-    const cnt = privateChatService.getUnreadCount();
-    dmDot.style.display = cnt > 0 ? 'inline-block' : 'none';
+    if (dmDot) {
+      const cnt = privateChatService.getUnreadCount();
+      dmDot.style.display = cnt > 0 ? 'inline-block' : 'none';
+    }
+    if (sysDot) {
+      if (activeChannel === 'system') chatService.markSystemNoticesRead?.();
+      const sCnt = chatService.getUnreadSystemCount ? chatService.getUnreadSystemCount() : 0;
+      sysDot.style.display = (sCnt > 0 && activeChannel !== 'system') ? 'inline-block' : 'none';
+    }
   }
 
   async function renderMessages(useSnapshotOnly = false) {
@@ -510,7 +530,7 @@ export function initWorldChatUI(G) {
     const msgs = useSnapshotOnly && typeof chatService.getSnapshot === 'function'
       ? chatService.getSnapshot(activeChannel)
       : await chatService.getMessages(activeChannel);
-    const tail = msgs.slice(-25);
+    const tail = msgs.slice(activeChannel === 'system' ? -55 : -25);
     const sig = `${activeChannel}|${tail.length}|${tail[tail.length - 1]?.id || ''}`;
     if (sig === lastRenderedSig) return;
     lastRenderedSig = sig;
@@ -536,6 +556,10 @@ export function initWorldChatUI(G) {
       const senderEl = canDm
         ? `<button type="button" data-mini-dm-id="${escapeHtml(m.senderId)}" data-mini-dm-name="${escapeHtml(m.sender)}" style="background:none;border:none;padding:0;color:#ffe082;font-weight:800;cursor:pointer;text-decoration:underline">${escapeHtml(m.sender)}:</button>`
         : `<b>${escapeHtml(m.sender)}:</b>`;
+      if (m.dungeonId) {
+        const isNew = m.kind === 'dungeon_new_open';
+        return `<div class="chat-line ${cls}" data-msgid="${escapeHtml(m.id || '')}" style="margin:2px 0;padding:3px 5px;border-radius:4px;background:${isNew ? 'rgba(180,45,24,0.34)' : 'rgba(122,78,18,0.28)'};border-left:2.5px solid ${isNew ? '#ffab40' : '#ffd54f'}"><button type="button" data-open-dungeon-id="${escapeHtml(m.dungeonId)}" style="all:unset;cursor:pointer;display:block;width:100%;color:${isNew ? '#FFF3C4' : '#FFE89E'};font-weight:${isNew ? '700' : '600'};line-height:1.35"><span class="ct">[${tStr}]</span> ${escapeHtml(m.text)}</button></div>`;
+      }
       return `<div class="chat-line ${cls}" data-msgid="${escapeHtml(m.id || '')}"><span class="ct">[${tStr}]</span> ${senderEl} ${escapeHtml(m.text)}${cardHtml}</div>`;
     }).join('');
     listEl.scrollTop = listEl.scrollHeight;
@@ -585,10 +609,18 @@ export function initWorldChatUI(G) {
       if (!collapsed) renderMessages();
       return;
     }
+    if (b.dataset.openDungeonId) {
+      audio.playUI();
+      openDungeon100Lobby(G, 'open', b.dataset.openDungeonId);
+      return;
+    }
     if (b.dataset.ch) {
       activeChannel = b.dataset.ch;
+      if (activeChannel === 'system') chatService.markSystemNoticesRead?.();
       box.querySelectorAll('[data-ch]').forEach((x) => x.classList.toggle('active', x.dataset.ch === activeChannel));
-      renderMessages();
+      // Render local RAM snapshot immediately (0ms lag!), then refresh from cloud in background
+      renderMessages(true);
+      if (activeChannel !== 'private') renderMessages(false);
       return;
     }
     if (b.id === 'chatAttachBtn') {
