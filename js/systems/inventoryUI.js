@@ -40,6 +40,7 @@ import { isItemQuickAssignable, pinBagItemToQuickSlot, syncQuickUseBar } from '.
 import { openSectClaimPreview } from './openWorldSect.js';
 import { audio } from '../core/audio.js';
 import { openPage, closeAllPages, showToast, isMobilePopupViewport } from '../core/uiManager.js';
+import { openPersonalHubPage } from '../core/personalHubShell.js';
 
 export const PAPERDOLL_LEFT_SLOTS = ['talisman', 'weapon', 'bracer', 'helm', 'armor', 'belt'];
 export const PAPERDOLL_RIGHT_SLOTS = ['ring', 'necklace', 'pendant', 'pants', 'boots', 'soulbone'];
@@ -585,22 +586,6 @@ export function renderVisualInventory(G) {
     : '';
 
   const bodyHtml = `
-    <div class="jx-inv-root">
-      <header class="jx-inv-header">
-        <div class="jx-inv-title-wrap">
-          <span class="jx-inv-title">${_mode === 'warehouse' ? '📦 Kho Đồ · Nhân Vật' : '🎒 Bối Bao · Nhân Vật'}</span>
-          <span class="jx-inv-realm-pill">${esc(realmLabel(P.lv || 1))} · Lv.${P.lv || 1}</span>
-        </div>
-        <div class="jx-inv-currencies">
-          <span class="jx-curr-pill" title="Linh Thạch">🪙 <span>${fmtNum(P.gold || 0)}</span> <span class="c-lbl">LT</span></span>
-          <span class="jx-curr-pill" title="Tiên Ngọc">💎 <span>${fmtNum(P.spiritCrystal || 0)}</span> <span class="c-lbl">Ngọc</span></span>
-          <span class="jx-curr-pill hide-mob" title="Cống Hiến Tông Môn">🏮 <span>${fmtNum(P.sectContrib || P.sect?.contrib || 0)}</span> <span class="c-lbl">C.Hiến</span></span>
-          <span class="jx-curr-pill" title="Đạo Hạnh / Lực Chiến">⚡ <span>${fmtNum(combatPower)}</span> <span class="c-lbl">ĐH</span></span>
-        </div>
-        <button type="button" class="jx-inv-close-btn" data-act="close_inv" aria-label="Đóng Bối Bao">✕</button>
-      </header>
-
-      <div class="jx-inv-main">
         <!-- LEFT HALF (~48%): PAPER-DOLL HERO STAGE -->
         <section class="jx-paperdoll-panel" style="position:relative">
           <div class="jx-paperdoll-grid">
@@ -661,29 +646,22 @@ export function renderVisualInventory(G) {
             </div>
           </div>
         </section>
-
-        <!-- FAR-RIGHT VERTICAL TAB RAIL (~7%) -->
-        <nav class="jx-vrail" aria-label="Điều hướng nhân vật">
-          <button type="button" class="jx-vtab ${_mode === 'bag' ? 'active' : ''}" data-vrail="bag"><span class="vt-ico">🎒</span><span>Bối Bao</span></button>
-          <button type="button" class="jx-vtab ${_mode === 'warehouse' ? 'active' : ''}" data-vrail="warehouse"><span class="vt-ico">📦</span><span>Kho</span></button>
-          <button type="button" class="jx-vtab" data-vrail="profile"><span class="vt-ico">👤</span><span>Nhân Vật</span></button>
-          <button type="button" class="jx-vtab" data-vrail="martialArts"><span class="vt-ico">🥋</span><span>Võ Học</span></button>
-          <button type="button" class="jx-vtab" data-vrail="settings"><span class="vt-ico">⚙️</span><span>Cài Đặt</span></button>
-        </nav>
-
-        ${renderFloatingPopover(G)}
-      </div>
-    </div>
   `;
 
-  openPage(G, {
+  openPersonalHubPage(G, {
     id: _mode === 'warehouse' ? 'warehouse' : 'bag',
-    pageClass: 'jx-inv-page',
+    activeTab: _mode === 'warehouse' ? 'warehouse' : 'bag',
+    contentClass: 'jx-inv-split',
     icon: _mode === 'warehouse' ? '📦' : '🎒',
     title: _mode === 'warehouse' ? 'Kho Đồ · Nhân Vật' : 'Bối Bao · Nhân Vật',
     mobileTitle: _mode === 'warehouse' ? 'Kho Đồ' : 'Bối Bao',
-    theme: 'parchment',
     bodyHtml,
+    overlayHtml: renderFloatingPopover(G),
+    onHubTab: (target) => {
+      if (target === 'bag') { _mode = 'bag'; _mobPage = 0; _selected = null; _confirmSalvage = false; renderVisualInventory(G); return true; }
+      if (target === 'warehouse') { _mode = 'warehouse'; _whSubMode = 'warehouse'; _mobPage = 0; _selected = null; _confirmSalvage = false; renderVisualInventory(G); return true; }
+      return false;
+    },
     reopen: () => renderVisualInventory(G),
     onEsc: () => {
       if (_selected) { _selected = null; renderVisualInventory(G); return true; }
@@ -692,10 +670,9 @@ export function renderVisualInventory(G) {
       return false;
     },
     onMount: (pageEl) => {
-      pageEl.classList.add('jx-inv-page');
       pageEl.onclick = (ev) => {
         const el = ev.target.closest('button, [data-act="close_pop"]');
-        if (!el) return;
+        if (!el || el.dataset.hubTab || el.dataset.hubClose) return;
         audio.playUI();
 
         if (el.dataset.vrail) {

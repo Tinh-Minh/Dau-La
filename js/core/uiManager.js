@@ -389,6 +389,7 @@ export function handleCharacterNavTab(G, tabId) {
   else if (tabId === 'profile') G.openProfile?.();
   else if (tabId === 'martialArts') G.openMartialArts?.();
   else if (tabId === 'mounts') G.openMounts?.();
+  else if (tabId === 'breakthrough') G.openBreakthrough?.();
   else if (tabId === 'worldMap') G.openWorldMap?.();
   else if (tabId === 'settings') G.openSettings?.();
 }

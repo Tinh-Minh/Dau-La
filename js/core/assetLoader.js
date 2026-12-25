@@ -15,6 +15,8 @@ const SPRITE_KEYS = [
   'walk_hero_thanh_van', 'walk_hero_linh_dao', 'walk_hero_xich_diem', 'walk_hero_phuong_vu',
   'walk_beast_green_wolf', 'walk_beast_spirit_deer',
   'walk_outfit_male', 'walk_outfit_female',
+  'walk_outfit_male_tier1', 'walk_outfit_male_tier2', 'walk_outfit_male_tier3', 'walk_outfit_male_tier4', 'walk_outfit_male_tier5', 'walk_outfit_male_tier6',
+  'walk_outfit_female_tier1', 'walk_outfit_female_tier2', 'walk_outfit_female_tier3', 'walk_outfit_female_tier4', 'walk_outfit_female_tier5', 'walk_outfit_female_tier6',
   'khinh_cong_male', 'khinh_cong_female',
   // 14 Ground Clutter, Lakeside Props, Diverse Trees & Mountains (v5)
   'prop_grass_tuft', 'prop_bush_green', 'prop_flowers', 'prop_rock_cluster',
@@ -187,10 +189,33 @@ export const WALK_SHEET_MAP = {
   hero_linh_dao: 'walk_hero_linh_dao',
   hero_xich_diem: 'walk_hero_xich_diem',
   hero_phuong_vu: 'walk_hero_phuong_vu',
+  hero_huyen_anh: 'walk_outfit_male_tier4',
+  hero_u_lan: 'walk_outfit_female_tier4',
+  hero_co_phong: 'walk_outfit_male_tier3',
+  hero_bang_tuyet: 'walk_outfit_female_tier2',
   outfit_male_tier0: 'walk_outfit_male',
+  outfit_male_tier1: 'walk_outfit_male_tier1',
+  outfit_male_tier2: 'walk_outfit_male_tier2',
+  outfit_male_tier3: 'walk_outfit_male_tier3',
+  outfit_male_tier4: 'walk_outfit_male_tier4',
+  outfit_male_tier5: 'walk_outfit_male_tier5',
+  outfit_male_tier6: 'walk_outfit_male_tier6',
   outfit_female_tier0: 'walk_outfit_female',
-  hero_lnt_male: 'walk_outfit_male',
-  hero_lnt_female: 'walk_outfit_female',
+  outfit_female_tier1: 'walk_outfit_female_tier1',
+  outfit_female_tier2: 'walk_outfit_female_tier2',
+  outfit_female_tier3: 'walk_outfit_female_tier3',
+  outfit_female_tier4: 'walk_outfit_female_tier4',
+  outfit_female_tier5: 'walk_outfit_female_tier5',
+  outfit_female_tier6: 'walk_outfit_female_tier6',
+  hero_lnt_male: 'walk_outfit_male_tier1',
+  hero_lnt_female: 'walk_outfit_female_tier1',
+  hero_htc_male: 'walk_outfit_male_tier4',
+  hero_htc_female: 'walk_outfit_female_tier4',
+  hero_hph_male: 'walk_outfit_male_tier5',
+  hero_hph_female: 'walk_outfit_female_tier5',
+  hero_lamnganthao: 'walk_outfit_male_tier1',
+  hero_haothienchuy: 'walk_outfit_male_tier4',
+  hero_hoaphuonghoang: 'walk_outfit_female_tier5',
   beast_green_wolf: 'walk_beast_green_wolf',
   beast_spirit_deer: 'walk_beast_spirit_deer',
 };
@@ -557,37 +582,14 @@ class AssetLoader {
     if (hitFlash) ctx.filter = 'brightness(2.1)';
 
     if (walkImg && !khinhCong && !meditating && walkImg.naturalWidth >= 4 && walkImg.naturalHeight > 0) {
-      // Pixel-exact 4-frame walk-cycle strip (Frame 0: Left Stride, 1: Passing, 2: Right Stride, 3: Passing)
+      // Pixel-exact 4-frame whole-body walk-cycle strip (Frame 0: Left Stride, 1: Passing/Stand, 2: Right Stride, 3: Passing)
       const rate = 7.6 * Math.max(0.65, Math.min(1.65, speedScale));
       const frame = moving ? (Math.floor(now * rate + phase) % 4) : 1;
       const fw = Math.floor(walkImg.naturalWidth / 4);
       const fh = walkImg.naturalHeight;
       ctx.drawImage(walkImg, frame * fw, 0, fw, fh, -w / 2, -h, w, h);
-    } else if (staticImg && moving && !khinhCong && !meditating && staticImg.naturalWidth > 8 && staticImg.naturalHeight > 8) {
-      // Single-frame sprite upgrade (higher-tier outfits / NPCs / disciples):
-      // Steady torso (top 74%) + articulated alternating left/right stepping feet (bottom 26%) — NO paper-doll rock!
-      const sw = staticImg.naturalWidth;
-      const sh = staticImg.naturalHeight;
-      const splitRatio = 0.74;
-      const sTopH = Math.floor(sh * splitRatio);
-      const sBotH = sh - sTopH;
-      const dTopH = h * splitRatio;
-      const dBotH = h - dTopH;
-      const halfSw = Math.floor(sw / 2);
-      const halfDw = w / 2;
-      const wt = now * (8.8 * Math.max(0.65, Math.min(1.6, speedScale))) + phase;
-      const leftStrideX = Math.sin(wt) * 3.4;
-      const leftLiftY = Math.max(0, -Math.cos(wt)) * 2.2;
-      const rightStrideX = Math.sin(wt + Math.PI) * 3.4;
-      const rightLiftY = Math.max(0, -Math.cos(wt + Math.PI)) * 2.2;
-
-      // Left leg half
-      ctx.drawImage(staticImg, 0, sTopH, halfSw, sBotH, -w / 2 + leftStrideX, -dBotH - leftLiftY, halfDw, dBotH);
-      // Right leg half
-      ctx.drawImage(staticImg, halfSw, sTopH, sw - halfSw, sBotH, rightStrideX, -dBotH - rightLiftY, w - halfDw, dBotH);
-      // Steady torso + head (slight natural horizontal shift of 0.6px, zero wobble!)
-      ctx.drawImage(staticImg, 0, 0, sw, sTopH + 2, -w / 2, -h, w, dTopH + 1);
     } else if (staticImg) {
+      // Intact whole original sprite — ZERO leg-slicing / shearing hacks!
       ctx.drawImage(staticImg, -w / 2, -h, w, h);
     } else if (walkImg) {
       const fw = Math.floor(walkImg.naturalWidth / 4);

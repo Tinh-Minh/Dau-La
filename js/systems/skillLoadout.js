@@ -19,6 +19,7 @@ import { evaluateManualRisk, applyRootBoneInjury, hasRootBoneInjury, abolishSkil
 import { FACTIONS, FACTION_BY_ID, getFactionByIndex } from '../config/factions.js';
 import { audio } from '../core/audio.js';
 import { openPage, getCharacterNavTabs, handleCharacterNavTab, isMobilePopupViewport } from '../core/uiManager.js';
+import { openPersonalHubPage } from '../core/personalHubShell.js';
 
 export const MAX_LEARNED_SKILLS = 15;
 export const MAX_EQUIPPED_SLOTS = 7; // Slots 0..5 (1..6) + Slot 6 (7/Q Tuyệt Kỹ)
@@ -866,22 +867,15 @@ export function openMartialArtsModal(G) {
     }
     }
 
-    openPage(G, {
+    openPersonalHubPage(G, {
       id: 'martialArts',
+      activeTab: 'martialArts',
       icon: '🥋',
       title: 'Võ Học Bản Môn & Công Pháp Giang Hồ',
       mobileTitle: 'Võ Học',
-      subtitle: `Đã học ${P.learnedSkills.length}/${MAX_LEARNED_SKILLS} kỹ năng · Phái: ${curFac.n} · Vũ khí: ${eqWLabel}`,
-      theme: 'ink',
-      tabs: getCharacterNavTabs(P),
-      activeTab: 'martialArts',
-      onTab: (tabId) => {
-        if (tabId === 'martialArts') return;
-        handleCharacterNavTab(G, tabId);
-      },
       bodyHtml,
       footerLeftHtml: `<span class="ui-hk-hint"><b>1–6</b> Kỹ năng chính · <b>7 / Q</b> Tuyệt Kỹ · <b>K</b> Võ Học · Công Pháp Giang Hồ cần cầm đúng Vũ Khí</span>`,
-      footerRightHtml: `<button type="button" class="ui-btn ui-btn-sec" data-page-close="1">Đóng (ESC)</button>`,
+      footerRightHtml: `<button type="button" class="ui-btn ui-btn-sec ui-btn-xs" data-page-close="1">Đóng (ESC)</button>`,
       reopen: () => openMartialArtsModal(G),
       onMount: (pageEl) => {
         pageEl.querySelectorAll('[data-mamode]').forEach((b) => {

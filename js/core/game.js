@@ -63,7 +63,7 @@ import { SECT_W, SECT_H, getSectColliders, openSectModal, updateSectSystem } fro
 import { openFamilyModal } from '../systems/familySystem.js';
 import { spawnSpiritRingDrop } from '../entities/spiritRing.js';
 import { absorbGuard, mitigate, regenGuard, playerAttack, castSkill, playerDash } from '../systems/combat.js';
-import { attemptBreakthrough, updateRingAbsorption } from '../systems/cultivation.js';
+import { attemptBreakthrough, updateRingAbsorption, openBreakthroughHub } from '../systems/cultivation.js';
 import { createTribulationState, updateTribulation } from '../systems/tribulation.js';
 import { createWorldClockState, updateWorldClock } from '../systems/worldClock.js';
 import { updateEconomy } from '../systems/economyEngine.js';
@@ -252,6 +252,7 @@ initUIManager(G);
 G.openBag = (tab = 'bag') => openBag(G, tab);
 G.openProfile = () => openProfile(G);
 G.openMounts = () => openMountsUI(G);
+G.openBreakthrough = () => openBreakthroughHub(G);
 G.openMartialArts = () => openMartialArtsModal(G);
 G.openWorldMap = (tab = null) => openWorldMapModal(G, tab);
 G.openDungeons100 = (filter = 'open') => openDungeon100Lobby(G, filter);
@@ -1430,6 +1431,10 @@ function handleAction(k, extraAim = null) {
 G.input = bindInput(cv, () => ({ VW, VH }), {
   onAction: handleAction,
   getControlMode: () => G.controlMode,
+  onJoystickMove: () => {
+    clearClickToMoveTarget(G);
+    G.pendingNpcInteract = null;
+  },
   onAimUpdate: (st) => { rawAimInput = st || { active: false }; },
   onCancelSkill: () => { G.say('Đã hủy tung chiêu.', 1.5); },
   onZoomDelta: (factor) => {
