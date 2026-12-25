@@ -84,6 +84,17 @@ import { checkWorldMapWaypointArrival } from '../render/worldMapCamera.js';
 import { initUIManager, openLegacyModal, closeAllPages, syncMobileViewportClass } from './uiManager.js';
 import { openSettingsUI } from '../systems/settingsUI.js';
 import { toggleKhinhCong, updateKhinhCong, canCrossDeepSea, isKhinhCongFlying, enforceDeepSeaShorelineBlock } from '../systems/khinhCong.js';
+import {
+  createLocomotionState,
+  stepLocomotion8Dir,
+  isPointInShallowWater,
+  SHALLOW_WATER_SPEED_MULT,
+  emitFootDust,
+  emitShallowWaterRipple,
+  setClickToMoveTarget,
+  clearClickToMoveTarget,
+  updateLocomotionParticles,
+} from '../systems/locomotion8Dir.js';
 import { updateBiomeWeather } from '../systems/biomeWeather.js';
 import { updateOpenWorldSects, enforceOpenWorldSectBarrier, tryInteractOpenWorldSect, hydratePlayerSectFromSave, getAllOpenWorldSects } from '../systems/openWorldSect.js';
 import { interceptProjectileBySectBarriers } from '../systems/sectLivingAI.js';
@@ -1498,6 +1509,12 @@ G.input = bindInput(cv, () => ({ VW, VH }), {
         return true;
       }
       G.pendingNpcInteract = null;
+      // Click-to-Move on empty open world / safe terrain (PC & Mobile tap-to-walk)
+      const hitEnemy = (G.E || []).some((e) => !e.dead && Math.hypot(e.x - wx, e.y - wy) < (e.r || 18) + 22);
+      if (!hitEnemy && !G.fishing && !G.D) {
+        setClickToMoveTarget(G, wx, wy);
+        return true;
+      }
     }
     return false;
   },
@@ -1598,7 +1615,11 @@ function update(dt) {
   if (P.animTimer > 0) P.animTimer = Math.max(0, P.animTimer - dt);
   if (G.shake > 0) G.shake = Math.max(0, G.shake - dt);
 
+  if (!P.locomotion) P.locomotion = createLocomotionState(P.dir8 || 0);
   const mv = input.getMoveVec();
+  if (mv.mag > 0.1) {
+    clearClickToMoveTarget(G);
+  }
   if (G.pendingNpcInteract) {
     if (mv.mag > 0.1) {
       G.pendingNpcInteract = null;
@@ -1614,7 +1635,22 @@ function update(dt) {
         mv.mag = 1;
       }
     }
+  } else if (mv.mag <= 0.1 && P.locomotion.clickTarget) {
+    const ct = P.locomotion.clickTarget;
+    const cdx = ct.x - P.x;
+    const cdy = ct.y - P.y;
+    const cDist = Math.hypot(cdx, cdy);
+    if (cDist <= 14 || P.med || P.absorbing) {
+      clearClickToMoveTarget(G);
+    } else {
+      mv.dx = cdx / cDist;
+      mv.dy = cdy / cDist;
+      mv.mag = 1;
+    }
   }
+  const onOverworldNow = !dg && !inCel && !inHs && !inSc;
+  P.inShallowWater = !flyingNow && isPointInShallowWater(P.x, P.y, onOverworldNow);
+  const shallowMult = P.inShallowWater ? SHALLOW_WATER_SPEED_MULT : 1.0;
   const isShocked = (P.shockTimer || 0) > 0;
   if (isShocked) {
     P.vx = 0;
@@ -1646,7 +1682,7 @@ function update(dt) {
     const envSpdMult = (!dg && !inCel && !inHs && !inSc && G.envState && Number.isFinite(G.envState.moveSpeedMult))
       ? G.envState.moveSpeedMult
       : 1.0;
-    const moveSpd = playerMoveSpeed(P) * envSpdMult;
+    const moveSpd = playerMoveSpeed(P) * envSpdMult * shallowMult;
     P.vx = mv.dx * moveSpd;
     P.vy = mv.dy * moveSpd;
     P.x += P.vx * dt;
@@ -1671,28 +1707,49 @@ function update(dt) {
       enforceOpenWorldSectBarrier(G, prevPX, prevPY);
     }
 
+    // Check shallow water again after collision clamp & emit pooled ripples / dust
+    P.inShallowWater = !flyingNow && isPointInShallowWater(P.x, P.y, onOverworldNow);
+    const movedDist = Math.hypot(P.x - prevPX, P.y - prevPY);
+    if (P.locomotion.clickTarget && movedDist < 0.25 && dt > 0.005) {
+      clearClickToMoveTarget(G);
+    }
+
     if (P.animTimer <= 0) P.animState = 'walk';
     if (!flyingNow) {
-    G.stepDustTimer -= dt;
-    if (G.stepDustTimer <= 0) {
-      G.stepDustTimer = 0.22;
-      G.FX.push({
-        k: 'dust',
-        x: P.x - mv.dx * 8 + (Math.random() - 0.5) * 8,
-        y: P.y + 18 + (Math.random() - 0.5) * 4,
-        vx: -mv.dx * 18 + (Math.random() - 0.5) * 14,
-        vy: -10 + (Math.random() - 0.5) * 8,
-        r: 3.5,
-        c: (P.eq && P.eq.pants && P.eq.pants.auraColor) ? P.eq.pants.auraColor : 'rgba(220, 212, 182, 0.65)',
-        life: 0.36,
-        m: 0.36,
-      });
-    }
+      G.stepDustTimer -= dt;
+      if (G.stepDustTimer <= 0) {
+        G.stepDustTimer = P.inShallowWater ? 0.16 : (P.mounted ? 0.14 : 0.20);
+        if (P.inShallowWater) {
+          emitShallowWaterRipple(P.x, P.y, !!P.mounted);
+        } else {
+          const dustTint = (P.eq && P.eq.pants && P.eq.pants.auraColor) ? P.eq.pants.auraColor : 'rgba(220, 212, 182, 0.65)';
+          emitFootDust(P.x, P.y, mv.dx, mv.dy, !!P.mounted, dustTint);
+        }
+      }
     }
   } else {
+    P.vx = 0;
+    P.vy = 0;
     P.st = Math.min(100, P.st + 24 * dt);
     if (P.animTimer <= 0) P.animState = P.med || P.absorbing ? 'meditate' : 'idle';
   }
+
+  // Advance 8-Direction State Machine, Velocity-Synced Animation & Pooled Foot/Water Effects
+  const locoActualSpeed = isShocked ? 0 : (P.dt > 0 ? Math.hypot(P.dv?.x || 0, P.dv?.y || 0) : Math.hypot(P.vx || 0, P.vy || 0));
+  const locoDx = P.dt > 0 ? (P.dv?.x || 0) : (mv.mag > 0.05 ? mv.dx : 0);
+  const locoDy = P.dt > 0 ? (P.dv?.y || 0) : (mv.mag > 0.05 ? mv.dy : 0);
+  const locoRes = stepLocomotion8Dir(P.locomotion, {
+    dx: locoDx,
+    dy: locoDy,
+    actualSpeed: locoActualSpeed,
+    dt,
+    isAttacking: (P.animTimer || 0) > 0 || (P.atkAnim || 0) > 0,
+    isMounted: !!P.mounted,
+    isMeditating: !!(P.med || P.absorbing),
+  });
+  if (locoRes) P.dir8 = locoRes.dir8;
+  P.locomotion.inShallowWater = !!P.inShallowWater;
+  updateLocomotionParticles(dt);
 
   if (P.mounted) {
     const activeMount = getActiveMount(P);
@@ -2041,8 +2098,10 @@ function update(dt) {
   const maxCX = Math.max(mapW / 2, mapW - halfW);
   const minCY = Math.min(mapH / 2, halfH);
   const maxCY = Math.max(mapH / 2, mapH - halfH);
-  const targetCX = Math.max(minCX, Math.min(maxCX, P.x));
-  const targetCY = Math.max(minCY, Math.min(maxCY, P.y));
+  const laX = P.locomotion?.lookAheadX || 0;
+  const laY = P.locomotion?.lookAheadY || 0;
+  const targetCX = Math.max(minCX, Math.min(maxCX, P.x + laX));
+  const targetCY = Math.max(minCY, Math.min(maxCY, P.y + laY));
   G.cam.cx += (targetCX - G.cam.cx) * Math.min(1, dt * 8);
   G.cam.cy += (targetCY - G.cam.cy) * Math.min(1, dt * 8);
   G.cam.x = G.cam.cx - halfW;

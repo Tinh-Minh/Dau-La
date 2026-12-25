@@ -5,6 +5,7 @@
 // - Walking and Ground Mounts (canFly !== true) are strictly blocked at the shallow surf shoreline.
 
 import { isPointInDeepSea, isPointInWater, isPointInAnyWater, findNearestSafeShore } from '../config/worldData.js';
+import { isPointInUnwadeableDeepSea } from './locomotion8Dir.js';
 import { isFlyingMounted, getActiveMount } from './mounts.js';
 import { audio } from '../core/audio.js';
 import { grantTeleportGrace } from '../services/antiCheat.js';
@@ -201,16 +202,16 @@ export function enforceDeepSeaShorelineBlock(G, prevX, prevY) {
   if (G.dungeon || G.inCelestialRealm || G.inHomestead || G.inSect) return false;
   if (canCrossDeepSea(P)) return false;
 
-  if (!isPointInDeepSea(P.x, P.y, 0)) return false;
+  if (!isPointInUnwadeableDeepSea(P.x, P.y)) return false;
 
   // Smooth coastline slide: try keeping X-only or Y-only movement along curved beach
-  const tryXOnly = !isPointInDeepSea(P.x, prevY, 0);
-  const tryYOnly = !isPointInDeepSea(prevX, P.y, 0);
+  const tryXOnly = !isPointInUnwadeableDeepSea(P.x, prevY);
+  const tryYOnly = !isPointInUnwadeableDeepSea(prevX, P.y);
   if (tryXOnly && !tryYOnly) {
     P.y = prevY;
   } else if (tryYOnly && !tryXOnly) {
     P.x = prevX;
-  } else if (!isPointInDeepSea(prevX, prevY, 0)) {
+  } else if (!isPointInUnwadeableDeepSea(prevX, prevY)) {
     P.x = prevX;
     P.y = prevY;
   } else {

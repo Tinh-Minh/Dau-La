@@ -177,6 +177,9 @@ const SPRITE_KEYS = [
   'landmark_bangioc_cliff', 'landmark_halong_karst_1', 'landmark_halong_karst_2',
   'landmark_trangan_arch', 'landmark_fansipan_ridge', 'landmark_huangshan_peak',
   'landmark_zhangjiajie_pillars', 'landmark_guilin_bank', 'landmark_jiuzhaigou_terrace',
+  // JX 2.5D Realistic 8-Direction Hero Sprites & Full-Body Paper-Doll Portraits (v2.5.0 — 10 PNGs)
+  'hero_showcase_kiem', 'hero_showcase_nho', 'hero_showcase_dao', 'hero_showcase_thuong', 'hero_showcase_phap',
+  'hero_8dir_kiem', 'hero_8dir_nho', 'hero_8dir_dao', 'hero_8dir_thuong', 'hero_8dir_phap',
 ];
 
 export const WALK_SHEET_MAP = {
@@ -255,7 +258,7 @@ export function getClassWeaponSprite(soulId) {
 }
 
 const CORE_PREFIXES = [
-  'hero_lnt_', 'hero_htc_', 'hero_hph_', 'wpn_',
+  'hero_lnt_', 'hero_htc_', 'hero_hph_', 'hero_8dir_', 'hero_showcase_', 'wpn_',
   'guard_', 'wander_', 'evil_',
   'bldg_', 'ico_', 'skicon_',
   'bridge_', 'array_', 'vein_',
@@ -325,6 +328,8 @@ const CORE_EXACT = new Set([
   'landmark_bangioc_cliff', 'landmark_halong_karst_1', 'landmark_halong_karst_2',
   'landmark_trangan_arch', 'landmark_fansipan_ridge', 'landmark_huangshan_peak',
   'landmark_zhangjiajie_pillars', 'landmark_guilin_bank', 'landmark_jiuzhaigou_terrace',
+  'hero_showcase_kiem', 'hero_showcase_nho', 'hero_showcase_dao', 'hero_showcase_thuong', 'hero_showcase_phap',
+  'hero_8dir_kiem', 'hero_8dir_nho', 'hero_8dir_dao', 'hero_8dir_thuong', 'hero_8dir_phap',
   'beast_green_wolf', 'beast_spirit_deer', 'beast_silver_wolf_king',
   'boss_como',
 ]);

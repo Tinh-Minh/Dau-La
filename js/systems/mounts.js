@@ -3,6 +3,7 @@ import { isPointInWater, isPointInAnyWater } from '../config/worldData.js';
 import { pointInRect } from '../core/collision.js';
 import { audio } from '../core/audio.js';
 import { createMountAnimState, stepMountAnim, drawAnimatedMount } from './mountAnimator.js';
+import { emitMountSummonAura } from './locomotion8Dir.js';
 import { openPage, closeAllPages, getCharacterNavTabs, handleCharacterNavTab, isMobilePopupViewport } from '../core/uiManager.js';
 
 export const MOUNTS = [
@@ -242,6 +243,7 @@ export function toggleMount(G, forceDismount = false) {
       return;
     }
     P.mounted = false;
+    emitMountSummonAura(G, P.x, P.y, false);
     if (!forceDismount) {
       G.say(`Đã xuống thú cưỡi ${cur ? cur.name : ''}.`, 1.8);
       audio.playUI();
@@ -266,6 +268,7 @@ export function toggleMount(G, forceDismount = false) {
   P.med = false;
   P.absorbing = null;
   audio.playSkill();
+  emitMountSummonAura(G, P.x, P.y, true);
   G.FX.push({ k: 'r', x: P.x, y: P.y, r: 64, c: m.trailColor, life: 0.45, m: 0.45 });
   G.say(`Triệu hồi ${m.name} (+${Math.round(m.speedBonus * 100)}% tốc độ${m.type === 'flying' ? ' · Bay vượt sông hồ' : ''})!`, 2.8);
   G.scheduleDebouncedSave?.('mount_toggle', 1500);
