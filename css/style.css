@@ -350,7 +350,8 @@ html.is-mobile #netStabilizePill {
   padding: 20px 14px 28px;
   text-align: center;
   background: rgba(16, 13, 30, 0.88);
-  backdrop-filter: blur(8px);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   overflow-y: auto;
   z-index: 20;
 }
@@ -403,7 +404,7 @@ html.is-mobile #netStabilizePill {
   transition: transform 0.08s ease, filter 0.12s ease;
 }
 
-#ov button:hover:not(:disabled) { filter: brightness(1.08); }
+#ov button:hover:not(:disabled) { opacity: 1; }
 #ov button:active:not(:disabled) { transform: scale(0.98); }
 #ov button:disabled { opacity: 0.45; cursor: not-allowed; }
 #ov button small {
@@ -1502,11 +1503,7 @@ body.mode-pc #c { cursor: crosshair; }
   margin-top: 2px;
 }
 .xx-preview-stage.equip-flash {
-  animation: equipFlash 0.55s ease-out;
-}
-@keyframes equipFlash {
-  0% { box-shadow: inset 0 0 0 3px #ffd54a, 0 0 28px rgba(255, 213, 74, 0.85); }
-  100% { box-shadow: none; }
+  animation: none;
 }
 .xx-preview-stage .xx-stronger-btn {
   position: relative;

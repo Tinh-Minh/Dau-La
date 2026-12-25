@@ -695,7 +695,6 @@ export function renderVisualInventory(G) {
           const target = el.dataset.vrail;
           if (target === 'bag') { _mode = 'bag'; _mobPage = 0; _selected = null; _confirmSalvage = false; renderVisualInventory(G); return; }
           if (target === 'warehouse') { _mode = 'warehouse'; _whSubMode = 'warehouse'; _mobPage = 0; _selected = null; _confirmSalvage = false; renderVisualInventory(G); return; }
-          closeAllPages(G);
           if (target === 'profile') G.openProfile?.();
           else if (target === 'martialArts') G.openMartialArts?.();
           else if (target === 'settings') G.openSettings?.();
@@ -745,8 +744,8 @@ export function renderVisualInventory(G) {
         if (act === 'close_pop') { _selected = null; renderVisualInventory(G); return; }
         if (act === 'toggle_qs') { _showQuickStats = !_showQuickStats; _selected = null; renderVisualInventory(G); return; }
         if (act === 'close_qs') { _showQuickStats = false; renderVisualInventory(G); return; }
-        if (act === 'open_forge') { closeAllPages(G); G.openForge?.(); return; }
-        if (act === 'open_alchemy') { closeAllPages(G); G.openAlchemy?.(); return; }
+        if (act === 'open_forge') { G.openForge?.(); return; }
+        if (act === 'open_alchemy') { G.openAlchemy?.(); return; }
 
         if (act === 'ask_salvage') {
           _confirmSalvage = !_confirmSalvage;

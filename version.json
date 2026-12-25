@@ -1,18 +1,17 @@
 {
-  "version": "2.9.1",
-  "build": "202612252005",
+  "version": "2.9.2",
+  "build": "202612252025",
   "channel": "stable",
   "shellVersion": 2,
-  "shellCache": "dtdl-shell-v37",
+  "shellCache": "dtdl-shell-v38",
   "runtimeCache": "dtdl-runtime-v19",
   "minShellVersion": 2,
-  "notes": "Bản vá hiệu năng v2.9.1 (Triệt Tiêu 100% Lỗi Giật Lag & Xả Dồn Hiệu Ứng Khi Quay Lại Tab Treo Nền): (1) Khóa trần dt <= 0.05s và bỏ qua hoàn toàn bước chạy bù khi rawDt > 0.5s (diệt Spiral of Death); (2) Cổng isTabHidden() chặn mọi nguồn sinh hiệu ứng thuần thị giác (G.FX, hạt, chữ sát thương, skill_vfx_broadcast, emote, gợn nước, bóng thoại 300 NPC Sơn Môn, lóe sét/ảo ảnh) khi tab đang ẩn; (3) Ghi đè trực tiếp tọa độ mới nhất (Latest-State Overwrite) cho remotePlayers & companions khi ẩn tab + Snap tức thì khi quay lại bằng onTabResumeCleanSync() (xả sạch FX tồn đọng, reset phím kẹt & đồng bộ pha hoạt ảnh tuần hoàn theo modulo giờ thực); (4) Trần cứng Ring-Buffer kể cả khi đang mở tab (particles <= 250, floatingTexts <= 60, skillVfx <= 40, projectiles <= 80, waterRipples <= 40, auraSparks <= 50, speechBubbles <= 20), giữ nguyên 100% Web Worker Heartbeat, khóa 1 thiết bị SESSION_REPLACED, tự lưu Cloud và Chat.",
+  "notes": "Bản nâng cấp trải nghiệm v2.9.2 (Triệt Tiêu 100% Nháy Chớp Trên Toàn Bộ Popup & Chuyển Tab PC/Mobile): (1) Xóa bỏ hoàn toàn mọi CSS animation/transition gây chớp opacity 0->1 (@keyframes uiPageIn, jxEquipFlash, equipFlash, filter: brightness, backdrop-filter blur) và bổ sung -webkit-tap-highlight-color: transparent trên toàn bộ nút/tab/ô đồ popup; (2) Tái kiến trúc uiManager.js sang Khung Vỏ Cố Định (Persistent .ui-page Shell) + Hoán Đổi DOM Nguyên Tử (replaceChildrenAtomic) — giữ nguyên lớp nền tối backdrop, thanh tiêu đề, icon tiền tệ và thanh Tab khi chuyển tab/chuyển popup (cấm đóng-trước-mở-sau); (3) Giữ tĩnh 100% khung PersonalHubShell (thanh đỉnh, dải tiền tệ, cột 7 Tab Dọc bên phải và ảnh chân dung toàn thân đã decode giữa Bối Bao <-> Nhân Vật), đảm bảo chuyển qua lại mọi cửa sổ và tab đứng hình êm ru 0 nháy trên PC lẫn Mobile APK/Web.",
   "changelog": [
-    "Triệt Tiêu Lỗi Dồn Hoạt Ảnh & Giật Lag Khi Quay Lại Tab Ẩn (js/core/tabLifecycleManager.js, js/core/game.js, js/render/vfx.js, js/services/realtimeMultiplayer.js): Khóa trần dt <= 0.05s + bỏ qua catch-up khi rawDt > 0.5s; bọc màng bảo vệ isTabHidden() cho toàn bộ mảng G.FX, G.B, gói skill_vfx_broadcast/emote/hit_spark/ripple, bụi chân/gợn nước (locomotion8Dir.js), thời tiết (biomeWeather.js), bóng thoại 300 NPC Sơn Môn (sectLivingAI.js) và hào quang (cultivationAuraSystem.js)",
-    "Latest-State Overwrite & Dọn Sạch Tức Thì Khi Quay Lại Tab (onTabResumeCleanSync): Cập nhật thẳng tọa độ (x, y) mới nhất cho người chơi khác & đệ tử/thú cưng khi tab ẩn (không xếp hàng đợi nội suy đuổi theo quá khứ), dọn sạch 0 FX tồn đọng + snap camera + xóa phím kẹt trong < 5ms khi quay lại tab, đồng thời giữ nguyên 100% Web Worker Heartbeat, SESSION_REPLACED, SmartSave Cloud, Chat và sát thương thật",
-    "Trần Cứng Ring-Buffer Chống Phình Bộ Nhớ 60 FPS (VFX_HARD_CAPS): particles <= 250, floatingTexts <= 60, skillVfx <= 40, projectiles <= 80, waterRipples <= 40, auraSparks <= 50, speechBubbles <= 20"
+    "Gỡ Sạch 100% CSS Animation, Transition & Tap Flash Trên Toàn Bộ Popup (css/ui-pages.css, css/inventory-visual.css, css/style.css): Xóa bỏ @keyframes uiPageIn, jxEquipFlash, equipFlash, jxArrayPulse, bỏ transition opacity/transform/filter trên khung vỏ modal/tab/nút bấm, tắt backdrop-filter blur trên lớp nền tối (thay bằng lớp scrim tĩnh tránh chớp đen 1 frame trên Android WebView), cố định màu nền tĩnh dưới gradient và bật -webkit-tap-highlight-color: transparent cho toàn bộ nút/tab/ô vật phẩm",
+    "Khung Vỏ Cố Định & Hoán Đổi DOM Nguyên Tử 0 Nháy (js/core/uiManager.js, js/core/personalHubShell.js, js/systems/inventoryUI.js, js/systems/shopBag.js, js/systems/chatUI.js): Giữ nguyên cùng 1 DOM node .ui-page, .ui-nav-tabs, PersonalHubShell (.jx-hub-root / .jx-hub-header / .jx-hub-vrail) và ảnh nhân vật .jx-hero-portrait đã decode khi đổi tab hoặc nhảy popup; hoán đổi nội dung trong 1 nhịp đồng bộ bằng replaceChildrenAtomic(); gỡ toàn bộ lời gọi closeAllPages() trước khi mở popup kế tiếp"
   ],
-  "updatedAt": "2026-12-25T20:05:00+07:00",
+  "updatedAt": "2026-12-25T20:25:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",

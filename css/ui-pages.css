@@ -54,7 +54,7 @@
 
 /* 1. STRICT Z-INDEX HIERARCHY & AUTO-HIDE HUD */
 #c { z-index: 1; }
-#ui { z-index: 15; transition: opacity 0.16s ease; }
+#ui { z-index: 15; transition: none !important; }
 
 body.ui-page-open #ui,
 body.ui-page-open #companionCmdBar,
@@ -109,11 +109,15 @@ body.ui-page-open #gameUpdateBanner {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: radial-gradient(ellipse at center, rgba(12, 16, 30, 0.84) 0%, rgba(5, 7, 15, 0.94) 100%);
-  backdrop-filter: blur(8px);
+  background: rgba(18, 12, 6, 0.72);
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   padding: 16px;
   box-sizing: border-box;
   font-family: Tahoma, "Segoe UI", Arial, sans-serif;
+  animation: none !important;
+  transition: none !important;
+  -webkit-tap-highlight-color: transparent;
 }
 .ui-page-backdrop[hidden] { display: none !important; }
 
@@ -135,11 +139,9 @@ body.ui-page-open #gameUpdateBanner {
   overflow: hidden;
   position: relative;
   box-shadow: 0 24px 70px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 214, 128, 0.28);
-  animation: uiPageIn 0.16s ease-out;
-}
-@keyframes uiPageIn {
-  from { opacity: 0; transform: translateY(6px) scale(0.99); }
-  to   { opacity: 1; transform: translateY(0) scale(1); }
+  opacity: 1 !important;
+  animation: none !important;
+  transition: none !important;
 }
 
 /* Theme: Ink & Antique Gold */
@@ -1149,8 +1151,9 @@ body.ui-page-open #gameUpdateBanner {
    Matches unified cream-gold palette (`:root` variables) · Sharp 2px-4px framing
    ========================================================================== */
 .ui-page-backdrop {
-  background: rgba(29, 20, 9, 0.56) !important;
-  backdrop-filter: blur(4px) !important;
+  background: rgba(20, 13, 6, 0.62) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   font-family: Tahoma, "Segoe UI", Arial, sans-serif !important;
 }
 
@@ -2102,4 +2105,93 @@ body .ui-page.ui-page-compact-trade .ui-body {
     padding: 4px 8px !important;
     min-height: 32px !important;
   }
+}
+
+/* ==========================================================================
+   ZERO-FLASH GLOBAL POPUP & TAB STABILITY OVERRIDE (v2.9.2)
+   Guarantees instant opacity:1 rendering, ZERO open/close/tab-switch blink,
+   ZERO Android WebView tap-highlight flash, ZERO backdrop blur black-frame.
+   ========================================================================== */
+.ui-page-backdrop,
+.ui-page,
+.ui-page .ui-header,
+.ui-page .ui-body,
+.ui-page .ui-footer,
+.ui-page .ui-nav-tabs,
+.ui-page .ui-nav-tab,
+.ui-page .ui-panel,
+.ui-page .ui-subtab,
+.ui-page .ui-btn,
+.ui-page .ui-close-btn,
+.ui-page .ui-back-btn,
+.ui-page .ui-card,
+.ui-page .ui-slot-btn,
+.ui-page .jx-hub-root,
+.ui-page .jx-hub-header,
+.ui-page .jx-hub-main,
+.ui-page .jx-hub-content,
+.ui-page .jx-hub-vrail,
+.ui-page .jx-vtab,
+.ui-page .jx-cat-tab,
+.ui-page .jx-slot,
+.ui-page .jx-equip-slot,
+.ui-page .jx-hero-img,
+.ui-page .jx-btn,
+.ui-page .jx-inv-close-btn,
+#ov,
+#ov .modal,
+#ov .card,
+#ov button,
+#ov .tab-btn,
+#worldChat,
+#worldChat button {
+  animation: none !important;
+  transition: none !important;
+  -webkit-tap-highlight-color: transparent !important;
+}
+
+.ui-page,
+.ui-page .ui-body,
+.ui-page .jx-hub-root,
+.ui-page .jx-hub-content,
+#ov,
+#ov .modal {
+  opacity: 1 !important;
+}
+.ui-page {
+  background-color: #FFFBE2 !important;
+}
+.ui-page > .ui-header {
+  background-color: #F4E1A2 !important;
+}
+
+.ui-page button:hover,
+.ui-page button:active,
+.ui-page button:focus,
+.ui-page [role="tab"]:hover,
+.ui-page [role="tab"]:active,
+.ui-page [role="tab"]:focus,
+#ov button:hover,
+#ov button:active,
+#ov button:focus {
+  filter: none !important;
+  outline: none !important;
+}
+
+.ui-page button,
+.ui-page [role="tab"],
+.ui-page a,
+.ui-page [data-slot],
+.ui-page [data-uid],
+.ui-page [data-idx],
+#ov button {
+  -webkit-tap-highlight-color: transparent !important;
+  touch-action: manipulation;
+}
+
+.ui-res-pill img {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+  flex-shrink: 0;
 }

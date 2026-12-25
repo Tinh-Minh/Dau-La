@@ -1,8 +1,8 @@
 // ============================================================================
-// UNIFIED PERSONAL HUB SHELL (`PersonalHubShell` — v2.6.0)
+// UNIFIED PERSONAL HUB SHELL (`PersonalHubShell` — v2.9.2 Zero-Flash Persistent)
 //
-// Single shared visual frame, Header Bar, Live Currencies, and Far-Right
-// 7-Tab Vertical Rail across ALL 7 Personal Character Popups:
+// Single persistent DOM frame, Header Bar, Live Currencies, and Far-Right
+// 7-Tab Vertical Rail shared across ALL 7 Personal Character Popups:
 //   1. bag          (Bối Bao)
 //   2. warehouse    (Kho)
 //   3. profile      (Nhân Vật)
@@ -10,13 +10,20 @@
 //   5. mounts       (Thú Cưỡi)
 //   6. breakthrough (Đột Phá)
 //   7. settings     (Cài Đặt)
+//
+// ZERO-FLASH GUARANTEE:
+//   - Switching between ANY of the 7 tabs reuses the EXACT SAME `.ui-page`,
+//     `.jx-hub-root`, `.jx-hub-header`, `.jx-inv-currencies`, `.jx-hub-vrail`,
+//     and already-decoded `.jx-hero-portrait` <img> DOM nodes!
+//   - Only `.jx-hub-content` & `.jx-hub-overlay-slot` are swapped atomically
+//     in 1 synchronous tick via `replaceChildrenAtomic()`.
 // ============================================================================
 
 import { realmLabel, xpNeed, MAX_LV } from '../config/constants.js';
 import { computeDaoHanh } from '../entities/player.js';
 import { normalizeVisibilityPrefs } from '../render/cultivationAuraSystem.js';
 import { audio } from './audio.js';
-import { openPage, closeAllPages, isMobilePopupViewport } from './uiManager.js';
+import { openPage, closeAllPages, isMobilePopupViewport, replaceChildrenAtomic } from './uiManager.js';
 
 export const PERSONAL_HUB_TABS = [
   { id: 'bag',          icon: '🎒', label: 'Bối Bao' },
@@ -56,9 +63,37 @@ export function navigatePersonalHubTab(G, tabId, onBeforeLeave = null) {
   else if (tabId === 'settings') G.openSettings?.();
 }
 
+function bindPersistentHubDelegation(hubRoot) {
+  if (!hubRoot || hubRoot._hubDelegationBound) return;
+  hubRoot._hubDelegationBound = true;
+  hubRoot.addEventListener('click', (ev) => {
+    const ctx = hubRoot._hubCtx;
+    if (!ctx || !ctx.G) return;
+    const closeBtn = ev.target.closest('[data-hub-close]');
+    if (closeBtn) {
+      ev.stopPropagation();
+      audio.playUI();
+      closeAllPages(ctx.G);
+      return;
+    }
+    const railBtn = ev.target.closest('[data-hub-tab]');
+    if (railBtn) {
+      ev.stopPropagation();
+      audio.playUI();
+      const target = railBtn.dataset.hubTab;
+      if (typeof ctx.onHubTab === 'function') {
+        const handled = ctx.onHubTab(target);
+        if (handled === true) return;
+      }
+      if (target === ctx.activeTab) return;
+      navigatePersonalHubTab(ctx.G, target, ctx.onClose);
+    }
+  }, true);
+}
+
 /**
- * Open ANY of the 7 personal popups inside ONE cohesive `PersonalHubShell`
- * matching the visual Bối Bao design system 100% on PC (1280x720) & Mobile (16:9).
+ * Open ANY of the 7 personal popups inside ONE persistent `PersonalHubShell`
+ * with ZERO close-then-open flicker, ZERO header/rail rebuild, and decoded hero portrait reuse.
  */
 export function openPersonalHubPage(G, cfg = {}) {
   const P = G?.P;
@@ -70,34 +105,118 @@ export function openPersonalHubPage(G, cfg = {}) {
   const statPts = Number(P.statPts || 0);
   const canBreak = (P.lv || 1) < MAX_LV && (P.xp || 0) >= xpNeed(P.lv || 1);
 
-  const railHtml = PERSONAL_HUB_TABS.map((t) => {
-    const isAct = t.id === activeTab;
-    let badge = '';
-    if (t.id === 'profile' && statPts > 0) badge = `<span class="jx-vtab-dot">+${statPts}</span>`;
-    else if (t.id === 'breakthrough' && canBreak) badge = `<span class="jx-vtab-dot pulse">!</span>`;
-    return `<button type="button" class="jx-vtab ${isAct ? 'active' : ''}" data-hub-tab="${t.id}" aria-selected="${isAct ? 'true' : 'false'}"><span class="vt-ico">${t.icon}</span><span class="vt-lbl">${t.label}</span>${badge}</button>`;
-  }).join('');
-
   const vis = normalizeVisibilityPrefs(P.visibilityPrefs);
   const realmParts = [];
   if (vis.showRealm) realmParts.push(realmLabel(P.lv || 1));
   if (vis.showLevel) realmParts.push(`Lv.${P.lv || 1}`);
-  const realmPillHtml = realmParts.length > 0
-    ? `<span class="jx-inv-realm-pill">${esc(realmParts.join(' · '))}</span>`
-    : `<span class="jx-inv-realm-pill">Ẩn Tu Vi</span>`;
-
+  const realmText = realmParts.length > 0 ? realmParts.join(' · ') : 'Ẩn Tu Vi';
+  const titleText = `${cfg.icon ? `${cfg.icon} ` : ''}${isMob && cfg.mobileTitle ? cfg.mobileTitle : (cfg.title || 'Cá Nhân')}`;
   const contentClass = cfg.contentClass ? ` ${cfg.contentClass}` : '';
+
+  const backdrop = typeof document !== 'undefined' ? document.getElementById('uiPageBackdrop') : null;
+  const existingHub = backdrop && !backdrop.hidden ? backdrop.querySelector('[data-personal-hub="1"]') : null;
+
+  if (existingHub) {
+    // FAST PERSISTENT PATH: Keep .ui-page, .jx-hub-root, .jx-hub-header, .jx-inv-currencies & .jx-hub-vrail intact!
+    existingHub.dataset.hubActive = activeTab;
+    const titleEl = existingHub.querySelector('.jx-inv-title');
+    if (titleEl && titleEl.textContent !== titleText) titleEl.textContent = titleText;
+    const realmEl = existingHub.querySelector('.jx-inv-realm-pill');
+    if (realmEl && realmEl.textContent !== realmText) realmEl.textContent = realmText;
+
+    const goldEl = existingHub.querySelector('[data-ui-gold]');
+    if (goldEl) goldEl.textContent = fmtNum(P.gold || 0);
+    const crysEl = existingHub.querySelector('[data-hub-crystal]');
+    if (crysEl) crysEl.textContent = fmtNum(P.spiritCrystal || 0);
+    const contribEl = existingHub.querySelector('[data-hub-contrib]');
+    if (contribEl) contribEl.textContent = fmtNum(P.sectContrib || P.sect?.contrib || 0);
+    const cpEl = existingHub.querySelector('[data-hub-cp]');
+    if (cpEl) cpEl.textContent = fmtNum(combatPower);
+
+    // Update active state & badges in-place on the persistent 7-tab rail
+    existingHub.querySelectorAll('.jx-hub-vrail [data-hub-tab]').forEach((btn) => {
+      const tid = btn.dataset.hubTab;
+      const isAct = tid === activeTab;
+      btn.classList.toggle('active', isAct);
+      btn.setAttribute('aria-selected', isAct ? 'true' : 'false');
+      let dot = btn.querySelector('.jx-vtab-dot');
+      if (tid === 'profile' && statPts > 0) {
+        if (!dot) { dot = document.createElement('span'); dot.className = 'jx-vtab-dot'; btn.appendChild(dot); }
+        dot.textContent = `+${statPts}`;
+      } else if (tid === 'breakthrough' && canBreak) {
+        if (!dot) { dot = document.createElement('span'); dot.className = 'jx-vtab-dot'; btn.appendChild(dot); }
+        dot.textContent = '!';
+      } else if (dot) {
+        dot.remove();
+      }
+    });
+
+    // Preserve already-decoded full-body hero portrait node across Bối Bao <-> Nhân Vật!
+    const contentEl = existingHub.querySelector('.jx-hub-content');
+    const prevPortrait = contentEl ? contentEl.querySelector('img.jx-hero-portrait') : null;
+    const prevPortraitSrc = prevPortrait ? prevPortrait.getAttribute('src') : null;
+
+    if (contentEl) {
+      contentEl.className = `jx-hub-content${contentClass}`;
+      replaceChildrenAtomic(contentEl, cfg.bodyHtml || '');
+      contentEl.scrollTop = 0;
+      if (prevPortrait && prevPortraitSrc) {
+        const nextPortrait = contentEl.querySelector('img.jx-hero-portrait');
+        if (nextPortrait && nextPortrait.getAttribute('src') === prevPortraitSrc) {
+          prevPortrait.className = nextPortrait.className;
+          prevPortrait.alt = nextPortrait.alt;
+          nextPortrait.replaceWith(prevPortrait);
+        }
+      }
+    }
+
+    const overlaySlot = existingHub.querySelector('.jx-hub-overlay-slot');
+    if (overlaySlot) {
+      replaceChildrenAtomic(overlaySlot, cfg.overlayHtml || '');
+    }
+
+    existingHub._hubCtx = { G, activeTab, onHubTab: cfg.onHubTab, onClose: cfg.onClose };
+    bindPersistentHubDelegation(existingHub);
+
+    return openPage(G, {
+      id: cfg.id || activeTab,
+      pageClass: `jx-hub-page jx-inv-page ${cfg.pageClass || ''}`.trim(),
+      icon: cfg.icon || '🎒',
+      title: cfg.title || 'Cá Nhân',
+      mobileTitle: cfg.mobileTitle || cfg.title || 'Cá Nhân',
+      theme: 'parchment',
+      preserveCustomBody: true,
+      footerLeftHtml: cfg.footerLeftHtml || '<span class="ui-hk-hint"><b>I</b> Bối Bao · <b>C</b> Nhân Vật · <b>K</b> Võ Học · <b>R</b> Thú Cưỡi · <b>B</b> Đột Phá · <b>ESC</b> Đóng</span>',
+      footerRightHtml: cfg.footerRightHtml || '<button type="button" class="ui-btn ui-btn-sec ui-btn-xs" data-page-close="1">Đóng (ESC)</button>',
+      reopen: cfg.reopen,
+      onClose: cfg.onClose,
+      onEsc: cfg.onEsc,
+      onMount: (pageEl, helpers) => {
+        if (typeof cfg.onMount === 'function') cfg.onMount(pageEl, helpers);
+      },
+    });
+  }
+
+  // FIRST MOUNT PATH: Build full PersonalHubShell once inside persistent `.ui-page`
+  const railHtml = PERSONAL_HUB_TABS.map((t) => {
+    const isAct = t.id === activeTab;
+    let badge = '';
+    if (t.id === 'profile' && statPts > 0) badge = `<span class="jx-vtab-dot">+${statPts}</span>`;
+    else if (t.id === 'breakthrough' && canBreak) badge = `<span class="jx-vtab-dot">!</span>`;
+    return `<button type="button" class="jx-vtab ${isAct ? 'active' : ''}" data-hub-tab="${t.id}" aria-selected="${isAct ? 'true' : 'false'}"><span class="vt-ico">${t.icon}</span><span class="vt-lbl">${t.label}</span>${badge}</button>`;
+  }).join('');
+
   const wrappedBodyHtml = `
     <div class="jx-hub-root jx-inv-root" data-personal-hub="1" data-hub-active="${esc(activeTab)}">
       <header class="jx-inv-header jx-hub-header">
         <div class="jx-inv-title-wrap">
-          <span class="jx-inv-title">${cfg.icon ? `${cfg.icon} ` : ''}${esc(isMob && cfg.mobileTitle ? cfg.mobileTitle : (cfg.title || 'Cá Nhân'))}</span>
-          ${realmPillHtml}
+          <span class="jx-inv-title">${esc(titleText)}</span>
+          <span class="jx-inv-realm-pill">${esc(realmText)}</span>
         </div>
         <div class="jx-inv-currencies">
           <span class="jx-curr-pill" title="Linh Thạch">🪙 <span data-ui-gold="1">${fmtNum(P.gold || 0)}</span> <span class="c-lbl">LT</span></span>
-          <span class="jx-curr-pill" title="Tiên Ngọc">💎 <span>${fmtNum(P.spiritCrystal || 0)}</span> <span class="c-lbl">Ngọc</span></span>
-          <span class="jx-curr-pill hide-mob" title="Cống Hiến Tông Môn">🏮 <span>${fmtNum(P.sectContrib || P.sect?.contrib || 0)}</span> <span class="c-lbl">C.Hiến</span></span>
+          <span class="jx-curr-pill" title="Tiên Ngọc">💎 <span data-hub-crystal="1">${fmtNum(P.spiritCrystal || 0)}</span> <span class="c-lbl">Ngọc</span></span>
+          <span class="jx-curr-pill hide-mob" title="Cống Hiến Tông Môn">🏮 <span data-hub-contrib="1">${fmtNum(P.sectContrib || P.sect?.contrib || 0)}</span> <span class="c-lbl">C.Hiến</span></span>
           <span class="jx-curr-pill" title="Đạo Hạnh / Lực Chiến">⚡ <span data-hub-cp="1">${fmtNum(combatPower)}</span> <span class="c-lbl">ĐH</span></span>
         </div>
         <button type="button" class="jx-inv-close-btn" data-hub-close="1" aria-label="Đóng">✕</button>
@@ -110,7 +229,7 @@ export function openPersonalHubPage(G, cfg = {}) {
         <nav class="jx-vrail jx-hub-vrail" aria-label="Danh mục cá nhân">
           ${railHtml}
         </nav>
-        ${cfg.overlayHtml || ''}
+        <div class="jx-hub-overlay-slot" style="display:contents">${cfg.overlayHtml || ''}</div>
       </div>
     </div>
   `;
@@ -129,33 +248,14 @@ export function openPersonalHubPage(G, cfg = {}) {
     onClose: cfg.onClose,
     onEsc: cfg.onEsc,
     onMount: (pageEl, helpers) => {
-      // Capture-phase delegation for unified Header Close & 7-Tab Right Vertical Rail
-      pageEl.addEventListener('click', (ev) => {
-        const closeBtn = ev.target.closest('[data-hub-close]');
-        if (closeBtn) {
-          ev.stopPropagation();
-          audio.playUI();
-          closeAllPages(G);
-          return;
-        }
-        const railBtn = ev.target.closest('[data-hub-tab]');
-        if (railBtn) {
-          ev.stopPropagation();
-          audio.playUI();
-          const target = railBtn.dataset.hubTab;
-          if (typeof cfg.onHubTab === 'function') {
-            const handled = cfg.onHubTab(target);
-            if (handled === true) return;
-          }
-          if (target === activeTab) return;
-          navigatePersonalHubTab(G, target, cfg.onClose);
-        }
-      }, true);
-
+      const hubRoot = pageEl.querySelector('[data-personal-hub="1"]');
+      if (hubRoot) {
+        hubRoot._hubCtx = { G, activeTab, onHubTab: cfg.onHubTab, onClose: cfg.onClose };
+        bindPersistentHubDelegation(hubRoot);
+      }
       if (typeof cfg.onMount === 'function') {
         cfg.onMount(pageEl, helpers);
       }
     },
   });
 }
-
