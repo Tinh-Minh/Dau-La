@@ -1598,10 +1598,12 @@ export function syncSkillButtons(G) {
       b.classList.toggle('sk-weapon-locked', wLocked);
       const label = empty ? '·' : wLocked ? '🔒' : cdVal > 0 ? `${Math.ceil(cdVal)}` : (i === 6 ? 'Q' : `${i + 1}`);
       const shortName = empty ? 'Trống' : wLocked ? `${wChk.requiredLabel}` : sk.n.split(' ').slice(0, 2).join(' ');
-      if (b.dataset.lbl !== label || b.dataset.skname !== shortName) {
+      const iconKey = (sk && sk.icon) ? sk.icon : '';
+      if (b.dataset.lbl !== label || b.dataset.skname !== shortName || b.dataset.skico !== iconKey) {
         b.dataset.lbl = label;
         b.dataset.skname = shortName;
-        const iconHtml = sk && sk.icon ? `<img class="sk-mini-ico" src="assets/sprites/${sk.icon}.png" alt="">` : '';
+        b.dataset.skico = iconKey;
+        const iconHtml = iconKey ? `<img class="sk-mini-ico" src="assets/sprites/${iconKey}.png" alt="">` : '';
         b.innerHTML = `${iconHtml}<span class="sk-cd">${label}</span><span class="sk-name">${shortName}</span>`;
       }
       b.style.opacity = op;
@@ -1615,10 +1617,26 @@ export function syncSkillButtons(G) {
       pcb.classList.toggle('sk-weapon-locked', wLocked);
       const lbl = pcb.querySelector('b');
       const shortNm = empty ? 'Trống' : wLocked ? `🔒${wChk.requiredLabel}` : cdVal > 0 ? `${Math.ceil(cdVal)}s` : sk.n.split(' ').slice(0, 2).join(' ');
+      const pcIconKey = (sk && sk.icon) ? sk.icon : '';
+      if (pcb.dataset.skico !== pcIconKey) {
+        pcb.dataset.skico = pcIconKey;
+        let imgEl = pcb.querySelector('img.pc-sk-ico');
+        if (pcIconKey) {
+          if (!imgEl) {
+            imgEl = document.createElement('img');
+            imgEl.className = 'pc-sk-ico';
+            imgEl.alt = '';
+            pcb.insertBefore(imgEl, pcb.firstChild);
+          }
+          imgEl.src = `assets/sprites/${pcIconKey}.png`;
+        } else if (imgEl) {
+          imgEl.remove();
+        }
+      }
       if (lbl && lbl.textContent !== shortNm) lbl.textContent = shortNm;
       pcb.style.opacity = op;
       pcb.title = sk
-        ? (wLocked ? `🔒 ${wChk.reason}` : `${sk.n} — ${sk.rangeLabel || ''} (${sk.c || 0} MP)`)
+        ? (wLocked ? `🔒 ${wChk.reason}` : `${sk.n} — ${sk.rangeLabel || ''} (${sk.c || 0} MP · CD ${sk.cd || 4}s)`)
         : 'Ô trống — Bấm K (Võ Học) để gắn chiêu';
     }
   }

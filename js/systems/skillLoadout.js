@@ -609,9 +609,12 @@ export function openMartialArtsModal(G) {
             const f = FACTION_BY_ID[p.factionId];
             const isSel = selDef && selDef.id === p.id;
             return `<div class="ui-ma-skill-row ${isSel ? 'selected' : ''}" data-sel-skill="${p.id}">
-              <div style="min-width:0;flex:1;font-size:12px">
-                <b style="color:#146630">✦ ${p.n}</b> <small style="color:#4D391F">(${f ? f.n : 'Công Pháp Giang Hồ'})</small>
-                <div style="font-size:11px;color:#4D391F;margin-top:2px">${p.desc || ''}</div>
+              <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;font-size:12px">
+                <img src="assets/sprites/${p.icon || 'skicon_passive'}.png" style="width:28px;height:28px;border-radius:4px;flex-shrink:0">
+                <div style="min-width:0;flex:1">
+                  <b style="color:#146630">✦ ${p.n}</b> <small style="color:#4D391F">(${f ? f.n : 'Công Pháp Giang Hồ'})</small>
+                  <div style="font-size:11px;color:#4D391F;margin-top:2px">${p.desc || ''}</div>
+                </div>
               </div>
               <button type="button" class="ui-btn ui-btn-xs ui-btn-danger ma-forget" data-id="${p.id}">Quên</button>
             </div>`;

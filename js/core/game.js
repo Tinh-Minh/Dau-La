@@ -63,7 +63,7 @@ import { tickCompanionAlchemyJobs } from '../systems/companionAlchemy.js';
 import { SECT_W, SECT_H, getSectColliders, openSectModal, updateSectSystem } from '../systems/sectSystem.js';
 import { openFamilyModal } from '../systems/familySystem.js';
 import { spawnSpiritRingDrop } from '../entities/spiritRing.js';
-import { absorbGuard, mitigate, regenGuard, playerAttack, castSkill, playerDash } from '../systems/combat.js';
+import { absorbGuard, mitigate, regenGuard, playerAttack, castSkill, playerDash, updateCombatEffects } from '../systems/combat.js';
 import { attemptBreakthrough, updateRingAbsorption, openBreakthroughHub } from '../systems/cultivation.js';
 import { createTribulationState, updateTribulation } from '../systems/tribulation.js';
 import { createWorldClockState, updateWorldClock } from '../systems/worldClock.js';
@@ -506,19 +506,36 @@ G.hurtEnemy = (e, rawDmg, fromComp = false, isCrit = false) => {
   return d;
 };
 
-G.hurtPlayer = (rawDmg, atkLv, ignoreTrib = false) => {
+G.hurtPlayer = (rawDmg, atkLv, ignoreTrib = false, attacker = null) => {
   const { P } = G;
   if (!P) return;
   if (P.inv > 0 && !ignoreTrib) return;
+  const st = getDetailedStats(P);
   if (!ignoreTrib) {
-    const st = getDetailedStats(P);
     if (Math.random() * 100 < st.dodge) {
       G.FX.push({ k: 't', x: P.x, y: P.y - 24, txt: 'Né tránh!', c: '#80deea', life: 0.7, m: 0.7 });
       return;
     }
   }
   const mit = mitigate(rawDmg, atkLv || P.lv || 1, P);
-  let d = absorbGuard(P, mit);
+  let remDmg = mit;
+  if (P.reflectTimer > 0 && P.reflectPct > 0 && attacker && !attacker.dead && remDmg > 0) {
+    const refDmg = Math.max(1, Math.round(remDmg * P.reflectPct));
+    G.hurtEnemy(attacker, refDmg, false, false);
+    G.FX.push({ k: 't', x: attacker.x, y: attacker.y - 32, txt: `↩ Phản ${refDmg}`, c: '#ffe082', life: 0.75, m: 0.75 });
+  }
+  if (P.shieldHp > 0 && P.shieldTimer > 0 && remDmg > 0) {
+    const abs = Math.min(P.shieldHp, remDmg);
+    P.shieldHp = Math.max(0, P.shieldHp - abs);
+    remDmg -= abs;
+    if (remDmg <= 0) {
+      if (!ignoreTrib) P.inv = 0.16;
+      audio.playHit();
+      G.FX.push({ k: 't', x: P.x, y: P.y - 24, txt: `🛡 Khiên -${abs}`, c: '#ffe082', life: 0.65, m: 0.65 });
+      return;
+    }
+  }
+  let d = absorbGuard(P, remDmg);
   if (!Number.isFinite(d)) d = 1;
   if (d <= 0) {
     // Fully absorbed by Hộ Thể Linh Khí — show clean shield block text, NEVER "-0"!
@@ -527,6 +544,8 @@ G.hurtPlayer = (rawDmg, atkLv, ignoreTrib = false) => {
     G.FX.push({ k: 't', x: P.x, y: P.y - 22, txt: '🛡 Hộ Thể!', c: '#80deea', life: 0.65, m: 0.65 });
     return;
   }
+  const facRed = Math.max(0, Math.min(0.4, Number(st?.dmgReduction) || 0));
+  if (facRed > 0) d = Math.max(1, Math.round(d * (1 - facRed)));
   if (P.pillBuffs && P.pillBuffs.def && P.pillBuffs.def.pct > 0 && P.pillBuffs.def.t > 0) {
     d = Math.max(1, Math.round(d * (1 - Math.min(0.65, P.pillBuffs.def.pct))));
   }
@@ -654,9 +673,11 @@ function startNewGame(soulIdx, gender, charName, targetSlot = null) {
   G.appearanceIdx = -1;
   G.appearance = null;
   const finalName = sanitizeEntityName((charName || '').trim() || (G.user ? G.user.displayName : 'Tu Sĩ'), 'Tu Sĩ', 36);
-  G.P = createPlayer(finalName);
+  G.P = createPlayer(finalName, G.sp.id);
+  G.P.soulIdx = soulIdx;
+  G.groundZones = []; G.traps = []; G.summons = [];
   ensureSkillLoadout(G.P, G.sp);
-  recalcStats(G.P);
+  recalcStats(G.P, G.sp);
   G.P.hp = G.P.mhp; G.P.mp = G.P.mmp;
   // Starter kit in bag so player can immediately test Shirt/Pants/Weapon paperdoll + requirements!
   G.P.bag.push(makeItem(0, 'armor'));
@@ -727,8 +748,11 @@ function applyLoadedSaveData(data, forcedSlot = null) {
   G.gender = slotData.gender || 'male';
   G.appearanceIdx = slotData.appearanceIdx == null ? -1 : slotData.appearanceIdx;
   G.appearance = G.appearanceIdx >= 0 ? (APPEARANCES[G.appearanceIdx] || null) : null;
-  G.P = createPlayer(sanitizeEntityName(slotData.P.name || (G.user ? G.user.displayName : 'Tu Sĩ'), 'Tu Sĩ', 36));
+  G.P = createPlayer(sanitizeEntityName(slotData.P.name || (G.user ? G.user.displayName : 'Tu Sĩ'), 'Tu Sĩ', 36), G.sp.id);
   Object.assign(G.P, slotData.P);
+  G.P.factionId = G.sp.id;
+  G.P.soulIdx = G.soulIdx;
+  G.groundZones = []; G.traps = []; G.summons = [];
   const rt = (slotData.playerRuntimeState && typeof slotData.playerRuntimeState === 'object') ? slotData.playerRuntimeState : null;
   if (rt) {
     if (rt.companionMode) G.P.companionMode = rt.companionMode;
@@ -766,7 +790,7 @@ function applyLoadedSaveData(data, forcedSlot = null) {
   }
   G.P.visibilityPrefs = normalizeVisibilityPrefs(G.P.visibilityPrefs || slotData.P.visibilityPrefs);
   ensureSkillLoadout(G.P, G.sp);
-  recalcStats(G.P);
+  recalcStats(G.P, G.sp);
   if (rt && Number.isFinite(Number(rt.hp))) G.P.hp = Math.max(1, Math.min(G.P.mhp, Math.round(Number(rt.hp))));
   if (rt && Number.isFinite(Number(rt.mp))) G.P.mp = Math.max(0, Math.min(G.P.mmp, Math.round(Number(rt.mp))));
   G.cam.cx = G.P.x; G.cam.cy = G.P.y;
@@ -1031,6 +1055,19 @@ async function showPostLoginScreen(forceSlotView = false) {
 G.openCharacterSlots = () => showPostLoginScreen(true);
 
 const SKILL_ROLE_LABELS = {
+  single_burst: 'Bộc phát đơn',
+  cone_cleave: 'Quét / Phá giáp',
+  line_pierce: 'Xuyên thấu',
+  ground_zone_dot: 'Vùng sát thương',
+  chain_bounce: 'Liên hoàn nảy bật',
+  shield_reflect: 'Khiên / Phản đòn',
+  heal_cleanse_buff: 'Trị liệu / Hỗ trợ',
+  stack_detonate: 'Tích tầng / Kích nổ',
+  summon_unit: 'Triệu hồi chiến đấu',
+  trap_place: 'Đặt bẫy trận',
+  pull_or_knockback: 'Hút / Đẩy lùi',
+  dash_strike: 'Lướt / Cơ động',
+  blink_backstab: 'Tốc biến ám sát',
   opener: 'Mở giao tranh',
   control: 'Khống chế',
   dash: 'Lướt / Cơ động',
@@ -1041,23 +1078,27 @@ const SKILL_ROLE_LABELS = {
 
 function getFactionRoleTag(s) {
   if (!s) return 'Đấu Tu';
+  if (s.roleTag) return s.roleTag;
   if (s.rng) return 'Tầm xa / Pháp sư';
   if ((s.basicRange || 200) <= 150) return 'Cận chiến / Đột phá';
-  if ((s.d || '').toLowerCase().includes('hồi') || (s.d || '').toLowerCase().includes('độc')) return 'Hỗ trợ / Khống chế';
   return 'Cân bằng / Linh hoạt';
 }
 
 function getFactionStatBars(s) {
-  const sks = s?.sk || [];
-  const avgDmg = sks.reduce((a, x) => a + (x.d || 2), 0) / Math.max(1, sks.length);
-  const hasCC = sks.some((x) => (x.s || 0) > 0) ? 78 : 48;
-  const hasHealOrGuard = sks.some((x) => x.t === 'heal' || x.fullGuard || (x.lifesteal || 0) > 0) ? 84 : 58;
-  const hasDash = sks.some((x) => x.t === 'dash' || (x.dashDist || 0) > 0) ? 82 : 55;
+  const sr = s?.statRatings;
+  if (sr) {
+    return [
+      { label: 'Sát Thương', val: sr.dmg, col: '#B34700' },
+      { label: 'Sinh Tồn', val: sr.surv, col: '#146630' },
+      { label: 'Khống Chế', val: sr.cc, col: '#6A1E9C' },
+      { label: 'Cơ Động', val: sr.mob, col: '#104B8C' },
+    ];
+  }
   return [
-    { label: 'Sát Thương', val: Math.min(98, Math.max(55, Math.round(avgDmg * 28))), col: '#B34700' },
-    { label: 'Sinh Tồn', val: hasHealOrGuard, col: '#146630' },
-    { label: 'Khống Chế', val: hasCC, col: '#6A1E9C' },
-    { label: 'Cơ Động', val: hasDash, col: '#104B8C' },
+    { label: 'Sát Thương', val: 70, col: '#B34700' },
+    { label: 'Sinh Tồn', val: 70, col: '#146630' },
+    { label: 'Khống Chế', val: 65, col: '#6A1E9C' },
+    { label: 'Cơ Động', val: 60, col: '#104B8C' },
   ];
 }
 
@@ -1662,6 +1703,7 @@ function update(dt) {
 
   for (let i = 0; i < 7; i++) P.cd[i] = Math.max(0, (P.cd[i] || 0) - dt);
   P.ca -= dt; P.cdash -= dt; P.inv -= dt; P.buff -= dt;
+  updateCombatEffects(G, dt);
   if (P.mountCombatLock > 0) P.mountCombatLock = Math.max(0, P.mountCombatLock - dt);
   updateBiomeWeather(G, dt);
   updateOpenWorldSects(G, dt);
@@ -1961,7 +2003,7 @@ function update(dt) {
     if (e.t === 'guard') {
       if (G.wanted > 0 && safe && d < 700) {
         if (d > 40) { e.x += (dxP / d) * s * 2 * dt; e.y += (dyP / d) * s * 2 * dt; }
-        if (d < 48 && e.cm <= 0) { G.hurtPlayer(Math.round(12 + e.lv * 0.8), e.lv); e.cm = 0.8; }
+        if (d < 48 && e.cm <= 0) { G.hurtPlayer(Math.round(12 + e.lv * 0.8), e.lv, false, e); e.cm = 0.8; }
       }
     } else if (e.t === 'npc') {
       if (e.hostile && !safe && d < 320) {
@@ -1983,7 +2025,7 @@ function update(dt) {
         if (d > 34) { e.x += (dxP / d) * s * dt; e.y += (dyP / d) * s * dt; }
         if (e.cd <= 0 && d < 260 && d > 60) { e.lt = 0.25; e.lx = (dxP / d) * 380; e.ly = (dyP / d) * 380; e.cd = 3.1; }
       }
-      if (!safe && d < 38 && e.cm <= 0) { G.hurtPlayer(Math.round(7 + e.lv * 0.9), e.lv); e.cm = 0.9; }
+      if (!safe && d < 38 && e.cm <= 0) { G.hurtPlayer(Math.round(7 + e.lv * 0.9), e.lv, false, e); e.cm = 0.9; }
       if (e.hp < e.mhp * (e.duel ? 0.4 : 0.3)) {
         if (e.duel) { e.duel = 0; e.flee = 99; triggerDuelChoice(G, e); }
         else { e.flee = 3; G.say('Hắc Đao Phủ: Hôm nay tạm tha. Chúng ta còn gặp lại.', 4); checkQuestProgress(G, 'hd'); }
@@ -2006,7 +2048,7 @@ function update(dt) {
         }
       } else {
         if (!safe && d < 270 && d > 26) { e.x += (dxP / d) * s * dt; e.y += (dyP / d) * s * dt; }
-        if (!safe && d < e.r + 18 && e.cd <= 0) { G.hurtPlayer(7 + e.lv, e.lv); e.cd = 1.1; }
+        if (!safe && d < e.r + 18 && e.cd <= 0) { G.hurtPlayer(7 + e.lv, e.lv, false, e); e.cd = 1.1; }
       }
     } else if (!dg && !inCel && !e.arenaOpponent && ((e._leashing || (e.retreatTimer || 0) > 0 || Math.hypot((e.homeX ?? e.x) - e.x, (e.homeY ?? e.y) - e.y) > (e.boss ? 680 : 520) || (safe && Math.hypot((e.homeX ?? e.x) - e.x, (e.homeY ?? e.y) - e.y) > 45)))) {
       const hx = (e.homeX ?? e.x) - e.x;
@@ -2038,14 +2080,14 @@ function update(dt) {
         }
         if (e.phase === 3 && (e.novaCd -= dt) <= 0) {
           e.novaCd = 4.2; G.FX.push({ k: 'r', x: e.x, y: e.y, r: 190, c: '#ff1744', life: 0.7, m: 0.7 });
-          if (d < 190) G.hurtPlayer(28, e.lv);
+          if (d < 190) G.hurtPlayer(28, e.lv, false, e);
         }
       } else if (e.cd <= 0) {
         const n = e.boss ? 3 : 1;
         for (let k = 0; k < n; k++) G.shoot(e.x, e.y, Math.atan2(dyP, dxP) + (k - (n - 1) / 2) * 0.25, 270, e.boss ? 11 : 7, 'e', '#e040fb', 7, e.lv);
         e.cd = e.boss ? 1.5 : 1.9;
       }
-      if (d < 55 && e.cm <= 0) { G.hurtPlayer(e.boss ? 16 : 10, e.lv); e.cm = 1.8; }
+      if (d < 55 && e.cm <= 0) { G.hurtPlayer(e.boss ? 16 : 10, e.lv, false, e); e.cm = 1.8; }
     }
 
     if ((e._barrierCd || 0) > 0) e._barrierCd = Math.max(0, e._barrierCd - dt);
@@ -2100,14 +2142,28 @@ function update(dt) {
     }
 
     let hitSomething = false;
-    if (rects.some((r) => r.kind !== 'water' && pointInRect(b.x, b.y, b.r * 0.5, r))) {
+    if (b.visualOnly || b.own === 'p_fx') {
+      // Visual-only piercing beam particle
+    } else if (rects.some((r) => r.kind !== 'water' && pointInRect(b.x, b.y, b.r * 0.5, r))) {
       b.life = 0; hitSomething = true;
     } else if (b.own === 'p') {
       if (!freezeOverworldEntities) {
         for (const e of G.E) {
           if (!e.dead && Math.hypot(e.x - b.x, e.y - b.y) < e.r + b.r) {
-            G.hurtEnemy(e, b.d, false, !!b.isCrit);
+            let finalDmg = b.d;
+            if (b.stackTag && b.stackDetonate && e.skillStacks && e.skillStacks[b.stackTag] > 0) {
+              const cnt = e.skillStacks[b.stackTag];
+              finalDmg = Math.round(finalDmg * (1 + cnt * 0.45));
+              e.skillStacks[b.stackTag] = 0;
+              G.FX.push({ k: 't', x: e.x, y: e.y - 34, txt: `💥 Bạo Ấn ×${cnt}!`, c: '#ffd54a', life: 0.9, m: 0.9 });
+            }
+            G.hurtEnemy(e, finalDmg, false, !!b.isCrit);
             if (b.slow) e.slow = Math.max(e.slow || 0, b.slow);
+            if (b.armorBreakDur) e.armorBreak = Math.max(e.armorBreak || 0, b.armorBreakDur);
+            if (b.stackTag && b.stackApply > 0) {
+              if (!e.skillStacks) e.skillStacks = {};
+              e.skillStacks[b.stackTag] = Math.min(8, (e.skillStacks[b.stackTag] || 0) + b.stackApply);
+            }
             b.life = 0; hitSomething = true; break;
           }
         }
@@ -2117,7 +2173,7 @@ function update(dt) {
     }
 
     if (hitSomething && b.explode) {
-      G.FX.push({ k: 'r', x: b.x, y: b.y, r: b.explode, c: '#ff7043', life: 0.35, m: 0.35 });
+      G.FX.push({ k: 'r', x: b.x, y: b.y, r: b.explode, c: b.c || '#ff7043', life: 0.35, m: 0.35 });
     }
     if (b.life <= 0) G.B.splice(i, 1);
   }
