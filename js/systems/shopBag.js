@@ -19,6 +19,7 @@ import { getPlayerOutfitSprite, getPlayerWeaponSprite } from '../core/assetLoade
 import { audio } from '../core/audio.js';
 import { openPage, closeAllPages, getCharacterNavTabs, handleCharacterNavTab, getCommerceNavTabs, handleCommerceNavTab, showToast, isMobilePopupViewport } from '../core/uiManager.js';
 import { openSectClaimPreview } from './openWorldSect.js';
+import { openVisualInventory } from './inventoryUI.js';
 
 export { MAX_BAG, addItemToBag, canAddItemToBag };
 const PAGE_SIZE = 25;
@@ -78,10 +79,7 @@ export function usePotion(G) {
 
 export function openBag(G, initialTab = 'bag') {
   if (!G.P || G.D) return;
-  bagViewTab = initialTab === 'warehouse' ? 'warehouse' : 'bag';
-  selectedRef = null;
-  subModal = null;
-  renderBag(G);
+  openVisualInventory(G, initialTab);
 }
 
 function matchesBagFilter(it) {

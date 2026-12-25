@@ -1,19 +1,18 @@
 {
-  "version": "2.4.0",
-  "build": "202612251410",
+  "version": "2.5.0",
+  "build": "202612251500",
   "channel": "stable",
   "shellVersion": 2,
-  "shellCache": "dtdl-shell-v30",
-  "runtimeCache": "dtdl-runtime-v14",
+  "shellCache": "dtdl-shell-v31",
+  "runtimeCache": "dtdl-runtime-v15",
   "minShellVersion": 2,
-  "notes": "Bản cập nhật v2.4.0 (Đại Tu Địa Hình Chân Thật — Nền Bê Tông Nâng Tầng Sơn Môn 2.5D, 9 Địa Danh Núi Sông Thực Tế Nano Banana, Thác Nước & Sông Chảy Liên Tục 60 FPS & Đường Đi 4-Pass Liền Mạch): Xây dựng hệ 5 cao độ nền bê tông/đá thật (+56/+64/+72/+88px) cho 4 tầng Sơn Môn có tường chắn đứng, gờ mép, bóng đổ sâu, lan can đá, cầu thang khớp chiều cao & va chạm leo thang theo zElevation; thay toàn bộ núi sông bằng 9 sprite địa danh ngoài đời từ Nano Banana (Thác Bản Giốc, Vịnh Hạ Long, Tràng An, Fansipan, Hoàng Sơn, Trương Gia Giới, Quế Lâm, Cửu Trại Câu); hệ hoạt ảnh thác nước cuộn 2 lớp lệch pha + dòng sông chảy liên tục không ngắt quãng; cắt tỉa 100% đường cụt vô nghĩa & hợp nhất vẽ đường 4-Pass liền mạch tại mọi ngã ba/ngã tư.",
+  "notes": "Bản cập nhật v2.5.0 (Nhân Vật Kiếm Hiệp 2.5D Tỷ Lệ Thật 8 Hướng & Đại Tu Giao Diện Bối Bao / Nhân Vật Trực Quan): Triển khai bộ chân dung toàn thân 1:7 (hero_showcase_*) & sprite-sheet 5 góc -> 8 hướng tỷ lệ thật 1:6.8 (hero_8dir_*), máy trạng thái 8 hướng có độ trễ góc ±7.5° chống rung, bước quay mượt 75ms khi đổi hướng 180°, đồng bộ bước chạy theo vận tốc thật (0 trượt băng), Camera Look-Ahead, Click-to-Move, lội nước nông ven biển/hồ (-10% tốc độ + vòng sóng nước đồng tâm), đồng bộ 8 hướng Multiplayer Realtime; đại tu toàn bộ Bối Bao thành giao diện Paper-Doll 6+6 ô trang bị + sân khấu chân dung Lực Chiến sống + lưới 5 cột trực quan + thẻ Popover so sánh chỉ số xanh/đỏ + nút Luyện Kim bảo vệ Sử Thi/Thần/Khóa + thanh tab dọc 5 mục chuẩn 0-scroll trên cả PC & Mobile ngang.",
   "changelog": [
-    "Sơn Môn 4 Tầng Nền Bê Tông/Đá Nâng Tầng 2.5D (js/systems/openWorldSect.js, js/render/renderer.js, js/render/discipleSpriteRenderer.js, js/systems/sectLivingAI.js): 5 cao độ thực tế (elevation 0 -> 4: +56px/+64px/+72px/+88px), tường chắn bê tông/đá xếp khối có trụ chống & rêu chân tường, gờ mép hắt sáng, bóng đổ sâu xuống tầng dưới, lan can đá liên tục, cầu thang đá khớp khít 100% chiều cao, chặn đi bộ xuyên vách (chỉ lên qua cầu thang hoặc Khinh Công/Thú Bay) & nội suy leo thang zElevation mượt",
-    "9 Địa Danh Núi Sông Có Thật Ngoài Đời Từ Nano Banana (assets/sprites/landmark_*.png, js/core/assetLoader.js, js/world/mountainAndWaterSystem.js): Thác Bản Giốc, Vịnh Hạ Long (2 mẫu), Hang Thủy Động Tràng An, Đỉnh Fansipan, Đỉnh Hoàng Sơn, Trụ Đá Trương Gia Giới, Bờ Sông Quế Lâm & Bể Ngọc Lam Cửu Trại Câu (512x512 RGBA trong suốt 4/4 góc, bố trí đúng địa lý 10 lục địa, 0 vật thể giữa biển sâu)",
-    "Hoạt Ảnh Thác Nước & Dòng Sông Chảy Liên Tục 60 FPS (js/render/waterAnimationSystem.js): texture thác lặp dọc khít mép 100% cuộn 2 lớp lệch pha (1.0x & 1.45x) kèm bọt chân thác, sương mờ & sóng tròn lan; dải dòng chảy & ánh nắng lấp lánh trượt liên tục theo đường cong lòng sông từ thượng nguồn -> hạ nguồn với Viewport Culling",
-    "Dọn Sạch 100% Đường Dư Thừa & Vẽ Gộp Đường 4-Pass Chống Chắp Vá (js/world/roadAndBridgeSystem.js, js/render/renderer.js, js/config/worldData.js): xóa sạch nhánh đường nổi không nối POI, chạy pruneDeadEndRoads() bảo đảm 0 nhánh cụt trên cả 10 lục địa; chuyển sang drawMergedRoadsMultiPassInChunk (Pass 1 viền cỏ -> Pass 2 lề đất -> Pass 3 lõi đường gộp chung -> Pass 4 source-atop hạt sỏi/đá lát đồng nhất) giúp mọi ngã ba/ngã tư hòa làm 1 thể trơn tru"
+    "Bộ Tài Nguyên Nhân Vật Kiếm Hiệp 2.5D Tỷ Lệ Thật (assets/sprites/hero_showcase_*.png, hero_8dir_*.png, js/core/assetLoader.js): 5 chân dung toàn thân 1:7 (Kiếm/Nho/Đao/Thương/Pháp, trong suốt 4/4 góc) + 5 sprite-sheet gameplay 5 góc (S, SE, E, NE, N + đối xứng NW, W, SW) x 16 cột (Idle 4f, Run 6f, Attack 6f, khóa footAnchor)",
+    "Hệ Di Chuyển 8 Hướng Mượt, Camera Look-Ahead, Lội Nước Nông & Đồng Bộ Realtime (js/systems/locomotion8Dir.js, js/render/hero8DirRenderer.js, js/core/game.js, js/systems/khinhCong.js, js/systems/mounts.js, js/render/renderer.js, js/services/realtimeMultiplayer.js): Máy trạng thái 8 hướng với hysteresis ±7.5° & quay trung gian 75ms, animPhase đồng bộ vận tốc thực, Click-to-Move kèm vòng sóng vàng ngọc, hiệu ứng bụi chân & sóng lội nước nông dùng object pool không tạo rác bộ nhớ, vẫn chặn tuyệt đối Biển Sâu khi chưa bật Khinh Công/Thú Bay",
+    "Giao Diện Bối Bao · Nhân Vật Trực Quan Kiểu Võ Lâm (js/systems/inventoryUI.js, css/inventory-visual.css, js/systems/shopBag.js, game.html): Thanh đầu 1 hàng hiển thị Linh Thạch/Tiên Ngọc/Cống Hiến/Đạo Hạnh + nút đóng ✕ lớn; nửa trái Paper-Doll 6+6 ô trang bị khung hào quang phẩm chất + chân dung 1:7 trên trận đồ + LỰC CHIẾN tự cập nhật; nửa phải lọc 4 tab + lưới icon 5 cột (nhãn Thần/Bậc/▲/Dùng/Mở/×SL) + Sắp Xếp + Luyện Kim bảo vệ tuyệt đối đồ Sử Thi/Thần/Đã Khóa/Đã Cường Hóa; thanh tab dọc phải 5 mục (Bối Bao/Kho/Nhân Vật/Võ Học/Cài Đặt); Popover so sánh chỉ số trực tiếp đặt ở nửa đối diện ô vừa bấm, 0-scroll trên Mobile ngang (667x375, 800x360, 844x390)"
   ],
-  "updatedAt": "2026-12-25T14:10:00+07:00",
+  "updatedAt": "2026-12-25T15:00:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",

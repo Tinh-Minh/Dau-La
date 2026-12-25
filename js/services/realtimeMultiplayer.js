@@ -218,6 +218,9 @@ function buildSelfSnapshot(G) {
     x: Math.round(P.x),
     y: Math.round(P.y),
     face: +(P.face || 0).toFixed(2),
+    dir8: Number.isInteger(P.dir8) ? P.dir8 : 0,
+    animState: P.locomotion?.animState || (P.mounted ? 'mounted' : 'idle'),
+    isMounted: !!P.mounted,
     hp: Math.max(0, Math.round(P.hp || 0)),
     mhp: Math.max(1, Math.round(P.mhp || 100)),
     atk: Math.round(playerAtk(P)),
@@ -358,6 +361,9 @@ function handleIncomingBroadcast(G, evt, payload) {
         existing.tx = moveCheck.x;
         existing.ty = moveCheck.y;
         existing.face = Number(payload.face) || 0;
+        existing.dir8 = Number.isInteger(payload.dir8) ? ((payload.dir8 % 8) + 8) % 8 : (existing.dir8 || 0);
+        existing.animState = typeof payload.animState === 'string' ? payload.animState : (payload.mounted ? 'mounted' : 'idle');
+        existing.isMounted = Boolean(payload.isMounted ?? payload.mounted);
         existing.hp = safeHp;
         existing.mhp = safeMhp;
         existing.lv = safeLv;
@@ -391,6 +397,9 @@ function handleIncomingBroadcast(G, evt, payload) {
           y: moveCheck.y,
           tx: moveCheck.x,
           ty: moveCheck.y,
+          dir8: Number.isInteger(payload.dir8) ? ((payload.dir8 % 8) + 8) % 8 : 0,
+          animState: typeof payload.animState === 'string' ? payload.animState : (payload.mounted ? 'mounted' : 'idle'),
+          isMounted: Boolean(payload.isMounted ?? payload.mounted),
           lastSeen: Date.now(),
         });
       }

@@ -52,6 +52,9 @@ import { getWeaponAuraProfile } from '../systems/forging.js';
 import { guardMax } from '../entities/player.js';
 import { drawFX, drawPlayerSpiritRings, drawGroundRing, drawRootedVines } from './vfx.js';
 import { drawHUD, getMobileHudSafeZone } from './hud.js';
+import { renderLocomotionEffects } from '../systems/locomotion8Dir.js';
+import { drawHero8Dir } from './hero8DirRenderer.js';
+import { SOULS } from '../config/souls.js';
 
 const CHUNK_SIZE = 512;
 const TILE_SIZE = 128;
@@ -1695,6 +1698,9 @@ export function renderWorld(ctx, G, VW, VH, now) {
   }
 
   if (!panoramic || dg) {
+    // Pooled dust, shallow-water ripples, mount summon aura & Click-to-Move destination wave ring
+    renderLocomotionEffects(ctx, G, vLeft, vRight, vTop, vBottom, now);
+
     for (const r of G.groundRings) {
       if (r.x < vLeft || r.x > vRight || r.y < vTop || r.y > vBottom) continue;
       drawGroundRing(ctx, r, now);
@@ -1727,18 +1733,35 @@ export function renderWorld(ctx, G, VW, VH, now) {
             ctx.restore();
           }
           drawShadow(ctx, rp.x, feetY, 15, 6);
-          assets.drawAnimatedEntity(ctx, rpSprite, rp.x, feetY, 54, 54, {
-            flipX: shouldFlipSprite(rpSprite, rp._facingX),
-            moving: rMoving,
+          const rpSoul = SOULS[rp.soulIdx || 0] || SOULS[0];
+          const rpPhase = now * (rMoving ? 7.5 : 2.8) + (rp.id || '').length * 0.7;
+          const rpState = rp.animState || (rp.isMounted || rp.mounted ? 'mounted' : (rMoving ? 'run' : 'idle'));
+          const drewRp8 = drawHero8Dir(ctx, {
+            x: rp.x,
+            feetY,
+            soulId: rpSoul?.id || 'lamnganthao',
+            dir8: Number.isInteger(rp.dir8) ? rp.dir8 : 0,
+            animState: rpState,
+            animPhase: rpPhase,
+            mounted: Boolean(rp.isMounted ?? rp.mounted),
+            inShallowWater: false,
+            worldScale: 0.96,
             now,
-            phase: (rp.id || '').length * 0.7,
-            fallbackFn: () => {
-              ctx.fillStyle = isRedPk ? '#ef5350' : '#4fc3f7';
-              ctx.beginPath();
-              ctx.arc(rp.x, rp.y, 14, 0, Math.PI * 2);
-              ctx.fill();
-            },
           });
+          if (!drewRp8) {
+            assets.drawAnimatedEntity(ctx, rpSprite, rp.x, feetY, 54, 54, {
+              flipX: shouldFlipSprite(rpSprite, rp._facingX),
+              moving: rMoving,
+              now,
+              phase: (rp.id || '').length * 0.7,
+              fallbackFn: () => {
+                ctx.fillStyle = isRedPk ? '#ef5350' : '#4fc3f7';
+                ctx.beginPath();
+                ctx.arc(rp.x, rp.y, 14, 0, Math.PI * 2);
+                ctx.fill();
+              },
+            });
+          }
         },
       });
       labels.push({
@@ -1960,20 +1983,40 @@ export function renderWorld(ctx, G, VW, VH, now) {
 
         ctx.save();
         ctx.globalAlpha = P.inv > 0 ? 0.62 : 1;
-        // Single unified Full-Body Outfit sprite (4-frame walk strip / articulated leg stride / Khinh Công aerial flight)
-        assets.drawAnimatedEntity(ctx, pSprite, heroX, heroFeetY, kcActive ? 70 : 64, kcActive ? 70 : 64, {
-          flipX, moving: heroMoving, now, phase: 0,
-          meditating: !!(P.med || P.absorbing),
-          khinhCong: kcActive,
-          speedScale: walkSpeedScale,
-          lungeX, lungeY, extraLift, extraRot: extraRot + riderTilt,
+        // Realistic 1:6.8 8-Direction Wuxia/Xianxia Hero Sheet (5 base angles + 3 mirrored, velocity-synced!)
+        const drewHero8 = !kcActive && drawHero8Dir(ctx, {
+          x: heroX + lungeX * 0.6,
+          feetY: heroFeetY + lungeY * 0.45 - extraLift,
+          soulId: sp.id,
+          dir8: Number.isInteger(P.dir8) ? P.dir8 : 0,
+          animState: P.locomotion?.animState || (activeMount ? 'mounted' : (heroMoving ? 'run' : 'idle')),
+          animPhase: P.locomotion?.animPhase || 0,
+          mounted: !!activeMount,
+          inShallowWater: !!P.inShallowWater,
+          weaponItem: P.eq?.weapon || null,
+          worldScale: activeMount ? 0.94 : 1.02,
           hitFlash: P.inv > 0.18,
-          fallbackFn: () => { ctx.fillStyle = sp.c; ctx.beginPath(); ctx.arc(heroX, heroAnchorY, 14, 0, Math.PI * 2); ctx.fill(); },
+          alpha: P.inv > 0 ? 0.62 : 1,
+          now,
         });
+        if (!drewHero8) {
+          // Fallback / Khinh Công Aerial Flight Sprite
+          assets.drawAnimatedEntity(ctx, pSprite, heroX, heroFeetY, kcActive ? 70 : 64, kcActive ? 70 : 64, {
+            flipX, moving: heroMoving, now, phase: 0,
+            meditating: !!(P.med || P.absorbing),
+            khinhCong: kcActive,
+            speedScale: walkSpeedScale,
+            lungeX, lungeY, extraLift, extraRot: extraRot + riderTilt,
+            hitFlash: P.inv > 0.18,
+            fallbackFn: () => { ctx.fillStyle = sp.c; ctx.beginPath(); ctx.arc(heroX, heroAnchorY, 14, 0, Math.PI * 2); ctx.fill(); },
+          });
+        }
         ctx.restore();
 
-        // Layer 4: Equipped / Class Handheld Weapon
-        drawHeldWeapon(ctx, P, sp, now, desiredFacingX, heroX, heroAnchorY, { moving: heroMoving, lungeX, lungeY, extraLift, extraRot: extraRot + riderTilt });
+        // Layer 4: Equipped / Class Handheld Weapon (only on legacy/Khinh Công fallback; 8-dir hero already renders integrated weapon & directional aura!)
+        if (!drewHero8) {
+          drawHeldWeapon(ctx, P, sp, now, desiredFacingX, heroX, heroAnchorY, { moving: heroMoving, lungeX, lungeY, extraLift, extraRot: extraRot + riderTilt });
+        }
         drawGuardShieldFX(ctx, P, heroX, heroAnchorY, 16, true, now);
 
         if (P.med || P.absorbing) {
