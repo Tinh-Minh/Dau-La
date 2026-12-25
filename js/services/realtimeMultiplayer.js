@@ -10,6 +10,7 @@ import { getRegionAt, inCity } from '../config/worldData.js';
 import { getPlayerOutfitSprite, getPlayerWeaponSprite } from '../core/assetLoader.js';
 import { getEquippedWeaponType } from '../config/items.js';
 import { normalizeVisibilityPrefs } from '../render/cultivationAuraSystem.js';
+import { isTabHidden } from '../core/tabLifecycleManager.js';
 import { openRemotePlayerMenu, openIncomingDuelPrompt, openIncomingPartyPrompt, openIncomingTradePrompt } from '../systems/playerInteractionUI.js';
 import {
   setInteractionRealtimeHooks,
@@ -347,7 +348,7 @@ function applyAppearanceToRemote(target, snap) {
 }
 
 function spawnRemoteSkillVfx(G, payload) {
-  if (!G || !Array.isArray(G.FX) || !payload) return;
+  if (!G || !Array.isArray(G.FX) || !payload || isTabHidden()) return;
   const ox = Number(payload.originX) || 0;
   const oy = Number(payload.originY) || 0;
   const tx = Number(payload.targetX ?? ox) || ox;
@@ -545,7 +546,10 @@ function handleIncomingBroadcast(G, evt, payload) {
       break;
     }
 
+    case 'hit_spark':
+    case 'ripple':
     case 'skill_vfx_broadcast': {
+      if (isTabHidden()) return;
       const rp = G.remotePlayers.get(senderId);
       if (rp && !isSameLayer(G, rp)) return;
       if (rp) {
@@ -554,7 +558,7 @@ function handleIncomingBroadcast(G, evt, payload) {
         rp._comboStep = Number(payload.step) || 0;
         rp.lastSeen = Date.now();
       }
-      if (!G.compactAllyFx) {
+      if (!G.compactAllyFx && evt === 'skill_vfx_broadcast') {
         spawnRemoteSkillVfx(G, payload);
       }
       break;
@@ -577,9 +581,17 @@ function handleIncomingBroadcast(G, evt, payload) {
       const safeHp = Math.max(0, Math.min(safeMhp, Number(payload.hp) || 0));
       const safeName = sanitizePlayerDisplay(payload.name, 28);
       const existing = G.remotePlayers.get(senderId);
+      const tabHiddenNow = isTabHidden();
       if (existing) {
+        // Latest-State Overwrite when tab is hidden: snap x/y directly so ZERO interpolation backlog plays on resume!
         existing.tx = moveCheck.x;
         existing.ty = moveCheck.y;
+        if (tabHiddenNow) {
+          existing.x = moveCheck.x;
+          existing.y = moveCheck.y;
+          existing._atkAnimTimer = 0;
+          existing._waveTimer = 0;
+        }
         existing.face = Number(payload.face) || 0;
         existing.dir8 = Number.isInteger(payload.dir8) ? ((payload.dir8 % 8) + 8) % 8 : (existing.dir8 || 0);
         existing.animState = typeof payload.animState === 'string' ? payload.animState : (payload.mounted ? 'mounted' : 'idle');
@@ -594,12 +606,14 @@ function handleIncomingBroadcast(G, evt, payload) {
           const prevMap = new Map((existing.companions || []).map((c) => [c.id, c]));
           existing.companions = payload.companions.slice(0, 6).map((c) => {
             const old = prevMap.get(c.id);
+            const cx = Number(c.x) || moveCheck.x;
+            const cy = Number(c.y) || moveCheck.y;
             return {
               ...c,
-              x: old ? old.x : Number(c.x) || moveCheck.x,
-              y: old ? old.y : Number(c.y) || moveCheck.y,
-              tx: Number(c.x) || moveCheck.x,
-              ty: Number(c.y) || moveCheck.y,
+              x: (tabHiddenNow || !old) ? cx : old.x,
+              y: (tabHiddenNow || !old) ? cy : old.y,
+              tx: cx,
+              ty: cy,
             };
           });
         }
@@ -667,6 +681,7 @@ function handleIncomingBroadcast(G, evt, payload) {
     }
 
     case 'emote': {
+      if (isTabHidden()) return;
       const rp = G.remotePlayers.get(senderId);
       const mod = moderateChatMessage({ senderId, senderName: payload.fromName, channel: 'world', text: payload.text || '👋', skipRateLimit: true });
       if (mod.ok && rp && G.FX) {
@@ -676,6 +691,7 @@ function handleIncomingBroadcast(G, evt, payload) {
     }
 
     case 'emote_wave': {
+      if (isTabHidden() && String(payload.toId || '').toLowerCase() !== String(selfId).toLowerCase()) return;
       handleIncomingWaveEmote(G, { ...payload, fromId: senderId });
       break;
     }
@@ -699,6 +715,7 @@ function handleIncomingBroadcast(G, evt, payload) {
     case 'pk_duel_req':
     case 'duel_invite': {
       if (String(payload.toId || '').toLowerCase() !== String(selfId).toLowerCase()) return;
+      if (payload.ts && Date.now() - Number(payload.ts) > 15000) return;
       openIncomingDuelPrompt(G, { ...payload, fromId: senderId });
       break;
     }
@@ -811,6 +828,7 @@ function handleIncomingBroadcast(G, evt, payload) {
     case 'party_req':
     case 'party_invite': {
       if (String(payload.toId || '').toLowerCase() !== String(selfId).toLowerCase()) return;
+      if (payload.ts && Date.now() - Number(payload.ts) > 15000) return;
       openIncomingPartyPrompt(G, { ...payload, fromId: senderId });
       break;
     }
@@ -843,6 +861,7 @@ function handleIncomingBroadcast(G, evt, payload) {
     case 'trade_completed':
     case 'trade_cancel': {
       const normalizedEvt = evt === 'trade_req' ? 'trade_invite' : evt;
+      if (normalizedEvt === 'trade_invite' && payload.ts && Date.now() - Number(payload.ts) > 15000) return;
       handleIncomingTradeEvent(G, normalizedEvt, { ...payload, fromId: senderId }, openIncomingTradePrompt);
       break;
     }
@@ -850,6 +869,7 @@ function handleIncomingBroadcast(G, evt, payload) {
     case 'friend_req':
     case 'friend_request': {
       if (String(payload.toId || '').toLowerCase() !== String(selfId).toLowerCase()) return;
+      if (payload.ts && Date.now() - Number(payload.ts) > 60000) return;
       handleIncomingFriendRequest(G, { ...payload, fromId: senderId });
       break;
     }

@@ -18,6 +18,7 @@
 // ============================================================================
 
 import { isPointInDeepSea, isPointInWater, getLandSignedMargin, getRegionAt } from '../config/worldData.js';
+import { isTabHidden, VFX_HARD_CAPS } from '../core/tabLifecycleManager.js';
 
 export const DIR8_NAMES = ['S', 'SE', 'E', 'NE', 'N', 'NW', 'W', 'SW'];
 
@@ -277,7 +278,23 @@ function allocPooledFx() {
   return oldest;
 }
 
+export function clearLocomotionParticles() {
+  for (let i = 0; i < MAX_LOCO_FX; i++) {
+    _fxPool[i].active = false;
+    _fxPool[i].life = 0;
+  }
+}
+
+export function getActiveWaterRippleCount() {
+  let c = 0;
+  for (let i = 0; i < MAX_LOCO_FX; i++) {
+    if (_fxPool[i].active && _fxPool[i].kind === 'shallowWaterRipple') c += 1;
+  }
+  return c;
+}
+
 export function emitFootDust(x, y, dx = 0, dy = 0, isMounted = false, tint = 'rgba(222, 210, 176, 0.62)') {
+  if (isTabHidden()) return;
   const count = isMounted ? 2 : 1;
   for (let i = 0; i < count; i++) {
     const p = allocPooledFx();
@@ -296,6 +313,16 @@ export function emitFootDust(x, y, dx = 0, dy = 0, isMounted = false, tint = 'rg
 }
 
 export function emitShallowWaterRipple(x, y, isMounted = false) {
+  if (isTabHidden()) return null;
+  if (getActiveWaterRippleCount() >= VFX_HARD_CAPS.waterRipples) {
+    let oldestR = null;
+    for (let i = 0; i < MAX_LOCO_FX; i++) {
+      if (_fxPool[i].active && _fxPool[i].kind === 'shallowWaterRipple') {
+        if (!oldestR || _fxPool[i].life < oldestR.life) oldestR = _fxPool[i];
+      }
+    }
+    if (oldestR) oldestR.active = false;
+  }
   const r = allocPooledFx();
   r.active = true;
   r.kind = 'shallowWaterRipple';
@@ -328,6 +355,7 @@ export function emitShallowWaterRipple(x, y, isMounted = false) {
 }
 
 export function emitMountSummonAura(G, x, y, mounted = true) {
+  if (isTabHidden()) return;
   const r = allocPooledFx();
   r.active = true;
   r.kind = 'mountAura';
@@ -356,7 +384,11 @@ export function clearClickToMoveTarget(G) {
 }
 
 export function updateLocomotionParticles(dt) {
-  const safeDt = Math.max(0, Math.min(0.1, Number(dt) || 0.016));
+  if (isTabHidden()) {
+    clearLocomotionParticles();
+    return;
+  }
+  const safeDt = Math.max(0, Math.min(0.05, Number(dt) || 0.016));
   for (let i = 0; i < MAX_LOCO_FX; i++) {
     const p = _fxPool[i];
     if (!p.active) continue;

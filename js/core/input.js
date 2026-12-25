@@ -181,9 +181,16 @@ export function bindInput(cv, getSize, handlers) {
     if (handlers.onAimUpdate) handlers.onAimUpdate({ active: false });
   }
 
-  window.addEventListener('blur', () => { resetMobileAim(); resetJoystick(); });
+  function resetAllInputs() {
+    for (const k of Object.keys(keys)) keys[k] = false;
+    btn.a = 0;
+    resetMobileAim();
+    resetJoystick();
+  }
+
+  window.addEventListener('blur', () => { resetAllInputs(); });
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { resetMobileAim(); resetJoystick(); }
+    if (document.hidden) { resetAllInputs(); }
   });
 
   function isOverCancelZone(clientX, clientY) {
@@ -460,6 +467,7 @@ export function bindInput(cv, getSize, handlers) {
   return {
     keys,
     btn,
+    resetAll: resetAllInputs,
     getJoy: () => joy,
     getJoyAnchor: () => ps,
     getFixedJoyCenter: getFixedJoyCenterCoords,

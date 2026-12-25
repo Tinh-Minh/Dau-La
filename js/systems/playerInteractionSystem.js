@@ -17,6 +17,7 @@
 import { realmLabel } from '../config/constants.js';
 import { inCity } from '../config/worldData.js';
 import { audio } from '../core/audio.js';
+import { isTabHidden } from '../core/tabLifecycleManager.js';
 import { showToast } from '../core/uiManager.js';
 import { escapeHtml, sanitizeEntityName } from '../core/sanitize.js';
 import { normalizeVisibilityPrefs, areAllVisibilityHidden } from '../render/cultivationAuraSystem.js';
@@ -723,7 +724,7 @@ export function handleIncomingWaveEmote(G, payload) {
   const selfId = getActorId(G);
   const sender = G.remotePlayers?.get(payload.fromId);
   const txt = String(payload.text || `👋 ${payload.fromName || 'Tu Sĩ'} vẫy chào!`).slice(0, 80);
-  if (sender) {
+  if (sender && !isTabHidden()) {
     sender._waveTimer = 1.6;
     sender._waveText = txt;
     if (Array.isArray(G.FX)) {

@@ -95,11 +95,22 @@ import {
   setClickToMoveTarget,
   clearClickToMoveTarget,
   updateLocomotionParticles,
+  clearLocomotionParticles,
 } from '../systems/locomotion8Dir.js';
-import { updateBiomeWeather } from '../systems/biomeWeather.js';
+import { updateBiomeWeather, clearBiomeWeatherTransient } from '../systems/biomeWeather.js';
 import { updateOpenWorldSects, enforceOpenWorldSectBarrier, tryInteractOpenWorldSect, hydratePlayerSectFromSave, getAllOpenWorldSects, flushOfflineSectDefenseReports, resetDeliveredSectDefenseLogs, refreshOpenWorldSects } from '../systems/openWorldSect.js';
 import { updateActiveDuelState, renderPartyHud, refreshFriendList, sharePartyKillReward } from '../systems/playerInteractionSystem.js';
-import { interceptProjectileBySectBarriers } from '../systems/sectLivingAI.js';
+import { interceptProjectileBySectBarriers, clearAllSectSpeechBubbles } from '../systems/sectLivingAI.js';
+import {
+  installGuardedVfxArray,
+  installGuardedProjectileArray,
+  ensureGuardedGameArrays,
+  createLoopTimingState,
+  stepMainLoopTiming,
+  onTabHideReset,
+  onTabResumeCleanSync,
+  enforceProjectileHardCap,
+} from './tabLifecycleManager.js';
 import {
   claimCloudSessionForUser,
   saveLocalSmart,
@@ -170,7 +181,7 @@ const G = {
   appearanceIdx: -1, // -1 = use Class x Gender sprite; >=0 = custom Inn wardrobe skin
   appearance: null,
   P: null,
-  E: [], B: [], FX: [], H: [],
+  E: [], B: installGuardedProjectileArray([]), FX: installGuardedVfxArray([]), H: [],
   groundRings: [],
   wildVeins: [],
   unlockedCities: [0],
@@ -545,7 +556,7 @@ G.hurtPlayer = (rawDmg, atkLv, ignoreTrib = false) => {
     G.clearCrimeAndAggro();
     P.x = 300; P.y = 390;
     P.hp = P.mhp; P.mp = P.mmp;
-    P.inv = 2.0; G.B = [];
+    P.inv = 2.0; G.B.length = 0;
     grantTeleportGrace(getSelfPlayerId(G), 3000);
     G.say('Bạn bị đánh bại và hồi sinh tại Thiên Thành.', 4);
   }
@@ -559,7 +570,7 @@ G.enterDungeon = (id) => {
   G.dungeon = buildDungeon(id, G);
   assets.prefetchDungeonAssets?.();
   G.E = G.dungeon.enemies;
-  G.B = []; G.groundRings = [];
+  G.B.length = 0; G.groundRings = [];
   G.pendingNpcInteract = null;
   if (G.P.mounted) G.P.mounted = false;
   G.P.x = G.dungeon.entry.x; G.P.y = G.dungeon.entry.y;
@@ -578,7 +589,7 @@ G.exitDungeon = (toCity = false) => {
   const cache = G.overworldCache;
   G.dungeon = null;
   G.overworldCache = null;
-  G.B = [];
+  G.B.length = 0;
   G.pendingNpcInteract = null;
   G.groundRings = cache ? cache.rings : [];
   G.E = cache ? cache.E : [];
@@ -604,7 +615,11 @@ G.exitDungeon = (toCity = false) => {
 
 function spawnInitialWorld() {
   resetMonsterCamps();
-  G.E = []; G.B = []; G.FX = []; G.H = []; G.groundRings = [];
+  G.E = [];
+  if (Array.isArray(G.B)) G.B.length = 0; else G.B = [];
+  if (Array.isArray(G.FX)) G.FX.length = 0; else G.FX = [];
+  ensureGuardedGameArrays(G);
+  G.H = []; G.groundRings = [];
   G.wildVeins = initWildVeins();
   for (let k = 0; k < 36; k++) G.E.push(spawnWanderingNPC(k < 10));
   G.E.push(...spawnGuards());
@@ -2116,6 +2131,8 @@ function update(dt) {
   }
 
   G.E = G.E.filter((e) => !e.dead);
+  ensureGuardedGameArrays(G);
+  enforceProjectileHardCap(G.B);
   updateFX(G.FX, dt);
   syncQuickUseBar(G);
   G.mt -= dt;
@@ -2139,12 +2156,28 @@ function update(dt) {
   G.cam.y = G.cam.cy - halfH;
 }
 
-let last = 0;
+const loopTimingState = createLoopTimingState();
+function runTabResumeCleanup() {
+  return onTabResumeCleanSync(G, loopTimingState, {
+    clearLocomotionParticles,
+    clearBiomeWeatherTransient,
+    clearSectSpeechBubbles: () => clearAllSectSpeechBubbles(getAllOpenWorldSects()),
+  });
+}
+G.onTabResumeCleanSync = runTabResumeCleanup;
+G._loopTimingState = loopTimingState;
+
 function loop(ts) {
   requestAnimationFrame(loop);
-  const dt = Math.min(0.05, (ts - last) / 1000 || 0);
-  last = ts;
-  update(dt);
+  const step = stepMainLoopTiming(ts, loopTimingState);
+  if (step.skip) return;
+  if (step.resumed) {
+    runTabResumeCleanup();
+    renderWorld(ctx, G, VW, VH, ts / 1000);
+    syncSkillButtons(G);
+    return;
+  }
+  update(step.dt);
   renderWorld(ctx, G, VW, VH, ts / 1000);
   syncSkillButtons(G);
 }
@@ -2245,14 +2278,21 @@ if (typeof window !== 'undefined') {
   window.addEventListener('online', () => {
     if (G && G.P) handleBrowserOnlineEvent(G);
   });
-  // Beat 3: Keepalive flush on tab hide / pagehide / beforeunload, plus silent revision resync on return
+  // Beat 3: Keepalive flush on tab hide / pagehide / beforeunload, plus clean VFX flush + silent revision resync on return
   document.addEventListener('visibilitychange', () => {
     if (!G || !G.P) return;
-    if (document.hidden) flushOnLeaveSave(G);
-    else resyncSessionRevisionOnReturn(G);
+    if (document.hidden) {
+      onTabHideReset(G, loopTimingState);
+      flushOnLeaveSave(G);
+    } else {
+      runTabResumeCleanup();
+      resyncSessionRevisionOnReturn(G);
+    }
   });
   window.addEventListener('focus', () => {
-    if (G && G.P && !G.networkFrozen) resyncSessionRevisionOnReturn(G);
+    if (!G || !G.P || G.networkFrozen) return;
+    if (loopTimingState.pendingResumeSync) runTabResumeCleanup();
+    resyncSessionRevisionOnReturn(G);
   });
   window.addEventListener('pagehide', () => { if (G && G.P) flushOnLeaveSave(G); });
   window.addEventListener('beforeunload', () => { if (G && G.P) flushOnLeaveSave(G); });

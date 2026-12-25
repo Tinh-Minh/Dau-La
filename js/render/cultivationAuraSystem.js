@@ -19,6 +19,10 @@
 // ============================================================================
 
 import { TIER_COLORS, TIER_STROKE } from '../config/constants.js';
+import { isTabHidden, VFX_HARD_CAPS } from '../core/tabLifecycleManager.js';
+
+let _auraBudgetFrameNow = -1;
+let _auraFrameSparksDrawn = 0;
 
 export const DEFAULT_VISIBILITY_PREFS = Object.freeze({
   showRealm: true,
@@ -212,7 +216,11 @@ export function getCultivationAuraProfile(lv = 1, ascended = false) {
  * - `layer === 'front'`: draws in front, skirting the left/right edges so hero face & torso stay unobstructed!
  */
 function drawRisingStreaksAndSparks(ctx, x, feetY, lv, now, { ascended = false, scale = 1.0, showAura = true } = {}, layer = 'front') {
-  if (!showAura) return false;
+  if (!showAura || isTabHidden()) return false;
+  if (now !== _auraBudgetFrameNow) {
+    _auraBudgetFrameNow = now;
+    _auraFrameSparksDrawn = 0;
+  }
   const prof = getCultivationAuraProfile(lv, ascended);
   const h = prof.heightPx * scale;
   const isBack = layer === 'back';
@@ -279,6 +287,7 @@ function drawRisingStreaksAndSparks(ctx, x, feetY, lv, now, { ascended = false, 
   const sEnd = isBack ? backSparks : prof.sparkCount;
 
   for (let s = sStart; s < sEnd; s++) {
+    if (_auraFrameSparksDrawn >= VFX_HARD_CAPS.auraSparks) break;
     const seed = s * 3.14159 + (isBack ? 0.8 : 2.1);
     const cycle = ((now * prof.speed * (0.52 + (s % 3) * 0.12) + seed) % 1 + 1) % 1;
     const side = (s % 2 === 0) ? 1 : -1;
@@ -297,6 +306,7 @@ function drawRisingStreaksAndSparks(ctx, x, feetY, lv, now, { ascended = false, 
     ctx.beginPath();
     ctx.arc(px, py, Math.max(0.75 * scale, Math.min(1.5 * scale, r)), 0, Math.PI * 2);
     ctx.fill();
+    _auraFrameSparksDrawn += 1;
   }
 
   ctx.restore();
