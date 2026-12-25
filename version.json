@@ -1,18 +1,19 @@
 {
-  "version": "2.2.3",
-  "build": "202612251120",
+  "version": "2.3.0",
+  "build": "202612251200",
   "channel": "stable",
   "shellVersion": 2,
-  "shellCache": "dtdl-shell-v27",
-  "runtimeCache": "dtdl-runtime-v12",
+  "shellCache": "dtdl-shell-v28",
+  "runtimeCache": "dtdl-runtime-v13",
   "minShellVersion": 2,
-  "notes": "Bản cập nhật v2.2.3 (Đại Tu Toàn Diện Giao Diện Popup Mobile — Tinh Gọn, Chống Đè Chữ & Chống Cuộn Tràn Lan): Thiết lập hệ khung css/mobile-popups.css chuẩn 96vw x 94dvh tôn trọng Safe Area, thanh đỉnh 1 hàng 38px, xóa 100% chân trang & phím tắt PC trên điện thoại, kiến trúc Master-Detail 2 cột ngang + phân trang đạt 0 scroll trên Đăng Nhập/Đăng Ký, Túi Đồ, Kho Đồ, Thuộc Tính, Võ Học 300 Công Pháp, Thú Cưỡi, Bản Đồ Lớn (ngăn kéo trượt), Sảnh 100 Bí Cảnh, Sơn Môn Đệ Tử Thân Truyền, Hồn Hoàn & Cài Đặt. Giữ nguyên 100% giao diện chuẩn Desktop PC.",
+  "notes": "Bản cập nhật v2.3.0 (Sơn Môn Lộ Thiên Sống Động — 300 Mẫu Đệ Tử Độc Bản, 9 Khu Công Năng Sản Xuất, 9 Chức Vụ Trưởng Lão/Giáo Tập & Phòng Thủ Bản Môn): Mở rộng toàn diện Sơn Môn 4 tầng lộ thiên với kho 300 mẫu NPC Đệ Tử độc bản không trùng tên/ngoại hình (renderer 2D đa lớp Offscreen Cache 60 FPS), 9 khu công năng sản xuất tính giờ chuẩn Server + bonus +50% Đúng Sở Trường, 8 sprite công trình mới sắc nét trong suốt 4 góc, Hộ Sơn Trận chặn 100% đạn/kỹ năng tầm xa từ ngoài tường, Cổng Chính kích hoạt tổng động viên dùng đúng kỹ năng Class gốc lập phái (0 NaN, dây neo 650px, 0 EXP/Vàng/Loot) và cơ chế Đệ Tử Nòng Cốt tự động ẩn náu Mật Thất miễn sát thương.",
   "changelog": [
-    "Hệ Khung Mobile Popups Tinh Gọn (css/mobile-popups.css, js/core/uiManager.js, game.html): nhận diện chuẩn 100% trình duyệt di động & vỏ APK (__DTDL_SHELL__.platform === 'android'), khung 96vw x 94dvh tôn trọng Safe Area, thanh tiêu đề 1 hàng 38px, xóa sạch mô tả dài dòng, chân trang Đóng (ESC) & hướng dẫn phím tắt PC, cấm 100% cuộn vỏ ngoài và cuộn lồng cuộn",
-    "Đại Tu 0-Scroll & Master-Detail Từng Nhóm Popup (shopBag.js, profileUI.js, skillLoadout.js, dungeonUI.js, worldMap.js, sectSystem.js, settingsUI.js, mounts.js, cultivation.js, chatUI.js, game.js): Túi/Kho lưới 5x4 phân trang + chi tiết cột phải; Thuộc Tính 2 cột ngang +1/+10/Max + lưới 12 ô trang bị (tự tháo in-place 0 nhấp nháy); Võ Học & 100 Bí Cảnh 2 cột phân trang 6 dòng/trang; Bản Đồ Lớn 100% Canvas + nút ngăn kéo nổi Danh Sách; Sơn Môn Đệ Tử 4 điều kiện Phong Thân Truyền siêu gọn; Cài Đặt lưới 2x3 bỏ bảng phím tắt PC; Chat toàn màn hình & Đăng Nhập/Đăng Ký 2 cột vừa khít 360px",
-    "Kiểm Toán Tự Động Chrome Thật 3 Cỡ Điện Thoại & PC (tests/mobile_popups_audit.test.mjs): 48/48 lượt kiểm định PASS trên 667x375, 800x360, 844x390 và 1280x720 (0 tràn khung, 0 đè ép, 0 rác PC, 0 cuộn lồng, 0 lỗi WCAG AAA, 0 lỗi console/page/HTTP)"
+    "Database Supabase Migration 011 (database/migration_011_living_sect_facilities_roles.sql — áp dụng trực tiếp lên DB Live, 14/14 bảng bật RLS): bổ sung cột founder_class_id, facilities, npc_disciples, sect_warehouse, last_harvest_at, last_attacked_at trên open_world_sects cùng 4 RPC SECURITY DEFINER (rpc_sect_claim_land, rpc_sect_recruit_or_promote_disciple, rpc_sect_upgrade_and_harvest_facility, rpc_sect_damage_gate) khóa chặt giờ Server & chống tăng tài nguyên ảo",
+    "Kho 300 Mẫu NPC Đệ Tử Độc Bản & Renderer Đa Lớp 60 FPS (js/data/sectDisciples300.js, js/render/discipleSpriteRenderer.js): đủ 300 mẫu disciple_tpl_001..disciple_tpl_300 (0 trùng ID/tên/visualSignature, phủ đủ 9 sở trường), sinh hoạt theo chu kỳ Ngày/Đêm, thoại nền tự nhiên, gắn huy hiệu 9 chức vụ Trưởng Lão/Giáo Tập và hiệu ứng lao động",
+    "9 Khu Công Năng Sản Xuất & 8 Sprite Công Trình Mới (assets/sprites/sect_*.png, js/core/assetLoader.js, js/systems/openWorldSect.js): Vườn Linh Dược, Lò Luyện Đan, Lò Rèn, Ao Câu Linh Ngư, Khu Chăn Nuôi Linh Thú, Khu Luyện Tập, Tàng Kinh Các, Chấp Pháp Đường, Tháp Hộ Sơn & Mật Thất Nòng Cốt; tương tác [E] trực tiếp tại chỗ và quản lý 4 tab chuẩn Mobile Master-Detail 0-overflow",
+    "Phòng Thủ Bản Môn, Hộ Sơn Trận & Ẩn Náu Nòng Cốt (js/systems/sectLivingAI.js, js/systems/combat.js, js/core/game.js, js/services/realtimeMultiplayer.js): Hộ Sơn Trận chặn 100% đạn/AoE/PK tầm xa từ ngoài tường; đánh Cổng Chính kích hoạt tổng động viên dùng kỹ năng của đúng Class gốc lập phái (0 NaN, dây neo 650px, 0 EXP/Gold/Loot, rút quân sau 25s); Đệ Tử Nòng Cốt tự ẩn náu trong Mật Thất miễn sát thương (Tông Chủ có thể bật/tắt Lệnh Tử Chiến)"
   ],
-  "updatedAt": "2026-12-25T11:20:00+07:00",
+  "updatedAt": "2026-12-25T12:00:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",

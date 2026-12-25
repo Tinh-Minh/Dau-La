@@ -170,6 +170,9 @@ const SPRITE_KEYS = [
   // 4-Tier Open-World Sect Compound Architecture (v1.8.9 — 6 PNGs)
   'sect_grand_gate', 'sect_disciple_dorm', 'sect_elder_pavilion',
   'sect_master_palace', 'sect_library_pavilion', 'sect_stone_stairs',
+  // Living Sect 6+ Facilities & Hidden Sanctum (v2.3.0 — 8 PNGs)
+  'sect_herb_garden', 'sect_alchemy_furnace', 'sect_blacksmith_forge', 'sect_fishing_pond',
+  'sect_beast_ranch', 'sect_training_ground', 'sect_enforcement_hall', 'sect_hidden_sanctum',
 ];
 
 export const WALK_SHEET_MAP = {
@@ -313,6 +316,8 @@ const CORE_EXACT = new Set([
   'portal_dungeon_open', 'portal_dungeon_closed', 'chest_reward_divine', 'chest_reward_elite', 'chest_reward_basic',
   'sect_grand_gate', 'sect_disciple_dorm', 'sect_elder_pavilion',
   'sect_master_palace', 'sect_library_pavilion', 'sect_stone_stairs',
+  'sect_herb_garden', 'sect_alchemy_furnace', 'sect_blacksmith_forge', 'sect_fishing_pond',
+  'sect_beast_ranch', 'sect_training_ground', 'sect_enforcement_hall', 'sect_hidden_sanctum',
   'beast_green_wolf', 'beast_spirit_deer', 'beast_silver_wolf_king',
   'boss_como',
 ]);

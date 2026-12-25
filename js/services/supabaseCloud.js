@@ -820,13 +820,39 @@ export function initSupabaseCloud() {
         body: { p_token: token },
       });
     },
-    async claimLand({ sectName, zoneId, centerX, centerY, radius }) {
+    async claimLand({ sectName, zoneId, centerX, centerY, radius, founderClassId = 'thanhvankiem' }) {
       if (!_openWorldSectsSchemaReady) return null;
       const token = getCloudToken();
       if (!token) return { ok: false, code: 'NO_TOKEN', error: 'Chưa đăng nhập.' };
       return sbFetch('/rest/v1/rpc/rpc_sect_claim_land', {
         method: 'POST',
-        body: { p_sect_name: sectName, p_zone_id: zoneId, p_center_x: centerX, p_center_y: centerY, p_radius: radius, p_token: token },
+        body: {
+          p_sect_name: sectName,
+          p_zone_id: zoneId,
+          p_center_x: centerX,
+          p_center_y: centerY,
+          p_radius: radius,
+          p_token: token,
+          p_founder_class_id: founderClassId || 'thanhvankiem',
+        },
+      });
+    },
+    async recruitOrPromoteDisciple({ sectId, action, payload }) {
+      if (!_openWorldSectsSchemaReady) return null;
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'NO_TOKEN', error: 'Chưa đăng nhập.' };
+      return sbFetch('/rest/v1/rpc/rpc_sect_recruit_or_promote_disciple', {
+        method: 'POST',
+        body: { p_sect_id: sectId, p_action: action, p_payload: payload || {}, p_token: token },
+      });
+    },
+    async upgradeOrHarvestFacility({ sectId, facilityKey, mode }) {
+      if (!_openWorldSectsSchemaReady) return null;
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'NO_TOKEN', error: 'Chưa đăng nhập.' };
+      return sbFetch('/rest/v1/rpc/rpc_sect_upgrade_and_harvest_facility', {
+        method: 'POST',
+        body: { p_sect_id: sectId, p_facility_key: facilityKey, p_mode: mode, p_token: token },
       });
     },
     async assignRole({ sectId, targetUserId, role }) {
