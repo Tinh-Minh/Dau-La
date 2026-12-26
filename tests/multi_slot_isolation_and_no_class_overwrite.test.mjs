@@ -13,7 +13,8 @@ import {
 } from '../js/core/characterSlots.js';
 import { sanitizeSavePayload } from '../js/core/saveSystem.js';
 import { sanitizeCrossFactionSkills } from '../js/systems/skillLoadout.js';
-import { getFactionById, FACTIONS } from '../js/config/factions.js';
+import { FACTIONS } from '../js/config/factions.js';
+const getFactionById = (id) => FACTIONS.find((f) => f.id === id);
 
 const BASE_URL = 'http://127.0.0.1:8080';
 const SHOT_DIR = process.env.SHOT_DIR || '';
