@@ -158,7 +158,7 @@ async function run() {
       const dlg = document.getElementById('dlg'); if (dlg) dlg.hidden = true;
       const tier5 = d100.DUNGEONS_100.find((d) => d.tier === 5 && d.floors >= 20) || d100.DUNGEONS_100.find((d) => d.tier === 5);
       const customDef = { ...tier5, name: 'Hồng Mông Băng Cung', tier: 5, floors: 20 };
-      dui.enterDungeon100Run(G, customDef, null);
+      await dui.enterDungeon100Run(G, customDef, null);
       return { ok: Boolean(G.dungeon && G.dungeon.isDungeon100), name: G.dungeon?.baseName, maxFloors: G.dungeon?.maxFloors, mobs: (G.dungeon?.enemies || []).filter((e) => !e.dead && !e.boss).length };
     })()`);
     assert.equal(entered.ok, true, `Failed to enter Tier-5 dungeon: ${JSON.stringify(entered)}`);

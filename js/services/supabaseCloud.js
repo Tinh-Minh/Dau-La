@@ -14,6 +14,7 @@ import { setSmartSaveRpcTransport, recordSuccessfulCloudRpc } from '../core/smar
 import { initServerWorldClockSync } from '../core/worldClock.js';
 import { setOpenWorldSectTransport } from '../systems/openWorldSect.js';
 import { setDungeon100Transport } from '../systems/dungeonPortalScheduler.js';
+import { setServerDungeonTransport } from '../systems/serverDungeonSync.js';
 
 export const SUPABASE_URL = 'https://iogyrqqdibtstzsltgny.supabase.co';
 export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_hu6lZzwXiOQ8IFvlGyB84g_DrvtFnDy';
@@ -1173,6 +1174,64 @@ export function initSupabaseCloud() {
           p_dungeon_id: String(dungeonId || ''),
           p_token: token,
         },
+      });
+    },
+  });
+
+  setServerDungeonTransport({
+    async enterAndSync({ dungeonSeq, cycleKey, tier, maxFloors, floorConfig, characterName }) {
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'NO_TOKEN', error: 'Chưa đăng nhập tài khoản trực tuyến.' };
+      return sbFetch('/rest/v1/rpc/rpc_dungeon_enter_and_sync', {
+        method: 'POST',
+        body: {
+          p_dungeon_id: Number(dungeonSeq),
+          p_cycle_key: String(cycleKey || ''),
+          p_tier: Number(tier) || 1,
+          p_max_floors: Number(maxFloors) || 15,
+          p_floor_config: floorConfig || {},
+          p_character_name: String(characterName || 'Tu Sĩ'),
+          p_token: token,
+        },
+        timeoutMs: 9000,
+      });
+    },
+    async applyAction({ instanceId, floor, hits, supportScore = 0 }) {
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'NO_TOKEN' };
+      return sbFetch('/rest/v1/rpc/rpc_dungeon_apply_action', {
+        method: 'POST',
+        body: {
+          p_instance_id: String(instanceId),
+          p_floor: Number(floor) || 1,
+          p_hits: Array.isArray(hits) ? hits : [],
+          p_support_score: Math.max(0, Math.round(Number(supportScore) || 0)),
+          p_token: token,
+        },
+        timeoutMs: 7000,
+      });
+    },
+    async syncWorldZone(zoneId, zoneSpawns = []) {
+      return sbFetch('/rest/v1/rpc/rpc_world_sync_zone', {
+        method: 'POST',
+        body: {
+          p_zone_id: String(zoneId ?? '0'),
+          p_zone_spawns: Array.isArray(zoneSpawns) ? zoneSpawns : [],
+        },
+        timeoutMs: 6500,
+      });
+    },
+    async applyWorldHit(entityId, damage) {
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'NO_TOKEN' };
+      return sbFetch('/rest/v1/rpc/rpc_world_apply_hit', {
+        method: 'POST',
+        body: {
+          p_entity_id: String(entityId),
+          p_damage: Math.max(1, Math.round(Number(damage) || 1)),
+          p_token: token,
+        },
+        timeoutMs: 6500,
       });
     },
   });

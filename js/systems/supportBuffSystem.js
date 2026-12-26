@@ -9,11 +9,13 @@
 var _allyBuffBroadcaster = null;
 var _partyMemberChecker = null;
 var _duelEnemyChecker = null;
+var _dungeonSupportScoreSink = null;
 
-export function setSupportRealtimeHooks({ broadcastAllyBuff, isPartyMember, isDuelEnemy } = {}) {
+export function setSupportRealtimeHooks({ broadcastAllyBuff, isPartyMember, isDuelEnemy, onDungeonSupportScore } = {}) {
   if (typeof broadcastAllyBuff === 'function') _allyBuffBroadcaster = broadcastAllyBuff;
   if (typeof isPartyMember === 'function') _partyMemberChecker = isPartyMember;
   if (typeof isDuelEnemy === 'function') _duelEnemyChecker = isDuelEnemy;
+  if (typeof onDungeonSupportScore === 'function') _dungeonSupportScoreSink = onDungeonSupportScore;
 }
 
 function finite(v, fb = 0) {
@@ -106,6 +108,9 @@ export function recordSupportContribution(G, supporterUid, amount, kind = 'heal'
       G.dungeon.contributions.set(uid, rec);
     }
     rec.healing_done = (rec.healing_done || 0) + pts;
+    if (_dungeonSupportScoreSink && G.dungeon.isServerAuthoritative && G.dungeon.serverInstanceId && uid === String(G.user?.id || '')) {
+      _dungeonSupportScoreSink(G, pts);
+    }
   }
   return pts;
 }
