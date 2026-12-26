@@ -253,6 +253,28 @@ function buildCompactCompanions(G) {
   if (Array.isArray(G?.companions)) {
     for (let i = 0; i < G.companions.length; i++) pushEnt(G.companions[i], 'companion');
   }
+  if (Array.isArray(G?.skeletonSummons)) {
+    for (let i = 0; i < G.skeletonSummons.length && out.length < 8; i++) {
+      const sk = G.skeletonSummons[i];
+      if (!sk || (sk.remainingMs || 0) <= 0) continue;
+      out.push({
+        id: String(sk.id || `skel_${i}`).slice(0, 32),
+        kind: 'skeleton',
+        sprite: 'summon_skeleton_sheet',
+        name: String(sk.nm || `Khô Lâu (${G.P?.name || 'Tu Sĩ'})`).slice(0, 36),
+        lv: Math.max(1, Math.min(120, Number(sk.lv) || 1)),
+        x: Math.round(Number(sk.x) || 0),
+        y: Math.round(Number(sk.y) || 0),
+        facingX: (sk.facingX || 1) < 0 ? -1 : 1,
+        dir8: Number.isInteger(sk.dir8) ? sk.dir8 : 0,
+        animState: sk.animState || 'idle',
+        isAttacking: Boolean((sk.attackAnimTimer || 0) > 0 || sk.animState === 'attack'),
+        hp: Math.max(0, Math.round(sk.hp || 0)),
+        maxHP: Math.max(1, Math.round(sk.maxHP || sk.mhp || 100)),
+        remainingMs: Math.max(0, Math.round(sk.remainingMs || 0)),
+      });
+    }
+  }
   return out;
 }
 

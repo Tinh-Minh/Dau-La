@@ -45,7 +45,13 @@ const AIM_BY_MECH = {
   ground_zone: 'circle',
 };
 
-function makeSkill(factionId, slotIdx, cfg) {
+const PHYSICAL_FACTION_IDS = new Set([
+  'kimcuong', 'haothienchuy', 'thatsatkiem', 'uminhlinhmieu', 'hanbang',
+  'huyetsat', 'thanhphong', 'nguthu', 'khoiloi', 'longtoc',
+  'duocvuong', 'thienco', 'hondon',
+]);
+
+function makeSkill(factionId, slotIdx, cfg, defaultDamageType = 'physical') {
   const mechanic = cfg.mechanic || 'cone_slash';
   const isUltimate = !!(cfg.ultimate || slotIdx === 5);
   const shapeLabel = cfg.shapeLabel || SHAPE_LABEL_BY_MECH[mechanic] || 'Định hướng';
@@ -155,6 +161,7 @@ function makeSkill(factionId, slotIdx, cfg) {
     armorPenBonus: cfg.armorPenBonus || 0,
     critBonus: cfg.critBonus || 0,
     hpSacrificePct: cfg.hpSacrificePct || 0,
+    damageType: cfg.damageType || (cfg.trueDamage ? 'true' : defaultDamageType),
     supportPkg: cfg.supportPkg || null,
     enemyDebuff: cfg.enemyDebuff || null,
     summonAuraBuff: cfg.summonAuraBuff || null,
@@ -182,7 +189,45 @@ function makePassive(factionId, idx, cfg) {
 }
 
 function buildFaction(def) {
-  const activeSkills = def.skills.map((s, idx) => makeSkill(def.id, idx, s));
+  const primaryPowerType = def.primaryPowerType || (PHYSICAL_FACTION_IDS.has(def.id) ? 'physical' : 'magic');
+  const isPhys = primaryPowerType === 'physical';
+  const bsRaw = def.baseStats || {};
+  const grRaw = def.statGrowth || {};
+  const rawAtk = Number(bsRaw.baseAtk) || 14;
+  const rawSkillAtk = Number(bsRaw.baseSkillAtk) || 16;
+  const rawDef = Number(bsRaw.baseDef) || 10;
+  const rawGAtk = Number(grRaw.atk) || 3.0;
+  const rawGSkill = Number(grRaw.skillAtk) || 3.4;
+  const rawGDef = Number(grRaw.def) || 1.3;
+
+  // Dual Power (Physical vs Magic) & Dual Defense (Physical Def vs Magic Def)
+  const basePhysicalPower = bsRaw.basePhysicalPower ?? (isPhys ? Math.max(rawAtk, Math.round((rawAtk + rawSkillAtk) * 0.5)) : Math.max(5, Math.round(rawSkillAtk * 0.40)));
+  const baseMagicPower = bsRaw.baseMagicPower ?? (isPhys ? Math.max(5, Math.round(basePhysicalPower * 0.40)) : Math.max(rawSkillAtk, Math.round((rawAtk + rawSkillAtk) * 0.5)));
+  const physicalDef = bsRaw.physicalDef ?? Math.max(3, Math.round(rawDef * (isPhys ? 1.15 : 0.90)));
+  const magicDef = bsRaw.magicDef ?? Math.max(3, Math.round(rawDef * (isPhys ? 0.90 : 1.15)));
+
+  const gPhys = grRaw.physicalPower ?? (isPhys ? Math.max(rawGAtk, rawGSkill) : +(Math.max(rawGSkill, 1.5) * 0.40).toFixed(2));
+  const gMagic = grRaw.magicPower ?? (isPhys ? +(Math.max(rawGAtk, 1.5) * 0.40).toFixed(2) : Math.max(rawGSkill, rawGAtk));
+  const gPhysDef = grRaw.physicalDef ?? +(rawGDef * (isPhys ? 1.12 : 0.88)).toFixed(2);
+  const gMagicDef = grRaw.magicDef ?? +(rawGDef * (isPhys ? 0.88 : 1.12)).toFixed(2);
+
+  const baseStats = {
+    ...bsRaw,
+    basePhysicalPower,
+    baseMagicPower,
+    physicalDef,
+    magicDef,
+    magicPen: bsRaw.magicPen ?? (isPhys ? Math.round((bsRaw.armorPen || 0.08) * 50) / 100 : (bsRaw.armorPen || 0.14)),
+  };
+  const statGrowth = {
+    ...grRaw,
+    physicalPower: gPhys,
+    magicPower: gMagic,
+    physicalDef: gPhysDef,
+    magicDef: gMagicDef,
+  };
+
+  const activeSkills = def.skills.map((s, idx) => makeSkill(def.id, idx, s, primaryPowerType));
   const passives = def.passives.map((p, idx) => makePassive(def.id, idx, p));
   return {
     id: def.id,
@@ -191,6 +236,8 @@ function buildFaction(def) {
     roleTag: def.roleTag,
     mobaClass: def.mobaClass || def.roleTag,
     archetype: def.archetype,
+    primaryPowerType,
+    powerTypeLabel: isPhys ? 'Vật Lý' : 'Ma Pháp',
     isPureSupport: !!def.isPureSupport,
     isSupportRole: !!(def.isPureSupport || /Support/i.test(def.roleTag || '')),
     sprite: def.sprite || 'hero_thanh_van',
@@ -203,8 +250,8 @@ function buildFaction(def) {
     basicAimType: def.basicAimType || 'line',
     basicWidth: def.basicWidth || 32,
     basicRangeLabel: def.basicRangeLabel || (def.rng ? 'Tầm xa' : 'Cận chiến'),
-    baseStats: def.baseStats,
-    statGrowth: def.statGrowth,
+    baseStats,
+    statGrowth,
     statRatings: def.statRatings,
     visualSignature: def.visualSignature,
     sk: activeSkills,

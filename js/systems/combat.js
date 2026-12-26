@@ -4,6 +4,7 @@ import { FACTION_BY_ID } from '../config/factions.js';
 import { getBasicAttackProfile } from '../config/basicAttackProfiles.js';
 import { spawnFactionSkillAnimation } from '../render/skillAnimations.js';
 import { executeMobaSkill, updateMobaMechanics } from './skillMechanicsEngine.js';
+import { castSummonSkeleton, updateSkeletonSummons, SKELETON_COOLDOWN_SEC } from './skeletonSummonSystem.js';
 import { calcSupportPower, getActiveBuffModifiers, tickSupportBuffs, applySupportPackageToAllies, applyEnemyDebuff } from './supportBuffSystem.js';
 import { TIER_COLORS, WORLD_W, WORLD_H, ringPowerMult, ringCdFactor } from '../config/constants.js';
 import { isPointInWater, isPointInAnyWater } from '../config/worldData.js';
@@ -27,15 +28,34 @@ export function sanitizeDamage(raw, minDmg = 1) {
   return Math.max(minDmg, Math.round(n));
 }
 
-export function mitigate(dmg, atkLv, target, armorPen = 0) {
+export function mitigate(dmg, atkLv, target, armorPen = 0, damageType = 'physical') {
   const baseDmg = safeNum(dmg, 1);
   if (baseDmg <= 0) return 1;
   const aLv = Math.max(1, safeNum(atkLv, 1));
   const tLv = Math.max(1, safeNum(target?.lv ?? target?.level, 1));
   const mult = Math.max(0.12, Math.min(3.0, Math.pow(1.13, aLv - tLv)));
-  const attrDef = target && target.attrs ? Math.floor(safeNum(target.attrs.con, 5) * 0.35) : 0;
-  const facDef = safeNum(target?.factionDef, 0);
-  const rawDef = Math.max(0, safeNum(target?.ar, 0) + safeNum(target?.ae, 0) + facDef + safeNum(target?.def ?? target?.defense, 0) + attrDef);
+  if (damageType === 'true') {
+    return sanitizeDamage(baseDmg * mult, 1);
+  }
+  const isMagic = damageType === 'magic';
+  let rawDef = 0;
+  if (isMagic) {
+    if (Number.isFinite(Number(target?.magicDef))) {
+      rawDef = Math.max(0, Number(target.magicDef));
+    } else {
+      const spiDef = target && target.attrs ? Math.floor(safeNum(target.attrs.spi, 5) * 0.45) : 0;
+      const facDef = safeNum(target?.factionDef, 0);
+      rawDef = Math.max(0, safeNum(target?.ar, 0) * 0.8 + safeNum(target?.ae, 0) * 0.85 + facDef + safeNum(target?.def ?? target?.defense, 0) * 0.9 + spiDef);
+    }
+  } else {
+    if (Number.isFinite(Number(target?.physicalDef))) {
+      rawDef = Math.max(0, Number(target.physicalDef));
+    } else {
+      const attrDef = target && target.attrs ? Math.floor(safeNum(target.attrs.con, 5) * 0.5) : 0;
+      const facDef = safeNum(target?.factionDef, 0);
+      rawDef = Math.max(0, safeNum(target?.ar, 0) + safeNum(target?.ae, 0) + facDef + safeNum(target?.def ?? target?.defense, 0) + attrDef);
+    }
+  }
   const armorBreakFactor = (target && safeNum(target.armorBreak, 0) > 0) ? 0.65 : 1.0;
   const penFactor = Math.max(0.2, 1 - Math.max(0, Math.min(0.75, safeNum(armorPen, 0))));
   const def = rawDef * armorBreakFactor * penFactor;
@@ -404,6 +424,26 @@ export function castSkill(G, i, aimOverride = null) {
     G.say('Ô kỹ năng này chưa được trang bị! Bấm K (Võ Học) để gắn chiêu.', 2.5);
     return { ok: false, code: 'EMPTY_SLOT' };
   }
+  if (s.id === 'summon_skeleton') {
+    const res = castSummonSkeleton(G);
+    if (res.ok) {
+      P.cd[i] = SKELETON_COOLDOWN_SEC;
+      P.med = false;
+      P.animState = 'cast';
+      P.animDuration = 0.42;
+      P.animTimer = 0.42;
+      broadcastSkillVfx(G, {
+        skillId: 'summon_skeleton',
+        kind: 'aoe',
+        elemColor: '#7c4dff',
+        elemColor2: '#80deea',
+        originX: P.x,
+        originY: P.y,
+        radius: 68,
+      });
+    }
+    return { ...res, skill: s };
+  }
   // HARD LAW 1: Class-exclusive Võ Học Bản Môn can NEVER be cast by another class!
   if (isFactionExclusiveSkill(s) && sp && s.factionId !== sp.id) {
     G.say(`🔒 [${s.n}] là Võ Học Bản Môn của phái khác — không thể thi triển!`, 2.8);
@@ -437,7 +477,8 @@ export function castSkill(G, i, aimOverride = null) {
 
   const aim = resolveAimTarget(G, skillRange, aimOverride);
   const a = aim.angle;
-  const A = Math.max(1, safeNum(playerSkillAtk(P), 20));
+  const skillDmgType = s.damageType || (skillFaction?.primaryPowerType === 'magic' ? 'magic' : 'physical');
+  const A = Math.max(1, safeNum(playerSkillAtk(P, skillDmgType), 20));
   const rawD = s.d ?? s.dmgMult;
   const skillPower = rawD === 0 ? 0 : Math.max(0.25, safeNum(rawD, 1.5));
   const supportPower = calcSupportPower(P, skillFaction);
@@ -537,7 +578,7 @@ export function castSkill(G, i, aimOverride = null) {
   };
 
   const pDetStats = getDetailedStats(P);
-  const baseArmorPen = safeNum(pDetStats.armorPen, 0.08) + safeNum(s.armorPenBonus, 0);
+  const baseArmorPen = safeNum(skillDmgType === 'magic' ? (pDetStats.magicPen ?? pDetStats.armorPen) : pDetStats.armorPen, 0.08) + safeNum(s.armorPenBonus, 0);
   const baseLifeSteal = safeNum(s.lifesteal, 0) + safeNum(branch.lifesteal, 0) + safeNum(pDetStats.lifeSteal, 0) * 0.4;
   const skillCritBonus = safeNum(s.critBonus, 0);
   const mech = s.mechanic || s.t;
@@ -562,7 +603,7 @@ export function castSkill(G, i, aimOverride = null) {
     }
     const { dmg, isCrit } = rollPlayerCrit(P, baseRawDmg * mult, skillCritBonus);
     const penBoost = 1 + Math.min(0.45, baseArmorPen * 0.65);
-    const dealt = G.hurtEnemy(enemy, sanitizeDamage(dmg * penBoost, 1), false, isCrit);
+    const dealt = G.hurtEnemy(enemy, sanitizeDamage(dmg * penBoost, 1), false, isCrit, skillDmgType);
     applyWorldManualEffect(enemy, dealt);
     if (s.armorBreakDur) enemy.armorBreak = Math.max(enemy.armorBreak || 0, s.armorBreakDur);
     const slowDur = branch.slow || s.s || 0;
@@ -1145,6 +1186,7 @@ export function updateCombatEffects(G, dt) {
   }
   tickSupportBuffs(G, safeDt);
   updateMobaMechanics(G, safeDt);
+  updateSkeletonSummons(G, safeDt);
   const E = getCombatEnemies(G);
 
   // 1. Ground Zones (DoT)

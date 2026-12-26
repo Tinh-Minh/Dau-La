@@ -471,7 +471,7 @@ G.clearCrimeAndAggro = () => {
   }
 };
 
-G.hurtEnemy = (e, rawDmg, fromComp = false, isCrit = false) => {
+G.hurtEnemy = (e, rawDmg, fromComp = false, isCrit = false, damageType = null) => {
   // 100% spatial isolation: peaceful private maps (Gia Viên / Sơn Môn) NEVER damage overworld entities or trigger Guards!
   if (!e || e.dead || G.inHomestead || G.inSect) return 0;
   // Self-heal any corrupted monster HP immediately so no mob can ever become NaN-immortal
@@ -483,10 +483,11 @@ G.hurtEnemy = (e, rawDmg, fromComp = false, isCrit = false) => {
     if (!e.dead) G.onEnemyKilled(e);
     return 1;
   }
+  const resolvedDmgType = damageType || (G.sp?.primaryPowerType === 'magic' ? 'magic' : 'physical');
   const atkLv = fromComp ? Math.max(1, (G.P?.lv || 1) - 1) : (G.P?.lv || 1);
   const eDeb = getEnemyDebuffModifiers(e);
   const vulnMult = 1 + (eDeb.vulnerablePct || 0);
-  const mit = mitigate(rawDmg * vulnMult, atkLv, e);
+  const mit = mitigate(rawDmg * vulnMult, atkLv, e, 0, resolvedDmgType);
   const afterGuard = absorbGuard(e, mit);
   const d = Number.isFinite(afterGuard) ? Math.max(1, Math.round(afterGuard)) : 1;
   // Credit 25% of Support Vulnerability / Buff-Amplified damage directly to Support's contributionScore!
@@ -511,7 +512,13 @@ G.hurtEnemy = (e, rawDmg, fromComp = false, isCrit = false) => {
     G.wanted = 20;
     G.say('Cấm động thủ trong Thành! Lính canh đang truy bắt bạn!', 4);
   }
-  G.FX.push({ k: 't', x: e.x, y: e.y - 20, txt: isCrit ? `💥${d}!` : `${d}`, c: isCrit ? '#ffd54a' : '#fff', life: isCrit ? 0.9 : 0.7, m: isCrit ? 0.9 : 0.7 });
+  // Distinct floating damage colors: Physical (amber-orange / crimson crit), Magic (bright violet-cyan / purple crit), True (pure white)
+  const dmgColor = resolvedDmgType === 'true'
+    ? '#ffffff'
+    : resolvedDmgType === 'magic'
+      ? (isCrit ? '#e040fb' : '#b388ff')
+      : (isCrit ? '#ff3d00' : '#ffb74d');
+  G.FX.push({ k: 't', x: e.x, y: e.y - 20, txt: isCrit ? `💥${d}!` : `${d}`, c: dmgColor, life: isCrit ? 0.9 : 0.7, m: isCrit ? 0.9 : 0.7 });
 
   if (!Number.isFinite(e.hp) || e.hp <= 0) {
     e.hp = 0;
@@ -1411,6 +1418,7 @@ function showTitleMenu(targetSlot = null) {
           <div class="creator-class-badges">
             <span class="cc-badge elem">${escapeHtml(selectedSoul.element || 'Linh')}</span>
             <span class="cc-badge ${selectedSoul.isSupportRole ? 'support' : 'role'}">${escapeHtml(roleTag)}</span>
+            <span class="cc-badge ${selectedSoul.primaryPowerType === 'magic' ? 'pwr-magic' : 'pwr-phys'}">Hướng: ${escapeHtml(selectedSoul.powerTypeLabel || (selectedSoul.primaryPowerType === 'magic' ? 'Ma Pháp' : 'Vật Lý'))}</span>
           </div>
           <p class="creator-class-lore">${escapeHtml(selectedSoul.d || '')}</p>
           <div class="creator-stat-bars">${statBarsHtml}</div>

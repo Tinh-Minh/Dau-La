@@ -17,6 +17,7 @@ import { evaluateManualRisk, applyRootBoneInjury, hasRootBoneInjury, abolishSkil
 //   - Hard limit: MAX 15 Learned Skills (`P.learnedSkills`), 7 Active Combat Slots (`P.equippedSkills`).
 
 import { FACTIONS, FACTION_BY_ID, getFactionByIndex } from '../config/factions.js';
+import { SUMMON_SKELETON_SKILL_DEF } from './skeletonSummonSystem.js';
 import { audio } from '../core/audio.js';
 import { openPage, getCharacterNavTabs, handleCharacterNavTab, isMobilePopupViewport } from '../core/uiManager.js';
 import { openPersonalHubPage } from '../core/personalHubShell.js';
@@ -74,6 +75,7 @@ export function checkSkillWeaponRequirement(P, skillDef) {
  */
 export function resolveSkillDef(P, skillId) {
   if (!skillId) return null;
+  if (skillId === 'summon_skeleton') return SUMMON_SKELETON_SKILL_DEF;
   ensureLegacyWorldManualsTagged();
   if (ALL_FACTION_SKILLS[skillId]) return ALL_FACTION_SKILLS[skillId];
   if (WORLD_MANUALS_300_BY_ID[skillId]) return WORLD_MANUALS_300_BY_ID[skillId];

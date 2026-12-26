@@ -1,6 +1,7 @@
 import { saveRepository } from '../services/saveRepository.js';
 import { migrateEquipment, migrateItem } from '../config/items.js';
 import { getFactionByIndex } from '../config/factions.js';
+import { normalizeLegacyPlayerDualStats } from '../entities/player.js';
 import { sanitizeCrossFactionSkills } from '../systems/skillLoadout.js';
 import { isPointInDeepSea, isPointInWater, findNearestSafeShore, getRegionAt } from '../config/worldData.js';
 import { getActiveSectId, ensureSectIdentityAndDisciples } from '../systems/discipleMastery.js';
@@ -130,6 +131,7 @@ export function buildSavePayload(G) {
       titles: P.titles || [],
       revealedPersonalities: P.revealedPersonalities || {},
       learnedSkills: Array.isArray(P.learnedSkills) ? P.learnedSkills : [],
+      learnedRareSkills: Array.isArray(P.learnedRareSkills) ? P.learnedRareSkills : [],
       equippedSkills: Array.isArray(P.equippedSkills) ? P.equippedSkills : [null, null, null, null, null, null, null],
       ownedManuals: Array.isArray(P.ownedManuals) ? P.ownedManuals : [],
       rootBoneInjury: P.rootBoneInjury || null,
@@ -248,6 +250,7 @@ function migrateSingleSaveData(data) {
   if (!Array.isArray(data.P.titles)) data.P.titles = [];
   if (!data.P.revealedPersonalities) data.P.revealedPersonalities = {};
   if (!Array.isArray(data.P.learnedSkills)) data.P.learnedSkills = [];
+  if (!Array.isArray(data.P.learnedRareSkills)) data.P.learnedRareSkills = [];
   if (!Array.isArray(data.P.ownedManuals)) data.P.ownedManuals = [];
   if (data.P.rootBoneInjury === undefined) data.P.rootBoneInjury = null;
   if (!Array.isArray(data.P.learnedPillRecipes)) data.P.learnedPillRecipes = ['pillrec_001', 'pillrec_002', 'pillrec_003'];
@@ -277,6 +280,7 @@ function migrateSingleSaveData(data) {
   }
   // Safe migration: strip any legacy cross-faction exclusive skills & refund Linh Thạch cleanly
   const charFac = getFactionByIndex(data.soulIdx || 0);
+  normalizeLegacyPlayerDualStats(data.P, charFac);
   if (charFac && Array.isArray(data.P.learnedSkills) && data.P.learnedSkills.length > 0) {
     sanitizeCrossFactionSkills(data.P, charFac);
   }

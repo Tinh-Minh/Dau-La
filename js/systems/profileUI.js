@@ -12,9 +12,9 @@ import { openPersonalHubPage } from '../core/personalHubShell.js';
 import { escapeHtml } from '../core/sanitize.js';
 
 const ATTR_META = [
-  { k: 'str', shortName: 'Sức Mạnh', name: 'Sức Mạnh (Lực Đạo)', desc: 'Tăng Công Vật Lý & sát thương đánh thường' },
-  { k: 'spi', shortName: 'Linh Lực', name: 'Linh Lực (Tu Pháp)', desc: 'Tăng Công Hồn Kỹ, Nội Năng tối đa & hồi Nội Năng' },
-  { k: 'con', shortName: 'Thể Chất', name: 'Thể Chất (Căn Cốt)', desc: 'Tăng Máu tối đa, Phòng Thủ & Cương Khí Hộ Thể' },
+  { k: 'str', shortName: 'Sức Mạnh', name: 'Sức Mạnh (Lực Đạo)', desc: 'Tăng SM Vật Lý (+2.6/điểm) & sát thương đòn Vật Lý' },
+  { k: 'spi', shortName: 'Linh Lực', name: 'Linh Lực (Trí Tuệ)', desc: 'Tăng SM Ma Pháp (+2.8/điểm), Mana tối đa & Kháng Phép' },
+  { k: 'con', shortName: 'Thể Chất', name: 'Thể Chất (Thể Phách)', desc: 'Tăng Máu tối đa, Giáp Vật Lý & Cương Khí Hộ Thể' },
   { k: 'agi', shortName: 'Thân Pháp', name: 'Thân Pháp (Tốc Độ)', desc: 'Tăng Tốc Độ chạy, Né Tránh & giảm hồi chiêu Lướt' },
   { k: 'men', shortName: 'Tinh Thần', name: 'Tinh Thần (Thần Thức)', desc: 'Tăng Tỷ Lệ Bạo Kích, ST Bạo Kích & Kháng Độ Kiếp' },
 ];
@@ -158,10 +158,10 @@ export function openProfile(G, pendingAlloc = null) {
           <div class="mob-prof-stats-grid">
             <div class="mob-prof-stat-chip"><span>HP</span><b id="profStatHp">${st.hp.total}</b></div>
             <div class="mob-prof-stat-chip"><span>MP</span><b id="profStatMp">${st.mp.total}</b></div>
-            <div class="mob-prof-stat-chip"><span>Công</span><b id="profStatAtk">${st.atk.total}</b></div>
-            <div class="mob-prof-stat-chip"><span>Thủ</span><b id="profStatDef">${st.def.total}</b></div>
-            <div class="mob-prof-stat-chip"><span>Bạo</span><b id="profStatCrit">${st.critChance}%</b></div>
-            <div class="mob-prof-stat-chip"><span>Tốc</span><b id="profStatDodge">${st.moveSpd}</b></div>
+            <div class="mob-prof-stat-chip"><span>SM Vật Lý</span><b id="profStatPhys" style="color:#8A3A00">${st.physicalPower.total}</b></div>
+            <div class="mob-prof-stat-chip"><span>SM Ma Pháp</span><b id="profStatMagic" style="color:#521B8A">${st.magicPower.total}</b></div>
+            <div class="mob-prof-stat-chip"><span>Giáp VL</span><b id="profStatPDef">${st.physicalDef.total}</b></div>
+            <div class="mob-prof-stat-chip"><span>Kháng Phép</span><b id="profStatMDef">${st.magicDef.total}</b></div>
           </div>
           <div class="mob-attr-list" id="profAttrList">${mobAttrRows}</div>
           <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;padding-top:3px;border-top:1px solid #C29F52;flex-shrink:0">
@@ -209,7 +209,7 @@ export function openProfile(G, pendingAlloc = null) {
 
           <div class="prof-meta-card" style="margin:0">
             <div><b>Danh hiệu:</b> ${title} · <b>Giới tính:</b> ${G.gender === 'female' ? 'Nữ' : 'Nam'}</div>
-            <div><b>Võ Hồn / Phái:</b> <span style="color:#7C1D12;font-weight:800">${sp.n}</span> · <b>Tầm:</b> ${sp.basicRangeLabel || 'Cận chiến'}</div>
+            <div><b>Võ Hồn / Phái:</b> <span style="color:#7C1D12;font-weight:800">${sp.n}</span> · <b>Hướng:</b> <span style="color:${sp.primaryPowerType === 'magic' ? '#521B8A' : '#8A3A00'};font-weight:800">${sp.powerTypeLabel || 'Vật Lý'}</span> · <b>Tầm:</b> ${sp.basicRangeLabel || 'Cận chiến'}</div>
             <div><b>Thiên Phú Luyện Đan:</b> ${P.alchemyTalent === 'dan_de' ? '<span style="color:#c62828;font-weight:800">🔥 Đan Đế (Tốc +30%, Tỷ lệ cao)</span>' : 'Tu Sĩ Thường'} · <b>Đan Lô:</b> ${activeFurnace ? activeFurnace.name : 'Lò Đồng'}</div>
             <div class="prof-xp-wrap" style="margin-top:4px">
               <span>Tu Vi: ${Math.floor(P.xp)} / ${need} (${xpPct}%)</span>
@@ -258,14 +258,14 @@ export function openProfile(G, pendingAlloc = null) {
             <div class="ui-combat-grid">
               <div class="ui-combat-cell"><span>Máu tối đa</span><span id="profStatHp">${st.hp.base} + ${st.hp.attr} + ${st.hp.eq} = <b>${st.hp.total}</b></span></div>
               <div class="ui-combat-cell"><span>Nội Năng</span><span id="profStatMp">${st.mp.base} + ${st.mp.attr} + ${st.mp.eq} = <b>${st.mp.total}</b> (+${st.mpRegen}/s)</span></div>
+              <div class="ui-combat-cell"><span>SM Vật Lý</span><span id="profStatPhys">${st.physicalPower.base} + ${st.physicalPower.attr} + ${st.physicalPower.eq}${pb.atk && pb.atk.t > 0 ? ` ×${(pb.atk.mult || 1).toFixed(2)}` : ''} = <b style="color:#8A3A00">${st.physicalPower.total}</b></span></div>
+              <div class="ui-combat-cell"><span>SM Ma Pháp</span><span id="profStatMagic">${st.magicPower.base} + ${st.magicPower.attr} + ${st.magicPower.eq} = <b style="color:#521B8A">${st.magicPower.total}</b></span></div>
+              <div class="ui-combat-cell"><span>Giáp Vật Lý</span><span id="profStatPDef">${st.physicalDef.base} + ${st.physicalDef.attr} + ${st.physicalDef.eq} = <b>${st.physicalDef.total}</b></span></div>
+              <div class="ui-combat-cell"><span>Kháng Phép</span><span id="profStatMDef">${st.magicDef.base} + ${st.magicDef.attr} + ${st.magicDef.eq} = <b>${st.magicDef.total}</b></span></div>
               <div class="ui-combat-cell"><span>Cương Khí</span><span id="profStatGuard">${st.guard.base} + ${st.guard.attr} + ${st.guard.eq} = <b>${st.guard.total}</b></span></div>
-              <div class="ui-combat-cell"><span>Công Vật Lý</span><span id="profStatAtk">${st.atk.base} + ${st.atk.attr} + ${st.atk.eq}${pb.atk && pb.atk.t > 0 ? ` ×${(pb.atk.mult || 1).toFixed(2)}` : ''} = <b>${st.atk.total}</b></span></div>
-              <div class="ui-combat-cell"><span>Công Hồn Kỹ</span><span id="profStatSkillAtk">${st.skillAtk.base} + ${st.skillAtk.attr} + ${st.skillAtk.eq} = <b>${st.skillAtk.total}</b></span></div>
-              <div class="ui-combat-cell"><span>Phòng Thủ</span><span id="profStatDef">${st.def.base} + ${st.def.attr} + ${st.def.eq}${pb.def && pb.def.t > 0 ? ` (+${Math.round((pb.def.pct || 0) * 100)}% giảm ST)` : ''} = <b>${st.def.total}</b></span></div>
               <div class="ui-combat-cell"><span>Bạo Kích</span><span id="profStatCrit"><b>${st.critChance}%</b> (ST ×${st.critDmg}%)</span></div>
               <div class="ui-combat-cell"><span>Né Tránh / Tốc</span><span id="profStatDodge"><b>${st.dodge}%</b> · <b>${st.moveSpd}</b> px/s</span></div>
-              <div class="ui-combat-cell"><span>Kháng Độ Kiếp</span><span id="profStatTrib">Giảm <b>${st.tribResist}%</b> ST Lôi Kiếp</span></div>
-              <div class="ui-combat-cell"><span>Kỹ năng đã học</span><span id="profStatSkills"><b>${(P.learnedSkills || []).length}/15</b> kỹ năng</span></div>
+              <div class="ui-combat-cell"><span>Kháng Kiếp / Kỹ Năng</span><span id="profStatTrib"><b>${st.tribResist}%</b> · <b>${(P.learnedSkills || []).length}/15</b></span></div>
             </div>
           </div>
         </div>
@@ -330,21 +330,21 @@ export function openProfile(G, pendingAlloc = null) {
         if (isMob) {
           setTxt('profStatHp', curSt.hp.total);
           setTxt('profStatMp', curSt.mp.total);
-          setTxt('profStatAtk', curSt.atk.total);
-          setTxt('profStatDef', curSt.def.total);
-          setTxt('profStatCrit', `${curSt.critChance}%`);
-          setTxt('profStatDodge', curSt.moveSpd);
+          setTxt('profStatPhys', curSt.physicalPower.total);
+          setTxt('profStatMagic', curSt.magicPower.total);
+          setTxt('profStatPDef', curSt.physicalDef.total);
+          setTxt('profStatMDef', curSt.magicDef.total);
         } else {
           setHtml('profStatHp', `${curSt.hp.base} + ${curSt.hp.attr} + ${curSt.hp.eq} = <b>${curSt.hp.total}</b>`);
           setHtml('profStatMp', `${curSt.mp.base} + ${curSt.mp.attr} + ${curSt.mp.eq} = <b>${curSt.mp.total}</b> (+${curSt.mpRegen}/s)`);
+          setHtml('profStatPhys', `${curSt.physicalPower.base} + ${curSt.physicalPower.attr} + ${curSt.physicalPower.eq}${curPb.atk && curPb.atk.t > 0 ? ` ×${(curPb.atk.mult || 1).toFixed(2)}` : ''} = <b style="color:#8A3A00">${curSt.physicalPower.total}</b>`);
+          setHtml('profStatMagic', `${curSt.magicPower.base} + ${curSt.magicPower.attr} + ${curSt.magicPower.eq} = <b style="color:#521B8A">${curSt.magicPower.total}</b>`);
+          setHtml('profStatPDef', `${curSt.physicalDef.base} + ${curSt.physicalDef.attr} + ${curSt.physicalDef.eq} = <b>${curSt.physicalDef.total}</b>`);
+          setHtml('profStatMDef', `${curSt.magicDef.base} + ${curSt.magicDef.attr} + ${curSt.magicDef.eq} = <b>${curSt.magicDef.total}</b>`);
           setHtml('profStatGuard', `${curSt.guard.base} + ${curSt.guard.attr} + ${curSt.guard.eq} = <b>${curSt.guard.total}</b>`);
-          setHtml('profStatAtk', `${curSt.atk.base} + ${curSt.atk.attr} + ${curSt.atk.eq}${curPb.atk && curPb.atk.t > 0 ? ` ×${(curPb.atk.mult || 1).toFixed(2)}` : ''} = <b>${curSt.atk.total}</b>`);
-          setHtml('profStatSkillAtk', `${curSt.skillAtk.base} + ${curSt.skillAtk.attr} + ${curSt.skillAtk.eq} = <b>${curSt.skillAtk.total}</b>`);
-          setHtml('profStatDef', `${curSt.def.base} + ${curSt.def.attr} + ${curSt.def.eq}${curPb.def && curPb.def.t > 0 ? ` (+${Math.round((curPb.def.pct || 0) * 100)}% giảm ST)` : ''} = <b>${curSt.def.total}</b>`);
           setHtml('profStatCrit', `<b>${curSt.critChance}%</b> (ST ×${curSt.critDmg}%)`);
           setHtml('profStatDodge', `<b>${curSt.dodge}%</b> · <b>${curSt.moveSpd}</b> px/s`);
-          setHtml('profStatTrib', `Giảm <b>${curSt.tribResist}%</b> ST Lôi Kiếp`);
-          setHtml('profStatSkills', `<b>${(P.learnedSkills || []).length}/15</b> kỹ năng`);
+          setHtml('profStatTrib', `<b>${curSt.tribResist}%</b> · <b>${(P.learnedSkills || []).length}/15</b>`);
         }
 
         // Also update top-bar gold display in-place if reset spent Linh Thạch

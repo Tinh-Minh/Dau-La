@@ -131,61 +131,94 @@ export function createEmptyEquip() {
   return eq;
 }
 
-function buildStatsAndReqs(slot, tier) {
+function buildStatsAndReqs(slot, tier, weaponType = null) {
   const t = Math.max(0, Math.min(5, tier | 0));
   const v = t + 1;
   const stats = {};
   const reqStats = {};
   // Tier 0 (Trắng): lv 1, no stat req. Tier 1..5: scaled reqLv & reqStats
   const reqLv = t === 0 ? 1 : [1, 4, 10, 16, 22, 28][t];
+  const isMagicWeapon = weaponType === 'staff_orb' || weaponType === 'fan_music';
 
   if (slot === 'weapon') {
-    stats.atk = 6 * v + t * 4;
-    if (t >= 2) stats.crit = t * 2;
-    if (t >= 1) reqStats.str = 6 + t * 5;
+    const mainVal = 6 * v + t * 4;
+    if (isMagicWeapon) {
+      stats.magicPower = mainVal;
+      stats.skillAtk = mainVal;
+      stats.physicalPower = Math.max(2, Math.round(mainVal * 0.35));
+      stats.atk = stats.physicalPower;
+      if (t >= 2) stats.crit = t * 2;
+      if (t >= 1) reqStats.spi = 6 + t * 5;
+    } else {
+      stats.physicalPower = mainVal;
+      stats.atk = mainVal;
+      if (t >= 2) stats.magicPower = Math.round(mainVal * 0.25);
+      if (t >= 2) stats.crit = t * 2;
+      if (t >= 1) reqStats.str = 6 + t * 5;
+    }
   } else if (slot === 'talisman') {
-    stats.skillAtk = 7 * v + t * 4;
+    stats.magicPower = 7 * v + t * 4;
+    stats.skillAtk = stats.magicPower;
     stats.mp = 15 * v;
+    stats.magicDef = v + Math.floor(t * 0.8);
     if (t >= 1) reqStats.spi = 6 + t * 5;
   } else if (slot === 'armor') {
-    stats.def = 2 * v + t;
+    stats.physicalDef = 2 * v + t + 1;
+    stats.magicDef = Math.max(1, Math.round(1.6 * v + t * 0.7));
+    stats.def = stats.physicalDef;
     stats.hp = 24 * v;
     if (t >= 1) reqStats.con = 6 + t * 5;
   } else if (slot === 'pants') {
-    stats.def = Math.round(1.6 * v + t * 0.8);
+    stats.physicalDef = Math.round(1.6 * v + t * 0.8);
+    stats.magicDef = Math.round(1.4 * v + t * 0.6);
+    stats.def = stats.physicalDef;
     stats.hp = 18 * v;
     stats.spd = 3 * v;
     if (t >= 1) reqStats.con = 5 + t * 4;
   } else if (slot === 'helm') {
-    stats.def = v + Math.floor(t * 0.8);
+    stats.physicalDef = v + Math.floor(t * 0.8);
+    stats.magicDef = v + Math.floor(t * 0.9) + 1;
+    stats.def = stats.physicalDef;
     stats.hp = 18 * v;
     stats.mp = 10 * v;
     if (t >= 1) reqStats.con = 5 + t * 4;
   } else if (slot === 'bracer') {
-    stats.atk = 3 * v + t * 2;
+    stats.physicalPower = 3 * v + t * 2;
+    stats.atk = stats.physicalPower;
     stats.crit = 1 + t * 1.5;
     if (t >= 1) reqStats.str = 5 + t * 4;
   } else if (slot === 'boots') {
     stats.spd = 5 * v;
+    stats.physicalDef = v;
+    stats.magicDef = v;
     stats.def = v;
     if (t >= 1) reqStats.agi = 6 + t * 4;
   } else if (slot === 'belt') {
     stats.hp = 22 * v;
     stats.guard = 12 * v;
+    stats.physicalDef = Math.max(1, Math.floor(v * 0.8));
+    stats.magicDef = Math.max(1, Math.floor(v * 0.8));
     if (t >= 1) reqStats.con = 5 + t * 4;
   } else if (slot === 'ring') {
-    stats.atk = 4 * v + t * 2;
+    stats.physicalPower = 4 * v + t * 2;
+    stats.atk = stats.physicalPower;
+    stats.magicPower = 2 * v + t;
     stats.crit = 2 + t * 2;
     if (t >= 1) reqStats.men = 5 + t * 4;
   } else if (slot === 'necklace') {
-    stats.skillAtk = 4 * v + t * 2;
+    stats.magicPower = 4 * v + t * 2;
+    stats.skillAtk = stats.magicPower;
+    stats.magicDef = v + Math.floor(t * 0.7);
     stats.mp = 14 * v;
     if (t >= 1) reqStats.spi = 5 + t * 4;
   } else if (slot === 'pendant') {
     stats.guard = 16 * v + t * 8;
     stats.hp = 12 * v;
+    stats.magicDef = v + Math.floor(t * 0.8);
     if (t >= 1) reqStats.men = 6 + t * 5;
   } else if (slot === 'soulbone') {
+    stats.physicalPower = 5 * v;
+    stats.magicPower = 5 * v;
     stats.atk = 5 * v;
     stats.skillAtk = 5 * v;
     stats.hp = 26 * v;
@@ -214,7 +247,7 @@ export function makeItem(tier, forcedSlot = null, forcedWeaponType = null) {
     const names = SLOT_NAMES[s] || SLOT_NAMES.weapon;
     n = names[Math.min(names.length - 1, t)];
   }
-  const { stats, reqLv, reqStats } = buildStatsAndReqs(s, t);
+  const { stats, reqLv, reqStats } = buildStatsAndReqs(s, t, weaponType);
   let visualId = null;
   let icon = SLOT_ICONS[s] || 'ico_talisman';
   let outfitTier = null;
@@ -518,13 +551,40 @@ export function migrateEquipment(rawEq) {
   return eq;
 }
 
+export function makeRareSkillBook(skillId = 'summon_skeleton') {
+  if (skillId === 'summon_skeleton') {
+    return {
+      id: `skill_book_summon_skeleton_${Date.now().toString(36)}`,
+      itemId: 'skill_book_summon_skeleton',
+      n: 'Bí Kíp: Triệu Hồi Khô Lâu',
+      s: 'consumable',
+      kind: 'rare_skill_book',
+      skillId: 'summon_skeleton',
+      rarity: 'mythic',
+      isDivineUnique: true,
+      t: 5,
+      v: 6,
+      icon: 'skill_summon_skeleton',
+      stack: 1,
+      price: 50000,
+      desc: 'Bí Kíp Thần Cấp cực hiếm (tỉ lệ rơi 0.1% Bí Cảnh Bậc 4–5). Bấm Sử Dụng để học vĩnh viễn kỹ năng [Triệu Hồi Khô Lâu]: tiêu hao 2% Mana tối đa, gọi 1 Chiến Binh Khô Lâu tồn tại 3 phút (chỉ số ngang 100% bản thân, tấn công Ma Pháp = 50% SM Ma Pháp của chủ).',
+    };
+  }
+  return null;
+}
+
 export function itemPowerScore(it) {
   if (!it || !it.stats) return (it && it.v ? it.v * 10 : 0);
   const st = getEnhancedItemStats(it);
+  const pPwr = st.physicalPower != null ? st.physicalPower : (st.atk || 0);
+  const mPwr = st.magicPower != null ? st.magicPower : (st.skillAtk || 0);
+  const pDef = st.physicalDef != null ? st.physicalDef : (st.def || 0);
+  const mDef = st.magicDef != null ? st.magicDef : Math.round((st.def || 0) * 0.85);
   return Math.round(
-    (st.atk || 0) * 3.2 +
-    (st.skillAtk || 0) * 3.2 +
-    (st.def || 0) * 4.5 +
+    pPwr * 3.2 +
+    mPwr * 3.2 +
+    pDef * 2.5 +
+    mDef * 2.2 +
     (st.hp || 0) * 0.45 +
     (st.mp || 0) * 0.35 +
     (st.guard || 0) * 0.6 +
@@ -565,9 +625,14 @@ export function formatItemStats(it) {
   if (it.desc) return [it.desc];
   const st = getEnhancedItemStats(it);
   const lines = [];
-  if (st.atk) lines.push(`Công Vật Lý +${st.atk}`);
-  if (st.skillAtk) lines.push(`Công Hồn Kỹ +${st.skillAtk}`);
-  if (st.def) lines.push(`Phòng Thủ +${st.def}`);
+  const pPwr = st.physicalPower != null ? st.physicalPower : st.atk;
+  const mPwr = st.magicPower != null ? st.magicPower : st.skillAtk;
+  const pDef = st.physicalDef != null ? st.physicalDef : st.def;
+  const mDef = st.magicDef != null ? st.magicDef : (st.def ? Math.round(st.def * 0.85) : 0);
+  if (pPwr) lines.push(`SM Vật Lý +${pPwr}`);
+  if (mPwr) lines.push(`SM Ma Pháp +${mPwr}`);
+  if (pDef) lines.push(`Giáp Vật Lý +${pDef}`);
+  if (mDef) lines.push(`Kháng Phép +${mDef}`);
   if (st.hp) lines.push(`Máu tối đa +${st.hp}`);
   if (st.mp) lines.push(`Nội Năng +${st.mp}`);
   if (st.guard) lines.push(`Cương Khí +${st.guard}`);

@@ -2535,6 +2535,8 @@ body.mode-pc #c { cursor: crosshair; }
 }
 .cc-badge.role { background: #E3EEFA; color: #104B8C; border-color: #104B8C; }
 .cc-badge.support { background: #E2F7EC; color: #0B5D3B; border-color: #1E8A5B; }
+.cc-badge.pwr-phys { background: #FDF0E0; color: #8A3A00; border-color: #B8651B; }
+.cc-badge.pwr-magic { background: #EFE6FA; color: #521B8A; border-color: #7A3EC0; }
 .creator-class-lore {
   margin: 0;
   font-size: 12px;

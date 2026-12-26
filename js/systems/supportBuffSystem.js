@@ -30,8 +30,9 @@ export function calcSupportPower(P, faction = null) {
   const maxMp = Math.max(50, finite(P.mmp, 100));
   const lv = Math.max(1, finite(P.lv, 1));
   const spi = finite(P.attrs?.spi, 5);
+  const magicPwr = Math.max(0, finite(P.magicPower, 0));
   const facFactor = finite(faction?.baseStats?.supportFactor, 1.0);
-  const val = (maxMp * 0.45 + lv * 12 + spi * 4.5) * Math.max(0.5, facFactor);
+  const val = (maxMp * 0.42 + magicPwr * 0.55 + lv * 10 + spi * 3.5) * Math.max(0.5, facFactor);
   return Number.isFinite(val) ? Math.max(20, Math.round(val)) : 40;
 }
 
@@ -128,6 +129,8 @@ export function applyBuffToEntity(entity, buffKey, spec = {}) {
     timer: dur,
     maxTimer: dur,
     atkPct: finite(spec.atkPct, 0),
+    physicalPowerPct: finite(spec.physicalPowerPct, 0),
+    magicPowerPct: finite(spec.magicPowerPct, 0),
     defPct: finite(spec.defPct, 0),
     atkSpeedPct: finite(spec.atkSpeedPct, 0),
     moveSpeedPct: finite(spec.moveSpeedPct, 0),
@@ -161,6 +164,8 @@ export function applyBuffToEntity(entity, buffKey, spec = {}) {
 export function getActiveBuffModifiers(entity) {
   const out = {
     atkPct: 0,
+    physicalPowerPct: 0,
+    magicPowerPct: 0,
     defPct: 0,
     atkSpeedPct: 0,
     moveSpeedPct: 0,
@@ -184,6 +189,8 @@ export function getActiveBuffModifiers(entity) {
   for (const b of Object.values(entity.supportBuffs)) {
     if (!b || finite(b.timer, 0) <= 0) continue;
     out.atkPct += finite(b.atkPct, 0);
+    out.physicalPowerPct += finite(b.physicalPowerPct, 0);
+    out.magicPowerPct += finite(b.magicPowerPct, 0);
     out.defPct += finite(b.defPct, 0);
     out.atkSpeedPct += finite(b.atkSpeedPct, 0);
     out.moveSpeedPct += finite(b.moveSpeedPct, 0);
@@ -208,6 +215,8 @@ export function getActiveBuffModifiers(entity) {
     }
   }
   out.atkPct = Math.min(0.85, out.atkPct);
+  out.physicalPowerPct = Math.min(0.85, out.physicalPowerPct);
+  out.magicPowerPct = Math.min(0.85, out.magicPowerPct);
   out.defPct = Math.min(0.90, out.defPct);
   out.atkSpeedPct = Math.min(0.85, out.atkSpeedPct);
   out.moveSpeedPct = Math.min(0.65, out.moveSpeedPct);

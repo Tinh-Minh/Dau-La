@@ -182,6 +182,8 @@ const SPRITE_KEYS = [
   // JX 2.5D Realistic 8-Direction Hero Sprites & Full-Body Paper-Doll Portraits (v2.5.0 — 10 PNGs)
   'hero_showcase_kiem', 'hero_showcase_nho', 'hero_showcase_dao', 'hero_showcase_thuong', 'hero_showcase_phap',
   'hero_8dir_kiem', 'hero_8dir_nho', 'hero_8dir_dao', 'hero_8dir_thuong', 'hero_8dir_phap',
+  // Rare Skill: Triệu Hồi Khô Lâu (v2.13.0 — Nano Banana Icon + 4-Frame Animated Sheet)
+  'skill_summon_skeleton', 'summon_skeleton_sheet',
   // Unique 23-Faction Skill Icons (v2.10.0 — 184 PNGs: 23 factions x (6 Active + 2 Passive))
   ...['lamnganthao', 'haothienchuy', 'hoaphuonghoang', 'thatsatkiem', 'uminhlinhmieu', 'cuubaoluuly',
     'thaicuc', 'hanbang', 'cuutieuloi', 'vandoc', 'huyetsat', 'thanhphong',

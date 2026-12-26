@@ -1,18 +1,18 @@
 {
-  "version": "2.12.0",
-  "build": "202612261130",
+  "version": "2.13.0",
+  "build": "202612261145",
   "channel": "stable",
   "shellVersion": 2,
-  "shellCache": "dtdl-shell-v44",
-  "runtimeCache": "dtdl-runtime-v20",
+  "shellCache": "dtdl-shell-v45",
+  "runtimeCache": "dtdl-runtime-v21",
   "minShellVersion": 2,
-  "notes": "Bản nâng cấp Hệ Thống Support Thuần & Buff Đồng Đội Chuẩn Vai Trò v2.12.0: (1) Xây dựng lõi supportBuffSystem.js (leaf module không vòng lặp import) tách Support Power khỏi baseAtk, hỗ trợ đủ 14 loại buff chỉ số & tiện ích đồng đội (Công, Giáp, Tốc Đánh, Tốc Chạy, Chí Mạng, Hút Máu, Giảm Hồi Chiêu, Hồi Nội Lực/s, Hồi Máu HoT, Khiên Hấp Thụ, Giải Khống Chế, Bất Tử giữ HP ≥ 1, Gánh 35% Sát Thương, Tàng Hình đồng đội) cùng 2 debuff kẻ địch (Suy Yếu -30% công, Đánh Dấu Điểm Yếu +25% ST cả đội), đồng bộ Realtime qua ally_buff_sync và cộng điểm Cống Hiến Bí Cảnh/Boss (1.0x Hồi Máu/Khiên + 25% ST cộng thêm từ Buff); (2) Cân bằng lại toàn bộ 7 phái Support Thuần & Support Lai (Cửu Bảo Lưu Ly Tháp DMG=28 với 5/6 chiêu 0% ST thuần buff/khiên/giải khống/bất tử; 6 phái Lai Lam Ngân Thảo, Âm Luật Cung, Cổ Thư Viện, Khôi Lỗi Môn, Dược Vương Cốc, Thiên Cơ Các hạ ST trực tiếp <=65% DPS thuần); (3) Thêm lớp Khiên trắng-vàng trực tiếp lên thanh HP + dải Buff Badge trên HUD PC & Mobile, nổi bật thẻ Support xanh ngọc trong Tạo Nhân Vật & Võ Học và giữ nguyên buff cho Đệ Tử Thân Truyền khi chơi đơn.",
+  "notes": "Bản nâng cấp Hệ Thống 2 Chỉ Số Sức Mạnh Vật Lý / Ma Pháp (23 Phái) & Kỹ Năng Cực Hiếm Triệu Hồi Khô Lâu (0.1% Bí Cảnh B4-B5) v2.13.0: (1) Tách bạch Sức Mạnh Vật Lý (physicalPower) / Giáp Vật Lý (physicalDef) và Sức Mạnh Ma Pháp (magicPower) / Kháng Phép (magicDef) cho đủ 23/23 môn phái (13 phái Vật Lý, 10 phái Ma Pháp), công thức combat & màu số sát thương riêng (Vật Lý cam-vàng/đỏ, Ma Pháp tím-lam/tím rực, Chuẩn trắng), tương thích ngược 100% tài khoản cũ (0 NaN), trang bị & cộng điểm Tiềm Năng + so sánh +/- xanh đỏ trong Bối Bao & Nhân Vật; (2) Migration 016 triển khai bảng public.rare_skill_drops (RLS kín) và RPC authoritative rpc_roll_dungeon_rare_skill khóa cứng tỉ lệ rơi chính xác 0.1% (0.001) chỉ tại Bí Cảnh Bậc 4–5 (0% ở B1–B3, chống spam); (3) Ra mắt kỹ năng cực hiếm Triệu Hồi Khô Lâu với icon & sprite-sheet 4 khung Nano Banana (4/4 góc alpha=0), tiêu hao đúng 2% Mana tối đa, tồn tại 3 phút (180s), tối đa 3 Khô Lâu, kế thừa 100% chỉ số sinh tồn/chiến đấu của chủ và tấn công Ma Pháp bằng đúng 50% Sức Mạnh Ma Pháp của chủ, đồng bộ Realtime Multiplayer.",
   "changelog": [
-    "Lõi Support Buff, Khiên, Giải Khống, Bất Tử, Gánh Sát Thương & Cống Hiến (js/systems/supportBuffSystem.js, js/entities/player.js, js/systems/combat.js, js/systems/skillMechanicsEngine.js, js/services/realtimeMultiplayer.js, js/core/game.js, js/systems/companionTrain.js, js/entities/companion.js): Triển khai 14 buff đồng đội & 2 debuff địch đồng bộ Realtime ally_buff_sync, giữ nguyên buff cho Đệ Tử Thân Truyền/Con Cái/Linh Thú khi chơi đơn và cộng điểm Cống Hiến vào bảng xếp hạng 100 Bí Cảnh / Boss Thế Giới",
-    "Tách Biệt Triệt Để 7 Môn Phái Support Thuần & Support Lai Khỏi Nhóm DPS (js/config/factions.js): Cửu Bảo Lưu Ly Tháp (Support Thuần, DMG=28, 5/6 chiêu 0% ST thuần buff/khiên/hồi MP-CDR/bất tử); 6 phái Lai (Lam Ngân Thảo, Âm Luật Cung, Cổ Thư Viện, Khôi Lỗi Môn, Dược Vương Cốc #21, Thiên Cơ Các #22) giảm ST trực tiếp <=65% DPS thuần và trang bị đủ Chiến Kỳ, Đan Tâm Đồng Mệnh gánh 35% ST, Độn Giáp Tàng Hình đội, Bẫy Soi Điểm Yếu +25% ST cả đội",
-    "Phản Hồi Thị Giác Khiên Trắng-Vàng, Buff Badge HUD & Thẻ Support Tạo Nhân Vật (js/render/hud.js, js/core/game.js, js/systems/skillLoadout.js, css/style.css): Hiển thị lớp Khiên hấp thụ trực tiếp trên thanh HP kèm dải huy hiệu buff gọn dưới thanh máu trên cả PC 1280×720 & Mobile 800×360, gắn nhãn xanh ngọc Support nổi bật trong Tạo Nhân Vật & Võ Học"
+    "Hệ Thống 2 Chỉ Số Sức Mạnh Vật Lý & Ma Pháp Cho Toàn Bộ 23 Môn Phái (js/config/factions.js, js/entities/player.js, js/config/items.js, js/systems/combat.js, js/systems/supportBuffSystem.js, js/systems/profileUI.js, js/systems/inventoryUI.js, js/core/game.js, js/core/saveSystem.js): Phân hóa 13 phái Vật Lý & 10 phái Ma Pháp, tách Giáp VL / Kháng Phép, cộng điểm Sức Mạnh / Linh Lực tương ứng, màu số sát thương Vật Lý / Ma Pháp / Chuẩn và so sánh trang bị +/- xanh đỏ trong Bối Bao & tab Nhân Vật",
+    "Tỉ Lệ Rơi 0.1% B4-B5 Authoritative Trên Supabase (database/migration_016_rare_skeleton_skill_drop.sql, js/services/supabaseCloud.js, js/systems/dungeonPortalScheduler.js): Tạo bảng public.rare_skill_drops bật RLS và RPC rpc_roll_dungeon_rare_skill (0 DROP/DELETE/TRUNCATE) khóa 0% ở B1–B3, quay đúng 0.001 (0.1%) ở B4–B5, chống spam theo từng lượt bí cảnh và phát thông báo toàn server khi nhặt Bí Kíp",
+    "Kỹ Năng Cực Hiếm Triệu Hồi Khô Lâu & Tạo Hình Nano Banana (assets/sprites/skill_summon_skeleton.png, assets/sprites/summon_skeleton_sheet.png, js/systems/skeletonSummonSystem.js, js/systems/skillLoadout.js, js/render/renderer.js, js/services/realtimeMultiplayer.js): Dùng Bí Kíp học vĩnh viễn gắn ô 7/Q & Mobile, tiêu hao 2% Max MP, gọi 1 Chiến Binh Khô Lâu tồn tại 3 phút (tối đa 3 con, hồi chiêu 3s) chỉ số sinh tồn 100% bản thân, tấn công Ma Pháp = 50% SM Ma Pháp của chủ và đồng bộ Realtime Multiplayer"
   ],
-  "updatedAt": "2026-12-26T11:30:00+07:00",
+  "updatedAt": "2026-12-26T11:45:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",
