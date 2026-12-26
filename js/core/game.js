@@ -4,7 +4,14 @@ import { grantRandomWorldManualDrop } from '../systems/manualDropPool.js';
 import { rollPillRecipeDrop } from '../config/pillRecipes100.js';
 import { rollDivineFurnaceDiscovery } from '../config/furnaces.js';
 import { openDungeon100Lobby, openDungeon100RewardModal } from '../systems/dungeonUI.js';
-import { tickDungeonPortalScheduler, dismissGlobalPortalBanner, resetDungeonBannerSession, initLoginDungeonSystemNotices } from '../systems/dungeonPortalScheduler.js';
+import {
+  tickDungeonPortalScheduler,
+  dismissGlobalPortalBanner,
+  resetDungeonBannerSession,
+  initLoginDungeonSystemNotices,
+  requestLeaveDungeon100Portal,
+  syncDungeonLobbySnapshot,
+} from '../systems/dungeonPortalScheduler.js';
 import { recordDungeonContribution, handleDungeon100PlayerDown } from '../systems/dungeonEngine.js';
 import { chatService, resetPublicChatSession } from '../services/chatService.js';
 import { privateChatService } from '../services/privateChatService.js';
@@ -292,6 +299,7 @@ G.openSect = () => openSectModal(G);
 G.openFamily = () => openFamilyModal(G);
 G.addMaterial = (kind, qty = 1) => addItemToBag(G.P, makeMaterial(kind, qty));
 G.forceReturnToLogin = async () => {
+  await requestLeaveDungeon100Portal(G).catch(() => {});
   stopRealtimeMultiplayer();
   clearAndHidePartyChat(G);
   G.partyId = null;
@@ -655,10 +663,14 @@ G.enterDungeon = (id) => {
 
 G.exitDungeon = (toCity = false) => {
   if (!G.dungeon) return;
+  const wasDungeon100 = !!G.dungeon.isDungeon100;
   const dgId = G.dungeon.id;
   const dgName = G.dungeon.name;
   const cleared = Array.isArray(G.dungeon.enemies) && G.dungeon.enemies.some((e) => e.boss && e.dead);
   const cache = G.overworldCache;
+  if (wasDungeon100) {
+    requestLeaveDungeon100Portal(G).catch(() => {});
+  }
   G.dungeon = null;
   G.overworldCache = null;
   G.B.length = 0;
@@ -977,6 +989,7 @@ async function continueSavedGame(slotIdx = null) {
     G.say(`Chào mừng ${G.P.name} (Slot ${(G.activeSlot ?? 0) + 1}) trở lại Đại Lục! (${G.sp.n} · ${realmLabel(G.P.lv)})`, 3.5);
   }
   initRealtimeMultiplayer(G);
+  syncDungeonLobbySnapshot(G, { force: true }).catch(() => {});
   if (claim && claim.sessionToken) {
     announceSessionClaimed(G.user.id, claim.sessionToken);
   }
@@ -2451,8 +2464,18 @@ if (typeof window !== 'undefined') {
     if (loopTimingState.pendingResumeSync) runTabResumeCleanup();
     resyncSessionRevisionOnReturn(G);
   });
-  window.addEventListener('pagehide', () => { if (G && G.P) flushOnLeaveSave(G); });
-  window.addEventListener('beforeunload', () => { if (G && G.P) flushOnLeaveSave(G); });
+  window.addEventListener('pagehide', () => {
+    if (G && G.P) {
+      if (G.dungeon?.isDungeon100) requestLeaveDungeon100Portal(G, { keepalive: true });
+      flushOnLeaveSave(G);
+    }
+  });
+  window.addEventListener('beforeunload', () => {
+    if (G && G.P) {
+      if (G.dungeon?.isDungeon100) requestLeaveDungeon100Portal(G, { keepalive: true });
+      flushOnLeaveSave(G);
+    }
+  });
 }
 (async () => {
   // 100% Online & RAM-only auth: scrub all legacy localStorage saves/tokens on boot & require Login
