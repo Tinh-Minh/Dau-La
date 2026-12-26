@@ -317,6 +317,7 @@ async function runChromeE2E() {
       G.P.hp = G.P.mhp;
       G.P.mp = G.P.mmp;
       G.syncCompanions();
+      await new Promise((r) => setTimeout(r, 550));
       const sv1 = await saveNowMilestone(G, 'slot_switch', { force: true });
       if (!sv1 || !sv1.ok) throw new Error('Slot 1 save failed: ' + JSON.stringify(sv1));
 
