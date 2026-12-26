@@ -1,5 +1,6 @@
 // Hệ Thống Treo Máy Đệ Tử & Con Cái Tự Train (Auto-Grind), Chế Độ Lệnh & Up Cảnh Giới — Giai đoạn 4 (v19)
 import { castLearnedSkillInCombat } from './skillTeaching.js';
+import { getActiveBuffModifiers } from './supportBuffSystem.js';
 import { getChildSprite } from './familySystem.js';
 import { canUnitFollowPlayer } from './discipleMastery.js';
 import { addItemToBag, makeMaterial } from '../config/items.js';
@@ -133,6 +134,12 @@ export function syncActiveTrainRetinue(G) {
       lastCastSkillId: old ? old.lastCastSkillId : null,
       retreating: old ? !!old.retreating : false,
       restTimer: old ? (old.restTimer || 0) : 0,
+      supportBuffs: old ? old.supportBuffs : undefined,
+      shieldHp: old ? (old.shieldHp || 0) : 0,
+      shieldMax: old ? (old.shieldMax || 0) : 0,
+      shieldTimer: old ? (old.shieldTimer || 0) : 0,
+      shieldSourceId: old ? old.shieldSourceId : null,
+      shieldSourceName: old ? old.shieldSourceName : null,
       r: 14,
     };
   });
@@ -387,19 +394,28 @@ export function updateCompanionAutoTrain(G, dt, rng = Math.random) {
       }
 
       if (!castDone) {
+        const fMods = getActiveBuffModifiers(f);
         if (dist > 52) {
-          f.x += (dx / dist) * 160 * dt;
-          f.y += (dy / dist) * 160 * dt;
+          const moveSpd = 160 * (1 + fMods.moveSpeedPct);
+          f.x += (dx / dist) * moveSpd * dt;
+          f.y += (dy / dist) * moveSpd * dt;
         } else if (f.cd <= 0) {
           const rawAtk = Number(f.atk);
-          const dmg = Number.isFinite(rawAtk) && rawAtk > 0 ? Math.max(1, Math.round(rawAtk)) : 32;
-          if (typeof G.hurtEnemy === 'function') {
-            G.hurtEnemy(target, dmg, true);
-          } else if (target.hp != null) {
-            target.hp = Number.isFinite(target.hp) ? Math.max(0, target.hp - dmg) : 0;
-            if (target.hp <= 0) { target.hp = 0; target.dead = true; }
+          const baseDmg = Number.isFinite(rawAtk) && rawAtk > 0 ? rawAtk : 32;
+          const dmg = Math.max(1, Math.round(baseDmg * (1 + fMods.atkPct)));
+          const dealt = typeof G.hurtEnemy === 'function'
+            ? G.hurtEnemy(target, dmg, true)
+            : (() => {
+                if (target.hp != null) {
+                  target.hp = Number.isFinite(target.hp) ? Math.max(0, target.hp - dmg) : 0;
+                  if (target.hp <= 0) { target.hp = 0; target.dead = true; }
+                }
+                return dmg;
+              })();
+          if (fMods.lifestealPct > 0 && dealt > 0) {
+            f.hp = Math.min(f.mhp, f.hp + Math.max(1, Math.round(dealt * fMods.lifestealPct)));
           }
-          f.cd = 0.95;
+          f.cd = Math.max(0.32, 0.95 / (1 + fMods.atkSpeedPct));
         }
       }
 

@@ -513,7 +513,7 @@ export function openMartialArtsModal(G) {
               <div>NL: <b>${curMobSel.c || 0}</b></div>
               <div>Phạm vi: <b>${curMobSel.shapeLabel || curMobSel.rangeLabel || 'Định hướng'}</b></div>
             </div>
-            ${curMobSel.dmgSummary ? `<div style="font-size:10.5px;font-weight:700;color:#7C3A06">${curMobSel.dmgSummary}</div>` : ''}
+            ${curMobSel.dmgSummary ? `<div style="font-size:10.5px;font-weight:700;color:${(curMobSel.isSupportSkill || curMobSel.d === 0 || curMobSel.supportPkg) ? '#0E6642' : '#7C3A06'}">${(curMobSel.isSupportSkill || curMobSel.d === 0 || curMobSel.supportPkg) ? '✦ ' : ''}${curMobSel.dmgSummary}</div>` : ''}
             ${!wChk.ok ? `<div style="font-size:10.5px;font-weight:800;color:#A31616;background:#FDE8E8;border:1px solid #A31616;border-radius:4px;padding:3px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">🔒 Cần cầm [${wChk.requiredLabel}] (đang cầm: ${wChk.equippedLabel})</div>` : ''}
             ${feedbackHtml ? `<div style="font-size:10.5px;color:#3B1E06;background:#FFFDF4;border-left:3px solid #A88032;padding:3px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${feedbackHtml}</div>` : ''}
             ${pendingRiskSkillId === curMobSel.id ? `<div style="display:flex;gap:4px"><button type="button" class="ui-btn ui-btn-xs ui-btn-danger" id="maForceLearnRisk" data-id="${pendingRiskSkillId}" style="flex:1">Cưỡng Ép Học</button><button type="button" class="ui-btn ui-btn-xs ui-btn-sec" id="maCancelRisk">Hủy</button></div>` : ''}
@@ -595,7 +595,7 @@ export function openMartialArtsModal(G) {
                 <span>${sk.n}</span>
                 ${f ? `<small style="color:#4D391F">(Bản Môn: ${f.n})</small>` : `${renderRarityPill(sk)} ${renderWeaponPill(sk)}`}
               </div>
-              <div style="font-size:11px;color:#4D391F">${sk.tagLabel ? `[${sk.tagLabel}] · ` : ''}${sk.dmgSummary ? `${sk.dmgSummary} · ` : ''}${sk.shapeLabel || sk.rangeLabel || 'Định hướng'} · Hồi ${sk.cd || 0}s · ${sk.c || 0} NL</div>
+              <div style="font-size:11px;color:${(sk.isSupportSkill || sk.d === 0 || sk.supportPkg) ? '#0E6642' : '#4D391F'};font-weight:${(sk.isSupportSkill || sk.d === 0 || sk.supportPkg) ? '700' : '400'}">${sk.tagLabel ? `[${sk.tagLabel}] · ` : ''}${sk.dmgSummary ? `${sk.dmgSummary} · ` : ''}${sk.shapeLabel || sk.rangeLabel || 'Định hướng'} · Hồi ${sk.cd || 0}s · ${sk.c || 0} NL</div>
             </div>
           </div>
           <div style="display:flex;gap:3px;align-items:center;flex-wrap:wrap;flex-shrink:0">

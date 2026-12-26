@@ -14,6 +14,13 @@ import { guardMax } from '../entities/player.js';
 import { audio } from '../core/audio.js';
 import { tryDamageRemotePlayers } from '../services/realtimeMultiplayer.js';
 import { tryDamageSectGates, enforceOpenWorldSectBarrier } from './openWorldSect.js';
+import {
+  applySupportPackageToAllies,
+  applyEnemyDebuff,
+  calcSupportPower,
+  healAlliedEntity,
+  restoreMpToEntity,
+} from './supportBuffSystem.js';
 
 function num(v, fb = 0) {
   const n = Number(v);
@@ -79,20 +86,78 @@ export function interceptBulletByPlayerWalls(G, b) {
 export function executeMobaSkill(G, s, i, aim, ctx) {
   const { P, sp, FX } = G;
   const { E, A, skillPower, pMult, c, c2, glyph, skillRange, applyHitExtras, applyLifeStealTotal, sanitizeDamage } = ctx;
+  const supportPower = ctx.supportPower || calcSupportPower(P, sp);
   const mech = s.mechanic;
   if (!mech) return false;
   const a = aim.angle;
   const { maxW, maxH } = mapBounds(G);
   const walls = (G.dungeon && G.dungeon.walls) || G.walls || [];
   const checkWater = !G.dungeon && !G.inCelestialRealm && !G.inHomestead && !G.inSect;
-  const baseDmg = A * skillPower * pMult + (s.maxHpDmgPct ? P.mhp * s.maxHpDmgPct : 0);
+  const isZeroDmgSupport = skillPower <= 0 && !s.maxHpDmgPct;
+  const baseDmg = isZeroDmgSupport ? 0 : (A * skillPower * pMult + (s.maxHpDmgPct ? P.mhp * s.maxHpDmgPct : 0));
+  const selfUid = String(G.user?.id || G._guestRtId || 'local_self');
+  const selfName = P.name || 'Hỗ Trợ';
+
+  const triggerSupportPkg = (ox, oy) => {
+    if (!s.supportPkg) return;
+    const pk = s.supportPkg;
+    const healAmt = Math.round((pk.healBase || 0) + (pk.healMult || 0) * supportPower + (pk.healMaxHpPct || 0) * P.mhp);
+    const shieldAmt = Math.round((pk.shieldBase || 0) + (pk.shieldMult || 0) * supportPower + (pk.shieldMaxHpPct || 0) * P.mhp);
+    const mpAmt = Math.round((pk.mpBase || 0) + (pk.mpMaxPct || 0) * P.mmp);
+    const effects = pk.effects ? {
+      ...pk.effects,
+      hotPerSec: pk.hotMult ? Math.round(pk.hotMult * supportPower) : (pk.effects.hotPerSec || 0),
+    } : null;
+    applySupportPackageToAllies(G, {
+      originX: ox,
+      originY: oy,
+      radius: pk.radius || s.range || 360,
+      buffKey: pk.buffKey || s.id,
+      label: pk.label || s.n,
+      effects,
+      healAmt,
+      mpAmt,
+      shieldAmt,
+      shieldDur: pk.shieldDur || s.shieldDur || 5.0,
+      cleanse: !!(pk.cleanse || s.cleanse),
+      reduceCdSec: pk.reduceCdSec || 0,
+      includeSelf: pk.includeSelf !== false,
+      maxLowHpTargets: pk.maxLowHpTargets || 0,
+      color: c,
+    });
+  };
+
+  const tagEnemyDebuff = (enemy) => {
+    if (!s.enemyDebuff || !enemy || enemy.dead) return;
+    const db = s.enemyDebuff;
+    applyEnemyDebuff(enemy, db.key || `${s.id}_db`, {
+      duration: db.duration || 4.5,
+      enemyWeakenPct: db.enemyWeakenPct || 0,
+      enemyVulnerablePct: db.enemyVulnerablePct || 0,
+      sourceId: selfUid,
+      sourceName: selfName,
+    });
+    if (db.enemyVulnerablePct > 0) {
+      FX.push({ k: 't', x: enemy.x, y: enemy.y - 38, txt: `🎯 Điểm Yếu +${Math.round(db.enemyVulnerablePct * 100)}%`, c: '#ffab40', life: 0.95, m: 0.95 });
+    } else if (db.enemyWeakenPct > 0) {
+      FX.push({ k: 't', x: enemy.x, y: enemy.y - 38, txt: `⬇ Suy Yếu -${Math.round(db.enemyWeakenPct * 100)}%`, c: '#90caf9', life: 0.95, m: 0.95 });
+    }
+  };
 
   const safePvpCheck = (cx, cy, rad, dmg) => {
+    if (isZeroDmgSupport || dmg <= 0) return;
     if (!G.inHomestead && !G.inSect) {
       tryDamageRemotePlayers(G, cx, cy, rad, sanitizeDamage(dmg, 1), true);
       tryDamageSectGates(G, cx, cy, rad, sanitizeDamage(dmg, 1));
     }
   };
+
+  // Trigger allied Support Package immediately for buff/heal/cleanse/shield/immortal skills!
+  if (s.supportPkg && !s.supportPkg.atTarget) {
+    triggerSupportPkg(P.x, P.y);
+  } else if (s.supportPkg && s.supportPkg.atTarget) {
+    triggerSupportPkg(aim.x ?? P.x, aim.y ?? P.y);
+  }
 
   // 1. CONE_SLASH — Sweeping glowing crescent arc (70°–150°) + optional short charge or ally wave
   if (mech === 'cone_slash') {
@@ -118,20 +183,23 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
     let totalDealt = 0;
     let hitCount = 0;
     const hits = s.multiHit || 1;
-    for (const e of E) {
-      if (e.dead) continue;
-      const dist = Math.hypot(e.x - P.x, e.y - P.y);
-      const diff = Math.abs(((Math.atan2(e.y - P.y, e.x - P.x) - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
-      if (dist <= rad + e.r && diff <= halfAng + 0.14) {
-        hitCount++;
-        for (let h = 0; h < hits; h++) {
-          totalDealt += applyHitExtras(e, baseDmg / hits);
-        }
-        if (s.fearDur) {
-          const fa = Math.atan2(e.y - P.y, e.x - P.x);
-          const pos = clampPos(e.x + Math.cos(fa) * 90, e.y + Math.sin(fa) * 90, maxW, maxH);
-          e.x = pos.x; e.y = pos.y;
-          e.slow = Math.max(e.slow || 0, s.fearDur);
+    if (!isZeroDmgSupport) {
+      for (const e of E) {
+        if (e.dead) continue;
+        const dist = Math.hypot(e.x - P.x, e.y - P.y);
+        const diff = Math.abs(((Math.atan2(e.y - P.y, e.x - P.x) - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+        if (dist <= rad + e.r && diff <= halfAng + 0.14) {
+          hitCount++;
+          for (let h = 0; h < hits; h++) {
+            totalDealt += applyHitExtras(e, baseDmg / hits);
+          }
+          tagEnemyDebuff(e);
+          if (s.fearDur) {
+            const fa = Math.atan2(e.y - P.y, e.x - P.x);
+            const pos = clampPos(e.x + Math.cos(fa) * 90, e.y + Math.sin(fa) * 90, maxW, maxH);
+            e.x = pos.x; e.y = pos.y;
+            e.slow = Math.max(e.slow || 0, s.fearDur);
+          }
         }
       }
     }
@@ -180,21 +248,24 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
 
     let totalDealt = 0;
     let hitAny = false;
-    for (const e of E) {
-      if (e.dead) continue;
-      if (pointToSegDist(e.x, e.y, P.x, P.y, endX, endY) <= halfW + e.r) {
-        hitAny = true;
-        const distScale = s.snipeScale ? (1 + Math.min(0.5, Math.hypot(e.x - P.x, e.y - P.y) / len * 0.5)) : 1.0;
-        totalDealt += applyHitExtras(e, (mech === 'beam_channel' ? baseDmg * 0.42 : baseDmg) * distScale);
-        if (s.charmDur) {
-          const pullA = Math.atan2(P.y - e.y, P.x - e.x);
-          const pos = clampPos(e.x + Math.cos(pullA) * 75, e.y + Math.sin(pullA) * 75, maxW, maxH);
-          e.x = pos.x; e.y = pos.y;
-          e.slow = Math.max(e.slow || 0, s.charmDur);
-        }
-        if (s.silenceDur) {
-          e.silenced = Math.max(e.silenced || 0, s.silenceDur);
-          FX.push({ k: 't', x: e.x, y: e.y - 34, txt: '🔇 Câm Lặng', c: '#ffd54f', life: 0.85, m: 0.85 });
+    if (!isZeroDmgSupport) {
+      for (const e of E) {
+        if (e.dead) continue;
+        if (pointToSegDist(e.x, e.y, P.x, P.y, endX, endY) <= halfW + e.r) {
+          hitAny = true;
+          const distScale = s.snipeScale ? (1 + Math.min(0.5, Math.hypot(e.x - P.x, e.y - P.y) / len * 0.5)) : 1.0;
+          totalDealt += applyHitExtras(e, (mech === 'beam_channel' ? baseDmg * 0.42 : baseDmg) * distScale);
+          tagEnemyDebuff(e);
+          if (s.charmDur) {
+            const pullA = Math.atan2(P.y - e.y, P.x - e.x);
+            const pos = clampPos(e.x + Math.cos(pullA) * 75, e.y + Math.sin(pullA) * 75, maxW, maxH);
+            e.x = pos.x; e.y = pos.y;
+            e.slow = Math.max(e.slow || 0, s.charmDur);
+          }
+          if (s.silenceDur) {
+            e.silenced = Math.max(e.silenced || 0, s.silenceDur);
+            FX.push({ k: 't', x: e.x, y: e.y - 34, txt: '🔇 Câm Lặng', c: '#ffd54f', life: 0.85, m: 0.85 });
+          }
         }
       }
     }
@@ -237,6 +308,9 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
     }
 
     FX.push({ k: 'moba_vfx', mobaKind: 'volley_fan', x: P.x, y: P.y, angle: a, range: skillRange * 0.45, fanCount: cnt, coneDeg, c, c2, life: 0.28, m: 0.28 });
+    if (isZeroDmgSupport) {
+      return true;
+    }
     const spreadRad = (coneDeg * Math.PI / 180);
     const spd = 560;
     const life = Math.max(0.42, skillRange / spd);
@@ -343,11 +417,11 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
       maxLife: s.wallDur || 4.0,
       color: c, color2: c2, glyph,
       reflectBullets: !!s.reflectBullets,
-      reflectDmg: sanitizeDamage(baseDmg, 1),
-      touchDmg: sanitizeDamage(baseDmg * 0.45, 1),
+      reflectDmg: isZeroDmgSupport ? 0 : sanitizeDamage(baseDmg, 1),
+      touchDmg: isZeroDmgSupport ? 0 : sanitizeDamage(baseDmg * 0.45, 1),
       tickTimer: 0.2,
     });
-    if (s.knockback > 0) {
+    if (!isZeroDmgSupport && s.knockback > 0) {
       for (const e of E) {
         if (!e.dead && Math.hypot(e.x - wx, e.y - wy) < 160) {
           const ka = Math.atan2(e.y - P.y, e.x - P.x);
@@ -503,6 +577,7 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
         cur.skillStacks.poison = Math.max(cur.skillStacks.poison || 0, spreadStacks);
       }
       totalDealt += applyHitExtras(cur, baseDmg * Math.max(0.65, 1 - b * 0.08));
+      tagEnemyDebuff(cur);
       if (s.silenceDur) cur.silenced = Math.max(cur.silenced || 0, s.silenceDur);
       let nxt = null, nxtD = 260;
       for (const cand of E) {
@@ -537,14 +612,16 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
           if (Math.hypot(e.x - P.x, e.y - P.y) <= skillRange + 40 && d < bestD) { bestD = d; target = e; }
         }
       }
+      if (target) tagEnemyDebuff(target);
     } else {
       // Ally buff / self buff / summon link
       if (Array.isArray(G.summons) && G.summons.length > 0) target = G.summons[0];
+      else if (Array.isArray(G.retinue) && G.retinue.length > 0) target = G.retinue[0];
       else if (Array.isArray(G.companions) && G.companions.length > 0) target = G.companions[0];
-      if (s.partyBuffPct) { P.partyBuffPct = Math.max(P.partyBuffPct || 0, s.partyBuffPct); P.partyBuffTimer = Math.max(P.partyBuffTimer || 0, s.tetherDur || 5.5); }
-      if (s.grantShieldPct) { const sh = Math.round(P.mhp * s.grantShieldPct); P.shieldHp = Math.max(P.shieldHp || 0, sh); P.shieldTimer = Math.max(P.shieldTimer || 0, s.tetherDur || 5.0); }
-      if (s.undyingDur) { P.undyingTimer = Math.max(P.undyingTimer || 0, s.undyingDur); }
-      if (s.selfHealPct) {
+      if (!s.supportPkg && s.partyBuffPct) { P.partyBuffPct = Math.max(P.partyBuffPct || 0, s.partyBuffPct); P.partyBuffTimer = Math.max(P.partyBuffTimer || 0, s.tetherDur || 5.5); }
+      if (!s.supportPkg && s.grantShieldPct) { const sh = Math.round(P.mhp * s.grantShieldPct); P.shieldHp = Math.max(P.shieldHp || 0, sh); P.shieldTimer = Math.max(P.shieldTimer || 0, s.tetherDur || 5.0); }
+      if (!s.supportPkg && s.undyingDur) { P.undyingTimer = Math.max(P.undyingTimer || 0, s.undyingDur); }
+      if (!s.supportPkg && s.selfHealPct) {
         const h = Math.round(P.mhp * s.selfHealPct);
         P.hp = Math.min(P.mhp, P.hp + h);
         FX.push({ k: 't', x: P.x, y: P.y - 26, txt: `+${h}`, c: '#69f0ae', life: 0.9, m: 0.9 });
@@ -559,7 +636,7 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
       life: s.tetherDur || 3.5,
       maxLife: s.tetherDur || 3.5,
       tickTimer: 0.4,
-      dps: sanitizeDamage(baseDmg * 0.42, 1),
+      dps: (isOffensive && !isZeroDmgSupport) ? sanitizeDamage(baseDmg * 0.42, 1) : 0,
       stunAtEnd: !!s.stunAtEnd,
       healRatio: s.lifesteal || 0.45,
       color: c,
@@ -595,12 +672,15 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
       P.orbitLifesteal = s.lifesteal || 0;
     }
     FX.push({ k: 'moba_vfx', mobaKind: 'shield_taunt_reflect', x: P.x, y: P.y, tauntR: s.tauntRadius || 0, c, c2, life: 0.65, m: 0.65 });
-    if (s.tauntRadius > 0 || s.novaDmg) {
+    if (!isZeroDmgSupport && (s.tauntRadius > 0 || s.novaDmg)) {
       const rad = s.tauntRadius || s.aoeRadius || 170;
       for (const e of E) {
         if (!e.dead && Math.hypot(e.x - P.x, e.y - P.y) <= rad + e.r) {
           if (s.tauntRadius > 0) { e.aggro = true; e.tauntTarget = P; e.slow = Math.max(e.slow || 0, 2.0); }
-          if (s.d > 0) applyHitExtras(e, baseDmg * 0.7);
+          if (baseDmg > 0) {
+            applyHitExtras(e, baseDmg * 0.7);
+            tagEnemyDebuff(e);
+          }
         }
       }
     }
@@ -657,12 +737,13 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
         type: s.summonType,
         name: s.summonName || s.n,
         x: sx, y: sy,
-        atk: Math.max(12, Math.round(A * (s.summonPower || 1.1))),
+        atk: isZeroDmgSupport ? 0 : Math.max(10, Math.round(A * (s.summonPower || 0.9))),
         life: s.summonDur || 10, maxLife: s.summonDur || 10,
-        atkTimer: 0.35,
+        atkTimer: 0.45,
         color: c, color2: c2, glyph,
-        isPagoda: s.summonType === 'pagoda',
-        auraR: s.aoeRadius || 200,
+        isPagoda: s.summonType === 'pagoda' || s.summonType === 'banner' || s.summonType === 'seal_totem',
+        auraR: s.aoeRadius || 240,
+        auraBuff: s.summonAuraBuff || null,
         r: s.ultimate ? 22 : 18,
       });
       FX.push({ k: 'moba_vfx', mobaKind: 'multi_wave_or_execute', x: sx, y: sy, x2: sx, y2: sy, r: 90, w: 40, c, c2, glyph, life: 0.45, m: 0.45 });
@@ -676,10 +757,11 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
     if (G.traps.length >= 5) G.traps.shift();
     G.traps.push({
       x: tx, y: ty, triggerR: s.trapRadius || 85, aoeR: s.aoeRadius || 135,
-      dmg: sanitizeDamage(baseDmg, 1), slow: s.s || 2.0, armDelay: 0.15,
+      dmg: isZeroDmgSupport ? 0 : sanitizeDamage(baseDmg, 1), slow: s.s || 2.0, armDelay: 0.15,
       life: s.trapDur || 14, maxLife: s.trapDur || 14,
       color: c, color2: c2, glyph,
       stackTag: s.stackTag || null, stackApply: s.stackApply || 0,
+      enemyDebuff: s.enemyDebuff || null,
     });
     return true;
   }
@@ -753,22 +835,27 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
     G.groundZones.push({
       x: cx, y: cy, r: rad,
       color: c, color2: c2, glyph,
-      dmgPerTick: sanitizeDamage(baseDmg * 0.28, 1),
+      dmgPerTick: isZeroDmgSupport ? 0 : sanitizeDamage(baseDmg * 0.28, 1),
       tickInterval: 0.55, tickTimer: 0.45,
       life: dur, maxLife: dur,
       slow: s.s || 2.5,
       pullDir: s.pullDir || null,
       silenceDur: s.silenceDur || 0,
+      allyHealPerTick: s.zoneAllyHealMult ? Math.round(s.zoneAllyHealMult * supportPower) : 0,
+      allyCleanse: !!s.zoneAllyCleanse,
     });
-    safePvpCheck(cx, cy, rad, baseDmg);
-    let totalDealt = 0;
-    for (const e of E) {
-      if (!e.dead && Math.hypot(e.x - cx, e.y - cy) <= rad + e.r) {
-        totalDealt += applyHitExtras(e, baseDmg * 0.45);
-        if (s.silenceDur) e.silenced = Math.max(e.silenced || 0, s.silenceDur);
+    if (!isZeroDmgSupport) {
+      safePvpCheck(cx, cy, rad, baseDmg);
+      let totalDealt = 0;
+      for (const e of E) {
+        if (!e.dead && Math.hypot(e.x - cx, e.y - cy) <= rad + e.r) {
+          totalDealt += applyHitExtras(e, baseDmg * 0.45);
+          tagEnemyDebuff(e);
+          if (s.silenceDur) e.silenced = Math.max(e.silenced || 0, s.silenceDur);
+        }
       }
+      applyLifeStealTotal(totalDealt);
     }
-    applyLifeStealTotal(totalDealt);
     return true;
   }
 
@@ -1040,3 +1127,4 @@ export function updateMobaMechanics(G, dt) {
     }
   }
 }
+

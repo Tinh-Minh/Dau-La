@@ -1,5 +1,6 @@
 import { getRootBonePenalties } from '../systems/rootBoneSystem.js';
 import { getPassiveStatBonuses } from '../systems/skillLoadout.js';
+import { getActiveBuffModifiers } from '../systems/supportBuffSystem.js';
 import { getMountById } from '../systems/mounts.js';
 import { MAX_LV, ringPowerMult } from '../config/constants.js';
 import { FACTIONS, FACTION_BY_ID, getFactionByIndex } from '../config/factions.js';
@@ -194,7 +195,8 @@ export function playerAtk(P) {
   const gAtk = finiteOr(gr.atk, 3.4);
   const base = bAtk + (lv - 1) * gAtk + realmIdx * realmIdx * (2.6 + gAtk * 0.35) + finiteOr(P.wp, 0) * 6 + strBonus + finiteOr(P.we, 0);
   const pillMult = P.pillBuffs && P.pillBuffs.atk ? finiteOr(P.pillBuffs.atk.mult, 1) : 1;
-  const partyMult = (finiteOr(P.partyBuffTimer, 0) > 0 && finiteOr(P.partyBuffPct, 0) > 0) ? (1 + P.partyBuffPct) : 1;
+  const sb = getActiveBuffModifiers(P);
+  const partyMult = (1 + (finiteOr(P.partyBuffTimer, 0) > 0 ? finiteOr(P.partyBuffPct, 0) : 0) + sb.atkPct);
   const out = base * (finiteOr(P.buff, 0) > 0 ? finiteOr(P.buffMult, 2.0) : 1) * pillMult * partyMult * finiteOr(getRootBonePenalties(P)?.atkMult, 1);
   return Number.isFinite(out) ? Math.max(1, out) : 20;
 }
@@ -211,7 +213,8 @@ export function playerSkillAtk(P) {
   const gSkill = finiteOr(gr.skillAtk, 3.6);
   const base = bSkill + (lv - 1) * gSkill + realmIdx * realmIdx * (2.8 + gSkill * 0.38) + finiteOr(P.wp, 0) * 6 + spiBonus + finiteOr(P.skillWe, 0) + finiteOr(P.we, 0) * 0.45;
   const pillMult = P.pillBuffs && P.pillBuffs.atk ? finiteOr(P.pillBuffs.atk.mult, 1) : 1;
-  const partyMult = (finiteOr(P.partyBuffTimer, 0) > 0 && finiteOr(P.partyBuffPct, 0) > 0) ? (1 + P.partyBuffPct) : 1;
+  const sb = getActiveBuffModifiers(P);
+  const partyMult = (1 + (finiteOr(P.partyBuffTimer, 0) > 0 ? finiteOr(P.partyBuffPct, 0) : 0) + sb.atkPct);
   const out = base * (finiteOr(P.buff, 0) > 0 ? finiteOr(P.buffMult, 2.0) : 1) * pillMult * partyMult * finiteOr(getRootBonePenalties(P)?.atkMult, 1);
   return Number.isFinite(out) ? Math.max(1, out) : 20;
 }
@@ -220,7 +223,9 @@ export function playerMoveSpeed(P) {
   const fac = getPlayerFaction(P);
   const bs = fac?.baseStats || {};
   const agi = P && P.attrs ? finiteOr(P.attrs.agi, 5) : 5;
-  let baseSpd = Math.min(280, Math.round(finiteOr(bs.moveSpeed, 155) + (agi - 5) * 1.6 + finiteOr(P?.eqSpd, 0)));
+  const sb = getActiveBuffModifiers(P);
+  let baseSpd = Math.min(310, Math.round(finiteOr(bs.moveSpeed, 155) + (agi - 5) * 1.6 + finiteOr(P?.eqSpd, 0)));
+  if (sb.moveSpeedPct > 0) baseSpd = Math.round(baseSpd * (1 + sb.moveSpeedPct));
   if (P?.stealthTimer > 0) baseSpd = Math.round(baseSpd * (1 + (P.stealthSpeedBonus || 0.35)));
   if (P?.pillBuffs && P.pillBuffs.spd) baseSpd = Math.round(baseSpd * P.pillBuffs.spd.mult);
   if (P?.pillBuffs && P.pillBuffs.poison > 0) baseSpd = Math.round(baseSpd * 0.90);
@@ -249,14 +254,15 @@ export function getDetailedStats(P) {
   const eqAtk = Math.round(P.we || 0);
   const attrDef = Math.floor(a.con * 0.35);
   const facDef = Math.round(finiteOr(bs.baseDef, 8) + (lv - 1) * finiteOr(gr.def, 1.2));
-  const totalDef = (P.ar || 0) + facDef + attrDef + (P.ae || 0);
+  const sb = getActiveBuffModifiers(P);
+  const totalDef = Math.round(((P.ar || 0) + facDef + attrDef + (P.ae || 0)) * (1 + sb.defPct));
   const pillCrit = P.pillBuffs && P.pillBuffs.crit ? (P.pillBuffs.crit.pct || 0) : 0;
   const baseCrit = finiteOr(bs.critRate, 6);
-  const critChance = Math.min(88, Math.round((baseCrit + (a.men - 5) * 0.75 + (P.eqCrit || 0) + pillCrit) * 10) / 10);
+  const critChance = Math.min(92, Math.round((baseCrit + (a.men - 5) * 0.75 + (P.eqCrit || 0) + pillCrit + sb.critRatePct) * 10) / 10);
   const critDmg = Math.round(finiteOr(bs.critDmg, 155) + (a.men - 5) * 1.5);
   const dodge = Math.min(42, Math.round((2 + a.agi * 0.45 + Math.max(0, (finiteOr(bs.moveSpeed, 155) - 155) * 0.12)) * 10) / 10);
   const dashCdMult = Math.max(0.55, 1 - a.agi * 0.008);
-  const mpRegen = Math.round((1.8 + a.spi * 0.18 + (finiteOr(bs.baseMP, 100) - 90) * 0.02) * 10) / 10;
+  const mpRegen = Math.round((1.8 + a.spi * 0.18 + (finiteOr(bs.baseMP, 100) - 90) * 0.02 + sb.mpRegenPerSec) * 10) / 10;
   const pillTrib = (P.pillBuffs && P.pillBuffs.tribResist ? P.pillBuffs.tribResist.pct : 0) + (P.pillBuffs && P.pillBuffs.breakthrough ? P.pillBuffs.breakthrough.pct : 0);
   const tribResist = Math.min(80, Math.round(a.men * 0.7) + pillTrib);
   const moveSpd = playerMoveSpeed(P);
@@ -273,10 +279,11 @@ export function getDetailedStats(P) {
     def: { base: (P.ar || 0) + facDef, attr: attrDef, eq: P.ae || 0, total: totalDef },
     critChance,
     critDmg,
-    armorPen: finiteOr(bs.armorPen, 0.08),
-    lifeSteal: finiteOr(bs.lifeSteal, 0.02),
-    dmgReduction: finiteOr(bs.dmgReduction, 0.04),
-    attackSpeed: finiteOr(bs.attackSpeed, 1.0),
+    armorPen: Math.min(0.75, finiteOr(bs.armorPen, 0.08) + sb.armorPenPct),
+    lifeSteal: Math.min(0.65, finiteOr(bs.lifeSteal, 0.02) + sb.lifestealPct),
+    dmgReduction: Math.min(0.65, finiteOr(bs.dmgReduction, 0.04) + sb.dmgReductionPct),
+    attackSpeed: Math.min(2.4, finiteOr(bs.attackSpeed, 1.0) * (1 + sb.atkSpeedPct)),
+    cdrPct: sb.cdrPct,
     attackRange: finiteOr(bs.attackRange, fac.basicRange || 220),
     dodge,
     dashCdMult,

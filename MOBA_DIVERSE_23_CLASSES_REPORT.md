@@ -54,3 +54,4 @@
 - `tests/moba_diverse_23_classes.test.mjs`: **PASS 100%** (chạy thực thi 138/138 chiêu, tường phản đạn, boomerang 2 chiều, móc kéo, liên xạ Hayate, ẩn thân chí mạng, 2 Sao Laser, `0` NaN, `0` chuỗi `px`).
 - `tests/browser_moba_vfx_4classes.test.mjs`: **PASS 100%** trên Chrome CDP thật (`1280×720` PC & `800×360` Mobile) với 4 phái đối chứng (**Vạn Độc Giáo**, **Hàn Băng Tuyết Cung**, **Kim Cương Tự**, **Cửu Tiêu Lôi Điện**): **0 console error, 0 page error, 0 HTTP 404, 0 vòng tròn rỗng**.
 - `tests/unique_23_classes_audit.test.mjs` & `tests/ui_clean_consistent_hero_mouse_pwd.test.mjs`: **PASS 100%**.
+

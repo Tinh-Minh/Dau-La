@@ -1,18 +1,18 @@
 {
-  "version": "2.11.0",
-  "build": "202612260805",
+  "version": "2.12.0",
+  "build": "202612261130",
   "channel": "stable",
   "shellVersion": 2,
-  "shellCache": "dtdl-shell-v43",
+  "shellCache": "dtdl-shell-v44",
   "runtimeCache": "dtdl-runtime-v20",
   "minShellVersion": 2,
-  "notes": "Bản đại tu hệ thống kỹ năng MOBA chuẩn Liên Quân cho toàn bộ 23 Môn Phái v2.11.0 (18 Cơ Chế & Hình Dạng VFX Riêng · Xóa Bỏ Vòng Tròn Trơn · Sạch Tên Nhân Vật): (1) Xây dựng 2 lõi chuyên biệt skillMechanicsEngine.js & skillVfxEngine.js hỗ trợ đủ 18 cơ chế MOBA thực chiến (Quét quạt, Tia xuyên thấu, Luồng laser/sóng, Bắn chùm quạt, Vừa chạy vừa bắn Hayate, Boomerang 2 chiều, Móc kéo xích, Tường chắn/phản đạn, Tốc biến sau lưng, Miễn chọn cắt 5 đường, Tàng hình chí mạng, Cường hóa đòn đánh + nội tại đòn 3, Nảy chuỗi ziczac, Dây nối đồng đội/hút hồn, Khiên bát giác + Khiêu khích + Phản đòn, Triệu hồi/Bẫy ẩn/2 Sao Laser, Mưa thiên thạch theo vệt & Trảm Quyết); (2) Thiết kế lại đủ 23 môn phái x 6 chiêu = 138 chiêu phủ đủ 6 hệ cơ bản + 17 hệ lai A+B, chỉ 3/138 chiêu dùng vùng trận địa (tối đa 1/phái, 20/23 phái có 0 vòng tròn mặt đất); (3) Sửa màu nguyên tố VFX từng phái, đồng bộ hình dạng chỉ báo ngắm (mũi tên thẳng/hình quạt/thanh tường/điểm lướt), đẩy chữ tung chiêu lên trên bảng tên nhân vật và xóa sạch chuỗi 'Tầm xxxpx'.",
+  "notes": "Bản nâng cấp Hệ Thống Support Thuần & Buff Đồng Đội Chuẩn Vai Trò v2.12.0: (1) Xây dựng lõi supportBuffSystem.js (leaf module không vòng lặp import) tách Support Power khỏi baseAtk, hỗ trợ đủ 14 loại buff chỉ số & tiện ích đồng đội (Công, Giáp, Tốc Đánh, Tốc Chạy, Chí Mạng, Hút Máu, Giảm Hồi Chiêu, Hồi Nội Lực/s, Hồi Máu HoT, Khiên Hấp Thụ, Giải Khống Chế, Bất Tử giữ HP ≥ 1, Gánh 35% Sát Thương, Tàng Hình đồng đội) cùng 2 debuff kẻ địch (Suy Yếu -30% công, Đánh Dấu Điểm Yếu +25% ST cả đội), đồng bộ Realtime qua ally_buff_sync và cộng điểm Cống Hiến Bí Cảnh/Boss (1.0x Hồi Máu/Khiên + 25% ST cộng thêm từ Buff); (2) Cân bằng lại toàn bộ 7 phái Support Thuần & Support Lai (Cửu Bảo Lưu Ly Tháp DMG=28 với 5/6 chiêu 0% ST thuần buff/khiên/giải khống/bất tử; 6 phái Lai Lam Ngân Thảo, Âm Luật Cung, Cổ Thư Viện, Khôi Lỗi Môn, Dược Vương Cốc, Thiên Cơ Các hạ ST trực tiếp <=65% DPS thuần); (3) Thêm lớp Khiên trắng-vàng trực tiếp lên thanh HP + dải Buff Badge trên HUD PC & Mobile, nổi bật thẻ Support xanh ngọc trong Tạo Nhân Vật & Võ Học và giữ nguyên buff cho Đệ Tử Thân Truyền khi chơi đơn.",
   "changelog": [
-    "Động Cơ 18 Cơ Chế & Hình Dạng VFX MOBA Độc Lập (js/systems/skillMechanicsEngine.js, js/render/skillVfxEngine.js, js/systems/combat.js, js/render/vfx.js, js/render/renderer.js, js/services/realtimeMultiplayer.js): Xóa bỏ vòng tròn nét mảnh trơn đại trà; vẽ hình dạng & màu nguyên tố đúng bản sắc từng môn phái (lục độc Vạn Độc, lam băng Hàn Băng, tím điện Cửu Tiêu Lôi, vàng Phật quang Kim Cương...) và đồng bộ 100% sang Multiplayer qua skill_vfx_broadcast",
-    "Đại Tu 23/23 Môn Phái (6 Hệ Cơ Bản + 17 Hệ Lai A+B) Chuẩn Liên Quân (js/config/factions.js, js/entities/player.js): Hoàn thiện 138 kỹ năng chủ động có công thức sát thương, loại chiêu và phạm vi rõ ràng (0 phái > 1 chiêu vùng tròn, mỗi phái >= 4 cơ chế khác nhau, Vạn Độc Giáo dùng đủ 6 cơ chế aa_steroid/cone_slash/chain_bounce/summon_or_trap/multi_wave_or_execute/beam_channel)",
-    "Chỉ Báo Ngắm Khớp Hình Dạng & Sửa Triệt Để Chữ Đè Tên Nhân Vật (js/render/renderer.js, js/core/game.js, js/systems/skillLoadout.js, js/render/hud.js, css/style.css): Hiển thị đúng hình ngắm (mũi tên thẳng/hình quạt/thanh tường ngang/mũi tên lướt), nâng chữ tung chiêu lên P.y - 78 / P.y - 88 không bao giờ đè lên bảng tên nhân vật và xóa sạch toàn bộ chuỗi 'Tầm xxxpx' thừa"
+    "Lõi Support Buff, Khiên, Giải Khống, Bất Tử, Gánh Sát Thương & Cống Hiến (js/systems/supportBuffSystem.js, js/entities/player.js, js/systems/combat.js, js/systems/skillMechanicsEngine.js, js/services/realtimeMultiplayer.js, js/core/game.js, js/systems/companionTrain.js, js/entities/companion.js): Triển khai 14 buff đồng đội & 2 debuff địch đồng bộ Realtime ally_buff_sync, giữ nguyên buff cho Đệ Tử Thân Truyền/Con Cái/Linh Thú khi chơi đơn và cộng điểm Cống Hiến vào bảng xếp hạng 100 Bí Cảnh / Boss Thế Giới",
+    "Tách Biệt Triệt Để 7 Môn Phái Support Thuần & Support Lai Khỏi Nhóm DPS (js/config/factions.js): Cửu Bảo Lưu Ly Tháp (Support Thuần, DMG=28, 5/6 chiêu 0% ST thuần buff/khiên/hồi MP-CDR/bất tử); 6 phái Lai (Lam Ngân Thảo, Âm Luật Cung, Cổ Thư Viện, Khôi Lỗi Môn, Dược Vương Cốc #21, Thiên Cơ Các #22) giảm ST trực tiếp <=65% DPS thuần và trang bị đủ Chiến Kỳ, Đan Tâm Đồng Mệnh gánh 35% ST, Độn Giáp Tàng Hình đội, Bẫy Soi Điểm Yếu +25% ST cả đội",
+    "Phản Hồi Thị Giác Khiên Trắng-Vàng, Buff Badge HUD & Thẻ Support Tạo Nhân Vật (js/render/hud.js, js/core/game.js, js/systems/skillLoadout.js, css/style.css): Hiển thị lớp Khiên hấp thụ trực tiếp trên thanh HP kèm dải huy hiệu buff gọn dưới thanh máu trên cả PC 1280×720 & Mobile 800×360, gắn nhãn xanh ngọc Support nổi bật trong Tạo Nhân Vật & Võ Học"
   ],
-  "updatedAt": "2026-12-26T08:05:00+07:00",
+  "updatedAt": "2026-12-26T11:30:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",

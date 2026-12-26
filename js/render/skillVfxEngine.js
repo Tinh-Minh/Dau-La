@@ -696,3 +696,4 @@ export function spawnRemoteMobaVfx(G, payload) {
   });
   return true;
 }
+

@@ -11,6 +11,7 @@ import { getPlayerOutfitSprite, getPlayerWeaponSprite } from '../core/assetLoade
 import { getEquippedWeaponType } from '../config/items.js';
 import { normalizeVisibilityPrefs } from '../render/cultivationAuraSystem.js';
 import { spawnRemoteMobaVfx } from '../render/skillVfxEngine.js';
+import { setSupportRealtimeHooks, handleIncomingAllyBuffSync } from '../systems/supportBuffSystem.js';
 import { isTabHidden } from '../core/tabLifecycleManager.js';
 import { openRemotePlayerMenu, openIncomingDuelPrompt, openIncomingPartyPrompt, openIncomingTradePrompt } from '../systems/playerInteractionUI.js';
 import {
@@ -402,6 +403,8 @@ function buildSelfSnapshot(G) {
     isMounted: !!P.mounted,
     hp: Math.max(0, Math.round(P.hp || 0)),
     mhp: Math.max(1, Math.round(P.mhp || 100)),
+    shieldHp: Math.max(0, Math.round(P.shieldHp || 0)),
+    sectId: P.sect?.id || P.sect?.sectId || null,
     atk: Math.round(playerAtk(P)),
     daoHanh: computeDaoHanh(P),
     mounted: !!P.mounted,
@@ -480,6 +483,11 @@ setInteractionRealtimeHooks({
   getSelfId: getSelfPlayerId,
   broadcastAppearance: broadcastAppearanceUpdate,
 });
+setSupportRealtimeHooks({
+  broadcastAllyBuff: (_G, payload) => broadcastGameEvent('ally_buff_sync', payload),
+  isPartyMember: (G, id) => isPartyMember(G, id),
+  isDuelEnemy: (G, id) => Boolean(G?.activeDuel && String(G.activeDuel.targetId).toLowerCase() === String(id).toLowerCase() && isDuelCombatLive(G)),
+});
 setTradeBroadcaster(broadcastGameEvent);
 
 function handleIncomingPostgresChat(G, payload) {
@@ -517,8 +525,8 @@ function handleIncomingBroadcast(G, evt, payload) {
   // 2. Per-sender rate limit
   if (evt === 'pos') {
     if (!checkRateLimit(`rt_pos:${senderId}`, 18, 1000)) return;
-  } else if (evt === 'pk_hit' || evt === 'skill_vfx_broadcast') {
-    if (!checkRateLimit(`rt_vfx:${senderId}`, 12, 1000)) return;
+  } else if (evt === 'pk_hit' || evt === 'skill_vfx_broadcast' || evt === 'ally_buff_sync') {
+    if (!checkRateLimit(`rt_vfx:${senderId}`, 16, 1000)) return;
   } else if (evt === 'player_appearance_update' || evt === 'companions_sync') {
     if (!checkRateLimit(`rt_app:${senderId}`, 10, 1000)) return;
   } else {
@@ -567,6 +575,11 @@ function handleIncomingBroadcast(G, evt, payload) {
       if (!G.compactAllyFx && evt === 'skill_vfx_broadcast') {
         spawnRemoteSkillVfx(G, payload);
       }
+      break;
+    }
+
+    case 'ally_buff_sync': {
+      handleIncomingAllyBuffSync(G, payload);
       break;
     }
 
@@ -630,6 +643,8 @@ function handleIncomingBroadcast(G, evt, payload) {
         existing.inCelestial = !!payload.inCelestial;
         existing.inHomestead = !!payload.inHomestead;
         existing.inSect = !!payload.inSect;
+        existing.sectId = payload.sectId ? String(payload.sectId) : null;
+        existing.shieldHp = Math.max(0, Math.round(Number(payload.shieldHp) || 0));
         existing.daoHanh = Math.max(0, Number(payload.daoHanh) || 0);
         existing.atk = Math.max(5, Math.min(50000, Number(payload.atk) || 20));
         existing.safe = !!payload.safe;
