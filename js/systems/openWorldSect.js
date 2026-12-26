@@ -935,6 +935,20 @@ export function syncLocalPlayerSectOwnership(G, opts = {}) {
   const owned = findUserOpenWorldSect(selfId);
 
   if (owned) {
+    // STRICT MULTI-SLOT ISOLATION: Never leak Slot A's open-world Sect & Disciples onto a different Slot B!
+    const currentSlotMatchesOwned = Boolean(G.P.sect && String(G.P.sect.territoryId || G.P.sect.id || '') === String(owned.id));
+    if (!currentSlotMatchesOwned) {
+      const otherSlotOwnsThisSect = Array.isArray(G.accountSlots) && G.accountSlots.some((s, idx) => (
+        idx !== G.activeSlot
+        && s && s.P && s.P.sect && s.P.sect.founded
+        && String(s.P.sect.territoryId || s.P.sect.id || '') === String(owned.id)
+      ));
+      // Also guard fresh Lv.1..2 new character slot that has never founded/joined a sect
+      const isFreshUnsectedChar = !G.P.sect && (Number(G.P.lv) || 1) <= 2 && (Number(G.P.xp) || 0) === 0;
+      if (otherSlotOwnsThisSect || isFreshUnsectedChar) {
+        return;
+      }
+    }
     const myRole = getMemberRole(owned, selfId);
     const prevSectId = G.P.sect ? String(G.P.sect.territoryId || G.P.sect.id || '') : '';
     const switchedToDifferentSect = Boolean(G.P.sect && prevSectId && prevSectId !== String(owned.id));

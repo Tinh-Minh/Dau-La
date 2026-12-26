@@ -114,11 +114,73 @@ export function resolveSkillDef(P, skillId) {
 }
 
 /**
- * Safe Save Migration: remove any legacy cross-faction exclusive skills from `P.learnedSkills` & `P.equippedSkills`,
- * refund Linh Thạch cleanly, and preserve all valid own-faction + World Manuals!
+ * Safe ONE-TIME Legacy Save Migration (v2.14.2 Anti-Dupe & Class-Integrity Hardened):
+ * - Runs AT MOST ONCE per character slot (`P.migratedCrossClassSkillsV1 = true`).
+ * - NEVER triggers when all skills belong to the character's own faction.
+ * - DATA-INTEGRITY GUARD: If a Lv >= 10 character's ENTIRE exclusive skill kit belongs to a DIFFERENT faction
+ *   (0 own-faction exclusive skills, >= 3 foreign-faction exclusive skills — hallmark of class-slot corruption),
+ *   REFUSE to strip skills, REFUSE to refund Linh Thạch, set `P._classIntegrityMismatch`, and protect server save!
  */
 export function sanitizeCrossFactionSkills(P, faction) {
   if (!P || !faction) return { removedCount: 0, removedNames: [], refundGold: 0 };
+  if (P.migratedCrossClassSkillsV1 === true) {
+    return { removedCount: 0, removedNames: [], refundGold: 0, skipped: 'already_migrated' };
+  }
+
+  const learned = Array.isArray(P.learnedSkills) ? P.learnedSkills : [];
+  const equipped = Array.isArray(P.equippedSkills) ? P.equippedSkills : [];
+
+  let ownExclusiveCount = 0;
+  let foreignExclusiveCount = 0;
+  const foreignByFaction = Object.create(null);
+
+  for (const id of learned) {
+    const def = resolveSkillDef(P, id);
+    if (!def || !isFactionExclusiveSkill(def)) continue;
+    if (def.factionId === faction.id) {
+      ownExclusiveCount++;
+    } else {
+      foreignExclusiveCount++;
+      foreignByFaction[def.factionId] = (foreignByFaction[def.factionId] || 0) + 1;
+    }
+  }
+  let equippedForeignCount = 0;
+  let equippedOwnCount = 0;
+  for (const id of equipped) {
+    if (!id) continue;
+    const def = resolveSkillDef(P, id);
+    if (!def || !isFactionExclusiveSkill(def)) continue;
+    if (def.factionId === faction.id) equippedOwnCount++;
+    else equippedForeignCount++;
+  }
+
+  // Zero foreign skills -> mark slot cleanly migrated once and exit (0 gold, 0 strip)
+  if (foreignExclusiveCount === 0 && equippedForeignCount === 0) {
+    P.migratedCrossClassSkillsV1 = true;
+    return { removedCount: 0, removedNames: [], refundGold: 0 };
+  }
+
+  // HARD INTEGRITY GUARD: High-level character (Lv >= 10) with FULL-KIT mismatch -> DO NOT strip or refund!
+  const charLv = Math.max(1, Number(P.lv) || 1);
+  if (charLv >= 10 && ownExclusiveCount === 0 && (foreignExclusiveCount >= 3 || (equippedOwnCount === 0 && equippedForeignCount >= 3))) {
+    let dominantFaction = null;
+    let dominantCount = 0;
+    for (const [fid, cnt] of Object.entries(foreignByFaction)) {
+      if (cnt > dominantCount) {
+        dominantFaction = fid;
+        dominantCount = cnt;
+      }
+    }
+    P._classIntegrityMismatch = {
+      actualFactionId: faction.id,
+      detectedSkillFactionId: dominantFaction,
+      lv: charLv,
+      foreignExclusiveCount,
+    };
+    P._crossFactionCleanupNotice = `⚠️ Bảo vệ dữ liệu: phát hiện môn phái (${faction.n}) không khớp toàn bộ võ học gốc — đã giữ nguyên kỹ năng & chặn cộng tiền/ghi đè máy chủ!`;
+    return { removedCount: 0, removedNames: [], refundGold: 0, blocked: 'CLASS_INTEGRITY_MISMATCH' };
+  }
+
   const removedNames = [];
   if (Array.isArray(P.learnedSkills)) {
     P.learnedSkills = P.learnedSkills.filter((id) => {
@@ -142,6 +204,7 @@ export function sanitizeCrossFactionSkills(P, faction) {
   }
   const removedCount = removedNames.length;
   const refundGold = removedCount * CROSS_FACTION_REFUND_GOLD;
+  P.migratedCrossClassSkillsV1 = true;
   if (removedCount > 0) {
     P.gold = (P.gold || 0) + refundGold;
     P._crossFactionCleanupNotice = `🔒 Đã gỡ ${removedCount} võ học bản môn trái phái (${removedNames.slice(0, 3).join(', ')}) và hoàn trả +${refundGold.toLocaleString('vi-VN')} Linh Thạch!`;
@@ -168,6 +231,9 @@ export function ensureSkillLoadout(P, faction) {
 
   if (Array.isArray(P.learnedSkills) && P.learnedSkills.length > 0 && faction) {
     sanitizeCrossFactionSkills(P, f);
+  }
+  if (P._classIntegrityMismatch) {
+    return;
   }
 
   if (!Array.isArray(P.learnedSkills) || P.learnedSkills.length === 0) {
