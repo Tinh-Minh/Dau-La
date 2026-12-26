@@ -243,8 +243,11 @@ export function openBreakthroughHub(G) {
   const ringsHtml = [0, 1, 2, 3].map((i) => {
     const r = (P.rings || [])[i];
     if (!r) return `<div class="jx-break-ring-chip">⭕ Ô ${i + 1}: Trống</div>`;
-    const col = TIER_COLORS[r.tier] || '#B45309';
-    return `<div class="jx-break-ring-chip" style="border-left:3px solid ${col}">⭕ ${TIER_NAMES[r.tier]} · ${(r.age || 0).toLocaleString('vi-VN')} năm</div>`;
+    const tierIdx = Math.max(0, Math.min(TIER_COLORS.length - 1, Math.floor(Number(r.tier) || 0)));
+    const col = TIER_COLORS[tierIdx] || '#B45309';
+    const label = r.name && Number(r.tier) >= TIER_NAMES.length ? r.name : (TIER_NAMES[tierIdx] || 'Hồn Hoàn');
+    const ageVal = Math.max(0, Math.round(Number(r.age ?? r.years ?? 0) || 0));
+    return `<div class="jx-break-ring-chip" style="border-left:3px solid ${col}">⭕ ${label} · ${ageVal.toLocaleString('vi-VN')} năm</div>`;
   }).join('');
 
   const bodyHtml = `

@@ -6,9 +6,13 @@ import { MAX_LV, ringPowerMult } from '../config/constants.js';
 import { FACTIONS, FACTION_BY_ID, getFactionByIndex } from '../config/factions.js';
 import { EQUIP_SLOTS, createEmptyEquip, checkItemRequirements, itemPowerScore, getEnhancedItemStats } from '../config/items.js';
 
-function finiteOr(v, fallback = 0) {
+export function safeNum(v, fallback = 0) {
   const n = Number(v);
   return Number.isFinite(n) ? n : fallback;
+}
+
+function finiteOr(v, fallback = 0) {
+  return safeNum(v, fallback);
 }
 
 export function getPlayerFaction(P) {
@@ -415,20 +419,27 @@ export function getDetailedStats(P) {
 }
 
 export function computeDaoHanh(P) {
-  const a = P.attrs || { str: 5, spi: 5, con: 5, agi: 5, men: 5 };
-  const lvScore = P.lv * 260;
-  const attrScore = (a.str + a.spi + a.con + a.agi + a.men) * 32;
-  let gearScore = (P.ar + P.wp) * 75 + (P.relicHD ? 350 : 0);
-  if (P.eq) {
+  if (!P || typeof P !== 'object') return 1;
+  const a = P.attrs || {};
+  const lv = Math.max(1, safeNum(P.lv, 1));
+  const lvScore = lv * 260;
+  const attrSum = safeNum(a.str, 5) + safeNum(a.spi, 5) + safeNum(a.con, 5) + safeNum(a.agi, 5) + safeNum(a.men, 5);
+  const attrScore = attrSum * 32;
+  let gearScore = (safeNum(P.ar, 0) + safeNum(P.wp, 0)) * 75 + (P.relicHD ? 350 : 0);
+  if (P.eq && typeof P.eq === 'object') {
     for (const s of EQUIP_SLOTS) {
-      if (P.eq[s]) gearScore += itemPowerScore(P.eq[s]) * 5;
+      if (P.eq[s]) gearScore += safeNum(itemPowerScore(P.eq[s]), 0) * 5;
     }
   }
   let ringScore = 0;
-  for (const r of (P.rings || [])) {
-    if (r) ringScore += Math.round(280 * ringPowerMult(r) + (r.tier || 0) * 220);
+  for (const r of (Array.isArray(P.rings) ? P.rings : [])) {
+    if (!r || typeof r !== 'object') continue;
+    const mult = safeNum(ringPowerMult(r), 1);
+    const tier = Math.max(0, safeNum(r.tier, 0));
+    ringScore += Math.round(280 * mult + tier * 220);
   }
-  return Math.round(lvScore + attrScore + gearScore + ringScore);
+  const total = safeNum(lvScore + attrScore + gearScore + ringScore, lv * 260);
+  return Math.max(1, Math.round(total));
 }
 
 export function unequipInvalidGear(P) {

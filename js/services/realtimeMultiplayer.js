@@ -363,7 +363,7 @@ export function buildAppearanceSnapshot(G) {
   const classId = G.sp?.id || 'lamnganthao';
   const eqW = P.eq?.weapon || P.eq?.w || null;
   const rings = Array.isArray(P.rings)
-    ? P.rings.slice(0, 7).map((r) => (r ? { tier: Number(r.tier) || 0, age: Number(r.age) || 0 } : null))
+    ? P.rings.slice(0, 7).map((r) => (r ? { tier: Number(r.tier) || 0, age: Number(r.age ?? r.years) || 0 } : null))
     : [];
   return {
     id: getSelfId(G),
