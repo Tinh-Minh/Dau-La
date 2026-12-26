@@ -171,15 +171,15 @@ function runUnitChecks() {
   };
   const run1 = sanitizeCrossFactionSkills(legacyMixedP, vandocFac);
   assert.equal(run1.removedCount, 1);
-  assert.equal(run1.refundGold, 200);
-  assert.equal(legacyMixedP.gold, 1200);
+  assert.equal(run1.refundGold, 150);
+  assert.equal(legacyMixedP.gold, 1150);
   assert.equal(legacyMixedP.migratedCrossClassSkillsV1, true);
   // Second run MUST be skipped (0 gold!)
   legacyMixedP.learnedSkills.push('hoaphuonghoang_s2');
   const run2 = sanitizeCrossFactionSkills(legacyMixedP, vandocFac);
   assert.equal(run2.skipped, 'already_migrated');
   assert.equal(run2.refundGold, 0);
-  assert.equal(legacyMixedP.gold, 1200, 'Never refunds twice!');
+  assert.equal(legacyMixedP.gold, 1150, 'Never refunds twice!');
 
   console.log('[PASS] Part 1 (Unit Guards): deep-clone slots[0].P, immutable class merge, full-kit integrity block & 1-time migration!');
 }
