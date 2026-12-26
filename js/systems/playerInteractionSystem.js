@@ -23,6 +23,7 @@ import { escapeHtml, sanitizeEntityName } from '../core/sanitize.js';
 import { normalizeVisibilityPrefs, areAllVisibilityHidden } from '../render/cultivationAuraSystem.js';
 import { privateChatService } from '../services/privateChatService.js';
 import { pushLocalSystemMessage } from '../services/chatService.js';
+import { syncPartyChatMembership, clearAndHidePartyChat } from './partyChatSystem.js';
 
 export const DUEL_INVITE_TIMEOUT_MS = 15_000;
 export const DUEL_COUNTDOWN_MS = 3_000;
@@ -194,9 +195,14 @@ export function sendDuelInvite(G, rp, nowMs = Date.now()) {
   return { ok: true };
 }
 
-export function startActiveDuel(G, { targetId, targetName, centerX, centerY, startedAt = Date.now() }) {
+export function startActiveDuel(G, { duelId = null, targetId, targetName, centerX, centerY, startedAt = Date.now() }) {
+  const selfId = getActorId(G);
+  const tid = String(targetId);
+  const pairKey = [normId(selfId), normId(tid)].sort().join('_');
+  const resolvedDuelId = duelId ? String(duelId) : `duel_${pairKey}_${startedAt}`;
   G.activeDuel = {
-    targetId: String(targetId),
+    duelId: resolvedDuelId,
+    targetId: tid,
     targetName: sanitizeEntityName(targetName || 'Đối thủ', 'Đối thủ', 32),
     centerX: Number.isFinite(Number(centerX)) ? Number(centerX) : G.P.x,
     centerY: Number.isFinite(Number(centerY)) ? Number(centerY) : G.P.y,
@@ -219,17 +225,25 @@ export function acceptDuelInvite(G, payload, nowMs = Date.now()) {
   const selfId = getActorId(G);
   const cx = Math.round(((Number(payload.fromX) || G.P.x) + G.P.x) / 2);
   const cy = Math.round(((Number(payload.fromY) || G.P.y) + G.P.y) / 2);
-  startActiveDuel(G, { targetId: payload.fromId, targetName: payload.fromName, centerX: cx, centerY: cy, startedAt: nowMs });
+  const duel = startActiveDuel(G, {
+    duelId: payload.duelId || null,
+    targetId: payload.fromId,
+    targetName: payload.fromName,
+    centerX: cx,
+    centerY: cy,
+    startedAt: nowMs,
+  });
   emitRt('pk_duel_reply', {
     fromId: selfId,
     fromName: G.P.name,
     toId: payload.fromId,
     accepted: true,
+    duelId: duel.duelId,
     centerX: cx,
     centerY: cy,
     startedAt: nowMs,
   });
-  return { ok: true, duel: G.activeDuel };
+  return { ok: true, duel };
 }
 
 export function declineDuelInvite(G, payload) {
@@ -310,12 +324,39 @@ export function updateActiveDuelState(G, nowMs = Date.now()) {
 }
 
 // ============================================================================
-// 4. PARTY SYSTEM (MAX 5 MEMBERS, LIVE HUD, FRIENDLY-FIRE BLOCK, EXP SHARE)
+// 4. PARTY STATE MACHINE (MAX 5 MEMBERS, ZERO SELF-KICK, LIVE HUD & ISOLATED CHAT)
+//
+// Invariant: A player leaves a Party ONLY via:
+//   (a) Explicit self click "Rời Đội" (`leaveParty`),
+//   (b) Leader kicking them (`kickPartyMember`), or
+//   (c) Leader disbanding the party (`disbandParty`).
+// Inviting an existing member, inviting someone in another party, or receiving
+// an invite while already in a party NEVER kicks or resets the current party!
 // ============================================================================
+export function hasActiveParty(G) {
+  return Boolean(G && G.partyId && Array.isArray(G.partyMembers) && G.partyMembers.length >= 2);
+}
+
+export function isPartyLeader(G, userId = null) {
+  if (!hasActiveParty(G)) return false;
+  const uid = userId != null ? userId : getActorId(G);
+  return Boolean(uid && normId(G.partyLeaderId) === normId(uid));
+}
+
 export function isPartyMember(G, userId) {
   if (!G || !Array.isArray(G.partyMembers) || !userId) return false;
   const uid = normId(userId);
   return G.partyMembers.some((m) => m && normId(m.id) === uid);
+}
+
+export function isTargetInAnotherParty(G, rp) {
+  if (!rp || !rp.partyId) return false;
+  if (hasActiveParty(G) && String(rp.partyId) === String(G.partyId)) return false;
+  return true;
+}
+
+function generatePartyId(leaderId) {
+  return `party_${String(leaderId || 'p').slice(0, 8)}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
 }
 
 export function ensureSelfInParty(G) {
@@ -325,49 +366,133 @@ export function ensureSelfInParty(G) {
     G.partyMembers.unshift({ id: selfId, name: G.P?.name || 'Tu Sĩ', isLeader: true });
   }
   if (!G.partyLeaderId && selfId) G.partyLeaderId = selfId;
+  if (!G.partyId) G.partyId = generatePartyId(G.partyLeaderId || selfId);
+  if (!G.myJoinedPartyAt) G.myJoinedPartyAt = Date.now();
 }
 
 export function sendPartyInvite(G, rp, nowMs = Date.now()) {
   if (!G || !G.P || !rp) return { ok: false, error: 'Mục tiêu không hợp lệ.' };
   const selfId = getActorId(G);
-  if (normId(selfId) === normId(rp.id)) return { ok: false, code: 'SELF_TARGET', error: 'Không thể tự mời mình.' };
-  if (isPartyMember(G, rp.id)) {
-    G.say?.(`👥 ${rp.name} đã ở trong Tổ Đội của bạn!`, 2.8);
-    return { ok: false, code: 'ALREADY_IN_PARTY', error: 'Đã cùng Tổ Đội.' };
+  if (normId(selfId) === normId(rp.id)) {
+    return { ok: false, code: 'SELF_TARGET', error: 'Không thể tự mời mình.' };
   }
+
+  // Case 1: Target is ALREADY in our own party -> DO NOT invite, DO NOT kick or touch party!
+  if (isPartyMember(G, rp.id) || (hasActiveParty(G) && rp.partyId && String(rp.partyId) === String(G.partyId))) {
+    const msg = 'Người chơi này đã ở trong Tổ Đội của bạn.';
+    G.say?.(`👥 ${msg}`, 3.0);
+    safeToast(`👥 ${msg}`, 'info', 2800);
+    return { ok: false, code: 'ALREADY_IN_MY_PARTY', error: msg };
+  }
+
+  // Case 2: Target is ALREADY in another party -> DO NOT invite, DO NOT affect our party!
+  if (isTargetInAnotherParty(G, rp)) {
+    const msg = 'Đối phương đã có Tổ Đội, không thể mời vào.';
+    G.say?.(`👥 ${msg}`, 3.2);
+    safeToast(`👥 ${msg}`, 'info', 3000);
+    return { ok: false, code: 'TARGET_ALREADY_IN_PARTY', error: msg };
+  }
+
+  // Case 3: Caller is ALREADY in a party, but is NOT the Party Leader -> DO NOT leave/reset party!
+  if (hasActiveParty(G) && !isPartyLeader(G, selfId)) {
+    const msg = 'Bản thân đã có Tổ Đội (chỉ Đội Trưởng mới có thể mời thêm thành viên).';
+    G.say?.(`👥 ${msg}`, 3.4);
+    safeToast(`👥 ${msg}`, 'info', 3200);
+    return { ok: false, code: 'NOT_PARTY_LEADER', error: msg };
+  }
+
+  // Case 4: Party already at max capacity (5 members)
   const curSize = Array.isArray(G.partyMembers) ? G.partyMembers.length : 1;
   if (curSize >= PARTY_MAX_MEMBERS) {
-    G.say?.(`👥 Tổ Đội đã đủ tối đa ${PARTY_MAX_MEMBERS} thành viên!`, 3.0);
-    return { ok: false, code: 'PARTY_FULL', error: 'Tổ Đội đã đầy.' };
+    const msg = `Tổ Đội đã đủ ${PARTY_MAX_MEMBERS} thành viên.`;
+    G.say?.(`👥 ${msg}`, 3.0);
+    safeToast(`👥 ${msg}`, 'info', 2800);
+    return { ok: false, code: 'PARTY_FULL', error: msg };
   }
+
+  const invitePartyId = hasActiveParty(G) ? String(G.partyId) : generatePartyId(selfId);
+  G._pendingInvitePartyId = invitePartyId;
+
   emitRt('party_req', {
     fromId: selfId,
     fromName: G.P.name,
     fromLv: G.P.lv || 1,
     toId: rp.id,
+    partyId: invitePartyId,
     expiresAt: nowMs + DUEL_INVITE_TIMEOUT_MS,
   });
   G.say?.(`👥 Đã gửi lời mời Tổ Đội tới ${rp.name} (chờ 15s)...`, 3.5);
+  return { ok: true, partyId: invitePartyId };
+}
+
+export function handleIncomingPartyInvite(G, payload, openPromptFn) {
+  if (!G || !G.P || !payload) return { ok: false };
+  const selfId = getActorId(G);
+  // Strict receiver check: if already in a party, soft-reject automatically WITHOUT affecting current party!
+  if (hasActiveParty(G)) {
+    const sameParty = Boolean(payload.partyId && String(payload.partyId) === String(G.partyId))
+      || isPartyMember(G, payload.fromId);
+    emitRt('party_invite_rejected_already_in_party', {
+      fromId: selfId,
+      fromName: G.P.name,
+      toId: payload.fromId,
+      sameParty,
+      myPartyId: G.partyId,
+    });
+    return { ok: false, code: sameParty ? 'ALREADY_IN_MY_PARTY' : 'ALREADY_IN_PARTY', autoRejected: true };
+  }
+  if (typeof openPromptFn === 'function') openPromptFn(G, payload);
   return { ok: true };
 }
 
-export function acceptPartyInvite(G, payload) {
+export function handleIncomingPartyInviteRejectedAlreadyInParty(G, payload) {
+  if (!G || !payload) return;
+  const msg = payload.sameParty
+    ? 'Người chơi này đã ở trong Tổ Đội của bạn.'
+    : 'Đối phương đã có Tổ Đội, không thể vào.';
+  G.say?.(`👥 ${msg}`, 3.2);
+  safeToast(`👥 ${msg}`, 'info', 3000);
+}
+
+export function acceptPartyInvite(G, payload, nowMs = Date.now()) {
   if (!G || !G.P || !payload) return { ok: false };
   const selfId = getActorId(G);
+
+  // HARD GUARD: If player is ALREADY in a party, NEVER overwrite or kick them out!
+  if (hasActiveParty(G)) {
+    const msg = 'Bản thân đã có Tổ Đội, hãy rời đội hiện tại trước!';
+    G.say?.(`👥 ${msg}`, 3.4);
+    safeToast(`👥 ${msg}`, 'error', 3200);
+    emitRt('party_invite_rejected_already_in_party', {
+      fromId: selfId,
+      fromName: G.P.name,
+      toId: payload.fromId,
+      sameParty: isPartyMember(G, payload.fromId),
+      myPartyId: G.partyId,
+    });
+    return { ok: false, code: 'SELF_ALREADY_IN_PARTY', error: msg };
+  }
+
+  const pid = String(payload.partyId || generatePartyId(payload.fromId));
+  G.partyId = pid;
+  G.partyLeaderId = String(payload.fromId);
+  G.myJoinedPartyAt = Number(nowMs) || Date.now();
   G.partyMembers = [
     { id: String(payload.fromId), name: sanitizeEntityName(payload.fromName, 'Đội Trưởng', 32), isLeader: true },
     { id: selfId, name: G.P.name || 'Tu Sĩ', isLeader: false },
   ];
-  G.partyLeaderId = String(payload.fromId);
   emitRt('party_reply', {
     fromId: selfId,
     fromName: G.P.name,
     toId: payload.fromId,
+    partyId: pid,
     accepted: true,
   });
+  _rtHooks.broadcastAppearance?.(G);
+  syncPartyChatMembership(G);
   renderPartyHud(G);
   G.say?.(`👥 Đã gia nhập Tổ Đội của ${payload.fromName}!`, 3.8);
-  return { ok: true, members: G.partyMembers };
+  return { ok: true, partyId: pid, members: G.partyMembers };
 }
 
 export function declinePartyInvite(G, payload) {
@@ -380,13 +505,21 @@ export function declinePartyInvite(G, payload) {
   });
 }
 
-export function addMemberToPartyOnAccept(G, memberId, memberName) {
+export function addMemberToPartyOnAccept(G, memberId, memberName, incomingPartyId = null, nowMs = Date.now()) {
+  const wasInParty = hasActiveParty(G);
+  if (!wasInParty) {
+    G.partyId = String(incomingPartyId || G._pendingInvitePartyId || generatePartyId(getActorId(G)));
+    G.myJoinedPartyAt = Number(nowMs) || Date.now();
+  }
   ensureSelfInParty(G);
   if (G.partyMembers.length >= PARTY_MAX_MEMBERS) return false;
   if (!isPartyMember(G, memberId)) {
     G.partyMembers.push({ id: String(memberId), name: sanitizeEntityName(memberName, 'Đồng Đội', 32), isLeader: false });
   }
+  G._pendingInvitePartyId = null;
   broadcastPartySync(G);
+  _rtHooks.broadcastAppearance?.(G);
+  syncPartyChatMembership(G);
   renderPartyHud(G);
   return true;
 }
@@ -395,57 +528,122 @@ export function broadcastPartySync(G) {
   if (!G || !Array.isArray(G.partyMembers) || G.partyMembers.length === 0) return;
   emitRt('party_sync', {
     fromId: getActorId(G),
+    partyId: G.partyId || null,
     leaderId: G.partyLeaderId || getActorId(G),
     members: G.partyMembers.map((m) => ({ id: m.id, name: m.name, isLeader: normId(m.id) === normId(G.partyLeaderId) })),
   });
+}
+
+function resetLocalPartyState(G, reasonMsg = null) {
+  G.partyId = null;
+  G.partyMembers = [];
+  G.partyLeaderId = null;
+  G.myJoinedPartyAt = 0;
+  clearAndHidePartyChat(G);
+  renderPartyHud(G);
+  _rtHooks.broadcastAppearance?.(G);
+  if (reasonMsg) G.say?.(reasonMsg, 3.4);
 }
 
 export function applyIncomingPartySync(G, payload) {
   if (!G || !payload || !Array.isArray(payload.members)) return;
   const selfId = getActorId(G);
   const includesMe = payload.members.some((m) => normId(m.id) === normId(selfId));
+  const matchesMyParty = Boolean(
+    (payload.partyId && G.partyId && String(payload.partyId) === String(G.partyId))
+    || isPartyMember(G, payload.fromId),
+  );
   if (!includesMe) {
-    if (isPartyMember(G, payload.fromId)) {
-      G.partyMembers = [];
-      G.partyLeaderId = null;
-      G.say?.('👥 Bạn đã rời khỏi Tổ Đội.', 3.2);
-      renderPartyHud(G);
+    // Only reset if this sync came from OUR current party (never let another party's sync kick us!)
+    if (matchesMyParty) {
+      resetLocalPartyState(G, '👥 Bạn đã rời khỏi Tổ Đội.');
     }
     return;
   }
+  // If we were already in a DIFFERENT party, ignore foreign syncs!
+  if (hasActiveParty(G) && payload.partyId && String(payload.partyId) !== String(G.partyId)) {
+    return;
+  }
+  if (payload.partyId) G.partyId = String(payload.partyId);
+  if (!G.myJoinedPartyAt) G.myJoinedPartyAt = Date.now();
   G.partyLeaderId = String(payload.leaderId || payload.members[0]?.id || '');
   G.partyMembers = payload.members.slice(0, PARTY_MAX_MEMBERS).map((m) => ({
     id: String(m.id),
     name: sanitizeEntityName(m.name, 'Đồng Đội', 32),
     isLeader: normId(m.id) === normId(G.partyLeaderId),
   }));
+  if (G.partyMembers.length < 2) {
+    resetLocalPartyState(G, '👥 Tổ Đội đã giải tán.');
+    return;
+  }
+  _rtHooks.broadcastAppearance?.(G);
+  syncPartyChatMembership(G);
   renderPartyHud(G);
 }
 
 export function leaveParty(G) {
   if (!G || !Array.isArray(G.partyMembers) || G.partyMembers.length === 0) return false;
   const selfId = getActorId(G);
+  const oldPartyId = G.partyId;
   const remaining = G.partyMembers.filter((m) => normId(m.id) !== normId(selfId));
   const nextLeader = remaining[0]?.id || null;
-  emitRt('party_sync', {
+  if (remaining.length >= 2) {
+    emitRt('party_sync', {
+      fromId: selfId,
+      partyId: oldPartyId,
+      leaderId: nextLeader,
+      members: remaining,
+    });
+  } else {
+    emitRt('party_disbanded', {
+      fromId: selfId,
+      fromName: G.P?.name || 'Tu Sĩ',
+      partyId: oldPartyId,
+      reason: 'too_few_members',
+    });
+  }
+  resetLocalPartyState(G, '👥 Bạn đã rời khỏi Tổ Đội.');
+  return true;
+}
+
+export function disbandParty(G) {
+  const selfId = getActorId(G);
+  if (!G || !hasActiveParty(G) || !isPartyLeader(G, selfId)) return false;
+  const oldPartyId = G.partyId;
+  emitRt('party_disbanded', {
     fromId: selfId,
-    leaderId: nextLeader,
-    members: remaining.length >= 2 ? remaining : [],
+    fromName: G.P?.name || 'Đội Trưởng',
+    partyId: oldPartyId,
+    reason: 'leader_disband',
   });
-  G.partyMembers = [];
-  G.partyLeaderId = null;
-  renderPartyHud(G);
-  G.say?.('👥 Bạn đã rời khỏi Tổ Đội.', 3.2);
+  resetLocalPartyState(G, '👥 Đã giải tán Tổ Đội và xóa sạch lịch sử Chat Nhóm.');
+  return true;
+}
+
+export function handleIncomingPartyDisbanded(G, payload) {
+  if (!G || !payload) return false;
+  if (!hasActiveParty(G)) return false;
+  const samePid = payload.partyId && String(payload.partyId) === String(G.partyId);
+  const fromTeammate = isPartyMember(G, payload.fromId);
+  if (!samePid && !fromTeammate) return false;
+  resetLocalPartyState(G, `👥 Tổ Đội đã được giải tán bởi ${sanitizeEntityName(payload.fromName || 'Đội Trưởng', 'Đội Trưởng', 28)}.`);
   return true;
 }
 
 export function kickPartyMember(G, targetId) {
   const selfId = getActorId(G);
-  if (!G || normId(G.partyLeaderId) !== normId(selfId)) return false;
+  if (!G || !isPartyLeader(G, selfId)) return false;
+  const oldPartyId = G.partyId;
   G.partyMembers = (G.partyMembers || []).filter((m) => normId(m.id) !== normId(targetId));
   if (G.partyMembers.length <= 1) {
-    G.partyMembers = [];
-    G.partyLeaderId = null;
+    emitRt('party_disbanded', {
+      fromId: selfId,
+      fromName: G.P?.name || 'Đội Trưởng',
+      partyId: oldPartyId,
+      reason: 'too_few_members',
+    });
+    resetLocalPartyState(G, '👥 Tổ Đội đã giải tán vì không đủ thành viên.');
+    return true;
   }
   broadcastPartySync(G);
   renderPartyHud(G);
@@ -454,10 +652,11 @@ export function kickPartyMember(G, targetId) {
 
 export function transferPartyLeader(G, targetId) {
   const selfId = getActorId(G);
-  if (!G || normId(G.partyLeaderId) !== normId(selfId) || !isPartyMember(G, targetId)) return false;
+  if (!G || !isPartyLeader(G, selfId) || !isPartyMember(G, targetId)) return false;
   G.partyLeaderId = String(targetId);
   G.partyMembers.forEach((m) => { m.isLeader = normId(m.id) === normId(targetId); });
   broadcastPartySync(G);
+  _rtHooks.broadcastAppearance?.(G);
   renderPartyHud(G);
   return true;
 }
@@ -527,15 +726,20 @@ export function renderPartyHud(G) {
   }).join('');
 
   el.innerHTML = `
-    <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid rgba(194,159,82,0.45);padding-bottom:3px">
-      <b style="color:#FDE047">👥 Tổ Đội (${members.length}/${PARTY_MAX_MEMBERS})</b>
-      <button type="button" id="partyHudLeaveBtn" style="background:#94291A;color:#FFF;border:none;border-radius:4px;padding:1px 6px;font-size:10px;font-weight:700;cursor:pointer">Rời</button>
+    <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid rgba(194,159,82,0.45);padding-bottom:3px;gap:4px">
+      <b style="color:#FDE047;white-space:nowrap">👥 Tổ Đội (${members.length}/${PARTY_MAX_MEMBERS})</b>
+      <span style="display:inline-flex;gap:3px">
+        ${amLeader ? '<button type="button" id="partyHudDisbandBtn" title="Giải tán Tổ Đội" style="background:#7C1D12;color:#FFF;border:none;border-radius:4px;padding:1px 5px;font-size:9.5px;font-weight:700;cursor:pointer">Giải Tán</button>' : ''}
+        <button type="button" id="partyHudLeaveBtn" style="background:#94291A;color:#FFF;border:none;border-radius:4px;padding:1px 5px;font-size:9.5px;font-weight:700;cursor:pointer">Rời</button>
+      </span>
     </div>
     ${rows}
   `;
   el.querySelector('#partyHudLeaveBtn')?.addEventListener('click', () => leaveParty(G));
+  el.querySelector('#partyHudDisbandBtn')?.addEventListener('click', () => disbandParty(G));
   el.querySelectorAll('[data-p-kick]').forEach((b) => b.addEventListener('click', () => kickPartyMember(G, b.dataset.pKick)));
   el.querySelectorAll('[data-p-lead]').forEach((b) => b.addEventListener('click', () => transferPartyLeader(G, b.dataset.pLead)));
+  syncPartyChatMembership(G);
 }
 
 // ============================================================================

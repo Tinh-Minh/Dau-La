@@ -13,7 +13,7 @@ import { guardMax, playerAtk, playerSkillAtk, getDetailedStats } from '../entiti
 import { audio } from '../core/audio.js';
 import { isFlyingMounted, canLandHere } from './mounts.js';
 import { damageEquippedDurability } from './forging.js';
-import { tryDamageRemotePlayers, broadcastSkillVfx } from '../services/realtimeMultiplayer.js';
+import { tryDamageRemotePlayers, broadcastSkillVfx, canDealPvpDamageTo } from '../services/realtimeMultiplayer.js';
 import { tryDamageSectGates, enforceOpenWorldSectBarrier, getAllOpenWorldSects } from './openWorldSect.js';
 import { checkAnySectBarrierBlock, emitBarrierBlockedFx } from './sectLivingAI.js';
 
@@ -151,9 +151,16 @@ export function resolveAimTarget(G, range, aimOverride = null) {
     return { angle: a, x: P.x + Math.cos(a) * clamped, y: P.y + Math.sin(a) * clamped };
   }
 
-  // Mobile quick-tap: auto-target nearest enemy within range
+  // Mobile quick-tap: auto-target nearest valid PvP/Duel opponent or hostile mob within range
   let best = null;
   let bd = range;
+  if (G.remotePlayers && !G.inHomestead && !G.inSect) {
+    for (const rp of G.remotePlayers.values()) {
+      if (!canDealPvpDamageTo(G, rp).allowed) continue;
+      const d = Math.hypot(rp.x - P.x, rp.y - P.y);
+      if (d < bd) { bd = d; best = rp; }
+    }
+  }
   for (const e of getCombatEnemies(G)) {
     if (e.dead) continue;
     if ((e.t === 'npc' && !e.hostile) || (e.t === 'guard' && !G.wanted)) continue;
@@ -263,11 +270,23 @@ export function playerAttack(G, aimOverride = null) {
   });
 
   // Real-time PK / Duel check against online players & Open-World Sect Main Gates (never in peaceful private maps)
+  // Melee hits resolve immediately; ranged basic attacks also resolve when their projectile touches a remote player in `game.js` (and close-range fallback)!
   if (!G.inHomestead && !G.inSect) {
     const atkCx = P.x + Math.cos(a) * Math.min(basicRange * 0.5, 90);
     const atkCy = P.y + Math.sin(a) * Math.min(basicRange * 0.5, 90);
-    const atkRad = Math.max(68, basicRange * 0.6);
-    tryDamageRemotePlayers(G, atkCx, atkCy, atkRad, rawA, false);
+    const atkRad = Math.max(72, isRanged ? Math.min(96, basicRange * 0.32) : basicRange * 0.65);
+    if (!isRanged) {
+      const { dmg: pvpBasicDmg, isCrit: pvpBasicCrit } = P._forceNextCrit
+        ? { dmg: sanitizeDamage(rawA * 1.65, 1), isCrit: true }
+        : rollPlayerCrit(P, Math.max(1, Math.round(rawA)));
+      tryDamageRemotePlayers(G, atkCx, atkCy, atkRad, pvpBasicDmg, {
+        isSkill: false,
+        damageType: sp.damageType === 'magic' ? 'magic' : 'physical',
+        isCrit: pvpBasicCrit,
+        skillId: `basic_${sp.id}`,
+        noScale: true,
+      });
+    }
     tryDamageSectGates(G, atkCx, atkCy, atkRad, rawA);
   }
 
@@ -1197,6 +1216,13 @@ export function updateCombatEffects(G, dt) {
       z.tickTimer -= safeDt;
       if (z.tickTimer <= 0) {
         z.tickTimer = z.tickInterval || 0.55;
+        if ((z.dmgPerTick || 0) > 0 && !G.inHomestead && !G.inSect) {
+          tryDamageRemotePlayers(G, z.x, z.y, z.r, z.dmgPerTick, {
+            isSkill: true,
+            skillId: 'ground_zone_tick',
+            ccEffect: z.slow ? { slow: Math.min(2.0, z.slow) } : null,
+          });
+        }
         let tickDealt = 0;
         for (const e of E) {
           if (e.dead) continue;
@@ -1246,9 +1272,24 @@ export function updateCombatEffects(G, dt) {
           break;
         }
       }
+      if (!triggered && G.remotePlayers && !G.inHomestead && !G.inSect) {
+        for (const rp of G.remotePlayers.values()) {
+          if (Math.hypot(rp.x - tr.x, rp.y - tr.y) <= tr.triggerR + 22) {
+            triggered = true;
+            break;
+          }
+        }
+      }
       if (triggered) {
         FX.push({ k: 'r', x: tr.x, y: tr.y, r: tr.aoeR, c: tr.color, life: 0.55, m: 0.55 });
         FX.push({ k: 't', x: tr.x, y: tr.y - 26, txt: `💥 Bẫy Kích Hoạt!`, c: tr.color, life: 0.9, m: 0.9 });
+        if ((tr.dmg || 0) > 0 && !G.inHomestead && !G.inSect) {
+          tryDamageRemotePlayers(G, tr.x, tr.y, tr.aoeR, tr.dmg, {
+            isSkill: true,
+            skillId: 'trap_detonate',
+            ccEffect: tr.slow ? { slow: tr.slow, root: Math.min(2.5, tr.slow * 0.7) } : null,
+          });
+        }
         for (const e of E) {
           if (!e.dead && Math.hypot(e.x - tr.x, e.y - tr.y) <= tr.aoeR + e.r) {
             if ((tr.dmg || 0) > 0) G.hurtEnemy(e, tr.dmg, false, false);
@@ -1302,6 +1343,9 @@ export function updateCombatEffects(G, dt) {
             FX.push({ k: 't', x: P.x, y: P.y - 26, txt: `+${h}`, c: '#ffd54f', life: 0.65, m: 0.65 });
           }
           if ((sm.atk || 0) > 0) {
+            if (!G.inHomestead && !G.inSect) {
+              tryDamageRemotePlayers(G, sm.x, sm.y, 340, sm.atk, { isSkill: true, skillId: 'summon_pagoda' });
+            }
             let nearest = null;
             let bd = 340;
             for (const e of E) {
@@ -1338,6 +1382,10 @@ export function updateCombatEffects(G, dt) {
             G.hurtEnemy(target, sm.atk, true, false);
           }
         } else {
+          if (sm.atkTimer <= 0 && (sm.atk || 0) > 0 && !G.inHomestead && !G.inSect) {
+            const pvpHits = tryDamageRemotePlayers(G, sm.x, sm.y, 280, sm.atk, { isSkill: true, skillId: 'summon_unit' });
+            if (pvpHits > 0) sm.atkTimer = 0.9;
+          }
           const dp = Math.hypot(P.x - sm.x, P.y - sm.y);
           if (dp > 90) {
             sm.x += ((P.x - sm.x) / dp) * 185 * safeDt;

@@ -65,8 +65,8 @@ import {
   resolveFounderFaction,
 } from './sectLivingAI.js';
 
-let _broadcastHook = null;
-let _getSelfIdHook = null;
+var _broadcastHook = null;
+var _getSelfIdHook = null;
 export function setSectRealtimeHooks({ broadcast, getSelfId } = {}) {
   if (typeof broadcast === 'function') _broadcastHook = broadcast;
   if (typeof getSelfId === 'function') _getSelfIdHook = getSelfId;

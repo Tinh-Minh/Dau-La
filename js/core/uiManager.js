@@ -344,7 +344,7 @@ export function openPage(G, cfg) {
   } else {
     footerEl.hidden = false;
     footerEl.className = 'ui-footer';
-    const leftHtml = cfg.footerLeftHtml || '<span class="ui-hk-hint">Nhấn <b>ESC</b> hoặc <b>✕</b> để đóng</span>';
+    const leftHtml = cfg.footerLeftHtml !== undefined ? cfg.footerLeftHtml : '<span class="ui-hk-hint">Nhấn <b>ESC</b> hoặc <b>✕</b> để đóng</span>';
     const rightHtml = cfg.footerRightHtml || '';
     if (pageEl._lastFooterLeft !== leftHtml) {
       replaceChildrenAtomic(pageEl._uiFooterLeft, leftHtml);
@@ -521,14 +521,94 @@ export function handleCommerceNavTab(G, tabId) {
   else if (tabId === 'direct') G.openMarket?.('direct');
 }
 
+const MAX_VISIBLE_TOASTS = 3;
+const TOAST_DEDUP_WINDOW_MS = 2000;
+const _recentToasts = new Map(); // normalizedKey -> { el, lastAt, hideTimer, removeTimer }
+
+export function clearAllToasts() {
+  for (const entry of _recentToasts.values()) {
+    if (entry.hideTimer) clearTimeout(entry.hideTimer);
+    if (entry.removeTimer) clearTimeout(entry.removeTimer);
+    try { entry.el?.remove(); } catch { /* ignore */ }
+  }
+  _recentToasts.clear();
+  if (toastEl) toastEl.replaceChildren();
+}
+
+export function getActiveToastCount() {
+  if (typeof document === 'undefined' || !toastEl) return _recentToasts.size;
+  return toastEl.querySelectorAll('.ui-toast:not(.ui-toast-out)').length;
+}
+
 export function showToast(msg, kind = 'info', durationMs = 2800) {
+  if (typeof document === 'undefined') return null;
   ensureDom();
+  const cleanText = String(msg || '').trim();
+  if (!cleanText) return null;
+  const dedupKey = `${kind}|${cleanText.replace(/\s+/g, ' ').toLowerCase()}`;
+  const now = Date.now();
+  const dur = Math.max(800, Number(durationMs) || 2800);
+
+  // Deduplication: if identical message is visible or appeared within 2s, refresh its lifetime instead of stacking!
+  const existing = _recentToasts.get(dedupKey);
+  if (existing && (existing.el?.isConnected || (now - existing.lastAt) < TOAST_DEDUP_WINDOW_MS)) {
+    if (existing.hideTimer) clearTimeout(existing.hideTimer);
+    if (existing.removeTimer) clearTimeout(existing.removeTimer);
+    existing.lastAt = now;
+    if (existing.el) {
+      existing.el.classList.remove('ui-toast-out');
+      if (!existing.el.isConnected) toastEl.appendChild(existing.el);
+      existing.hideTimer = setTimeout(() => {
+        existing.el.classList.add('ui-toast-out');
+        existing.removeTimer = setTimeout(() => {
+          existing.el.remove();
+          if (_recentToasts.get(dedupKey) === existing && Date.now() - existing.lastAt >= TOAST_DEDUP_WINDOW_MS) {
+            _recentToasts.delete(dedupKey);
+          }
+        }, 260);
+      }, dur);
+    }
+    return existing.el || null;
+  }
+
+  // Prune stale history entries
+  for (const [k, ent] of _recentToasts.entries()) {
+    if (!ent.el?.isConnected && (now - ent.lastAt) >= TOAST_DEDUP_WINDOW_MS) {
+      _recentToasts.delete(k);
+    }
+  }
+
+  // Hard cap: at most MAX_VISIBLE_TOASTS (3) visible simultaneously — evict oldest immediately
+  const liveNodes = Array.from(toastEl.querySelectorAll('.ui-toast'));
+  while (liveNodes.length >= MAX_VISIBLE_TOASTS) {
+    const oldest = liveNodes.shift();
+    if (!oldest) break;
+    const oldKey = oldest.dataset.toastKey;
+    const oldEntry = oldKey ? _recentToasts.get(oldKey) : null;
+    if (oldEntry) {
+      if (oldEntry.hideTimer) clearTimeout(oldEntry.hideTimer);
+      if (oldEntry.removeTimer) clearTimeout(oldEntry.removeTimer);
+      _recentToasts.delete(oldKey);
+    }
+    oldest.remove();
+  }
+
   const item = document.createElement('div');
   item.className = `ui-toast ui-toast-${kind}`;
-  item.textContent = msg;
+  item.dataset.toastKey = dedupKey;
+  item.textContent = cleanText;
   toastEl.appendChild(item);
-  setTimeout(() => {
+
+  const entry = { el: item, lastAt: now, hideTimer: null, removeTimer: null };
+  entry.hideTimer = setTimeout(() => {
     item.classList.add('ui-toast-out');
-    setTimeout(() => item.remove(), 260);
-  }, durationMs);
+    entry.removeTimer = setTimeout(() => {
+      item.remove();
+      if (_recentToasts.get(dedupKey) === entry && Date.now() - entry.lastAt >= TOAST_DEDUP_WINDOW_MS) {
+        _recentToasts.delete(dedupKey);
+      }
+    }, 260);
+  }, dur);
+  _recentToasts.set(dedupKey, entry);
+  return item;
 }
