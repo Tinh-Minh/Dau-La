@@ -1,28 +1,31 @@
 // ============================================================================
-// 1-1 ATOMIC PLAYER-TO-PLAYER TRADE SYSTEM & COMPACT 2-COLUMN UI (`tradeUI.js`)
-// (v2.9.0 — 2-Signature Lock/Confirm Anti-Scam + Zero Dupe Conservation Law!)
+// 1-1 ATOMIC PLAYER-TO-PLAYER TRADE SYSTEM & COMPACT 2-COLUMN UI (`directTradeUI.js`)
+// (v2.14.0 — Cloud Flush Pre-Sync, True Stackable + UID Matching, Anti-Spam Lock!)
 //
 // Protocol:
-//   1. A clicks "⚖️ Giao Dịch" -> `trade_invite` (validates distance <= 520px).
+//   1. A clicks "⚖️ Giao Dịch" -> `trade_invite` (validates distance <= 560px).
 //   2. B accepts -> creates server `trade_sessions` row (`rpc_trade_create_session`),
 //      broadcasts `trade_start` so BOTH screens open the 2-column Trade Window.
 //   3. Either side adds/removes tradable items or Linh Thạch -> calls `rpc_trade_update_offer`
-//      which AUTO-UNLOCKS BOTH SIDES (`lockedA=false, lockedB=false, confirmedA=false, confirmedB=false`)
-//      and broadcasts `trade_state_sync`!
-//   4. Both click "🔒 Khóa Giao Dịch" -> ONLY when BOTH are locked does "✅ Xác Nhận Trao Đổi" enable!
-//   5. Both click "✅ Xác Nhận Trao Đổi" -> `rpc_trade_confirm` locks both `game_saves` rows in
-//      `ORDER BY user_id ASC FOR UPDATE`, swaps items & gold atomically (100% conservation, 0 dupe),
-//      writes `trade_logs`, and syncs updated `P.bag` & `P.gold` to both players!
+//      sending full canonical identifiers `{ slotIndex, itemUid, itemId, name, qty, enhance, isStackable, activeCharSlot }`
+//      (NEVER fabricating fake `uid` for stackables!). Auto-unlocks BOTH sides!
+//   4. Before `rpc_trade_lock` & `rpc_trade_confirm`, client awaits `flushSaveNow(G)` so freshly
+//      looted/crafted/bought items in `activeSlot` are guaranteed persisted in `public.game_saves`.
+//   5. Submit mutex (`isSubmitting`) prevents double-click spam; on genuine server error, server
+//      auto-unlocks BOTH sides and client renders 1 clear toast with the item name.
 // ============================================================================
 
 import { MAX_BAG, ITEM_COLORS } from '../config/items.js';
 import { audio } from '../core/audio.js';
 import { openPage, closeAllPages, showToast, isMobilePopupViewport } from '../core/uiManager.js';
-import { syncKnownServerRevision } from '../core/smartSaveManager.js';
+import { saveNowMilestone, cancelPendingAutoSavesAfterServerCommit } from '../core/smartSaveManager.js';
+import { ensureDeterministicBagUids } from '../core/saveSystem.js';
 import { escapeHtml } from '../core/sanitize.js';
 import { getActorId, getSocialInteractionTransport, DUEL_INVITE_TIMEOUT_MS } from './playerInteractionSystem.js';
 
 let _tradeBroadcaster = null;
+let _tradeSubmitting = false;
+
 export function setTradeBroadcaster(fn) {
   _tradeBroadcaster = typeof fn === 'function' ? fn : null;
 }
@@ -35,6 +38,52 @@ function safeToast(msg, type = 'info', dur = 3000) {
 function normId(id) {
   return String(id || '').trim().toLowerCase();
 }
+function getItemQty(it) {
+  return Math.max(1, Math.floor(Number(it?.qty ?? it?.stack ?? it?.count ?? 1) || 1));
+}
+function isItemStackable(it) {
+  if (!it) return false;
+  if (typeof it.isStackable === 'boolean') return it.isStackable;
+  if (it.uid) return false;
+  if (it.slot) return false;
+  if (Number(it.enh || it.enhance || 0) > 0) return false;
+  return (
+    it.stack != null || it.qty != null || it.count != null
+    || ['pill', 'herb', 'recipe', 'pill_recipe', 'material', 'stone', 'consumable', 'mat', 'seed', 'fish', 'dish', 'manual'].includes(String(it.k || it.type || ''))
+  );
+}
+function getActiveCharSlot(G) {
+  const s = Number(G?.activeSlot ?? G?.activeSlotIndex ?? 0);
+  return Number.isInteger(s) && s >= 0 && s <= 2 ? s : 0;
+}
+
+export async function flushSaveNow(G, reason = 'trade_pre_sync', opts = {}) {
+  if (!G || !G.P) return { ok: true, skipped: true };
+  if (Array.isArray(G.P.bag)) ensureDeterministicBagUids(G.P.bag);
+  if (!G.user || G.user.isGuest) return { ok: true, skipped: true };
+  const flushOpts = { force: true, forceImmediate: true, ...(opts || {}) };
+  if (typeof G.flushSaveNow === 'function') {
+    try {
+      const r = await G.flushSaveNow(reason, flushOpts);
+      if (r && typeof r === 'object') return r;
+      return r ? { ok: true } : { ok: false, code: 'SAVE_FAILED', error: 'Không thể đồng bộ Bối Bao lên máy chủ.' };
+    } catch (err) {
+      return { ok: false, code: 'SAVE_ERROR', error: String(err?.message || err || 'Lỗi lưu dữ liệu.') };
+    }
+  }
+  try {
+    const res = await saveNowMilestone(G, reason, flushOpts);
+    if (res && res.ok) return res;
+    if (res && res.code === 'AUTH_REQUIRED' && !G.user?.id) return { ok: true, skipped: true };
+    return {
+      ok: false,
+      code: res?.code || 'SAVE_FAILED',
+      error: res?.error || 'Không thể đồng bộ Bối Bao lên máy chủ trước khi giao dịch. Vui lòng thử lại!',
+    };
+  } catch (err) {
+    return { ok: false, code: 'SAVE_ERROR', error: String(err?.message || err || 'Lỗi kết nối khi lưu Bối Bao.') };
+  }
+}
 
 export function isItemTradable(it) {
   if (!it) return false;
@@ -44,6 +93,7 @@ export function isItemTradable(it) {
 
 export function getTradableBagItems(P) {
   if (!P || !Array.isArray(P.bag)) return [];
+  ensureDeterministicBagUids(P.bag);
   return P.bag.map((it, idx) => ({ it, idx })).filter(({ it }) => isItemTradable(it));
 }
 
@@ -52,6 +102,35 @@ function getMySide(session, selfId) {
   if (normId(session.user_a) === normId(selfId)) return 'a';
   if (normId(session.user_b) === normId(selfId)) return 'b';
   return null;
+}
+
+export function buildCanonicalTradeItem(it, slotIndex, activeCharSlot = 0, qtyOverride = null) {
+  const realUid = it?.uid ? String(it.uid).trim() : '';
+  const itemId = String(it?.itemId || it?.id || '').trim();
+  const name = String(it?.name || it?.n || itemId || 'Vật phẩm');
+  const enh = Math.max(0, Math.floor(Number(it?.enhance ?? it?.enh ?? 0) || 0));
+  const stackable = isItemStackable(it);
+  const availQty = getItemQty(it);
+  const qty = qtyOverride != null
+    ? Math.max(1, Math.min(availQty, Math.floor(Number(qtyOverride) || 1)))
+    : availQty;
+  return {
+    slotIndex: Number.isInteger(slotIndex) ? slotIndex : -1,
+    itemUid: realUid,
+    uid: realUid, // Keep empty string for stackables — NEVER synthesize fake uid!
+    itemId,
+    id: itemId,
+    name,
+    n: name,
+    t: Number(it?.t) || 0,
+    enhance: enh,
+    enh,
+    qty,
+    isStackable: stackable,
+    activeCharSlot,
+    _selKey: realUid ? `u:${realUid}` : `s:${slotIndex}:${itemId}:${enh}`,
+    raw: it,
+  };
 }
 
 export function sendTradeInvite(G, rp, nowMs = Date.now()) {
@@ -70,6 +149,7 @@ export function sendTradeInvite(G, rp, nowMs = Date.now()) {
   emitTrade('trade_invite', {
     fromId: selfId,
     fromName: G.P.name,
+    fromSlot: getActiveCharSlot(G),
     toId: rp.id,
     expiresAt: nowMs + DUEL_INVITE_TIMEOUT_MS,
   });
@@ -80,12 +160,14 @@ export function sendTradeInvite(G, rp, nowMs = Date.now()) {
 export async function acceptTradeInvite(G, payload) {
   if (!G || !G.P || !payload) return { ok: false };
   const selfId = getActorId(G);
+  const mySlot = getActiveCharSlot(G);
+  const partnerSlot = Number.isInteger(Number(payload.fromSlot)) ? Number(payload.fromSlot) : null;
   const transport = getSocialInteractionTransport();
   let session = null;
 
   if (transport && typeof transport.tradeCreateSession === 'function') {
     try {
-      const res = await transport.tradeCreateSession(payload.fromId);
+      const res = await transport.tradeCreateSession(payload.fromId, mySlot, partnerSlot);
       if (res && res.ok && res.session) session = res.session;
     } catch { /* fallback local session */ }
   }
@@ -96,6 +178,8 @@ export async function acceptTradeInvite(G, payload) {
       user_b: selfId,
       name_a: String(payload.fromName || 'Tu Sĩ'),
       name_b: String(G.P.name || 'Tu Sĩ'),
+      slot_a: partnerSlot ?? 0,
+      slot_b: mySlot,
       offer_a_items: [],
       offer_a_gold: 0,
       offer_b_items: [],
@@ -108,6 +192,7 @@ export async function acceptTradeInvite(G, payload) {
     };
   }
   G.activeTrade = session;
+  _tradeSubmitting = false;
   emitTrade('trade_start', {
     fromId: selfId,
     fromName: G.P.name,
@@ -135,22 +220,46 @@ export async function updateMyTradeOffer(G, items, gold) {
   const side = getMySide(s, selfId);
   if (!side) return { ok: false, code: 'FORBIDDEN', error: 'Không thuộc phiên giao dịch.' };
 
+  const activeCharSlot = getActiveCharSlot(G);
   const safeGold = Math.max(0, Math.min(Number(G.P?.gold || 0), Math.floor(Number(gold) || 0)));
-  const safeItems = (Array.isArray(items) ? items : []).slice(0, 8).map((it) => ({
-    uid: String(it.uid || it.id),
-    id: String(it.id || it.uid),
-    n: String(it.n || it.name || 'Vật phẩm'),
-    t: Number(it.t) || 0,
-    enh: Number(it.enh) || 0,
-    qty: Math.max(1, Math.floor(Number(it.qty || it.stack || 1))),
-    raw: it.raw || it,
-  }));
+  const safeItems = (Array.isArray(items) ? items : []).slice(0, 8).map((it) => {
+    const realUid = String(it.itemUid ?? it.uid ?? '').trim();
+    const itemId = String(it.itemId ?? it.id ?? '').trim();
+    const name = String(it.name || it.n || itemId || 'Vật phẩm');
+    const enh = Math.max(0, Math.floor(Number(it.enhance ?? it.enh ?? 0) || 0));
+    const stackable = typeof it.isStackable === 'boolean' ? it.isStackable : isItemStackable(it.raw || it);
+    return {
+      slotIndex: Number.isInteger(it.slotIndex) ? it.slotIndex : -1,
+      itemUid: realUid,
+      uid: realUid,
+      itemId,
+      id: itemId,
+      name,
+      n: name,
+      t: Number(it.t) || 0,
+      enhance: enh,
+      enh,
+      qty: Math.max(1, Math.floor(Number(it.qty ?? it.stack ?? it.count ?? 1))),
+      isStackable: stackable,
+      activeCharSlot,
+      _selKey: it._selKey || (realUid ? `u:${realUid}` : `s:${it.slotIndex ?? -1}:${itemId}:${enh}`),
+      raw: it.raw || it,
+    };
+  });
 
+  const rpcPayload = safeItems.map(({ raw, _selKey, ...rest }) => rest);
   const transport = getSocialInteractionTransport();
+  const isUuidSession = /^[0-9a-f-]{36}$/i.test(String(s.trade_id));
+  if (isUuidSession && transport && typeof transport.tradeUpdateOffer === 'function') {
+    const saved = await flushSaveNow(G, 'trade_offer_sync', { force: true });
+    if (saved && !saved.ok && !saved.skipped) {
+      return { ok: false, code: saved.code || 'SAVE_FAILED', error: saved.error || 'Chưa đồng bộ được Bối Bao lên máy chủ. Vui lòng thử lại!' };
+    }
+  }
   let updated = null;
-  if (transport && typeof transport.tradeUpdateOffer === 'function' && /^[0-9a-f-]{36}$/i.test(String(s.trade_id))) {
+  if (transport && typeof transport.tradeUpdateOffer === 'function' && isUuidSession) {
     try {
-      const res = await transport.tradeUpdateOffer(s.trade_id, safeItems.map(({ raw, ...rest }) => rest), safeGold);
+      const res = await transport.tradeUpdateOffer(s.trade_id, rpcPayload, safeGold, activeCharSlot);
       if (res && res.ok === false) return res;
       if (res && res.ok && res.session) updated = res.session;
     } catch { /* fallback local mirror */ }
@@ -167,6 +276,16 @@ export async function updateMyTradeOffer(G, items, gold) {
       confirmed_a: false,
       confirmed_b: false,
     };
+  } else {
+    // Preserve local raw/selKey metadata for UI rendering if RPC stripped unknown keys
+    const sideKey = side === 'a' ? 'offer_a_items' : 'offer_b_items';
+    if (Array.isArray(updated[sideKey])) {
+      updated[sideKey] = updated[sideKey].map((srvItem, idx) => ({
+        ...srvItem,
+        _selKey: safeItems[idx]?._selKey || srvItem._selKey,
+        raw: safeItems[idx]?.raw || srvItem.raw,
+      }));
+    }
   }
   G.activeTrade = updated;
   const partnerId = side === 'a' ? updated.user_b : updated.user_a;
@@ -180,40 +299,57 @@ export async function updateMyTradeOffer(G, items, gold) {
 export async function toggleMyTradeLock(G, locked) {
   const s = G?.activeTrade;
   if (!s || s.status !== 'open') return { ok: false, error: 'Phiên giao dịch đã đóng.' };
+  if (_tradeSubmitting) return { ok: false, code: 'IN_FLIGHT', error: 'Đang xử lý, vui lòng chờ...' };
   const selfId = getActorId(G);
   const side = getMySide(s, selfId);
   if (!side) return { ok: false, code: 'FORBIDDEN' };
 
-  const transport = getSocialInteractionTransport();
-  let updated = null;
-  if (transport && typeof transport.tradeLock === 'function' && /^[0-9a-f-]{36}$/i.test(String(s.trade_id))) {
-    try {
-      const res = await transport.tradeLock(s.trade_id, !!locked);
-      if (res && res.ok === false) return res;
-      if (res && res.ok && res.session) updated = res.session;
-    } catch { /* local fallback */ }
-  }
+  _tradeSubmitting = true;
+  try {
+    const activeCharSlot = getActiveCharSlot(G);
+    const isUuidSession = /^[0-9a-f-]{36}$/i.test(String(s.trade_id));
+    // Flush latest activeSlot bag & Linh Thạch to Supabase BEFORE locking — NEVER ignore save failure!
+    if (locked && isUuidSession) {
+      const saved = await flushSaveNow(G, 'trade_lock_sync', { force: true });
+      if (saved && !saved.ok && !saved.skipped) {
+        return { ok: false, code: saved.code || 'SAVE_FAILED', error: saved.error || 'Chưa lưu được Bối Bao lên máy chủ, không thể Khóa Giao Dịch!' };
+      }
+    }
 
-  if (!updated) {
-    updated = {
-      ...s,
-      [side === 'a' ? 'locked_a' : 'locked_b']: !!locked,
-      confirmed_a: locked ? s.confirmed_a : false,
-      confirmed_b: locked ? s.confirmed_b : false,
-    };
+    const transport = getSocialInteractionTransport();
+    let updated = null;
+    if (transport && typeof transport.tradeLock === 'function' && isUuidSession) {
+      try {
+        const res = await transport.tradeLock(s.trade_id, !!locked, activeCharSlot);
+        if (res && res.ok === false) return res;
+        if (res && res.ok && res.session) updated = res.session;
+      } catch { /* local fallback */ }
+    }
+
+    if (!updated) {
+      updated = {
+        ...s,
+        [side === 'a' ? 'locked_a' : 'locked_b']: !!locked,
+        confirmed_a: locked ? s.confirmed_a : false,
+        confirmed_b: locked ? s.confirmed_b : false,
+      };
+    }
+    G.activeTrade = updated;
+    const partnerId = side === 'a' ? updated.user_b : updated.user_a;
+    emitTrade('trade_state_sync', { fromId: selfId, toId: partnerId, session: updated });
+    if (typeof document !== 'undefined' && document.querySelector('[data-page-id="tradeWindow"]')) {
+      openTradeWindow(G);
+    }
+    return { ok: true, session: updated };
+  } finally {
+    _tradeSubmitting = false;
   }
-  G.activeTrade = updated;
-  const partnerId = side === 'a' ? updated.user_b : updated.user_a;
-  emitTrade('trade_state_sync', { fromId: selfId, toId: partnerId, session: updated });
-  if (typeof document !== 'undefined' && document.querySelector('[data-page-id="tradeWindow"]')) {
-    openTradeWindow(G);
-  }
-  return { ok: true, session: updated };
 }
 
 /**
- * Pure local atomic swap verifier (100% parity with SQL `rpc_trade_confirm` for offline unit tests
- * & client-side inventory apply right after both players confirm!).
+ * Pure local atomic swap verifier (100% parity with SQL `migration_017` `rpc_trade_confirm`!):
+ * - Matches equipment by real `uid`, and stackable/non-uid items by `itemId`/`id` + `enh`/`slotIndex`.
+ * - Deducts exact `qty`, merges stackables cleanly on receiver side, guarantees `sumBefore === sumAfter`.
  */
 export function applyAtomicTradeSwapToPair(playerA, playerB, session) {
   const goldA = Math.max(0, Math.floor(Number(playerA.gold) || 0));
@@ -224,26 +360,81 @@ export function applyAtomicTradeSwapToPair(playerA, playerB, session) {
   if (goldB < offerGoldB) return { ok: false, code: 'INSUFFICIENT_GOLD_B', error: 'Bên B không đủ Linh Thạch!' };
 
   const extract = (bag, offers) => {
-    const rem = (bag || []).map((x) => ({ ...x }));
+    const rem = (bag || []).map((x) => (x ? { ...x } : null)).filter(Boolean);
     const taken = [];
     for (const req of (offers || [])) {
-      const reqId = String(req.uid || req.id || '');
-      const reqQty = Math.max(1, Math.floor(Number(req.qty || req.stack || 1)));
-      const idx = rem.findIndex((it) => it && (String(it.uid || '') === reqId || String(it.id || '') === reqId));
-      if (idx < 0) return { ok: false, code: 'ITEM_NOT_FOUND', error: 'Vật phẩm không còn trong Bối Bao!' };
-      const it = rem[idx];
-      if (!isItemTradable(it)) return { ok: false, code: 'ITEM_BOUND', error: 'Vật phẩm không thể giao dịch!' };
-      const st = Math.max(1, Math.floor(Number(it.stack) || 1));
-      if (st < reqQty) return { ok: false, code: 'INSUFFICIENT_ITEM_QTY', error: 'Không đủ số lượng vật phẩm!' };
-      if (st > reqQty) {
-        it.stack = st - reqQty;
-        taken.push({ ...it, stack: reqQty });
-      } else {
-        rem.splice(idx, 1);
-        taken.push(it);
+      const reqUid = String(req.itemUid ?? req.uid ?? '').trim();
+      const reqItemId = String(req.itemId ?? req.id ?? '').trim();
+      const reqName = String(req.name || req.n || reqItemId || 'Vật phẩm');
+      const reqEnh = req.enhance != null ? Number(req.enhance) : (req.enh != null ? Number(req.enh) : -1);
+      const reqQty = Math.max(1, Math.floor(Number(req.qty ?? req.stack ?? req.count ?? 1)));
+      const hasExactUid = reqUid !== '' && rem.some((it) => String(it.uid || '') === reqUid);
+
+      let need = reqQty;
+      let matchedAny = false;
+      for (let i = 0; i < rem.length && need > 0;) {
+        const it = rem[i];
+        const itUid = String(it.uid || '').trim();
+        const itId = String(it.id || it.itemId || '').trim();
+        const itEnh = Number(it.enh ?? it.enhance ?? 0);
+        const matches = hasExactUid
+          ? (itUid === reqUid)
+          : (itId === reqItemId && (reqEnh < 0 || itEnh === reqEnh));
+        if (!matches) { i++; continue; }
+        if (!isItemTradable(it)) {
+          return { ok: false, code: 'ITEM_BOUND', itemName: reqName, error: `Vật phẩm [${reqName}] không thể giao dịch!` };
+        }
+        matchedAny = true;
+        const st = getItemQty(it);
+        const take = Math.min(st, need);
+        need -= take;
+        const piece = { ...it };
+        if (st > take) {
+          it.stack = st - take;
+          if (it.qty != null) it.qty = st - take;
+          if (it.count != null) it.count = st - take;
+          piece.stack = take;
+          if (piece.qty != null) piece.qty = take;
+          if (piece.count != null) piece.count = take;
+          i++;
+        } else {
+          rem.splice(i, 1);
+        }
+        taken.push(piece);
+      }
+
+      if (!matchedAny) {
+        return { ok: false, code: 'ITEM_NOT_FOUND', itemName: reqName, error: `Vật phẩm [${reqName}] không còn tồn tại trong Bối Bao!` };
+      }
+      if (need > 0) {
+        return { ok: false, code: 'INSUFFICIENT_ITEM_QTY', itemName: reqName, error: `Vật phẩm [${reqName}] không đủ số lượng trong Bối Bao!` };
       }
     }
     return { ok: true, rem, taken };
+  };
+
+  const mergeInto = (bag, incoming) => {
+    const out = bag.map((x) => ({ ...x }));
+    for (const inc of incoming) {
+      const canStack = isItemStackable(inc);
+      const incQty = getItemQty(inc);
+      if (canStack) {
+        const idx = out.findIndex((c) =>
+          isItemStackable(c)
+          && String(c.id || c.itemId || '') === String(inc.id || inc.itemId || '')
+          && String(c.n || c.name || '') === String(inc.n || inc.name || '')
+          && Number(c.t || 0) === Number(inc.t || 0));
+        if (idx >= 0) {
+          const curQty = getItemQty(out[idx]);
+          out[idx].stack = curQty + incQty;
+          if (out[idx].qty != null) out[idx].qty = curQty + incQty;
+          if (out[idx].count != null) out[idx].count = curQty + incQty;
+          continue;
+        }
+      }
+      out.push({ ...inc });
+    }
+    return out;
   };
 
   const exA = extract(playerA.bag, session.offer_a_items);
@@ -251,8 +442,8 @@ export function applyAtomicTradeSwapToPair(playerA, playerB, session) {
   const exB = extract(playerB.bag, session.offer_b_items);
   if (!exB.ok) return exB;
 
-  const newBagA = [...exA.rem, ...exB.taken];
-  const newBagB = [...exB.rem, ...exA.taken];
+  const newBagA = mergeInto(exA.rem, exB.taken);
+  const newBagB = mergeInto(exB.rem, exA.taken);
   if (newBagA.length > MAX_BAG) return { ok: false, code: 'BAG_FULL_A', error: 'Bối Bao bên A đã đầy!' };
   if (newBagB.length > MAX_BAG) return { ok: false, code: 'BAG_FULL_B', error: 'Bối Bao bên B đã đầy!' };
 
@@ -266,6 +457,7 @@ export function applyAtomicTradeSwapToPair(playerA, playerB, session) {
 export async function confirmMyTrade(G) {
   const s = G?.activeTrade;
   if (!s || s.status !== 'open') return { ok: false, error: 'Phiên giao dịch đã đóng.' };
+  if (_tradeSubmitting) return { ok: false, code: 'IN_FLIGHT', error: 'Đang xác nhận giao dịch, vui lòng chờ...' };
   if (!s.locked_a || !s.locked_b) {
     return { ok: false, code: 'BOTH_MUST_LOCK', error: 'Cả hai bên phải bấm Khóa Giao Dịch trước khi Xác Nhận!' };
   }
@@ -274,51 +466,84 @@ export async function confirmMyTrade(G) {
   if (!side) return { ok: false, code: 'FORBIDDEN' };
   const partnerId = side === 'a' ? s.user_b : s.user_a;
 
-  const transport = getSocialInteractionTransport();
-  if (transport && typeof transport.tradeConfirm === 'function' && /^[0-9a-f-]{36}$/i.test(String(s.trade_id))) {
-    try {
-      const res = await transport.tradeConfirm(s.trade_id);
-      if (res && res.ok === false) return res;
-      if (res && res.ok) {
-        G.activeTrade = res.session;
-        if (res.completed) {
-          applyCompletedTradeToLocalPlayer(G, side, res);
-          emitTrade('trade_completed', { fromId: selfId, toId: partnerId, result: res });
-          return { ok: true, completed: true, session: res.session };
-        }
-        emitTrade('trade_state_sync', { fromId: selfId, toId: partnerId, session: res.session });
-        if (typeof document !== 'undefined' && document.querySelector('[data-page-id="tradeWindow"]')) {
-          openTradeWindow(G);
-        }
-        return { ok: true, completed: false, waiting_partner: true, session: res.session };
-      }
-    } catch (err) {
-      if (err?.status !== 404) return { ok: false, error: `Lỗi giao dịch: ${err?.message || err}` };
-    }
+  _tradeSubmitting = true;
+  if (typeof document !== 'undefined') {
+    const btn = document.getElementById('tradeConfirmBtn');
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ Đang xác nhận...'; }
   }
 
-  // Deterministic local mirror when testing without live DB session
-  const updated = {
-    ...s,
-    [side === 'a' ? 'confirmed_a' : 'confirmed_b']: true,
-  };
-  if (updated.confirmed_a && updated.confirmed_b) {
-    updated.status = 'completed';
-    applyLocalSingleSideDelta(G, side, updated);
-    G.activeTrade = null;
-    emitTrade('trade_completed', { fromId: selfId, toId: partnerId, session: updated });
-    if (typeof document !== 'undefined') closeAllPages(G);
-    audio.playLevelUp?.();
-    safeToast('✅ Giao dịch 1-1 hoàn tất thành công!', 'success', 4000);
-    G.say?.('✅ Giao dịch 1-1 thành công! Bối Bao và Linh Thạch đã được cập nhật.', 4.0);
-    return { ok: true, completed: true, session: updated };
+  try {
+    const activeCharSlot = getActiveCharSlot(G);
+    const isUuidSession = /^[0-9a-f-]{36}$/i.test(String(s.trade_id));
+    if (isUuidSession) {
+      // Mandatory flush BEFORE rpc_trade_confirm — abort cleanly if DB save failed!
+      const saved = await flushSaveNow(G, 'trade_confirm_sync', { force: true });
+      if (saved && !saved.ok && !saved.skipped) {
+        return { ok: false, code: saved.code || 'SAVE_FAILED', error: saved.error || 'Đồng bộ Bối Bao lên máy chủ thất bại. Vui lòng thử lại!' };
+      }
+    }
+
+    const transport = getSocialInteractionTransport();
+    if (transport && typeof transport.tradeConfirm === 'function' && isUuidSession) {
+      try {
+        const res = await transport.tradeConfirm(s.trade_id, activeCharSlot);
+        if (res && res.ok === false) {
+          // Server auto-unlocked both sides on validation failure -> sync immediately & stop cleanly!
+          if (res.session) {
+            G.activeTrade = res.session;
+            emitTrade('trade_state_sync', { fromId: selfId, toId: partnerId, session: res.session });
+          } else {
+            G.activeTrade = { ...s, locked_a: false, locked_b: false, confirmed_a: false, confirmed_b: false };
+            emitTrade('trade_state_sync', { fromId: selfId, toId: partnerId, session: G.activeTrade });
+          }
+          if (typeof document !== 'undefined' && document.querySelector('[data-page-id="tradeWindow"]')) {
+            openTradeWindow(G);
+          }
+          return res;
+        }
+        if (res && res.ok) {
+          G.activeTrade = res.session;
+          if (res.completed) {
+            applyCompletedTradeToLocalPlayer(G, side, res);
+            emitTrade('trade_completed', { fromId: selfId, toId: partnerId, result: res });
+            return { ok: true, completed: true, session: res.session };
+          }
+          emitTrade('trade_state_sync', { fromId: selfId, toId: partnerId, session: res.session });
+          if (typeof document !== 'undefined' && document.querySelector('[data-page-id="tradeWindow"]')) {
+            openTradeWindow(G);
+          }
+          return { ok: true, completed: false, waiting_partner: true, session: res.session };
+        }
+      } catch (err) {
+        if (err?.status !== 404) return { ok: false, error: `Lỗi giao dịch: ${err?.message || err}` };
+      }
+    }
+
+    // Deterministic local mirror when testing without live DB session
+    const updated = {
+      ...s,
+      [side === 'a' ? 'confirmed_a' : 'confirmed_b']: true,
+    };
+    if (updated.confirmed_a && updated.confirmed_b) {
+      updated.status = 'completed';
+      applyLocalSingleSideDelta(G, side, updated);
+      G.activeTrade = null;
+      emitTrade('trade_completed', { fromId: selfId, toId: partnerId, session: updated });
+      if (typeof document !== 'undefined') closeAllPages(G);
+      audio.playLevelUp?.();
+      safeToast('✅ Giao dịch 1-1 hoàn tất thành công!', 'success', 4000);
+      G.say?.('✅ Giao dịch 1-1 thành công! Bối Bao và Linh Thạch đã được cập nhật.', 4.0);
+      return { ok: true, completed: true, session: updated };
+    }
+    G.activeTrade = updated;
+    emitTrade('trade_state_sync', { fromId: selfId, toId: partnerId, session: updated });
+    if (typeof document !== 'undefined' && document.querySelector('[data-page-id="tradeWindow"]')) {
+      openTradeWindow(G);
+    }
+    return { ok: true, completed: false, waiting_partner: true, session: updated };
+  } finally {
+    _tradeSubmitting = false;
   }
-  G.activeTrade = updated;
-  emitTrade('trade_state_sync', { fromId: selfId, toId: partnerId, session: updated });
-  if (typeof document !== 'undefined' && document.querySelector('[data-page-id="tradeWindow"]')) {
-    openTradeWindow(G);
-  }
-  return { ok: true, completed: false, waiting_partner: true, session: updated };
 }
 
 function applyLocalSingleSideDelta(G, side, session) {
@@ -331,32 +556,59 @@ function applyLocalSingleSideDelta(G, side, session) {
   G.P.gold = Math.max(0, (Number(G.P.gold) || 0) - myOfferGold + recvGold);
   if (Array.isArray(G.P.bag)) {
     for (const req of myOfferItems) {
-      const reqId = String(req.uid || req.id || '');
-      const idx = G.P.bag.findIndex((it) => it && (String(it.uid || '') === reqId || String(it.id || '') === reqId));
-      if (idx >= 0) {
-        const st = Math.max(1, Number(G.P.bag[idx].stack) || 1);
-        const qty = Math.max(1, Number(req.qty || req.stack || 1));
-        if (st > qty) G.P.bag[idx].stack = st - qty;
-        else G.P.bag.splice(idx, 1);
+      const reqUid = String(req.itemUid ?? req.uid ?? '').trim();
+      const reqItemId = String(req.itemId ?? req.id ?? '').trim();
+      let need = Math.max(1, Number(req.qty ?? req.stack ?? 1));
+      for (let i = 0; i < G.P.bag.length && need > 0;) {
+        const it = G.P.bag[i];
+        const match = reqUid ? String(it?.uid || '') === reqUid : String(it?.id || '') === reqItemId;
+        if (!match) { i++; continue; }
+        const st = getItemQty(it);
+        const take = Math.min(st, need);
+        need -= take;
+        if (st > take) {
+          it.stack = st - take;
+          if (it.qty != null) it.qty = st - take;
+          i++;
+        } else {
+          G.P.bag.splice(i, 1);
+        }
       }
     }
     for (const rcv of recvItems) {
-      if (G.P.bag.length < MAX_BAG) {
-        G.P.bag.push(rcv.raw ? { ...rcv.raw, stack: rcv.qty || rcv.raw.stack || 1 } : { id: rcv.id, n: rcv.n, t: rcv.t || 0, stack: rcv.qty || 1 });
+      const piece = rcv.raw
+        ? { ...rcv.raw, stack: rcv.qty || rcv.raw.stack || 1 }
+        : { id: rcv.itemId || rcv.id, n: rcv.name || rcv.n, t: rcv.t || 0, enh: rcv.enhance || rcv.enh || 0, stack: rcv.qty || 1 };
+      if (isItemStackable(piece)) {
+        const exist = G.P.bag.find((b) => isItemStackable(b) && String(b.id) === String(piece.id) && String(b.n) === String(piece.n));
+        if (exist) {
+          exist.stack = getItemQty(exist) + getItemQty(piece);
+          continue;
+        }
       }
+      if (G.P.bag.length < MAX_BAG) G.P.bag.push(piece);
     }
   }
 }
 
 function applyCompletedTradeToLocalPlayer(G, side, res) {
   if (!G?.P || !res) return;
-  const newGold = side === 'a' ? res.gold_a : res.gold_b;
-  const newBag = side === 'a' ? res.bag_a : res.bag_b;
+  const newGold = side === 'a' ? (res.gold_a ?? res.myGold) : (res.gold_b ?? res.myGold);
+  const newBag = side === 'a' ? (res.bag_a ?? res.myInventory) : (res.bag_b ?? res.myInventory);
   const newRev = side === 'a' ? res.rev_a : res.rev_b;
   if (Number.isFinite(Number(newGold))) G.P.gold = Number(newGold);
-  if (Array.isArray(newBag)) G.P.bag = newBag;
-  if (Number.isFinite(Number(newRev))) syncKnownServerRevision(Number(newRev));
+  if (Array.isArray(newBag)) G.P.bag = ensureDeterministicBagUids(newBag);
+
+  // Sync active slot in G.accountSlots immediately & cancel any queued pre-trade autosave!
+  const activeSlot = getActiveCharSlot(G);
+  if (Array.isArray(G.accountSlots) && G.accountSlots[activeSlot]?.P) {
+    G.accountSlots[activeSlot].P.gold = G.P.gold;
+    G.accountSlots[activeSlot].P.bag = G.P.bag;
+  }
+  cancelPendingAutoSavesAfterServerCommit(Number.isFinite(Number(newRev)) ? Number(newRev) : null);
+
   G.activeTrade = null;
+  _tradeSubmitting = false;
   if (typeof document !== 'undefined') closeAllPages(G);
   audio.playLevelUp?.();
   safeToast('✅ Giao dịch 1-1 thành công! Đã cập nhật Bối Bao & Linh Thạch.', 'success', 4200);
@@ -374,6 +626,7 @@ export async function cancelActiveTrade(G, silent = false) {
     transport.tradeCancel(s.trade_id).catch(() => {});
   }
   G.activeTrade = null;
+  _tradeSubmitting = false;
   if (!silent && partnerId) {
     emitTrade('trade_cancel', { fromId: selfId, fromName: G.P?.name || 'Tu Sĩ', toId: partnerId, tradeId: s.trade_id });
   }
@@ -392,10 +645,29 @@ export function handleIncomingTradeEvent(G, evt, payload, openInvitePromptFn) {
     if (typeof openInvitePromptFn === 'function') openInvitePromptFn(G, payload);
   } else if (evt === 'trade_start' && payload.session) {
     G.activeTrade = payload.session;
+    _tradeSubmitting = false;
     openTradeWindow(G);
   } else if (evt === 'trade_state_sync' && payload.session) {
     if (G.activeTrade && String(G.activeTrade.trade_id) === String(payload.session.trade_id)) {
-      G.activeTrade = payload.session;
+      const incoming = payload.session;
+      const mySide = getMySide(G.activeTrade, selfId);
+      const isUuid = /^[0-9a-f-]{36}$/i.test(String(incoming.trade_id));
+      if (!isUuid && mySide) {
+        // Merge partner's side cleanly so simultaneous offer edits NEVER wipe out local player's offer!
+        const pSide = mySide === 'a' ? 'b' : 'a';
+        const pOfferChanged = JSON.stringify(G.activeTrade[`offer_${pSide}_items`]) !== JSON.stringify(incoming[`offer_${pSide}_items`])
+          || Number(G.activeTrade[`offer_${pSide}_gold`]) !== Number(incoming[`offer_${pSide}_gold`]);
+        G.activeTrade = {
+          ...G.activeTrade,
+          [`offer_${pSide}_items`]: incoming[`offer_${pSide}_items`] || [],
+          [`offer_${pSide}_gold`]: Number(incoming[`offer_${pSide}_gold`]) || 0,
+          [`locked_${pSide}`]: Boolean(incoming[`locked_${pSide}`]),
+          [`confirmed_${pSide}`]: Boolean(incoming[`confirmed_${pSide}`]),
+          ...(pOfferChanged ? { locked_a: false, locked_b: false, confirmed_a: false, confirmed_b: false } : {}),
+        };
+      } else {
+        G.activeTrade = incoming;
+      }
       if (typeof document !== 'undefined' && document.querySelector('[data-page-id="tradeWindow"]')) {
         openTradeWindow(G);
       }
@@ -410,6 +682,7 @@ export function handleIncomingTradeEvent(G, evt, payload, openInvitePromptFn) {
     } else if (G.activeTrade && String(G.activeTrade.trade_id) === String(s.trade_id)) {
       applyLocalSingleSideDelta(G, side, s);
       G.activeTrade = null;
+      _tradeSubmitting = false;
       if (typeof document !== 'undefined') closeAllPages(G);
       audio.playLevelUp?.();
       safeToast('✅ Giao dịch 1-1 hoàn tất!', 'success', 4000);
@@ -418,6 +691,7 @@ export function handleIncomingTradeEvent(G, evt, payload, openInvitePromptFn) {
   } else if (evt === 'trade_cancel') {
     if (G.activeTrade) {
       G.activeTrade = null;
+      _tradeSubmitting = false;
       if (typeof document !== 'undefined' && document.querySelector('[data-page-id="tradeWindow"]')) {
         closeAllPages(G);
       }
@@ -439,6 +713,7 @@ export function openTradeWindow(G) {
   if (!side) return;
 
   const isMob = isMobilePopupViewport();
+  const activeCharSlot = getActiveCharSlot(G);
   const myItems = (side === 'a' ? s.offer_a_items : s.offer_b_items) || [];
   const myGold = Number(side === 'a' ? s.offer_a_gold : s.offer_b_gold) || 0;
   const myLocked = Boolean(side === 'a' ? s.locked_a : s.locked_b);
@@ -456,19 +731,25 @@ export function openTradeWindow(G) {
   const renderOfferChips = (arr, removable) => arr.length
     ? arr.map((it, idx) => {
         const col = ITEM_COLORS[it.t || 0] || '#3B1E06';
+        const enh = Number(it.enhance ?? it.enh ?? 0);
+        const qty = Number(it.qty ?? it.stack ?? 1);
         return `<span style="display:inline-flex;align-items:center;gap:4px;padding:2px 6px;border-radius:4px;background:#FFFDF4;border:1px solid ${col};font-size:10.5px;font-weight:700;color:${col}">
-          ${escapeHtml(it.n || it.name || 'Đồ')}${it.enh ? ` +${it.enh}` : ''}${it.qty > 1 ? ` ×${it.qty}` : ''}
+          ${escapeHtml(it.name || it.n || 'Đồ')}${enh ? ` +${enh}` : ''}${qty > 1 ? ` ×${qty}` : ''}
           ${removable ? `<button type="button" data-tr-rm="${idx}" style="background:none;border:none;color:#991B1B;font-weight:900;cursor:pointer;padding:0 2px">✕</button>` : ''}
         </span>`;
       }).join('')
     : '<span style="font-size:10.5px;color:#5C4626">Chưa đặt vật phẩm nào</span>';
 
   const bagPickerHtml = tradable.slice(0, isMob ? 6 : 12).map(({ it, idx }) => {
-    const uid = String(it.uid || `${it.id}_${idx}`);
-    const already = myItems.some((m) => String(m.uid || m.id) === uid);
+    const selKey = it.uid ? `u:${it.uid}` : `s:${idx}:${it.id}:${Number(it.enh || 0)}`;
+    const already = myItems.some((m) =>
+      (m._selKey && m._selKey === selKey)
+      || (it.uid && String(m.itemUid || m.uid || '') === String(it.uid))
+      || (!it.uid && Number(m.slotIndex) === idx && String(m.itemId || m.id || '') === String(it.id)));
     const col = ITEM_COLORS[it.t || 0] || '#3B1E06';
+    const qty = getItemQty(it);
     return `<button type="button" data-tr-add="${idx}" ${already || myItems.length >= 8 ? 'disabled' : ''} style="padding:2px 6px;border-radius:4px;border:1px solid ${col};background:${already ? '#E7D9B4' : '#FFFDF4'};color:${col};font-size:10px;font-weight:700;cursor:pointer;white-space:nowrap">
-      +${escapeHtml(it.n || 'Đồ')}${it.enh ? `+${it.enh}` : ''}
+      +${escapeHtml(it.n || it.name || 'Đồ')}${it.enh ? `+${it.enh}` : ''}${qty > 1 ? ` ×${qty}` : ''}
     </button>`;
   }).join('') || '<span style="font-size:10px;color:#5C4626">Không có đồ có thể giao dịch</span>';
 
@@ -510,8 +791,8 @@ export function openTradeWindow(G) {
   `;
 
   const footerBtns = `
-    <button type="button" id="tradeLockBtn" class="ui-btn ui-btn-sm ${myLocked ? 'ui-btn-sec' : 'ui-btn-gold'}">${myLocked ? '🔓 Mở Khóa' : '🔒 Khóa Giao Dịch'}</button>
-    <button type="button" id="tradeConfirmBtn" class="ui-btn ui-btn-sm ui-btn-jade" ${bothLocked && !myConfirmed ? '' : 'disabled'}>${myConfirmed ? '⏳ Chờ Đối Phương...' : '✅ Xác Nhận Trao Đổi'}</button>
+    <button type="button" id="tradeLockBtn" class="ui-btn ui-btn-sm ${myLocked ? 'ui-btn-sec' : 'ui-btn-gold'}" ${_tradeSubmitting ? 'disabled' : ''}>${myLocked ? '🔓 Mở Khóa' : '🔒 Khóa Giao Dịch'}</button>
+    <button type="button" id="tradeConfirmBtn" class="ui-btn ui-btn-sm ui-btn-jade" ${bothLocked && !myConfirmed && !_tradeSubmitting ? '' : 'disabled'}>${myConfirmed ? '⏳ Chờ Đối Phương...' : '✅ Xác Nhận Trao Đổi'}</button>
     <button type="button" id="tradeCancelBtn" class="ui-btn ui-btn-sm ui-btn-danger">Hủy</button>
   `;
 
@@ -523,34 +804,41 @@ export function openTradeWindow(G) {
     theme: 'parchment',
     pageClass: 'ui-page-compact-trade',
     bodyHtml,
+    footerLeftHtml: '',
     footerRightHtml: footerBtns,
     mobileFooterHtml: footerBtns,
     onMount: (pageEl) => {
-      pageEl.querySelector('#tradeSetGoldBtn')?.addEventListener('click', () => {
+      pageEl.querySelector('#tradeSetGoldBtn')?.addEventListener('click', async () => {
         const val = Number(pageEl.querySelector('#tradeGoldInput')?.value || 0);
-        updateMyTradeOffer(G, myItems, val);
+        const r = await updateMyTradeOffer(G, myItems, val);
+        if (r && !r.ok) showToast(`⚠ ${r.error || 'Không thể đặt Linh Thạch'}`, 'error');
       });
       pageEl.querySelectorAll('[data-tr-add]').forEach((b) => {
-        b.addEventListener('click', () => {
+        b.addEventListener('click', async () => {
           const bagIdx = Number(b.dataset.trAdd);
           const it = G.P.bag[bagIdx];
           if (!it || !isItemTradable(it)) return;
-          const uid = String(it.uid || `${it.id}_${bagIdx}`);
-          if (myItems.some((m) => String(m.uid || m.id) === uid)) return;
-          updateMyTradeOffer(G, [...myItems, { uid, id: it.id, n: it.n, t: it.t || 0, enh: it.enh || 0, qty: it.stack || 1, raw: it }], myGold);
+          const entry = buildCanonicalTradeItem(it, bagIdx, activeCharSlot);
+          if (myItems.some((m) => m._selKey === entry._selKey)) return;
+          const r = await updateMyTradeOffer(G, [...myItems, entry], myGold);
+          if (r && !r.ok) showToast(`⚠ ${r.error || 'Không thể thêm vật phẩm'}`, 'error');
         });
       });
       pageEl.querySelectorAll('[data-tr-rm]').forEach((b) => {
-        b.addEventListener('click', () => {
+        b.addEventListener('click', async () => {
           const rmIdx = Number(b.dataset.trRm);
           const next = myItems.filter((_, i) => i !== rmIdx);
-          updateMyTradeOffer(G, next, myGold);
+          const r = await updateMyTradeOffer(G, next, myGold);
+          if (r && !r.ok) showToast(`⚠ ${r.error || 'Không thể gỡ vật phẩm'}`, 'error');
         });
       });
-      pageEl.querySelector('#tradeLockBtn')?.addEventListener('click', () => toggleMyTradeLock(G, !myLocked));
+      pageEl.querySelector('#tradeLockBtn')?.addEventListener('click', async () => {
+        const r = await toggleMyTradeLock(G, !myLocked);
+        if (r && !r.ok && r.code !== 'IN_FLIGHT') showToast(`⚠ ${r.error || 'Không thể khóa giao dịch'}`, 'error');
+      });
       pageEl.querySelector('#tradeConfirmBtn')?.addEventListener('click', async () => {
         const r = await confirmMyTrade(G);
-        if (r && !r.ok) showToast(`⚠ ${r.error || 'Giao dịch thất bại'}`, 'error');
+        if (r && !r.ok && r.code !== 'IN_FLIGHT') showToast(`⚠ ${r.error || 'Giao dịch thất bại'}`, 'error');
       });
       pageEl.querySelector('#tradeCancelBtn')?.addEventListener('click', () => cancelActiveTrade(G, false));
     },

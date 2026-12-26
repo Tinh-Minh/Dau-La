@@ -1385,7 +1385,7 @@ export function openWorldMapModal(G, initialRealmTab = null) {
           }
           stopLoops();
           closeAllPages(G);
-          enterDungeon100Run(G, res.dungeonDef, res.instance);
+          await enterDungeon100Run(G, res.dungeonDef, res.instance);
         };
 
         const renderPopover = () => {

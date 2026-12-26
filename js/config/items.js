@@ -284,13 +284,17 @@ export function getEnhanceMultiplier(enh = 0) {
 }
 
 export function getEnhancedItemStats(it) {
-  if (!it || !it.stats) return {};
-  const enh = Math.max(0, Math.min(15, it.enh || 0));
-  if (enh === 0) return it.stats;
-  const mult = getEnhanceMultiplier(enh);
+  if (!it || !it.stats || typeof it.stats !== 'object') return {};
+  const enhRaw = Number(it.enh ?? it.enhance ?? 0);
+  const enh = Math.max(0, Math.min(15, Number.isFinite(enhRaw) ? Math.floor(enhRaw) : 0));
+  const mult = enh === 0 ? 1 : getEnhanceMultiplier(enh);
   const out = {};
-  for (const [k, v] of Object.entries(it.stats)) {
-    out[k] = k === 'crit' ? Math.round(v * mult * 10) / 10 : Math.round(v * mult);
+  for (const [k, rawV] of Object.entries(it.stats)) {
+    const v = Number(rawV);
+    if (!Number.isFinite(v)) continue;
+    out[k] = enh === 0
+      ? v
+      : (k === 'crit' ? Math.round(v * mult * 10) / 10 : Math.round(v * mult));
   }
   return out;
 }
@@ -574,23 +578,25 @@ export function makeRareSkillBook(skillId = 'summon_skeleton') {
 }
 
 export function itemPowerScore(it) {
-  if (!it || !it.stats) return (it && it.v ? it.v * 10 : 0);
+  if (!it) return 0;
+  const num = (x) => { const n = Number(x); return Number.isFinite(n) ? n : 0; };
+  if (!it.stats || typeof it.stats !== 'object') return Math.max(0, Math.round(num(it.v) * 10));
   const st = getEnhancedItemStats(it);
-  const pPwr = st.physicalPower != null ? st.physicalPower : (st.atk || 0);
-  const mPwr = st.magicPower != null ? st.magicPower : (st.skillAtk || 0);
-  const pDef = st.physicalDef != null ? st.physicalDef : (st.def || 0);
-  const mDef = st.magicDef != null ? st.magicDef : Math.round((st.def || 0) * 0.85);
-  return Math.round(
+  const pPwr = st.physicalPower != null ? num(st.physicalPower) : num(st.atk);
+  const mPwr = st.magicPower != null ? num(st.magicPower) : num(st.skillAtk);
+  const pDef = st.physicalDef != null ? num(st.physicalDef) : num(st.def);
+  const mDef = st.magicDef != null ? num(st.magicDef) : Math.round(num(st.def) * 0.85);
+  const score =
     pPwr * 3.2 +
     mPwr * 3.2 +
     pDef * 2.5 +
     mDef * 2.2 +
-    (st.hp || 0) * 0.45 +
-    (st.mp || 0) * 0.35 +
-    (st.guard || 0) * 0.6 +
-    (st.crit || 0) * 6 +
-    (st.spd || 0) * 2.0
-  );
+    num(st.hp) * 0.45 +
+    num(st.mp) * 0.35 +
+    num(st.guard) * 0.6 +
+    num(st.crit) * 6 +
+    num(st.spd) * 2.0;
+  return Number.isFinite(score) ? Math.max(0, Math.round(score)) : 0;
 }
 
 export function checkItemRequirements(P, it) {

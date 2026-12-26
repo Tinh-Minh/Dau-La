@@ -85,8 +85,11 @@ export function openProfile(G, pendingAlloc = null) {
 
   const ringsHtml = (P.rings || []).map((r, idx) => {
     if (!r) return `<div class="ring-pill empty">Ô ${idx + 1}: Trống</div>`;
-    const col = TIER_COLORS[r.tier] || '#ffd54a';
-    return `<div class="ring-pill" style="border-color:${col}"><span class="ring-dot" style="background:${col}"></span>${TIER_NAMES[r.tier]} · ${r.age.toLocaleString('vi-VN')} năm</div>`;
+    const tierIdx = Math.max(0, Math.min(TIER_COLORS.length - 1, Math.floor(Number(r.tier) || 0)));
+    const col = TIER_COLORS[tierIdx] || '#ffd54a';
+    const label = r.name && Number(r.tier) >= TIER_NAMES.length ? r.name : (TIER_NAMES[tierIdx] || 'Hồn Hoàn');
+    const ageVal = Math.max(0, Math.round(Number(r.age ?? r.years ?? 0) || 0));
+    return `<div class="ring-pill" style="border-color:${col}"><span class="ring-dot" style="background:${col}"></span>${escapeHtml(label)} · ${ageVal.toLocaleString('vi-VN')} năm</div>`;
   }).join('');
 
   const attrRows = ATTR_META.map((m) => {

@@ -12,7 +12,7 @@ import { isPointInAnyWater } from '../config/worldData.js';
 import { pointInRect } from '../core/collision.js';
 import { guardMax } from '../entities/player.js';
 import { audio } from '../core/audio.js';
-import { tryDamageRemotePlayers } from '../services/realtimeMultiplayer.js';
+import { tryDamageRemotePlayers, tryDamageRemotePlayersOnSegment, canDealPvpDamageTo, dispatchPvpDamage } from '../services/realtimeMultiplayer.js';
 import { tryDamageSectGates, enforceOpenWorldSectBarrier } from './openWorldSect.js';
 import {
   applySupportPackageToAllies,
@@ -144,11 +144,41 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
     }
   };
 
-  const safePvpCheck = (cx, cy, rad, dmg) => {
+  const skillDmgType = s.damageType || (sp.damageType === 'magic' ? 'magic' : 'physical');
+  const buildCcEffect = () => {
+    const cc = {};
+    if (s.s > 0) cc.slow = s.s;
+    if (s.silenceDur > 0) cc.silence = s.silenceDur;
+    if (s.stunDur > 0) cc.stun = s.stunDur;
+    if (s.rootDur > 0) cc.root = s.rootDur;
+    if (s.knockback > 0) cc.knockback = s.knockback;
+    if (s.pullOnReturn) cc.pull = 60;
+    return Object.keys(cc).length ? cc : null;
+  };
+  const pvpOpts = {
+    isSkill: true,
+    damageType: skillDmgType,
+    armorPen: s.armorPen || 0,
+    magicPen: s.magicPen || 0,
+    skillId: s.id || mech,
+    ccEffect: buildCcEffect(),
+  };
+
+  const safePvpCheck = (cx, cy, rad, dmg, extraOpts = null) => {
     if (isZeroDmgSupport || dmg <= 0) return;
     if (!G.inHomestead && !G.inSect) {
-      tryDamageRemotePlayers(G, cx, cy, rad, sanitizeDamage(dmg, 1), true);
-      tryDamageSectGates(G, cx, cy, rad, sanitizeDamage(dmg, 1));
+      const cleanDmg = sanitizeDamage(dmg, 1);
+      tryDamageRemotePlayers(G, cx, cy, rad, cleanDmg, extraOpts ? { ...pvpOpts, ...extraOpts } : pvpOpts);
+      tryDamageSectGates(G, cx, cy, rad, cleanDmg);
+    }
+  };
+
+  const safePvpSegment = (x1, y1, x2, y2, halfW, dmg, extraOpts = null) => {
+    if (isZeroDmgSupport || dmg <= 0) return;
+    if (!G.inHomestead && !G.inSect) {
+      const cleanDmg = sanitizeDamage(dmg, 1);
+      tryDamageRemotePlayersOnSegment(G, x1, y1, x2, y2, halfW, cleanDmg, extraOpts ? { ...pvpOpts, ...extraOpts } : pvpOpts);
+      tryDamageSectGates(G, (x1 + x2) * 0.5, (y1 + y2) * 0.5, Math.max(80, Math.hypot(x2 - x1, y2 - y1) * 0.5), cleanDmg);
     }
   };
 
@@ -225,7 +255,7 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
     const endX = P.x + Math.cos(a) * len;
     const endY = P.y + Math.sin(a) * len;
     FX.push({ k: 'moba_vfx', mobaKind: mech, x: P.x, y: P.y, x2: endX, y2: endY, angle: a, w: halfW * 2, range: len, c, c2, life: mech === 'beam_channel' ? 0.65 : 0.4, m: mech === 'beam_channel' ? 0.65 : 0.4 });
-    safePvpCheck((P.x + endX) * 0.5, (P.y + endY) * 0.5, Math.max(90, len * 0.45), baseDmg);
+    safePvpSegment(P.x, P.y, endX, endY, halfW, mech === 'beam_channel' ? baseDmg * 0.42 : baseDmg);
 
     if (mech === 'beam_channel') {
       if (!Array.isArray(G.activeBeams)) G.activeBeams = [];
@@ -422,6 +452,7 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
       tickTimer: 0.2,
     });
     if (!isZeroDmgSupport && s.knockback > 0) {
+      safePvpCheck(wx, wy, 160, baseDmg * 0.55);
       for (const e of E) {
         if (!e.dead && Math.hypot(e.x - wx, e.y - wy) < 160) {
           const ka = Math.atan2(e.y - P.y, e.x - P.x);
@@ -491,7 +522,8 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
     endX = P.x; endY = P.y;
     P.inv = Math.max(P.inv || 0, 0.35);
     FX.push({ k: 'moba_vfx', mobaKind: 'blink_backstab', x: startX, y: startY, x2: endX, y2: endY, c, c2, life: 0.42, m: 0.42 });
-    safePvpCheck((startX + endX) * 0.5, (startY + endY) * 0.5, Math.max(85, dashDist * 0.6), baseDmg);
+    safePvpSegment(startX, startY, endX, endY, 64, baseDmg);
+    safePvpCheck(endX, endY, 82, baseDmg);
     let totalDealt = 0;
     for (const e of E) {
       if (e.dead) continue;
@@ -588,6 +620,7 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
       cur = nxt;
     }
     if (pts.length === 1) pts.push({ x: aim.x, y: aim.y });
+    safePvpCheck(aim.x ?? P.x, aim.y ?? P.y, Math.max(180, skillRange * 0.65), baseDmg);
     FX.push({ k: 'moba_vfx', mobaKind: 'chain_bounce', x: P.x, y: P.y, points: pts, c, c2, life: 0.45, m: 0.45 });
     if (s.healAlliesPct) {
       const h = Math.round(P.mhp * s.healAlliesPct);
@@ -612,7 +645,18 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
           if (Math.hypot(e.x - P.x, e.y - P.y) <= skillRange + 40 && d < bestD) { bestD = d; target = e; }
         }
       }
-      if (target) tagEnemyDebuff(target);
+      if (!target && G.remotePlayers) {
+        for (const rp of G.remotePlayers.values()) {
+          if (!canDealPvpDamageTo(G, rp).allowed) continue;
+          const d = Math.hypot(rp.x - aim.x, rp.y - aim.y);
+          if (Math.hypot(rp.x - P.x, rp.y - P.y) <= skillRange + 40 && d < bestD) {
+            bestD = d;
+            target = rp;
+            target._isRemotePvp = true;
+          }
+        }
+      }
+      if (target && !target._isRemotePvp) tagEnemyDebuff(target);
     } else {
       // Ally buff / self buff / summon link
       if (Array.isArray(G.summons) && G.summons.length > 0) target = G.summons[0];
@@ -674,6 +718,7 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
     FX.push({ k: 'moba_vfx', mobaKind: 'shield_taunt_reflect', x: P.x, y: P.y, tauntR: s.tauntRadius || 0, c, c2, life: 0.65, m: 0.65 });
     if (!isZeroDmgSupport && (s.tauntRadius > 0 || s.novaDmg)) {
       const rad = s.tauntRadius || s.aoeRadius || 170;
+      if (baseDmg > 0) safePvpCheck(P.x, P.y, rad, baseDmg * 0.7);
       for (const e of E) {
         if (!e.dead && Math.hypot(e.x - P.x, e.y - P.y) <= rad + e.r) {
           if (s.tauntRadius > 0) { e.aggro = true; e.tauntTarget = P; e.slow = Math.max(e.slow || 0, 2.0); }
@@ -906,6 +951,7 @@ export function updateMobaMechanics(G, dt) {
     P.orbitTick = (P.orbitTick || 0) - safeDt;
     if (P.orbitTick <= 0) {
       P.orbitTick = 0.4;
+      tryDamageRemotePlayers(G, P.x, P.y, P.orbitR || 140, P.orbitDmg || 25, { isSkill: true, skillId: 'orbit_blade' });
       let dealt = 0;
       for (const e of E) {
         if (!e.dead && Math.hypot(e.x - P.x, e.y - P.y) <= (P.orbitR || 140) + e.r) {
@@ -938,6 +984,14 @@ export function updateMobaMechanics(G, dt) {
             if (bm.lifesteal > 0 && d > 0) P.hp = Math.min(P.mhp, P.hp + Math.round(d * bm.lifesteal));
           }
         }
+        if (G.remotePlayers) {
+          for (const rp of G.remotePlayers.values()) {
+            if (!bm.hitOut.has(rp.id) && Math.hypot(rp.x - bm.x, rp.y - bm.y) <= bm.r + 22 && canDealPvpDamageTo(G, rp).allowed) {
+              bm.hitOut.add(rp.id);
+              dispatchPvpDamage(G, { targetUserId: rp.id, rawDamage: bm.dmgOut, damageType: G.sp?.damageType === 'magic' ? 'magic' : 'physical', skillId: 'boomerang_out', ccEffect: bm.slow ? { slow: bm.slow } : null, isSkill: true });
+            }
+          }
+        }
         if (bm.distTraveled >= bm.maxDist) bm.returning = true;
       } else {
         const dx = P.x - bm.x, dy = P.y - bm.y;
@@ -961,6 +1015,14 @@ export function updateMobaMechanics(G, dt) {
               const pa = Math.atan2(P.y - e.y, P.x - e.x);
               const pos = clampPos(e.x + Math.cos(pa) * 55, e.y + Math.sin(pa) * 55, maxW, maxH);
               e.x = pos.x; e.y = pos.y;
+            }
+          }
+        }
+        if (G.remotePlayers) {
+          for (const rp of G.remotePlayers.values()) {
+            if (!bm.hitBack.has(rp.id) && Math.hypot(rp.x - bm.x, rp.y - bm.y) <= bm.r + 22 && canDealPvpDamageTo(G, rp).allowed) {
+              bm.hitBack.add(rp.id);
+              dispatchPvpDamage(G, { targetUserId: rp.id, rawDamage: bm.dmgBack, damageType: G.sp?.damageType === 'magic' ? 'magic' : 'physical', skillId: 'boomerang_back', ccEffect: bm.pullOnReturn ? { pull: 55 } : null, isSkill: true });
             }
           }
         }
@@ -990,6 +1052,22 @@ export function updateMobaMechanics(G, dt) {
             }
             hk.retracting = true;
             break;
+          }
+        }
+        if (!hk.retracting && G.remotePlayers) {
+          for (const rp of G.remotePlayers.values()) {
+            if (Math.hypot(rp.x - hk.x, rp.y - hk.y) <= 28 && canDealPvpDamageTo(G, rp).allowed) {
+              dispatchPvpDamage(G, {
+                targetUserId: rp.id,
+                rawDamage: hk.dmg,
+                damageType: G.sp?.damageType === 'magic' ? 'magic' : 'physical',
+                skillId: 'hook_pull',
+                ccEffect: hk.dualPushIfClose && Math.hypot(rp.x - P.x, rp.y - P.y) < 130 ? { knockback: 140 } : { pull: 130, slow: 1.4 },
+                isSkill: true,
+              });
+              hk.retracting = true;
+              break;
+            }
           }
         }
         if (hk.dist >= hk.maxDist) hk.retracting = true;
@@ -1035,7 +1113,10 @@ export function updateMobaMechanics(G, dt) {
           }
         }
       }
-      if (w.tickTimer <= 0) w.tickTimer = 0.65;
+      if (w.tickTimer <= 0) {
+        if (w.touchDmg > 0) tryDamageRemotePlayersOnSegment(G, x1, y1, x2, y2, (w.thickness || 26) * 0.65, w.touchDmg, { skillId: 'wall_barrier' });
+        w.tickTimer = 0.65;
+      }
       if (w.life <= 0) G.wallsActive.splice(i, 1);
     }
   }
@@ -1048,6 +1129,7 @@ export function updateMobaMechanics(G, dt) {
       ll.tickTimer -= safeDt;
       if (ll.tickTimer <= 0) {
         ll.tickTimer = 0.45;
+        tryDamageRemotePlayersOnSegment(G, ll.x1, ll.y1, ll.x2, ll.y2, 24, ll.dmgPerTick, { skillId: 'laser_link', ccEffect: ll.slow ? { slow: ll.slow } : null });
         for (const e of E) {
           if (!e.dead && pointToSegDist(e.x, e.y, ll.x1, ll.y1, ll.x2, ll.y2) <= 22 + e.r) {
             G.hurtEnemy(e, ll.dmgPerTick, false, false);
@@ -1072,8 +1154,21 @@ export function updateMobaMechanics(G, dt) {
         }
         if (te.tickTimer <= 0) {
           te.tickTimer = 0.55;
-          const d = G.hurtEnemy(te.target, te.dps, false, false);
-          if (te.healRatio > 0 && d > 0) P.hp = Math.min(P.mhp, P.hp + Math.max(1, Math.round(d * te.healRatio)));
+          if (te.target._isRemotePvp || G.remotePlayers?.has(te.target.id)) {
+            if (te.dps > 0) {
+              dispatchPvpDamage(G, {
+                targetUserId: te.target.id,
+                rawDamage: te.dps,
+                damageType: G.sp?.damageType === 'magic' ? 'magic' : 'physical',
+                skillId: 'tether_link',
+                ccEffect: te.life <= 0.6 && te.stunAtEnd ? { stun: 1.4, root: 1.4 } : null,
+                isSkill: true,
+              });
+            }
+          } else {
+            const d = G.hurtEnemy(te.target, te.dps, false, false);
+            if (te.healRatio > 0 && d > 0) P.hp = Math.min(P.mhp, P.hp + Math.max(1, Math.round(d * te.healRatio)));
+          }
         }
         if (te.life <= 0 && te.stunAtEnd) {
           te.target.slow = Math.max(te.target.slow || 0, 1.8);
@@ -1093,6 +1188,7 @@ export function updateMobaMechanics(G, dt) {
       bm.tickTimer -= safeDt;
       if (bm.tickTimer <= 0) {
         bm.tickTimer = bm.tickInterval || 0.32;
+        tryDamageRemotePlayersOnSegment(G, bm.x, bm.y, bm.x2, bm.y2, (bm.width || 65) * 0.5, bm.dmgPerTick, { skillId: 'beam_channel', ccEffect: bm.slow ? { slow: bm.slow } : null });
         for (const e of E) {
           if (!e.dead && pointToSegDist(e.x, e.y, bm.x, bm.y, bm.x2, bm.y2) <= (bm.width || 65) * 0.5 + e.r) {
             G.hurtEnemy(e, bm.dmgPerTick, false, false);
@@ -1115,6 +1211,7 @@ export function updateMobaMechanics(G, dt) {
       wv.delay -= safeDt;
       if (wv.delay <= 0) {
         FX.push({ k: 'moba_vfx', mobaKind: 'multi_wave_or_execute', x: wv.x, y: wv.y, x2: wv.x, y2: wv.y, r: wv.r, w: 54, c: wv.color, c2: wv.color2, glyph: wv.glyph, life: 0.45, m: 0.45 });
+        tryDamageRemotePlayers(G, wv.x, wv.y, wv.r, wv.dmg, { isSkill: true, skillId: 'multi_wave', ccEffect: wv.slow ? { slow: wv.slow } : null });
         for (const e of E) {
           if (!e.dead && Math.hypot(e.x - wv.x, e.y - wv.y) <= wv.r + e.r) {
             G.hurtEnemy(e, wv.dmg, false, false);

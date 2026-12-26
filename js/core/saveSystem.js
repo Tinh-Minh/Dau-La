@@ -1,5 +1,6 @@
 import { saveRepository } from '../services/saveRepository.js';
-import { migrateEquipment, migrateItem } from '../config/items.js';
+import { EQUIP_SLOTS, migrateEquipment, migrateItem } from '../config/items.js';
+import { ringTierFromAge, safeNum } from '../config/constants.js';
 import { getFactionByIndex } from '../config/factions.js';
 import { normalizeLegacyPlayerDualStats } from '../entities/player.js';
 import { sanitizeCrossFactionSkills } from '../systems/skillLoadout.js';
@@ -8,6 +9,66 @@ import { getActiveSectId, ensureSectIdentityAndDisciples } from '../systems/disc
 import { sanitizeEntityName } from './sanitize.js';
 import { MAX_CHARACTER_SLOTS, clampSlotIndex, extractAccountSlots, mergeActiveSlotIntoPayload, stripNestedSlots } from './characterSlots.js';
 import { normalizeVisibilityPrefs } from '../render/cultivationAuraSystem.js';
+
+/**
+ * Recursively sanitizes any save payload before sending to Supabase Cloud:
+ * converts every NaN / Infinity / -Infinity numeric value to 0 so invalid
+ * floats can NEVER silently break JSON serialization or cloud save validation.
+ */
+export function sanitizeSavePayload(value, seen = new WeakSet()) {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? value : 0;
+  }
+  if (value === null || typeof value !== 'object') {
+    return value;
+  }
+  if (seen.has(value)) return null;
+  seen.add(value);
+  if (Array.isArray(value)) {
+    return value.map((item) => sanitizeSavePayload(item, seen));
+  }
+  const out = {};
+  for (const [k, v] of Object.entries(value)) {
+    if (v === undefined || typeof v === 'function' || typeof v === 'symbol') continue;
+    out[k] = sanitizeSavePayload(v, seen);
+  }
+  return out;
+}
+
+/**
+ * Ensures every non-stackable equipment item in bag has a deterministic `uid`
+ * derived cleanly from its existing `id` (never random!). Stackable consumables
+ * and materials intentionally remain without fake `uid` so SQL stack-matching works.
+ */
+export function ensureDeterministicBagUids(bag) {
+  if (!Array.isArray(bag)) return [];
+  const used = new Set();
+  for (const it of bag) {
+    if (it && typeof it.uid === 'string' && it.uid.trim()) {
+      used.add(it.uid.trim());
+    }
+  }
+  for (let i = 0; i < bag.length; i++) {
+    const it = bag[i];
+    if (!it || typeof it !== 'object') continue;
+    if (typeof it.uid === 'string' && it.uid.trim()) continue;
+    const isEquip = EQUIP_SLOTS.includes(it.s) || EQUIP_SLOTS.includes(it.slot) || Number(it.enh ?? it.enhance ?? 0) > 0;
+    if (!isEquip) continue;
+    const rawId = String(it.id || it.itemId || '').trim();
+    const enh = Math.max(0, Math.floor(safeNum(it.enh ?? it.enhance, 0)));
+    const base = rawId
+      ? `eq_${rawId}`
+      : `eq_${String(it.s || 'gear')}_${enh}_${i}`;
+    let candidate = base;
+    let suffix = 2;
+    while (used.has(candidate)) {
+      candidate = `${base}_${suffix++}`;
+    }
+    it.uid = candidate;
+    used.add(candidate);
+  }
+  return bag;
+}
 
 export function buildSavePayload(G) {
   if (!G || !G.P) return null;
@@ -162,12 +223,14 @@ export function buildSavePayload(G) {
     worldClock: null,
   };
 
+  if (Array.isArray(P.bag)) ensureDeterministicBagUids(P.bag);
   const activeSlot = clampSlotIndex(G.activeSlot ?? 0);
   const merged = mergeActiveSlotIntoPayload(singlePayload, G.accountSlots, activeSlot);
+  const clean = sanitizeSavePayload(merged);
   // Keep in-memory accountSlots synchronized for smooth slot switching without reload
-  G.accountSlots = merged.slots;
-  G.activeSlot = merged.activeSlot;
-  return merged;
+  G.accountSlots = clean.slots;
+  G.activeSlot = clean.activeSlot;
+  return clean;
 }
 
 export function migrateLoadedData(data) {
@@ -268,7 +331,7 @@ function migrateSingleSaveData(data) {
     }
     return it;
   };
-  data.P.bag = (data.P.bag || []).map(normalizeLegacyCraftedPill);
+  data.P.bag = ensureDeterministicBagUids((data.P.bag || []).map(normalizeLegacyCraftedPill));
   data.P.companionPillStorage = data.P.companionPillStorage.map(normalizeLegacyCraftedPill);
   if (!Array.isArray(data.P.companionAlchemyJobs)) data.P.companionAlchemyJobs = [];
   if (!Array.isArray(data.P.quickSlots) || data.P.quickSlots.length !== 4) data.P.quickSlots = [null, null, null, null];
@@ -287,6 +350,12 @@ function migrateSingleSaveData(data) {
   if (!Array.isArray(data.P.rings) || data.P.rings.length < 7) {
     data.P.rings = [...(data.P.rings || []), null, null, null, null, null, null, null].slice(0, 7);
   }
+  data.P.rings = data.P.rings.map((r) => {
+    if (!r || typeof r !== 'object') return null;
+    const age = Math.max(10, Math.round(safeNum(r.age ?? r.years, 100)));
+    const tier = Math.max(0, Math.min(4, Math.floor(safeNum(r.tier, ringTierFromAge(age)))));
+    return { ...r, age, years: age, tier };
+  });
   // Safe shore auto-recovery: if an old save lands inside the new Great Ocean / deep water, nudge cleanly onto nearest beach!
   if (Number.isFinite(data.P.x) && Number.isFinite(data.P.y)) {
     if (isPointInDeepSea(data.P.x, data.P.y, 18) || isPointInWater(data.P.x, data.P.y, 12)) {

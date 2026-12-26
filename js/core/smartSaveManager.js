@@ -122,6 +122,27 @@ export function syncKnownServerRevision(rev) {
   }
 }
 
+/**
+ * Cancels any queued debounced/pending auto-saves right after an authoritative
+ * server mutation (such as atomic 1-1 Trade Confirm) has already committed the
+ * latest bag & gold directly to PostgreSQL, preventing stale auto-save rollbacks!
+ */
+export function cancelPendingAutoSavesAfterServerCommit(newRevision = null) {
+  if (state.debounceTimer) {
+    clearTimeout(state.debounceTimer);
+    state.debounceTimer = null;
+    state.debounceReason = null;
+  }
+  state.pendingSave = false;
+  state.pendingIsMilestone = false;
+  state.pendingReason = null;
+  state.pendingGameRef = null;
+  state.dirty = false;
+  if (newRevision != null) syncKnownServerRevision(newRevision);
+  state.lastCloudSaveAt = Date.now();
+  state.syncStatus = 'cloud_synced';
+}
+
 function syncStabilizePillUi() {
   if (typeof document === 'undefined') return;
   const pill = document.getElementById('netStabilizePill');
@@ -441,7 +462,7 @@ async function executeSingleCloudSave(G, { isMilestone = false, reason = 'period
     if (code === 'SANITY_REJECTED') {
       state.lastError = res?.error || 'Dữ liệu không hợp lệ với máy chủ.';
       state.syncStatus = 'cloud_synced';
-      return { ok: false, code: 'SANITY_REJECTED' };
+      return { ok: false, code: 'SANITY_REJECTED', error: state.lastError };
     }
 
     state.pendingSave = true;
@@ -450,7 +471,7 @@ async function executeSingleCloudSave(G, { isMilestone = false, reason = 'period
     state.pendingGameRef = G;
     state.lastError = res?.error || code;
     if (!keepalive) handleTransientNetworkFailure(G, { code, message: state.lastError }, nowMs);
-    return { ok: false, code };
+    return { ok: false, code, error: state.lastError };
   } catch (err) {
     state.lastError = String(err?.message || err);
     if (err?.isAuthExpired || err?.status === 401) {
@@ -485,8 +506,11 @@ async function enqueueCloudSave(G, opts = {}) {
     state.pendingIsMilestone = state.pendingIsMilestone || !!opts.isMilestone;
     state.pendingReason = opts.isMilestone ? (opts.reason || 'milestone') : (state.pendingReason || opts.reason || 'periodic');
     state.pendingGameRef = G;
-    await state.inFlightPromise;
-    return { ok: true, coalesced: true, saveRevision: state.saveRevision };
+    const awaited = await state.inFlightPromise;
+    if (awaited && awaited.ok) {
+      return { ok: true, coalesced: true, saveRevision: state.saveRevision };
+    }
+    return awaited || { ok: false, code: 'CLOUD_ERROR', error: state.lastError || 'Đồng bộ máy chủ thất bại.' };
   }
 
   const runLoop = async () => {
@@ -530,19 +554,42 @@ async function enqueueCloudSave(G, opts = {}) {
 
 // Beat 2: Instant Golden Milestone Save (Breakthrough, Market Trade, Forge, Epic/Divine Drop, Quest, Map Transition)
 export async function saveNowMilestone(G, reason = 'milestone', opts = {}) {
-  if (!G || !G.P || !G.user || G.user.isGuest) return { ok: false, code: 'AUTH_REQUIRED' };
+  if (!G || !G.P || !G.user || G.user.isGuest) {
+    return { ok: false, code: 'AUTH_REQUIRED', error: 'Chưa đăng nhập tài khoản trực tuyến.' };
+  }
   if (state.debounceTimer) {
     clearTimeout(state.debounceTimer);
     state.debounceTimer = null;
     state.debounceReason = null;
   }
+  const force = Boolean(opts.force || opts.forceImmediate);
   state.dirty = true;
-  return enqueueCloudSave(G, {
+  if (force && !opts.keepalive) {
+    // Allow trade/critical forced flushes to bypass local rate-limit backoff if cooldown just ended
+    if (state.retryAfterUntil > Date.now() && (state.retryAfterUntil - Date.now()) <= 2500) {
+      const waitMs = Math.max(0, state.retryAfterUntil - Date.now()) + 60;
+      await new Promise((r) => setTimeout(r, waitMs));
+    }
+  }
+  let res = await enqueueCloudSave(G, {
     isMilestone: true,
     reason,
     keepalive: !!opts.keepalive,
     nowMs: opts.nowMs ?? Date.now(),
   });
+  if (force && !opts.keepalive && res && !res.ok && res.code === 'RATE_LIMITED') {
+    const waitMs = Math.min(2400, Math.max(300, Number(res.retryAfterMs || (res.retryAfterSec || 1) * 1000) + 120));
+    await new Promise((r) => setTimeout(r, waitMs));
+    state.retryAfterUntil = 0;
+    state.dirty = true;
+    res = await enqueueCloudSave(G, {
+      isMilestone: true,
+      reason,
+      keepalive: false,
+      nowMs: Date.now(),
+    });
+  }
+  return res || { ok: false, code: 'CLOUD_ERROR', error: state.lastError || 'Không thể lưu dữ liệu lên máy chủ.' };
 }
 
 // Beat 1: Periodic Silent Background Sync (every 50s when dirty, or draining rate-limited pending save)

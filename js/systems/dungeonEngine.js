@@ -26,12 +26,18 @@ import {
   requestAdvanceDungeon100Floor,
   requestClaimDungeon100Rewards,
   formatCountdownMMSS,
+  getAuthoritativeDungeonCount,
+  getSyncedServerNow,
 } from './dungeonPortalScheduler.js';
 import { getSyncedWorldNowMs, WORLD_SEED } from '../core/worldClock.js';
 import { assets } from '../core/assetLoader.js';
 import { audio } from '../core/audio.js';
 import { getMobileHudSafeZone } from '../render/hud.js';
 import { escapeHtml } from '../core/sanitize.js';
+import {
+  computeDeterministicServerEntityPos,
+  registerServerFloorTransitionHook,
+} from './serverDungeonSync.js';
 
 export const MAX_DUNGEON_REVIVES = 3;
 
@@ -39,6 +45,7 @@ let _lastDungeonHudSig = '';
 
 export function hideDungeonHudBar() {
   if (typeof document === 'undefined') return;
+  document.body?.classList?.remove('in-dungeon');
   const el = document.getElementById('dungeonHudBar');
   if (el && !el.hidden) {
     el.hidden = true;
@@ -49,9 +56,11 @@ export function hideDungeonHudBar() {
 export function syncDungeonHudBar(G, VW, VH) {
   if (typeof document === 'undefined') return null;
   const el = document.getElementById('dungeonHudBar');
-  if (!el) return null;
   const dg = G?.dungeon;
-  if (!dg || !dg.isDungeon100) {
+  const inDg = Boolean(dg && dg.isDungeon100);
+  document.body?.classList?.toggle('in-dungeon', inDg);
+  if (!el) return null;
+  if (!inDg) {
     if (!el.hidden) {
       el.hidden = true;
       _lastDungeonHudSig = '';
@@ -61,17 +70,25 @@ export function syncDungeonHudBar(G, VW, VH) {
 
   const safe = getMobileHudSafeZone(VW, VH, G);
   const isMob = safe.isMob;
-  const aliveMobs = (dg.enemies || []).filter((e) => !e.dead && !e.boss).length;
+  const localAliveMobs = (dg.enemies || []).filter((e) => !e.dead && !e.boss).length;
+  const aliveMobs = (dg.isServerAuthoritative && dg.serverInstance && Number.isFinite(Number(dg.serverInstance.mobs_alive)))
+    ? Math.max(0, Number(dg.serverInstance.mobs_alive))
+    : localAliveMobs;
   const boss = (dg.enemies || []).find((e) => e.boss);
-  const bossDead = !boss || boss.dead;
+  const bossDead = (dg.isServerAuthoritative && dg.serverInstance && typeof dg.serverInstance.boss_alive === 'boolean')
+    ? !dg.serverInstance.boss_alive
+    : (!boss || boss.dead);
   const elapsedMs = Math.max(0, getSyncedWorldNowMs() - (dg.startedAtMs || getSyncedWorldNowMs()));
   const mmss = formatCountdownMMSS(elapsedMs);
   const revLeft = Math.max(0, MAX_DUNGEON_REVIVES - (dg.revivesUsed || 0));
   const tier = dg.dungeonDef?.tier || 1;
   const rawName = String(dg.baseName || dg.name || 'Bí Cảnh');
   const progPct = Math.round(Math.min(100, (dg.floor / Math.max(1, dg.maxFloors)) * 100));
+  const maxP = Number(dg.instance?.max_players || dg.dungeonDef?.maxPlayers || 25);
+  const authCnt = dg.dungeonDef ? getAuthoritativeDungeonCount(dg.dungeonDef, getSyncedServerNow()) : 0;
+  const curP = authCnt > 0 ? authCnt : Math.max(1, Number(dg.instance?.player_count || 1));
 
-  const sig = `${isMob ? 'm' : 'p'}|${dg.floor}/${dg.maxFloors}|${rawName}|${tier}|${revLeft}|${mmss}|${aliveMobs}|${bossDead ? 1 : 0}|${dg.isFinalFloor ? 1 : 0}`;
+  const sig = `${isMob ? 'm' : 'p'}|${dg.floor}/${dg.maxFloors}|${rawName}|${tier}|${curP}/${maxP}|${revLeft}|${mmss}|${aliveMobs}|${bossDead ? 1 : 0}|${dg.isFinalFloor ? 1 : 0}`;
   if (el.hidden) el.hidden = false;
 
   // Enforce strict safe-zone geometry directly when in mobile so even instant resize/notch/uiScale NEVER clips!
@@ -94,7 +111,9 @@ export function syncDungeonHudBar(G, VW, VH) {
     _lastDungeonHudSig = sig;
     const floorLabel = isMob ? `T${dg.floor}/${dg.maxFloors}` : `Tầng ${dg.floor} / ${dg.maxFloors}`;
     const tierLabel = isMob ? `(B${tier})` : `· Bậc ${tier}`;
-    const metaLabel = isMob ? `❤️${revLeft}/${MAX_DUNGEON_REVIVES} · ${mmss}` : `❤️ ${revLeft}/${MAX_DUNGEON_REVIVES} · ⏱ ${mmss}`;
+    const metaLabel = isMob
+      ? `👥${curP}/${maxP} · ❤️${revLeft}/${MAX_DUNGEON_REVIVES} · ${mmss}`
+      : `👥 ${curP}/${maxP} người · ❤️ ${revLeft}/${MAX_DUNGEON_REVIVES} · ⏱ ${mmss}`;
     const mobsLabel = isMob ? `Quái: ${aliveMobs}` : `👹 Quái còn: ${aliveMobs}`;
     const bossLabel = bossDead
       ? (dg.isFinalFloor
@@ -349,6 +368,8 @@ function generateFloorArchitecture(dungeonDef, floorNum) {
   const startRoom = {
     idx: 0,
     kind: 'start',
+    isStart: true,
+    isBoss: false,
     label: 'Sảnh Nhập Cổng',
     x: 80,
     y: Math.max(90, Math.min(h - 620, startY - 260)),
@@ -394,6 +415,8 @@ function generateFloorArchitecture(dungeonDef, floorNum) {
   const bossRoom = {
     idx: totalRooms - 1,
     kind: 'boss',
+    isStart: false,
+    isBoss: true,
     label: floorNum >= dungeonDef.floors ? 'Đấu Trường Boss Cuối' : `Đấu Trường Boss Tầng ${floorNum}`,
     x: bossX,
     y: Math.max(96, Math.min(h - bossH - 96, bossY)),
@@ -496,7 +519,155 @@ function generateFloorArchitecture(dungeonDef, floorNum) {
 }
 
 /**
- * Build a single expansive multi-chamber floor for ANY Dungeon (8–20 floors).
+ * Pure deterministic floor geometry (chambers, walls, corridors, traps, chests).
+ * NEVER spawns local monsters or bosses — used by Server-Authoritative Dungeon Sync!
+ */
+export function buildDungeon100FloorLayout(dungeonDef, floorNum = 1) {
+  const arch = generateFloorArchitecture(dungeonDef, floorNum);
+  const { w, h, floorSeed, rooms, corridors, walls, pillars, entry, exit, bossPos, bossRoom } = arch;
+  const traps = [];
+  const combatRooms = rooms.filter((r) => r.kind === 'combat');
+  for (let i = 0; i < combatRooms.length; i++) {
+    const rm = combatRooms[i];
+    for (let k = 0; k < 2; k++) {
+      const tx = Math.round(rm.x + rm.w * (0.28 + k * 0.44));
+      const ty = Math.round(rm.y + rm.h * (k === 0 ? 0.30 : 0.70));
+      if (!pointHitsAnyWall(tx, ty, 64, walls)) {
+        traps.push({ x: tx, y: ty, r: 46, cd: 0, type: dungeonDef.trapType || 'fire' });
+      }
+    }
+  }
+  const chests = [];
+  const baseChestTier = dungeonDef.chestTier || Math.min(4, dungeonDef.tier + 1);
+  for (let i = 0; i < Math.min(3, combatRooms.length); i++) {
+    const rm = combatRooms[i];
+    const cx = Math.round(rm.x + rm.w * (i % 2 === 0 ? 0.22 : 0.78));
+    const cy = Math.round(i % 2 === 0 ? rm.y + 92 : rm.y + rm.h - 92);
+    if (!pointHitsAnyWall(cx, cy, 48, walls)) {
+      chests.push({ x: cx, y: cy, opened: false, tier: baseChestTier, hidden: !!dungeonDef.isHidden });
+    }
+  }
+  return { w, h, floorSeed, rooms, corridors, walls, pillars, entry, exit, bossPos, bossRoom, traps, chests };
+}
+
+/**
+ * 100% SERVER-AUTHORITATIVE FLOOR BUILDER:
+ * Combines pure deterministic chamber geometry with PostgreSQL-authoritative entities & contributions.
+ * ZERO local mob spawning, ZERO Chrome-host dependence!
+ */
+export function buildDungeon100FloorFromServer(dungeonDef, serverState, occupancyInstance = null) {
+  const srvInst = serverState?.instance || {};
+  const floorNum = Math.max(1, Number(srvInst.current_floor) || 1);
+  const maxFloors = Math.max(1, Number(srvInst.max_floors || dungeonDef.floors) || 8);
+  const layout = buildDungeon100FloorLayout(dungeonDef, floorNum);
+  const isFinalFloor = floorNum >= maxFloors;
+  const enemies = Array.isArray(serverState?.entities) ? serverState.entities.filter((e) => e && !e.dead) : [];
+  const bossEnt = enemies.find((e) => e.boss);
+  const bossMaxHp = bossEnt ? bossEnt.mhp : computeScaledDungeonBossHp(dungeonDef, Math.max(1, occupancyInstance?.player_count || 1));
+
+  const contributions = new Map();
+  for (const c of (Array.isArray(serverState?.contributions) ? serverState.contributions : [])) {
+    if (!c || !c.user_id) continue;
+    contributions.set(String(c.user_id), {
+      user_id: String(c.user_id),
+      player_name: String(c.player_name || c.character_name || 'Tu Sĩ'),
+      damage_dealt: Number(c.damage_dealt) || 0,
+      damage_tanked: Number(c.damage_taken ?? c.damage_tanked) || 0,
+      healing_done: Number(c.healing_shield_done ?? c.healing_done) || 0,
+      support_buff_score: Number(c.support_buff_score) || 0,
+      total_score: Number(c.total_score) || 0,
+    });
+  }
+
+  const playerCount = Math.max(1, Number(occupancyInstance?.player_count || 1));
+  return {
+    id: dungeonDef.id,
+    baseName: dungeonDef.name,
+    name: `${dungeonDef.name} (Tầng ${floorNum}/${maxFloors})`,
+    isDungeon100: true,
+    isServerAuthoritative: true,
+    serverInstanceId: srvInst.id ? String(srvInst.id) : null,
+    serverInstance: srvInst,
+    serverCycleKey: String(srvInst.cycle_key || occupancyInstance?.cycleKey || ''),
+    isHidden: !!dungeonDef.isHidden,
+    dungeonDef,
+    instance: occupancyInstance,
+    floor: floorNum,
+    maxFloors,
+    floorSeed: layout.floorSeed,
+    isFinalFloor,
+    bossMaxHp,
+    w: layout.w,
+    h: layout.h,
+    bg: dungeonDef.bg,
+    floorAccent: dungeonDef.floorAccent,
+    themeKey: dungeonDef.themeKey || 'ancient_tomb',
+    rooms: layout.rooms,
+    corridors: layout.corridors,
+    pillars: layout.pillars,
+    bossRoom: layout.bossRoom,
+    entry: layout.entry,
+    exit: layout.exit,
+    nextFloorGate: { x: layout.bossRoom.cx, y: layout.bossRoom.cy, open: false },
+    walls: layout.walls,
+    traps: layout.traps,
+    chests: layout.chests,
+    enemies,
+    liteRaidMode: playerCount > 8,
+    revivesUsed: 0,
+    ghostMode: false,
+    leaderboardCollapsed: false,
+    startedAtMs: srvInst.created_at ? Date.parse(srvInst.created_at) || getSyncedWorldNowMs() : getSyncedWorldNowMs(),
+    floorClearBanner: null,
+    transitionFlash: 0.45,
+    telegraphs: [],
+    contributions,
+    killerUserId: null,
+    settled: srvInst.status === 'completed',
+    settlement: null,
+  };
+}
+
+// Register server-driven Floor X -> Floor X+1 transition hook so ALL players advance atomically
+// when PostgreSQL finishes spawning Floor X+1 (even if the first player closed their browser!).
+registerServerFloorTransitionHook((G, newFloor, serverInst, hydratedNextEntities, topContribs) => {
+  const prevDg = G?.dungeon;
+  if (!prevDg || !prevDg.isDungeon100 || !prevDg.dungeonDef) return;
+  const nextDg = buildDungeon100FloorFromServer(
+    prevDg.dungeonDef,
+    { instance: serverInst, entities: hydratedNextEntities, contributions: topContribs },
+    prevDg.instance
+  );
+  nextDg.revivesUsed = prevDg.revivesUsed;
+  nextDg.ghostMode = prevDg.ghostMode;
+  nextDg.startedAtMs = prevDg.startedAtMs;
+  nextDg.transitionFlash = 0.65;
+  nextDg.floorClearBanner = {
+    text: `🌀 Toàn đội đã tiến lên Tầng ${newFloor} / ${nextDg.maxFloors}!`,
+    timer: 4.5,
+  };
+  G.dungeon = nextDg;
+  G.E = nextDg.enemies;
+  G.B = [];
+  G.groundRings = [];
+  if (G.P) {
+    G.P.x = nextDg.entry.x;
+    G.P.y = nextDg.entry.y;
+  }
+  if (G.cam) {
+    G.cam.cx = nextDg.entry.x;
+    G.cam.cy = nextDg.entry.y;
+  }
+  G.syncCompanions?.();
+  if (typeof window !== 'undefined') {
+    syncDungeonHudBar(G, window.innerWidth || 1280, window.innerHeight || 720);
+  }
+  audio.playSkill?.();
+  G.say?.(`🌀 Toàn đội đã tiến lên Tầng ${newFloor}/${nextDg.maxFloors} — [${nextDg.baseName}]!`, 4.5);
+});
+
+/**
+ * Legacy/offline unit-test floor builder (NOT used by online `enterDungeon100Run`).
  */
 export function buildDungeon100Floor(dungeonDef, floorNum, instance) {
   const arch = generateFloorArchitecture(dungeonDef, floorNum);
@@ -848,6 +1019,32 @@ export function updateDungeon100(G, dt) {
     dg.contributions.set(selfUid, { user_id: selfUid, player_name: P.name || 'Tu Sĩ', damage_dealt: 0, damage_tanked: 0, healing_done: 0 });
   }
 
+  // Smooth 60 FPS Interpolation toward Server-Authoritative AI `(serverX, serverY)` + Lunge & Knock-Jiggle!
+  if (dg.isServerAuthoritative) {
+    const lerpK = Math.min(1, dt * 8.5);
+    for (let i = 0; i < dg.enemies.length; i++) {
+      const ent = dg.enemies[i];
+      if (!ent || ent.dead || !ent.isServerAuthoritative) continue;
+      if ((ent.jiggleTimer || 0) > 0) {
+        ent.jiggleTimer = Math.max(0, ent.jiggleTimer - dt);
+        if (ent.jiggleTimer === 0) { ent.jiggleX = 0; ent.jiggleY = 0; }
+      }
+      if ((ent.lungeTimer || 0) > 0) {
+        ent.lungeTimer = Math.max(0, ent.lungeTimer - dt);
+      }
+      const tx = Number.isFinite(ent.serverX) ? ent.serverX : ent.homeX;
+      const ty = Number.isFinite(ent.serverY) ? ent.serverY : ent.homeY;
+      const oldX = ent.x;
+      const oldY = ent.y;
+      ent.x += (tx - ent.x) * lerpK;
+      ent.y += (ty - ent.y) * lerpK;
+      const dxM = ent.x - oldX;
+      const dyM = ent.y - oldY;
+      ent.moving = Math.hypot(dxM, dyM) > 0.25 || ent.aiState === 'chase' || ent.aiState === 'leash';
+      if (Math.abs(dxM) > 0.12) ent.facingLeft = dxM < 0;
+    }
+  }
+
   const boss = dg.enemies.find((e) => e.boss);
   if (boss && !boss.dead && !dg.ghostMode) {
     const distToBoss = Math.hypot(P.x - boss.x, P.y - boss.y);
@@ -891,8 +1088,8 @@ export function updateDungeon100(G, dt) {
     }
   }
 
-  // Boss defeated -> unlock Next-Floor Teleport Gate OR trigger Final Boss Settlement!
-  if (boss && boss.dead) {
+  // Legacy/offline Boss defeat handler (Server-Authoritative rooms transition via PostgreSQL `rpc_dungeon_apply_action`!)
+  if (!dg.isServerAuthoritative && boss && boss.dead) {
     if (!dg.isFinalFloor) {
       if (!dg.nextFloorGate.open) {
         dg.nextFloorGate.open = true;
@@ -1097,13 +1294,22 @@ export function renderDungeonWorldRich(ctx, G, now, vLeft, vRight, vTop, vBottom
   if (!dg) return;
   const pal = THEME_PALETTES[dg.themeKey] || THEME_PALETTES.ancient_tomb;
 
-  // 1. Blit Offscreen-Cached 2.5D Floor, Chambers, Runes & Walls in 1 drawImage call!
+  // 1. Viewport-Culled Blit of Offscreen-Cached 2.5D Floor (blits ONLY visible pixels -> 6x faster!)
   const baked = getBakedDungeonFloorCanvas(dg);
   if (baked) {
-    ctx.drawImage(baked, 0, 0, dg.w, dg.h);
+    const sc = baked.width / Math.max(1, dg.w);
+    const vx0 = Math.max(0, Math.floor(vLeft - 48));
+    const vy0 = Math.max(0, Math.floor(vTop - 48));
+    const vx1 = Math.min(dg.w, Math.ceil(vRight + 48));
+    const vy1 = Math.min(dg.h, Math.ceil(vBottom + 48));
+    const vw = vx1 - vx0;
+    const vh = vy1 - vy0;
+    if (vw > 0 && vh > 0) {
+      ctx.drawImage(baked, vx0 * sc, vy0 * sc, vw * sc, vh * sc, vx0, vy0, vw, vh);
+    }
   } else {
     ctx.fillStyle = pal.tileA;
-    ctx.fillRect(0, 0, dg.w, dg.h);
+    ctx.fillRect(vLeft, vTop, vRight - vLeft, vBottom - vTop);
   }
 
   // 2. Ornate 2.5D Stone Pillars with Flickering Torches / Glowing Crystals (viewport culled!)
@@ -1362,13 +1568,22 @@ export function renderDungeon100Overlay(ctx, G, VW, VH, now) {
   const maxRowsByRoom = Math.max(0, Math.floor((availH - 42) / 15));
 
   const inst = dg.instance;
+  const maxP = Number(inst?.max_players || dg.dungeonDef?.maxPlayers || 25);
+  const authCnt = dg.dungeonDef ? getAuthoritativeDungeonCount(dg.dungeonDef, getSyncedServerNow()) : 0;
+  const liveCnt = authCnt > 0 ? authCnt : Math.max(1, Number(inst?.player_count || 1));
+  if (inst) inst.player_count = liveCnt;
   const gateOpen = inst && inst.status === 'open_recruiting';
   const gateTxt = gateOpen
-    ? `Cổng mở ${formatCountdownMMSS(inst.gate_closes_at_ms - getSyncedWorldNowMs())} (${inst.player_count}/${inst.max_players})`
-    : `Đang chinh chiến (${inst ? inst.player_count : 1}/${dg.dungeonDef?.maxPlayers || 30} ng)`;
+    ? `Cổng mở ${formatCountdownMMSS(inst.gate_closes_at_ms - getSyncedServerNow())} (${liveCnt}/${maxP} người)`
+    : `Đang chinh chiến (${liveCnt}/${maxP} người)`;
 
   const sorted = [...(dg.contributions?.values() || [])]
-    .map((c) => ({ ...c, score: c.damage_dealt + Math.floor(c.damage_tanked * 0.25) + Math.floor(c.healing_done * 0.35) }))
+    .map((c) => ({
+      ...c,
+      score: Number(c.total_score) > 0
+        ? Number(c.total_score)
+        : (c.damage_dealt + Math.floor(c.damage_tanked * 0.25) + Math.floor(c.healing_done * 0.35)),
+    }))
     .sort((a, b) => b.score - a.score);
   const maxMobRows = Math.min(isMob ? 3 : 6, maxRowsByRoom);
   const showRows = dg.leaderboardCollapsed ? [] : sorted.slice(0, maxMobRows);

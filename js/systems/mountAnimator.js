@@ -393,8 +393,6 @@ function drawSwordFormationRing(ctx, x, y, time, mount, moving) {
   ctx.strokeStyle = col1;
   ctx.globalAlpha = moving ? 0.72 : 0.56;
   ctx.lineWidth = 2.4;
-  ctx.shadowColor = col1;
-  ctx.shadowBlur = 10;
   ctx.setLineDash([12, 6, 4, 6]);
   ctx.beginPath();
   ctx.arc(0, 0, rad, 0, Math.PI * 2);

@@ -9,7 +9,7 @@
 export const WORLD_SEED = 20260418;
 export const WORLD_EPOCH_MS = 1735689600000; // 2025-01-01T00:00:00.000Z universal anchor
 export const GAME_MINUTES_PER_REAL_SEC = 1.0; // 1 real sec = 1 game min -> 24 real min = 1 full day
-export const CLOCK_RECALIBRATE_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
+export const CLOCK_RECALIBRATE_INTERVAL_MS = 60 * 1000; // 60 seconds (keeps dungeon countdowns <= 1s drift)
 export const WEATHER_BLOCK_MS = 3 * 60 * 1000; // 3 real min (3 in-game hours) per deterministic weather window
 
 let _serverClockOffsetMs = 0;
@@ -45,6 +45,28 @@ export function getSyncedWorldNowMs() {
   return Date.now() + _serverClockOffsetMs;
 }
 
+export function getSyncedServerNow() {
+  return Date.now() + _serverClockOffsetMs;
+}
+
+/**
+ * Calibrates `serverTimeOffsetMs` directly from any authoritative RPC returning `serverNowMs`,
+ * using midpoint RTT compensation: `offset = Math.round(serverNowMs - (t0 + t1) / 2)`.
+ */
+export function applyServerNowSample(serverNowMs, t0Ms = Date.now(), t1Ms = Date.now()) {
+  const srv = Number(serverNowMs);
+  if (!Number.isFinite(srv) || srv <= 0) return { ok: false, offsetMs: _serverClockOffsetMs };
+  const t0 = Number.isFinite(Number(t0Ms)) ? Number(t0Ms) : Date.now();
+  const t1 = Number.isFinite(Number(t1Ms)) ? Number(t1Ms) : t0;
+  const rtt = Math.max(0, t1 - t0);
+  const midpoint = (t0 + t1) / 2;
+  _serverClockOffsetMs = Math.round(srv - midpoint);
+  _lastRttMs = rtt;
+  _lastCalibratedAt = t1;
+  _clockSyncedFromServer = true;
+  return { ok: true, offsetMs: _serverClockOffsetMs, rttMs: rtt, serverNowMs: srv };
+}
+
 export function getWorldClockSyncStatus() {
   return {
     syncedFromServer: _clockSyncedFromServer,
@@ -64,22 +86,20 @@ export async function calibrateWorldClockOnce(fetcher = _clockFetcher) {
   try {
     const res = await fetcher();
     const t1 = Date.now();
-    if (!res || typeof res.server_epoch_ms !== 'number' || !Number.isFinite(res.server_epoch_ms)) {
+    const rawSrv = res && Number.isFinite(Number(res.server_epoch_ms ?? res.serverNowMs))
+      ? Number(res.server_epoch_ms ?? res.serverNowMs)
+      : NaN;
+    if (!Number.isFinite(rawSrv) || rawSrv <= 0 || res?.fallback) {
       return { ok: false, fallbackUtc: true };
     }
-    const rtt = Math.max(0, t1 - t0);
-    const estimatedServerNow = res.server_epoch_ms + Math.round(rtt / 2);
-    _serverClockOffsetMs = estimatedServerNow - t1;
-    _lastRttMs = rtt;
-    _lastCalibratedAt = t1;
-    _clockSyncedFromServer = true;
+    const applied = applyServerNowSample(rawSrv, t0, t1);
     if (typeof res.world_seed === 'number' && Number.isFinite(res.world_seed)) {
       _activeWorldSeed = Math.trunc(res.world_seed);
     }
     if (typeof res.world_epoch_ms === 'number' && Number.isFinite(res.world_epoch_ms)) {
       _activeWorldEpochMs = Math.trunc(res.world_epoch_ms);
     }
-    return { ok: true, offsetMs: _serverClockOffsetMs, rttMs: rtt, worldSeed: _activeWorldSeed };
+    return { ok: true, offsetMs: applied.offsetMs, rttMs: applied.rttMs, worldSeed: _activeWorldSeed };
   } catch {
     // Graceful UTC fallback: Date.now() keeps offset=0 so clients remain aligned to UTC
     return { ok: false, fallbackUtc: true };

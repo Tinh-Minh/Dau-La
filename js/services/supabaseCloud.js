@@ -14,6 +14,7 @@ import { setSmartSaveRpcTransport, recordSuccessfulCloudRpc } from '../core/smar
 import { initServerWorldClockSync } from '../core/worldClock.js';
 import { setOpenWorldSectTransport } from '../systems/openWorldSect.js';
 import { setDungeon100Transport } from '../systems/dungeonPortalScheduler.js';
+import { setServerDungeonTransport } from '../systems/serverDungeonSync.js';
 
 export const SUPABASE_URL = 'https://iogyrqqdibtstzsltgny.supabase.co';
 export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_hu6lZzwXiOQ8IFvlGyB84g_DrvtFnDy';
@@ -24,7 +25,7 @@ let _ramCloudTokenOwner = null;
 let _ramActiveSessionToken = '';
 let _globalSessionReplacedHandler = null;
 
-let _chatBroadcastHook = null;
+var _chatBroadcastHook = null;
 let _openWorldSectsSchemaReady = true; // Migration 006/008/011/012 is live on Supabase; always allow public sect listing on join!
 let _dungeons100SchemaReady = false;
 let _privateMessagesSchemaReady = true; // Migration 009/013 live on Supabase
@@ -778,14 +779,30 @@ export async function pullCloudWorldRegistryIntoLocal() {
 }
 
 export async function fetchServerWorldClock() {
-  if (!_worldClockSchemaReady) {
-    return { ok: true, server_epoch_ms: Date.now(), world_seed: 20260418, fallback: true };
+  try {
+    const snap = await sbFetch('/rest/v1/rpc/rpc_dungeon_lobby_snapshot', {
+      method: 'POST',
+      body: { p_cycle_key: null },
+      timeoutMs: 4500,
+    });
+    if (snap && snap.ok && Number.isFinite(Number(snap.serverNowMs))) {
+      return {
+        ok: true,
+        server_epoch_ms: Number(snap.serverNowMs),
+        serverNowMs: Number(snap.serverNowMs),
+        countsByDungeon: snap.countsByDungeon || {},
+        world_seed: 20260418,
+      };
+    }
+  } catch { /* fallback below */ }
+  if (_worldClockSchemaReady) {
+    return sbFetch('/rest/v1/rpc/get_world_clock', {
+      method: 'POST',
+      body: {},
+      timeoutMs: 4500,
+    });
   }
-  return sbFetch('/rest/v1/rpc/get_world_clock', {
-    method: 'POST',
-    body: {},
-    timeoutMs: 4500,
-  });
+  return { ok: false, server_epoch_ms: Date.now(), world_seed: 20260418, fallback: true };
 }
 
 export function initSupabaseCloud() {
@@ -1056,6 +1073,55 @@ export function initSupabaseCloud() {
     },
   });
   setDungeon100Transport({
+    async fetchLobbySnapshot(cycleKey = null) {
+      return sbFetch('/rest/v1/rpc/rpc_dungeon_lobby_snapshot', {
+        method: 'POST',
+        body: { p_cycle_key: cycleKey || null },
+        timeoutMs: 5500,
+      });
+    },
+    async joinOccupancy({ dungeonSeq, cycleKey, characterName, maxPlayers }) {
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'NO_TOKEN', error: 'Chưa đăng nhập tài khoản trực tuyến.' };
+      return sbFetch('/rest/v1/rpc/rpc_dungeon_join', {
+        method: 'POST',
+        body: {
+          p_dungeon_id: Number(dungeonSeq),
+          p_cycle_key: String(cycleKey || ''),
+          p_character_name: String(characterName || 'Tu Sĩ'),
+          p_max_players: Number(maxPlayers) || 25,
+          p_token: token,
+        },
+        timeoutMs: 6500,
+      });
+    },
+    async leaveOccupancy({ dungeonSeq = null, cycleKey = null, keepalive = false } = {}) {
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'NO_TOKEN' };
+      return sbFetch('/rest/v1/rpc/rpc_dungeon_leave', {
+        method: 'POST',
+        body: {
+          p_dungeon_id: dungeonSeq != null ? Number(dungeonSeq) : null,
+          p_cycle_key: cycleKey || null,
+          p_token: token,
+        },
+        timeoutMs: 5500,
+        keepalive: !!keepalive,
+      });
+    },
+    async heartbeatOccupancy({ dungeonSeq, cycleKey }) {
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'NO_TOKEN' };
+      return sbFetch('/rest/v1/rpc/rpc_dungeon_heartbeat', {
+        method: 'POST',
+        body: {
+          p_dungeon_id: Number(dungeonSeq),
+          p_cycle_key: String(cycleKey || ''),
+          p_token: token,
+        },
+        timeoutMs: 5500,
+      });
+    },
     async fetchOpenInstances() {
       if (!_dungeons100SchemaReady) return [];
       return sbFetch('/rest/v1/dungeon_instances?select=*&status=in.(open_recruiting,closed_running)&order=opened_at.desc&limit=100', { timeoutMs: 5500 });
@@ -1112,6 +1178,83 @@ export function initSupabaseCloud() {
     },
   });
 
+  setServerDungeonTransport({
+    async enterAndSync({ dungeonSeq, cycleKey, tier, maxFloors, floorConfig, characterName }) {
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'NO_TOKEN', error: 'Chưa đăng nhập tài khoản trực tuyến.' };
+      return sbFetch('/rest/v1/rpc/rpc_dungeon_enter_and_sync', {
+        method: 'POST',
+        body: {
+          p_dungeon_id: Number(dungeonSeq),
+          p_cycle_key: String(cycleKey || ''),
+          p_tier: Number(tier) || 1,
+          p_max_floors: Number(maxFloors) || 15,
+          p_floor_config: floorConfig || {},
+          p_character_name: String(characterName || 'Tu Sĩ'),
+          p_token: token,
+        },
+        timeoutMs: 9000,
+      });
+    },
+    async applyAction({ instanceId, floor, hits, supportScore = 0 }) {
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'NO_TOKEN' };
+      return sbFetch('/rest/v1/rpc/rpc_dungeon_apply_action', {
+        method: 'POST',
+        body: {
+          p_instance_id: String(instanceId),
+          p_floor: Number(floor) || 1,
+          p_hits: Array.isArray(hits) ? hits : [],
+          p_support_score: Math.max(0, Math.round(Number(supportScore) || 0)),
+          p_token: token,
+        },
+        timeoutMs: 7000,
+      });
+    },
+    async stepDungeonAi({ instanceId, floor, playerX, playerY, playerHp, playerMaxHp, isAlive, characterName }) {
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'NO_TOKEN' };
+      return sbFetch('/rest/v1/rpc/rpc_dungeon_step_ai', {
+        method: 'POST',
+        body: {
+          p_instance_id: String(instanceId),
+          p_floor: Number(floor) || 1,
+          p_player_x: Math.round(Number(playerX) || 0),
+          p_player_y: Math.round(Number(playerY) || 0),
+          p_player_hp: Math.max(0, Math.round(Number(playerHp) || 0)),
+          p_player_max_hp: Math.max(1, Math.round(Number(playerMaxHp) || 100)),
+          p_is_alive: isAlive !== false,
+          p_character_name: String(characterName || 'Tu Sĩ'),
+          p_token: token,
+        },
+        timeoutMs: 5500,
+      });
+    },
+    async syncWorldZone(zoneId, zoneSpawns = []) {
+      return sbFetch('/rest/v1/rpc/rpc_world_sync_zone', {
+        method: 'POST',
+        body: {
+          p_zone_id: String(zoneId ?? '0'),
+          p_zone_spawns: Array.isArray(zoneSpawns) ? zoneSpawns : [],
+        },
+        timeoutMs: 6500,
+      });
+    },
+    async applyWorldHit(entityId, damage) {
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'NO_TOKEN' };
+      return sbFetch('/rest/v1/rpc/rpc_world_apply_hit', {
+        method: 'POST',
+        body: {
+          p_entity_id: String(entityId),
+          p_damage: Math.max(1, Math.round(Number(damage) || 1)),
+          p_token: token,
+        },
+        timeoutMs: 6500,
+      });
+    },
+  });
+
   setSocialInteractionTransport({
     async friendRequest(targetUserId) {
       const token = getCloudToken();
@@ -1133,25 +1276,39 @@ export function initSupabaseCloud() {
       if (!token) return { ok: false, friends: [], pending: [] };
       return sbFetch('/rest/v1/rpc/rpc_friend_list', { method: 'POST', body: { p_token: token } });
     },
-    async tradeCreateSession(partnerUserId) {
+    async tradeCreateSession(partnerUserId, mySlotIndex = null, partnerSlotIndex = null) {
       const token = getCloudToken();
       if (!token) return { ok: false, code: 'NO_TOKEN' };
-      return sbFetch('/rest/v1/rpc/rpc_trade_create_session', { method: 'POST', body: { p_partner_user_id: partnerUserId, p_token: token } });
+      const body = { p_partner_user_id: partnerUserId, p_token: token };
+      if (Number.isInteger(mySlotIndex)) body.p_slot_index = mySlotIndex;
+      if (Number.isInteger(partnerSlotIndex)) body.p_partner_slot = partnerSlotIndex;
+      return sbFetch('/rest/v1/rpc/rpc_trade_create_session_v2', { method: 'POST', body });
     },
-    async tradeUpdateOffer(tradeId, items, gold) {
+    async tradeUpdateOffer(tradeId, items, gold, slotIndex = null) {
       const token = getCloudToken();
       if (!token) return { ok: false, code: 'NO_TOKEN' };
-      return sbFetch('/rest/v1/rpc/rpc_trade_update_offer', { method: 'POST', body: { p_trade_id: tradeId, p_items: items || [], p_gold: Math.max(0, Math.floor(Number(gold) || 0)), p_token: token } });
+      const body = {
+        p_trade_id: tradeId,
+        p_items: items || [],
+        p_gold: Math.max(0, Math.floor(Number(gold) || 0)),
+        p_token: token,
+      };
+      if (Number.isInteger(slotIndex)) body.p_slot_index = slotIndex;
+      return sbFetch('/rest/v1/rpc/rpc_trade_update_offer_v2', { method: 'POST', body });
     },
-    async tradeLock(tradeId, locked) {
+    async tradeLock(tradeId, locked, slotIndex = null) {
       const token = getCloudToken();
       if (!token) return { ok: false, code: 'NO_TOKEN' };
-      return sbFetch('/rest/v1/rpc/rpc_trade_lock', { method: 'POST', body: { p_trade_id: tradeId, p_locked: !!locked, p_token: token } });
+      const body = { p_trade_id: tradeId, p_locked: !!locked, p_token: token };
+      if (Number.isInteger(slotIndex)) body.p_slot_index = slotIndex;
+      return sbFetch('/rest/v1/rpc/rpc_trade_lock_v2', { method: 'POST', body });
     },
-    async tradeConfirm(tradeId) {
+    async tradeConfirm(tradeId, slotIndex = null) {
       const token = getCloudToken();
       if (!token) return { ok: false, code: 'NO_TOKEN' };
-      return sbFetch('/rest/v1/rpc/rpc_trade_confirm', { method: 'POST', body: { p_trade_id: tradeId, p_token: token } });
+      const body = { p_trade_id: tradeId, p_token: token };
+      if (Number.isInteger(slotIndex)) body.p_slot_index = slotIndex;
+      return sbFetch('/rest/v1/rpc/rpc_trade_confirm_v2', { method: 'POST', body });
     },
     async tradeCancel(tradeId) {
       const token = getCloudToken();

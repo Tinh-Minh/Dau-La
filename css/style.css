@@ -82,15 +82,15 @@ canvas {
 /* Top Multi-Floor Dungeon Status Bar (DOM, WCAG AAA Cream-Gold, Zero-Overlap Safe Zone on Mobile, Tablet & PC) */
 #dungeonHudBar {
   position: fixed;
-  top: 52px;
-  left: var(--mob-hud-left-w, 358px);
-  right: var(--mob-hud-right-w, 208px);
+  top: 56px;
+  left: 368px;
+  right: 218px;
   transform: none;
   width: auto;
-  max-width: min(500px, calc(100vw - var(--mob-hud-left-w, 358px) - var(--mob-hud-right-w, 208px)));
+  max-width: min(460px, calc(100vw - 586px));
   margin-inline: auto;
   box-sizing: border-box;
-  padding: 6px 10px 6px;
+  padding: 5px 10px 5px;
   border-radius: 9px;
   background: linear-gradient(180deg, #FFFCE0 0%, #F6E7A8 100%);
   border: 2px solid #8C5B16;
@@ -103,6 +103,15 @@ canvas {
   flex-direction: column;
   gap: 3px;
 }
+@media (min-width: 768px) and (max-width: 1180px) {
+  #dungeonHudBar {
+    top: 48px;
+    left: 368px;
+    right: 176px;
+    max-width: min(400px, calc(100vw - 544px));
+    padding: 4px 8px;
+  }
+}
 
 /* Party HUD Box (#partyHudBox — Safe Top-Right below Zoom / Minimap, never overlaps Quest/Joystick/Skills) */
 #partyHudBox {
@@ -113,6 +122,10 @@ canvas {
   max-height: calc(100dvh - 300px) !important;
   overflow-y: auto !important;
   box-sizing: border-box !important;
+}
+body.in-dungeon #partyHudBox {
+  right: 256px !important;
+  top: 242px !important;
 }
 body.ui-page-open #partyHudBox {
   display: none !important;
@@ -127,6 +140,11 @@ html.is-mobile #partyHudBox {
   font-size: 10px !important;
   max-height: calc(100dvh - var(--mm-size, 76px) - var(--sk-size, 36px) * 3.1 - 76px) !important;
   overflow-y: auto !important;
+}
+body.mode-mobile.in-dungeon #partyHudBox,
+html.is-mobile body.in-dungeon #partyHudBox {
+  right: 204px !important;
+  top: 124px !important;
 }
 #dungeonHudBar[hidden],
 body.ui-page-open #dungeonHudBar {

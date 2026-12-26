@@ -368,6 +368,9 @@ const CORE_EXACT = new Set([
   'hero_8dir_kiem', 'hero_8dir_nho', 'hero_8dir_dao', 'hero_8dir_thuong', 'hero_8dir_phap',
   'beast_green_wolf', 'beast_spirit_deer', 'beast_silver_wolf_king',
   'boss_como',
+  'npc_tieunguyet', 'npc_lucuyen',
+  'disciple_mortal', 'disciple_spirit', 'disciple_earth', 'disciple_heaven', 'disciple_saint',
+  'child_boy_infant', 'child_girl_infant', 'child_boy_youth', 'child_girl_youth', 'child_boy_adult', 'child_girl_adult',
 ]);
 
 function isCoreSprite(key) {

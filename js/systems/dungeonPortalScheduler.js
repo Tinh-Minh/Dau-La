@@ -7,13 +7,27 @@
 // strictly identical deterministic local-verification engine for unit tests & fallback.
 // ============================================================================
 
-import { getSyncedWorldNowMs } from '../core/worldClock.js';
+import { getSyncedWorldNowMs, getSyncedServerNow, applyServerNowSample } from '../core/worldClock.js';
 import { DUNGEONS_100, DUNGEONS_100_BY_ID, DUNGEON_TIER_SPECS, DUNGEON_GATE_DURATION_MS } from '../data/dungeons100.js';
 import { addItemToBag, makeRareSkillBook } from '../config/items.js';
 import { pushLocalSystemMessage } from '../services/chatService.js';
+import { showToast } from '../core/uiManager.js';
+
+export { getSyncedServerNow };
+
+const DUNGEON_BY_SEQ = Object.fromEntries(DUNGEONS_100.map((d) => [d.seq, d]));
 
 let _transport = null;
+let _occupancyBroadcaster = null;
+let _lobbyRefreshCb = null;
 const _liveInstances = new Map(); // dungeonId -> active instance object
+const _dungeonOccupancyStore = new Map(); // dungeonSeq (1..100) -> { activeCount, cycleKey, members, updatedAt }
+let _activeJoinedOccupancy = null; // { dungeonSeq, dungeonKey, dungeonName, cycleKey, maxPlayers }
+let _heartbeatTimer = null;
+let _lastSnapshotSyncAt = 0;
+let _snapshotInFlight = null;
+let _pgResyncTimer = null;
+
 const _notifiedInstanceIds = new Set(); // Per-session RAM dedup lock (banner)
 const announcedDungeonInstanceIds = new Set(); // Per-session RAM dedup lock (System Chat 2-Beat)
 let _loginSnapshotEmitted = false;
@@ -27,7 +41,170 @@ export function setDungeon100Transport(transport) {
   _transport = transport || null;
 }
 
+export function setDungeonOccupancyBroadcaster(fn) {
+  _occupancyBroadcaster = typeof fn === 'function' ? fn : null;
+}
+
+export function registerDungeonLobbyUiRefresh(fn) {
+  _lobbyRefreshCb = typeof fn === 'function' ? fn : null;
+}
+
+function notifyLobbyUiRefresh() {
+  if (typeof _lobbyRefreshCb === 'function') {
+    try { _lobbyRefreshCb(); } catch { /* ignore */ }
+  }
+}
+
+export function getDungeonCycleKey(dungeonDef, nowMs = getSyncedServerNow()) {
+  if (!dungeonDef) return '';
+  const win = getDungeonScheduleWindow(dungeonDef, nowMs);
+  return `sched_${dungeonDef.id}_${win.cycleIdx}`;
+}
+
+export function getDungeonOccupancySnapshot() {
+  const out = {};
+  for (const [seq, rec] of _dungeonOccupancyStore.entries()) {
+    out[seq] = { ...rec };
+  }
+  return out;
+}
+
+export function getAuthoritativeDungeonCount(dungeonDef, nowMs = getSyncedServerNow()) {
+  if (!dungeonDef) return 0;
+  const seq = Number(dungeonDef.seq);
+  const expectedCycle = getDungeonCycleKey(dungeonDef, nowMs);
+  const rec = _dungeonOccupancyStore.get(seq);
+  if (rec && (!rec.cycleKey || rec.cycleKey === expectedCycle)) {
+    return Math.max(0, Math.floor(Number(rec.activeCount) || 0));
+  }
+  return 0;
+}
+
+function setOccupancyRecord(dungeonSeq, { activeCount, cycleKey = '', members = null }, G = null) {
+  const seq = Number(dungeonSeq);
+  if (!Number.isInteger(seq) || seq < 1 || seq > 100) return;
+  const safeCount = Math.max(0, Math.floor(Number(activeCount) || 0));
+  const prev = _dungeonOccupancyStore.get(seq);
+  const next = {
+    activeCount: safeCount,
+    cycleKey: cycleKey || prev?.cycleKey || '',
+    members: Array.isArray(members) ? members : (prev?.members || []),
+    updatedAt: Date.now(),
+  };
+  _dungeonOccupancyStore.set(seq, next);
+
+  const def = DUNGEON_BY_SEQ[seq];
+  if (def) {
+    const inst = _liveInstances.get(def.id);
+    if (inst) {
+      inst.player_count = safeCount;
+      if (safeCount >= inst.max_players && inst.status === 'open_recruiting') {
+        inst.status = 'closed_running';
+        inst.closed_reason = 'full';
+      } else if (safeCount < inst.max_players && inst.status === 'closed_running' && inst.closed_reason === 'full' && getSyncedServerNow() < inst.gate_closes_at_ms) {
+        inst.status = 'open_recruiting';
+        inst.closed_reason = null;
+      }
+    }
+    if (G?.dungeon?.isDungeon100 && Number(G.dungeon.dungeonDef?.seq) === seq && G.dungeon.instance) {
+      G.dungeon.instance.player_count = safeCount;
+    }
+  }
+  notifyLobbyUiRefresh();
+}
+
+export function applyDungeonLobbySnapshot(snapshot, t0Ms = Date.now(), t1Ms = Date.now(), G = null) {
+  if (!snapshot || snapshot.ok === false) return { ok: false };
+  if (Number.isFinite(Number(snapshot.serverNowMs))) {
+    applyServerNowSample(Number(snapshot.serverNowMs), t0Ms, t1Ms);
+  }
+  const counts = snapshot.countsByDungeon && typeof snapshot.countsByDungeon === 'object'
+    ? snapshot.countsByDungeon
+    : {};
+  const seenSeqs = new Set();
+  for (const [k, info] of Object.entries(counts)) {
+    const seq = Number(k);
+    if (!Number.isInteger(seq) || seq < 1 || seq > 100) continue;
+    seenSeqs.add(seq);
+    const activeCount = typeof info === 'number' ? info : Number(info?.activeCount ?? 0);
+    const cycleKey = typeof info === 'object' && info ? String(info.cycleKey || '') : '';
+    const members = typeof info === 'object' && info && Array.isArray(info.members) ? info.members : [];
+    setOccupancyRecord(seq, { activeCount, cycleKey, members }, G);
+  }
+  // Reset any dungeon not present in authoritative snapshot back to 0!
+  for (const [seq, rec] of _dungeonOccupancyStore.entries()) {
+    if (!seenSeqs.has(seq) && rec.activeCount !== 0) {
+      setOccupancyRecord(seq, { activeCount: 0, cycleKey: rec.cycleKey, members: [] }, G);
+    }
+  }
+  _lastSnapshotSyncAt = Date.now();
+  notifyLobbyUiRefresh();
+  return { ok: true, serverNowMs: Number(snapshot.serverNowMs) || getSyncedServerNow() };
+}
+
+export async function syncDungeonLobbySnapshot(G = null, { force = false, cycleKey = null } = {}) {
+  if (!_transport || typeof _transport.fetchLobbySnapshot !== 'function') {
+    return { ok: false, skipped: true };
+  }
+  const now = Date.now();
+  if (!force && _snapshotInFlight) return _snapshotInFlight;
+  if (!force && now - _lastSnapshotSyncAt < 1200) {
+    return { ok: true, cached: true, serverNowMs: getSyncedServerNow() };
+  }
+  const run = (async () => {
+    const t0 = Date.now();
+    try {
+      const snap = await _transport.fetchLobbySnapshot(cycleKey);
+      const t1 = Date.now();
+      return applyDungeonLobbySnapshot(snap, t0, t1, G);
+    } catch {
+      return { ok: false };
+    } finally {
+      _snapshotInFlight = null;
+    }
+  })();
+  _snapshotInFlight = run;
+  return run;
+}
+
+function stopDungeonOccupancyHeartbeat() {
+  if (_heartbeatTimer) {
+    clearInterval(_heartbeatTimer);
+    _heartbeatTimer = null;
+  }
+}
+
+function startDungeonOccupancyHeartbeat(G, dungeonSeq, cycleKey) {
+  stopDungeonOccupancyHeartbeat();
+  if (!_transport || typeof _transport.heartbeatOccupancy !== 'function') return;
+  if (typeof setInterval !== 'function') return;
+  _heartbeatTimer = setInterval(async () => {
+    if (!G?.dungeon?.isDungeon100 || !_activeJoinedOccupancy) {
+      stopDungeonOccupancyHeartbeat();
+      return;
+    }
+    const t0 = Date.now();
+    try {
+      const res = await _transport.heartbeatOccupancy({ dungeonSeq, cycleKey });
+      const t1 = Date.now();
+      if (res && res.ok) {
+        if (Number.isFinite(Number(res.serverNowMs))) {
+          applyServerNowSample(Number(res.serverNowMs), t0, t1);
+        }
+        setOccupancyRecord(dungeonSeq, { activeCount: res.activeCount, cycleKey }, G);
+      }
+    } catch { /* retry next 15s tick */ }
+  }, 15_000);
+  if (_heartbeatTimer && typeof _heartbeatTimer.unref === 'function') {
+    _heartbeatTimer.unref();
+  }
+}
+
 export function resetDungeonBannerSession() {
+  stopDungeonOccupancyHeartbeat();
+  if (_pgResyncTimer) { clearTimeout(_pgResyncTimer); _pgResyncTimer = null; }
+  _activeJoinedOccupancy = null;
+  _dungeonOccupancyStore.clear();
   _notifiedInstanceIds.clear();
   announcedDungeonInstanceIds.clear();
   _loginSnapshotEmitted = false;
@@ -36,6 +213,7 @@ export function resetDungeonBannerSession() {
   _bannerTriggerCount = 0;
   _activeBanner = null;
   _lastPollTs = 0;
+  _lastSnapshotSyncAt = 0;
 }
 
 export function getDungeonBannerStats() {
@@ -370,14 +548,24 @@ export function settlePortalRewards(inst, {
 /**
  * Sync active portals for UI & trigger Global Server Announcements when High-Tier (Bậc 4/5) or scheduled portals open!
  */
-export function getPortalStatusForDungeon(dungeonDef, nowMs = getSyncedWorldNowMs()) {
+export function getPortalStatusForDungeon(dungeonDef, nowMs = getSyncedServerNow()) {
+  const win = getDungeonScheduleWindow(dungeonDef, nowMs);
+  const cycleKey = `sched_${dungeonDef.id}_${win.cycleIdx}`;
+  const hasAuthRecord = _dungeonOccupancyStore.has(dungeonDef.seq) && (
+    !_dungeonOccupancyStore.get(dungeonDef.seq).cycleKey
+    || _dungeonOccupancyStore.get(dungeonDef.seq).cycleKey === cycleKey
+  );
+  const authCount = hasAuthRecord ? getAuthoritativeDungeonCount(dungeonDef, nowMs) : null;
+
   const existing = _liveInstances.get(dungeonDef.id);
-  if (existing) {
+  if (existing && existing.id === cycleKey) {
+    if (authCount != null) existing.player_count = authCount;
     syncPortalInstanceState(existing, nowMs);
     if (existing.status === 'open_recruiting') {
       return {
         isOpen: true,
         instance: existing,
+        cycleKey,
         playerCount: existing.player_count,
         maxPlayers: existing.max_players,
         remainingMs: Math.max(0, existing.gate_closes_at_ms - nowMs),
@@ -389,35 +577,40 @@ export function getPortalStatusForDungeon(dungeonDef, nowMs = getSyncedWorldNowM
       return {
         isOpen: false,
         instance: existing,
+        cycleKey,
         playerCount: existing.player_count,
         maxPlayers: existing.max_players,
         remainingMs: 0,
-        untilNextOpenMs: getDungeonScheduleWindow(dungeonDef, nowMs).untilNextOpenMs,
+        untilNextOpenMs: win.untilNextOpenMs,
         status: 'closed_running',
         closedReason: existing.closed_reason,
       };
     }
   }
 
-  const win = getDungeonScheduleWindow(dungeonDef, nowMs);
   if (win.isWithinWindow) {
-    const inst = createPortalInstance(dungeonDef.id, win.openedAtMs, `sched_${dungeonDef.id}_${win.cycleIdx}`);
+    const inst = createPortalInstance(dungeonDef.id, win.openedAtMs, cycleKey);
+    if (authCount != null) inst.player_count = authCount;
+    syncPortalInstanceState(inst, nowMs);
     _liveInstances.set(dungeonDef.id, inst);
     return {
-      isOpen: true,
+      isOpen: inst.status === 'open_recruiting',
       instance: inst,
+      cycleKey,
       playerCount: inst.player_count,
       maxPlayers: inst.max_players,
-      remainingMs: Math.max(0, inst.gate_closes_at_ms - nowMs),
-      untilNextOpenMs: 0,
-      status: 'open_recruiting',
+      remainingMs: inst.status === 'open_recruiting' ? Math.max(0, inst.gate_closes_at_ms - nowMs) : 0,
+      untilNextOpenMs: inst.status === 'open_recruiting' ? 0 : win.untilNextOpenMs,
+      status: inst.status,
+      closedReason: inst.closed_reason,
     };
   }
 
   return {
     isOpen: false,
     instance: null,
-    playerCount: 0,
+    cycleKey,
+    playerCount: authCount != null ? authCount : 0,
     maxPlayers: dungeonDef.maxPlayers,
     remainingMs: 0,
     untilNextOpenMs: win.untilNextOpenMs,
@@ -708,6 +901,11 @@ export function tickDungeonPortalScheduler(G, nowMs = getSyncedWorldNowMs(), opt
     }
   }
 
+  // Periodic 60s Server Clock + Occupancy Snapshot calibration
+  if (Date.now() - _lastSnapshotSyncAt >= 60_000 && _transport && typeof _transport.fetchLobbySnapshot === 'function') {
+    syncDungeonLobbySnapshot(G).catch(() => {});
+  }
+
   // Optionally sync with live Supabase dungeon_instances when Migration 007 schema marker is active
   if (_transport && typeof _transport.fetchOpenInstances === 'function') {
     _transport.fetchOpenInstances().then((rows) => {
@@ -730,40 +928,144 @@ export function tickDungeonPortalScheduler(G, nowMs = getSyncedWorldNowMs(), opt
   return _bannerTriggerCount > 0;
 }
 
+/**
+ * Handles incoming Realtime broadcast (`dungeon_occupancy_event`) from `dungeon_lobby_global`.
+ * Keeps BOTH inside-dungeon players and outside lobby viewers 100% synchronized on count & notices!
+ */
+export function handleIncomingDungeonOccupancyEvent(G, payload) {
+  if (!payload || typeof payload !== 'object') return false;
+  const dungeonSeq = Number(payload.dungeonId);
+  if (!Number.isInteger(dungeonSeq) || dungeonSeq < 1 || dungeonSeq > 100) return false;
+  const def = DUNGEON_BY_SEQ[dungeonSeq];
+  const action = payload.action === 'leave' ? 'leave' : 'join';
+  const activeCount = Math.max(0, Math.floor(Number(payload.activeCount) || 0));
+  const maxPlayers = Math.max(1, Math.floor(Number(payload.maxPlayers || def?.maxPlayers || 25)));
+  const dungeonName = String(payload.dungeonName || def?.name || `Bí Cảnh #${dungeonSeq}`);
+  const actorName = String(payload.actorName || 'Tu Sĩ');
+  const actorUserId = String(payload.actorUserId || '');
+  const cycleKey = String(payload.cycleKey || (def ? getDungeonCycleKey(def) : ''));
+
+  setOccupancyRecord(dungeonSeq, { activeCount, cycleKey }, G);
+
+  const selfId = String(G?.user?.id || '');
+  const isSelf = selfId && actorUserId && selfId.toLowerCase() === actorUserId.toLowerCase();
+  const inSameDungeon = Boolean(G?.dungeon?.isDungeon100 && Number(G.dungeon.dungeonDef?.seq) === dungeonSeq);
+  const viewingLobby = typeof document !== 'undefined' && Boolean(document.querySelector('[data-page-id="dungeons100"]'));
+
+  const msg = action === 'leave'
+    ? `🚪 ${actorName} đã rời #${dungeonSeq} ${dungeonName} (${activeCount}/${maxPlayers} người)`
+    : `🚪 ${actorName} đã vào #${dungeonSeq} ${dungeonName} (${activeCount}/${maxPlayers} người)`;
+
+  if (!isSelf && (inSameDungeon || viewingLobby)) {
+    if (typeof document !== 'undefined') showToast(msg, 'info', 3000);
+    if (inSameDungeon) G?.say?.(msg, 3.2);
+  }
+  return true;
+}
+
+/**
+ * Redundant safety net: when Supabase Realtime `postgres_changes` notifies any change on
+ * `public.dungeon_portal_occupancy`, debounce-pull authoritative snapshot so dropped broadcasts
+ * or 45s heartbeats expiring still converge to exact PostgreSQL counts across all clients.
+ */
+export function ingestRealtimeDungeonOccupancyRow(G, _pgPayload = null) {
+  if (_pgResyncTimer) return;
+  _pgResyncTimer = setTimeout(() => {
+    _pgResyncTimer = null;
+    syncDungeonLobbySnapshot(G, { force: true }).catch(() => {});
+  }, 220);
+}
+
 export async function requestEnterDungeon100Portal(G, dungeonId) {
   const def = DUNGEONS_100_BY_ID[dungeonId];
   if (!def || !G || !G.P) return { ok: false, error: 'Bí Cảnh không hợp lệ.' };
-  const nowMs = getSyncedWorldNowMs();
+  const nowMs = getSyncedServerNow();
   const st = getPortalStatusForDungeon(def, nowMs);
   if (!st.isOpen || !st.instance) {
     return { ok: false, code: 'PORTAL_CLOSED', error: `Cổng [${def.name}] hiện đã đóng! Vui lòng chờ đợt mở cổng tiếp theo.` };
   }
+  const cycleKey = st.cycleKey || getDungeonCycleKey(def, nowMs);
 
-  // Try Server-Authoritative Supabase RPC first if Migration 007 is live on DB
-  if (_transport && typeof _transport.syncOrOpenAndEnter === 'function') {
+  // Authoritative Server Occupancy Join (Migration 019 — NEVER fabricate local playerCount++!)
+  const hasCloudOccupancy = Boolean(_transport && typeof _transport.joinOccupancy === 'function' && G.user && !G.user.isGuest && G.user.id);
+  if (hasCloudOccupancy) {
+    const t0 = Date.now();
     try {
-      const remote = await _transport.syncOrOpenAndEnter(def);
-      if (remote && remote.ok && remote.instance) {
-        const inst = createPortalInstance(def.id, Date.parse(remote.instance.opened_at) || nowMs, remote.instance.id);
-        inst.player_count = remote.instance.player_count;
-        inst.status = remote.instance.status;
-        inst.closed_reason = remote.instance.closed_reason;
-        inst.isRemote = true;
-        _liveInstances.set(def.id, inst);
-        enterPortalInstance(inst, {
-          userId: G.user?.id || 'local_self',
-          playerName: G.P.name,
-          combatPower: (G.P.lv || 1) * 185 + (G.P.atk || 25) * 6,
-          lv: G.P.lv || 1,
-        }, nowMs);
-        return { ok: true, instance: inst, dungeonDef: def };
+      const res = await _transport.joinOccupancy({
+        dungeonSeq: def.seq,
+        cycleKey,
+        characterName: G.P.name || 'Tu Sĩ',
+        maxPlayers: def.maxPlayers,
+      });
+      const t1 = Date.now();
+      if (res && Number.isFinite(Number(res.serverNowMs))) {
+        applyServerNowSample(Number(res.serverNowMs), t0, t1);
       }
-      if (remote && remote.ok === false && (remote.code === 'PORTAL_FULL' || remote.code === 'PORTAL_CLOSED' || remote.code === 'DAILY_LIMIT')) {
-        return remote;
+      if (res && res.ok) {
+        setOccupancyRecord(def.seq, { activeCount: res.activeCount, cycleKey, members: res.members || [] }, G);
+        if (res.prevDungeonId && Number(res.prevDungeonId) !== def.seq) {
+          setOccupancyRecord(res.prevDungeonId, { activeCount: res.prevActiveCount || 0, cycleKey: res.prevCycleKey || '' }, G);
+          const prevDef = DUNGEON_BY_SEQ[Number(res.prevDungeonId)];
+          _occupancyBroadcaster?.({
+            type: 'dungeon_occupancy_event',
+            action: 'leave',
+            dungeonId: Number(res.prevDungeonId),
+            dungeonKey: prevDef?.id || '',
+            dungeonName: prevDef?.name || `Bí Cảnh #${res.prevDungeonId}`,
+            cycleKey: res.prevCycleKey || '',
+            actorUserId: G.user.id,
+            actorName: G.P.name || 'Tu Sĩ',
+            activeCount: Number(res.prevActiveCount) || 0,
+            maxPlayers: prevDef?.maxPlayers || 25,
+            serverNowMs: res.serverNowMs || getSyncedServerNow(),
+          });
+        }
+        st.instance.player_count = Number(res.activeCount) || 1;
+        st.instance.isRemote = true;
+        st.instance.cycleKey = cycleKey;
+        _activeJoinedOccupancy = {
+          dungeonSeq: def.seq,
+          dungeonKey: def.id,
+          dungeonName: def.name,
+          cycleKey,
+          maxPlayers: def.maxPlayers,
+        };
+        startDungeonOccupancyHeartbeat(G, def.seq, cycleKey);
+        _occupancyBroadcaster?.({
+          type: 'dungeon_occupancy_event',
+          action: 'join',
+          dungeonId: def.seq,
+          dungeonKey: def.id,
+          dungeonName: def.name,
+          cycleKey,
+          actorUserId: G.user.id,
+          actorName: G.P.name || 'Tu Sĩ',
+          activeCount: Number(res.activeCount) || 1,
+          maxPlayers: def.maxPlayers,
+          serverNowMs: res.serverNowMs || getSyncedServerNow(),
+        });
+        const joinMsg = `🚪 ${G.P.name || 'Tu Sĩ'} đã vào #${def.seq} ${def.name} (${res.activeCount}/${def.maxPlayers} người)`;
+        if (typeof document !== 'undefined') showToast(joinMsg, 'info', 3000);
+        return { ok: true, instance: st.instance, dungeonDef: def, activeCount: res.activeCount, cycleKey };
       }
-    } catch { /* fallback to synced local instance */ }
+      if (res && res.ok === false && res.code !== 'NO_TOKEN') {
+        if (res.activeCount != null) {
+          setOccupancyRecord(def.seq, { activeCount: res.activeCount, cycleKey }, G);
+        }
+        return {
+          ok: false,
+          code: res.code || 'DUNGEON_JOIN_FAILED',
+          error: res.error || 'Không thể vào cổng Bí Cảnh lúc này.',
+          activeCount: res.activeCount,
+          maxPlayers: res.maxPlayers || def.maxPlayers,
+        };
+      }
+    } catch (err) {
+      return { ok: false, code: 'NETWORK_ERROR', error: `Lỗi đồng bộ cổng Bí Cảnh: ${err?.message || err}` };
+    }
   }
 
+  // Fallback for isolated offline unit tests (no cloud transport wired)
   const res = enterPortalInstance(st.instance, {
     userId: G.user?.id || 'local_self',
     playerName: G.P.name,
@@ -771,7 +1073,72 @@ export async function requestEnterDungeon100Portal(G, dungeonId) {
     lv: G.P.lv || 1,
   }, nowMs);
   if (!res.ok) return res;
-  return { ok: true, instance: st.instance, dungeonDef: def };
+  setOccupancyRecord(def.seq, { activeCount: st.instance.player_count, cycleKey }, G);
+  _activeJoinedOccupancy = {
+    dungeonSeq: def.seq,
+    dungeonKey: def.id,
+    dungeonName: def.name,
+    cycleKey,
+    maxPlayers: def.maxPlayers,
+  };
+  return { ok: true, instance: st.instance, dungeonDef: def, activeCount: st.instance.player_count, cycleKey };
+}
+
+export async function requestLeaveDungeon100Portal(G, { keepalive = false } = {}) {
+  stopDungeonOccupancyHeartbeat();
+  const active = _activeJoinedOccupancy || (G?.dungeon?.isDungeon100 && G.dungeon.dungeonDef
+    ? {
+        dungeonSeq: G.dungeon.dungeonDef.seq,
+        dungeonKey: G.dungeon.dungeonDef.id,
+        dungeonName: G.dungeon.dungeonDef.name,
+        cycleKey: G.dungeon.instance?.cycleKey || getDungeonCycleKey(G.dungeon.dungeonDef),
+        maxPlayers: G.dungeon.dungeonDef.maxPlayers,
+      }
+    : null);
+  _activeJoinedOccupancy = null;
+  if (!active) return { ok: true, skipped: true };
+
+  let nextCount = Math.max(0, getAuthoritativeDungeonCount(DUNGEON_BY_SEQ[active.dungeonSeq]) - 1);
+  let serverNowMs = getSyncedServerNow();
+
+  if (_transport && typeof _transport.leaveOccupancy === 'function' && G?.user && !G.user.isGuest && G.user.id) {
+    const t0 = Date.now();
+    try {
+      const res = await _transport.leaveOccupancy({
+        dungeonSeq: active.dungeonSeq,
+        cycleKey: active.cycleKey,
+        keepalive: !!keepalive,
+      });
+      const t1 = Date.now();
+      if (res && res.ok) {
+        if (Number.isFinite(Number(res.serverNowMs))) {
+          serverNowMs = Number(res.serverNowMs);
+          if (!keepalive) applyServerNowSample(serverNowMs, t0, t1);
+        }
+        nextCount = Math.max(0, Math.floor(Number(res.activeCount) || 0));
+      }
+    } catch { /* best-effort during tab close */ }
+  }
+
+  setOccupancyRecord(active.dungeonSeq, { activeCount: nextCount, cycleKey: active.cycleKey }, G);
+  _occupancyBroadcaster?.({
+    type: 'dungeon_occupancy_event',
+    action: 'leave',
+    dungeonId: active.dungeonSeq,
+    dungeonKey: active.dungeonKey,
+    dungeonName: active.dungeonName,
+    cycleKey: active.cycleKey,
+    actorUserId: G?.user?.id || '',
+    actorName: G?.P?.name || 'Tu Sĩ',
+    activeCount: nextCount,
+    maxPlayers: active.maxPlayers,
+    serverNowMs,
+  });
+  if (!keepalive) {
+    const leaveMsg = `🚪 ${G?.P?.name || 'Tu Sĩ'} đã rời #${active.dungeonSeq} ${active.dungeonName} (${nextCount}/${active.maxPlayers} người)`;
+    if (typeof document !== 'undefined') showToast(leaveMsg, 'info', 2800);
+  }
+  return { ok: true, dungeonId: active.dungeonSeq, activeCount: nextCount, serverNowMs };
 }
 
 export async function requestAdvanceDungeon100Floor(G, inst, floorCleared) {

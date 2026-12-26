@@ -129,8 +129,6 @@ export function drawSignatureParticle(ctx, f, a) {
     case 'calligraphy': {
       ctx.font = `700 ${Math.round(f.r * 2.6)}px serif`;
       ctx.textAlign = 'center';
-      ctx.shadowColor = f.rim;
-      ctx.shadowBlur = 8;
       ctx.fillText(f.glyph || '道', 0, 5);
       break;
     }
@@ -192,8 +190,6 @@ export function drawFactionSkillFX(ctx, f, prog, a) {
   const sig = f.sig;
   ctx.save();
   ctx.globalAlpha = a;
-  ctx.shadowColor = sig.rimColor;
-  ctx.shadowBlur = f.role === 'ultimate' ? 22 : 12;
 
   if (f.role === 'opener') {
     // Distinct directional opener arc / stroke / sonic wave / calligraphy brush

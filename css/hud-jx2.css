@@ -504,8 +504,308 @@ body.ui-page-open #worldChat,
 body.ui-page-open #L,
 body.ui-page-open #R,
 body.ui-page-open #hagglePopup,
-body.ui-page-open #skillCancelZone {
+body.ui-page-open #skillCancelZone,
+body.ui-page-open #partyHudBox,
+body.ui-page-open #partyChatToggleBtn,
+body.ui-page-open #partyChatPanel {
   opacity: 0 !important;
   visibility: hidden !important;
   pointer-events: none !important;
+}
+
+/* 8. ISOLATED PARTY CHAT BUTTON & PANEL (ZERO-FLASH, PC & MOBILE SAFE) */
+#partyChatToggleBtn.party-chat-toggle-btn {
+  position: fixed;
+  left: auto;
+  right: 206px;
+  top: 206px;
+  z-index: 25;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 8px;
+  border: 1.5px solid #e8c26e;
+  background: linear-gradient(180deg, #3b2614, #1e1309);
+  color: #fff5cc;
+  font-family: Tahoma, system-ui, sans-serif;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
+  transition: none;
+  animation: none;
+}
+#partyChatToggleBtn.party-chat-toggle-btn[hidden] {
+  display: none !important;
+}
+#partyChatToggleBtn.party-chat-toggle-btn.is-open {
+  background: linear-gradient(180deg, #6e4418, #3d240b);
+  border-color: #fde047;
+}
+#partyChatToggleBtn .party-chat-cnt {
+  font-size: 10.5px;
+  color: #fde047;
+}
+#partyChatToggleBtn .party-chat-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 99px;
+  background: #b91c1c;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+#partyChatPanel.party-chat-panel {
+  position: fixed;
+  left: auto;
+  right: 206px;
+  top: 242px;
+  z-index: 950;
+  width: 312px;
+  max-width: calc(100vw - 24px);
+  height: 288px;
+  max-height: calc(100vh - 320px);
+  display: flex;
+  flex-direction: column;
+  background: #fbf3d5;
+  border: 2px solid #9e7b34;
+  border-radius: 10px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.58);
+  color: #1d1409;
+  font-family: Tahoma, system-ui, sans-serif;
+  overflow: hidden;
+  transition: none;
+  animation: none;
+}
+#partyChatPanel.party-chat-panel[hidden] {
+  display: none !important;
+}
+#partyChatPanel .party-chat-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  background: linear-gradient(180deg, #4b2d12, #2d1a0a);
+  border-bottom: 1.5px solid #c29f52;
+  color: #fff5cc;
+  flex-shrink: 0;
+}
+#partyChatPanel .party-chat-title {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #fde047;
+}
+#partyChatPanel .party-chat-close {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: 1px solid #c29f52;
+  background: #7c1d12;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  line-height: 1;
+}
+#partyChatPanel .party-chat-feed {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 7px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  background: #fdf7e2;
+}
+#partyChatPanel .party-chat-empty {
+  margin: auto;
+  text-align: center;
+  padding: 12px 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #5c4626;
+  line-height: 1.45;
+}
+#partyChatPanel .party-chat-msg {
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: #ffffff;
+  border: 1px solid #d9c28a;
+  border-left: 3px solid #104b8c;
+}
+#partyChatPanel .party-chat-msg.is-mine {
+  background: #f6e7b7;
+  border-left-color: #7a4e12;
+}
+#partyChatPanel .party-chat-msg-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+  color: #4d391f;
+  margin-bottom: 2px;
+}
+#partyChatPanel .party-chat-sender {
+  font-weight: 800;
+  color: #3b1e06;
+}
+#partyChatPanel .party-chat-msg.is-mine .party-chat-sender {
+  color: #7c1d12;
+}
+#partyChatPanel .pc-crown {
+  margin-right: 3px;
+}
+#partyChatPanel .party-chat-time {
+  font-size: 10px;
+  color: #5c4626;
+}
+#partyChatPanel .party-chat-text {
+  font-size: 12px;
+  line-height: 1.4;
+  color: #1d1409;
+  word-break: break-word;
+}
+#partyChatPanel .party-chat-input-row {
+  display: flex;
+  gap: 6px;
+  padding: 6px 8px;
+  background: #f2e4b8;
+  border-top: 1px solid #c29f52;
+  flex-shrink: 0;
+}
+#partyChatPanel .party-chat-input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1.5px solid #9e7b34;
+  background: #fffdf4;
+  color: #1d1409;
+  font-size: 12px;
+  outline: none;
+}
+#partyChatPanel .party-chat-send {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 6px;
+  border: 1.5px solid #7a4e12;
+  background: linear-gradient(180deg, #b87c24, #84520d);
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+/* Inside Dungeon: Top Cống Hiến panel sits at right:12px..248px (w=236px) -> shift Party Chat & Party HUD cleanly left with 8px gap (0px overlap!) */
+body.in-dungeon #partyChatToggleBtn.party-chat-toggle-btn {
+  right: 256px;
+  top: 206px;
+}
+body.in-dungeon #partyChatPanel.party-chat-panel {
+  right: 256px;
+  top: 242px;
+}
+
+/* Split-Screen / Medium Desktop Viewport (768px .. 1180px — e.g. 960x720 dual-window side-by-side)
+   Guarantees ALL bottom hotbar buttons + 4 Nhanh slots fit 100% inside viewport with 0px clipping! */
+@media (min-width: 768px) and (max-width: 1180px) {
+  #pcHotbar {
+    bottom: 8px !important;
+    padding: 4px 5px !important;
+    gap: 2.5px !important;
+    max-width: calc(100vw - 12px) !important;
+  }
+  #pcHotbar button {
+    width: clamp(38px, 4.45vw, 48px) !important;
+    height: 42px !important;
+    padding: 2px 1px 3px !important;
+  }
+  #pcHotbar button b {
+    font-size: 8px !important;
+    max-width: 44px !important;
+  }
+  #pcHotbar button[data-k="martialArts"] {
+    margin-left: 3px !important;
+  }
+  #companionCmdBar {
+    bottom: 64px !important;
+    left: 264px !important;
+    transform: none !important;
+    padding: 2px 5px !important;
+    gap: 2px !important;
+  }
+  #companionCmdBar .ccb-lbl {
+    font-size: 9.5px !important;
+  }
+  #companionCmdBar button {
+    height: 22px !important;
+    padding: 0 5px !important;
+    font-size: 9.5px !important;
+  }
+  #worldChat {
+    left: 8px !important;
+    bottom: 64px !important;
+    width: 248px !important;
+  }
+  #worldChat .wc-body {
+    max-height: 92px !important;
+  }
+  #quickUseBar {
+    right: 8px !important;
+    bottom: 64px !important;
+    gap: 2.5px !important;
+    padding: 2px 4px !important;
+  }
+  #quickUseBar .qu-slot {
+    min-width: 42px !important;
+    height: 26px !important;
+    padding: 2px 4px !important;
+    font-size: 9.5px !important;
+  }
+  #topTools {
+    gap: 2.5px !important;
+    padding: 3px 5px !important;
+    max-width: calc(100vw - 368px) !important;
+  }
+  #topTools button {
+    width: 28px !important;
+    height: 28px !important;
+    font-size: 13px !important;
+  }
+}
+
+/* Mobile Landscape Safe Placement (800x360, <= 960px width or <= 520px height): Zero overlap with Joystick, Skills & Minimap */
+@media (max-width: 960px), (max-height: 520px) {
+  #partyChatToggleBtn.party-chat-toggle-btn {
+    left: auto;
+    right: 162px;
+    top: 92px;
+    height: 26px;
+    padding: 0 8px;
+    font-size: 10.5px;
+  }
+  body.in-dungeon #partyChatToggleBtn.party-chat-toggle-btn {
+    right: 204px;
+    top: 92px;
+  }
+  #partyChatPanel.party-chat-panel {
+    left: 50%;
+    right: auto;
+    top: 38px;
+    transform: translateX(-50%);
+    width: min(340px, calc(100vw - 32px));
+    height: min(236px, calc(100vh - 82px));
+    max-height: calc(100vh - 82px);
+  }
 }

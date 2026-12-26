@@ -4,8 +4,22 @@ import { grantRandomWorldManualDrop } from '../systems/manualDropPool.js';
 import { rollPillRecipeDrop } from '../config/pillRecipes100.js';
 import { rollDivineFurnaceDiscovery } from '../config/furnaces.js';
 import { openDungeon100Lobby, openDungeon100RewardModal } from '../systems/dungeonUI.js';
-import { tickDungeonPortalScheduler, dismissGlobalPortalBanner, resetDungeonBannerSession, initLoginDungeonSystemNotices } from '../systems/dungeonPortalScheduler.js';
-import { recordDungeonContribution, handleDungeon100PlayerDown } from '../systems/dungeonEngine.js';
+import {
+  tickDungeonPortalScheduler,
+  dismissGlobalPortalBanner,
+  resetDungeonBannerSession,
+  initLoginDungeonSystemNotices,
+  requestLeaveDungeon100Portal,
+  syncDungeonLobbySnapshot,
+} from '../systems/dungeonPortalScheduler.js';
+import { recordDungeonContribution, handleDungeon100PlayerDown, hideDungeonHudBar } from '../systems/dungeonEngine.js';
+import {
+  queueServerDungeonHit,
+  queueServerDungeonSupportScore,
+  leaveServerDungeonRoom,
+  applyWorldSharedEntityHit,
+  syncWorldZoneSharedEntities,
+} from '../systems/serverDungeonSync.js';
 import { chatService, resetPublicChatSession } from '../services/chatService.js';
 import { privateChatService } from '../services/privateChatService.js';
 import { ensureSkillLoadout, getEquippedSkill, openMartialArtsModal } from '../systems/skillLoadout.js';
@@ -35,7 +49,8 @@ import { resolveEntityCollisions, pointInRect } from './collision.js';
 import { hasSave, saveGameState, loadGameState, saveRawAccountPayload, clearSave } from './saveSystem.js';
 import { authService, purgeLegacyAuthStorage } from '../services/authService.js';
 import { initSupabaseCloud, getCloudStatus, setGlobalSessionReplacedHandler } from '../services/supabaseCloud.js';
-import { initRealtimeMultiplayer, updateRealtimeMultiplayer, stopRealtimeMultiplayer, getSelfPlayerId, setSessionLockHandlers, announceSessionClaimed, broadcastAppearanceUpdate } from '../services/realtimeMultiplayer.js';
+import { initRealtimeMultiplayer, updateRealtimeMultiplayer, stopRealtimeMultiplayer, getSelfPlayerId, setSessionLockHandlers, announceSessionClaimed, broadcastAppearanceUpdate, canDealPvpDamageTo, dispatchPvpDamage } from '../services/realtimeMultiplayer.js';
+import { clearAndHidePartyChat } from '../systems/partyChatSystem.js';
 import { normalizeVisibilityPrefs } from '../render/cultivationAuraSystem.js';
 import { grantTeleportGrace } from '../services/antiCheat.js';
 initSupabaseCloud();
@@ -65,7 +80,8 @@ import { openFamilyModal } from '../systems/familySystem.js';
 import { spawnSpiritRingDrop } from '../entities/spiritRing.js';
 import { absorbGuard, mitigate, regenGuard, playerAttack, castSkill, playerDash, updateCombatEffects } from '../systems/combat.js';
 import { interceptBulletByPlayerWalls } from '../systems/skillMechanicsEngine.js';
-import { getActiveBuffModifiers, getEnemyDebuffModifiers, recordSupportContribution } from '../systems/supportBuffSystem.js';
+import { getActiveBuffModifiers, getEnemyDebuffModifiers, recordSupportContribution, setSupportRealtimeHooks } from '../systems/supportBuffSystem.js';
+setSupportRealtimeHooks({ onDungeonSupportScore: queueServerDungeonSupportScore });
 import { attemptBreakthrough, updateRingAbsorption, openBreakthroughHub } from '../systems/cultivation.js';
 import { createTribulationState, updateTribulation } from '../systems/tribulation.js';
 import { createWorldClockState, updateWorldClock } from '../systems/worldClock.js';
@@ -80,6 +96,7 @@ import { unlockCityAt } from '../systems/teleport.js';
 import { checkQuestProgress, interact, triggerDuelChoice, openQuestLogModal, findClickableNpcAt, interactWithClickableTarget } from '../systems/story.js';
 import { maybeDropLoot, usePotion, openBag, openShop, openAppearancePicker } from '../systems/shopBag.js';
 import { updateFX } from '../render/vfx.js';
+import { recordFrameTimingForBudget } from '../render/vfxPool.js';
 import { renderWorld } from '../render/renderer.js';
 import { syncSkillButtons, getMinimapRect, getMobileHudHitRects } from '../render/hud.js';
 import { openWorldMapModal } from '../render/worldMap.js';
@@ -146,9 +163,13 @@ const zoomLbl = $('zoomLbl');
 let VW = 360, VH = 640;
 function fit() {
   const r = wrap.getBoundingClientRect();
-  const d = devicePixelRatio || 1;
+  // Smart DPR cap for 60 FPS across weak PCs, HiDPI laptops & Mobile WebViews (<= 1.5 PC / <= 1.25 Mobile / 1.0 Low-FX)
+  const isMobCap = (typeof G !== 'undefined' && G?.controlMode === 'mobile') || (window.innerWidth <= 960);
+  const maxDpr = (typeof G !== 'undefined' && G?.reduceFx) ? 1.0 : (isMobCap ? 1.25 : 1.5);
+  const d = Math.min(maxDpr, window.devicePixelRatio || 1);
   VW = r.width; VH = r.height;
-  cv.width = VW * d; cv.height = VH * d;
+  cv.width = Math.max(1, Math.round(VW * d));
+  cv.height = Math.max(1, Math.round(VH * d));
   ctx.setTransform(d, 0, 0, d, 0, 0);
 }
 addEventListener('resize', fit);
@@ -291,7 +312,14 @@ G.openSect = () => openSectModal(G);
 G.openFamily = () => openFamilyModal(G);
 G.addMaterial = (kind, qty = 1) => addItemToBag(G.P, makeMaterial(kind, qty));
 G.forceReturnToLogin = async () => {
+  leaveServerDungeonRoom();
+  hideDungeonHudBar();
+  await requestLeaveDungeon100Portal(G).catch(() => {});
   stopRealtimeMultiplayer();
+  clearAndHidePartyChat(G);
+  G.partyId = null;
+  G.partyMembers = [];
+  G.partyLeaderId = null;
   resetSmartSaveState();
   resetPublicChatSession();
   resetDungeonBannerSession();
@@ -312,6 +340,10 @@ G.forceReturnToLogin = async () => {
 };
 G.logoutAccount = async () => {
   stopRealtimeMultiplayer();
+  clearAndHidePartyChat(G);
+  G.partyId = null;
+  G.partyMembers = [];
+  G.partyLeaderId = null;
   if (G.P && G.user && !G.user.isGuest && !G.networkFrozen) {
     await saveNowMilestone(G, 'logout').catch(() => {});
   }
@@ -500,6 +532,15 @@ G.hurtEnemy = (e, rawDmg, fromComp = false, isCrit = false, damageType = null) =
     const extraBuffDmg = Math.round(d * (pMods.atkPct / (1 + pMods.atkPct)));
     if (extraBuffDmg > 0) recordSupportContribution(G, pMods.primaryBuffSourceId, Math.max(1, Math.round(extraBuffDmg * 0.25)), 'buff_assist', pMods.primaryBuffSourceName);
   }
+  // HARD ARCHITECTURAL LAW: Server-Authoritative Dungeon & World Shared Entities NEVER deduct fake local HP!
+  if (e.isServerAuthoritative && e.serverEntityId) {
+    queueServerDungeonHit(G, e, { damage: d, damageType: resolvedDmgType, isCrit });
+    return d;
+  }
+  if (e.worldSharedId) {
+    applyWorldSharedEntityHit(G, e, d, { damageType: resolvedDmgType, isCrit }).catch(() => {});
+    return d;
+  }
   const nextHp = e.hp - d;
   e.hp = Number.isFinite(nextHp) ? Math.max(0, nextHp) : 0;
   e.hit = 0.14;
@@ -576,6 +617,11 @@ G.hurtPlayer = (rawDmg, atkLv, ignoreTrib = false, attacker = null) => {
   }
   let d = absorbGuard(P, remDmg);
   if (!Number.isFinite(d)) d = 1;
+  // Server-authoritative Dungeon Mobs & Bosses ALWAYS bleed at least >= 1 real HP damage through passive Hộ Thể
+  // so combat feedback is unmistakable even when high-level players face lower-level packs!
+  if (d <= 0 && attacker?.isServerAuthoritative) {
+    d = Math.max(1, Math.round(remDmg * 0.25));
+  }
   if (d <= 0) {
     // Fully absorbed by Hộ Thể Linh Khí — show clean shield block text, NEVER "-0"!
     if (!ignoreTrib) P.inv = 0.16;
@@ -646,10 +692,18 @@ G.enterDungeon = (id) => {
 
 G.exitDungeon = (toCity = false) => {
   if (!G.dungeon) return;
+  const wasDungeon100 = !!G.dungeon.isDungeon100;
   const dgId = G.dungeon.id;
   const dgName = G.dungeon.name;
   const cleared = Array.isArray(G.dungeon.enemies) && G.dungeon.enemies.some((e) => e.boss && e.dead);
   const cache = G.overworldCache;
+  if (wasDungeon100) {
+    leaveServerDungeonRoom();
+    hideDungeonHudBar();
+    requestLeaveDungeon100Portal(G).catch(() => {});
+  } else {
+    hideDungeonHudBar();
+  }
   G.dungeon = null;
   G.overworldCache = null;
   G.B.length = 0;
@@ -686,7 +740,26 @@ function spawnInitialWorld() {
   G.wildVeins = initWildVeins();
   for (let k = 0; k < 36; k++) G.E.push(spawnWanderingNPC(k < 10));
   G.E.push(...spawnGuards());
-  G.E.push(spawnBossHacY());
+  const bossHacY = spawnBossHacY();
+  G.E.push(bossHacY);
+  syncWorldZoneSharedEntities(G, 'overworld', [{
+    spawnKey: 'boss_hacy_overworld',
+    entityKind: 'world_boss',
+    name: bossHacY.nm,
+    level: bossHacY.lv,
+    maxHp: bossHacY.mhp,
+    x: Math.round(bossHacY.x),
+    y: Math.round(bossHacY.y),
+    respawnSec: 180,
+  }]).then((res) => {
+    const row = res?.entities?.find((x) => x.spawn_key === 'boss_hacy_overworld');
+    if (row && bossHacY) {
+      bossHacY.worldSharedId = String(row.id);
+      bossHacY.hp = Math.max(0, Number(row.hp) || 0);
+      bossHacY.mhp = Math.max(1, Number(row.max_hp) || bossHacY.mhp);
+      bossHacY.dead = row.status === 'dead' || bossHacY.hp <= 0 ? 1 : 0;
+    }
+  }).catch(() => {});
   for (let k = 0; k < 22; k++) {
     const r = k < 12 ? REGIONS[0] : REGIONS[1];
     const prefX = k < 12 ? (1800 + ((k * 379) % 2400)) : (r.safeCenterX - 1800 + ((k * 431) % 3600));
@@ -955,7 +1028,11 @@ async function continueSavedGame(slotIdx = null) {
     data = await loadGameState(G.user.id).catch(() => null);
   }
   if (!data) return;
+  const prevDbSlot = Number(data.activeSlot ?? 0);
   applyLoadedSaveData(data, slotIdx);
+  if (Number.isInteger(slotIdx) && slotIdx !== prevDbSlot) {
+    saveNowMilestone(G, 'slot_switch').catch(() => {});
+  }
   G.refreshSkillButtons?.();
   if (G.P && G.P._crossFactionCleanupNotice) {
     G.say(G.P._crossFactionCleanupNotice, 6);
@@ -964,6 +1041,7 @@ async function continueSavedGame(slotIdx = null) {
     G.say(`Chào mừng ${G.P.name} (Slot ${(G.activeSlot ?? 0) + 1}) trở lại Đại Lục! (${G.sp.n} · ${realmLabel(G.P.lv)})`, 3.5);
   }
   initRealtimeMultiplayer(G);
+  syncDungeonLobbySnapshot(G, { force: true }).catch(() => {});
   if (claim && claim.sessionToken) {
     announceSessionClaimed(G.user.id, claim.sessionToken);
   }
@@ -2050,6 +2128,11 @@ function update(dt) {
     const s = e.rooted > 0 ? 0 : e.sp * (e.slow > 0 ? 0.38 : 1);
     e.cd -= dt; e.cm -= dt; e.slow -= dt; e.hit -= dt;
 
+    // Server-Authoritative Dungeon Entities: movement, aggro & attacks are driven 100% by PostgreSQL `rpc_dungeon_step_ai`!
+    if (e.isServerAuthoritative) {
+      continue;
+    }
+
     if (e.t === 'guard') {
       if (G.wanted > 0 && safe && d < 700) {
         if (d > 40) { e.x += (dxP / d) * s * 2 * dt; e.y += (dyP / d) * s * 2 * dt; }
@@ -2223,6 +2306,25 @@ function update(dt) {
             b.life = 0; hitSomething = true; break;
           }
         }
+        // Authoritative PvP / 1v1 Duel projectile contact check against valid remote players!
+        if (!hitSomething && !inHs && !inSc && G.remotePlayers && G.remotePlayers.size > 0) {
+          for (const rp of G.remotePlayers.values()) {
+            if (Math.hypot(rp.x - b.x, rp.y - b.y) <= 22 + b.r && canDealPvpDamageTo(G, rp).allowed) {
+              dispatchPvpDamage(G, {
+                targetUserId: rp.id,
+                rawDamage: Math.max(1, Math.round(b.d || 10)),
+                damageType: b.damageType || (G.sp?.damageType === 'magic' ? 'magic' : 'physical'),
+                skillId: b.skillId || 'projectile',
+                ccEffect: b.slow ? { slow: b.slow } : null,
+                isCrit: !!b.isCrit,
+                isSkill: !!b.isSkill,
+              });
+              b.life = 0;
+              hitSomething = true;
+              break;
+            }
+          }
+        }
       }
     } else if (!freezeOverworldEntities && Math.hypot(P.x - b.x, P.y - b.y) < 13 + b.r) {
       G.hurtPlayer(b.d, b.lv); b.life = 0; hitSomething = true;
@@ -2258,6 +2360,8 @@ function update(dt) {
   G.E = G.E.filter((e) => !e.dead);
   ensureGuardedGameArrays(G);
   enforceProjectileHardCap(G.B);
+  if (G.P && (G.P.hurtFlash || 0) > 0) G.P.hurtFlash = Math.max(0, G.P.hurtFlash - dt);
+  recordFrameTimingForBudget(dt, !!G.reduceFx);
   updateFX(G.FX, dt);
   syncQuickUseBar(G);
   G.mt -= dt;
@@ -2419,8 +2523,18 @@ if (typeof window !== 'undefined') {
     if (loopTimingState.pendingResumeSync) runTabResumeCleanup();
     resyncSessionRevisionOnReturn(G);
   });
-  window.addEventListener('pagehide', () => { if (G && G.P) flushOnLeaveSave(G); });
-  window.addEventListener('beforeunload', () => { if (G && G.P) flushOnLeaveSave(G); });
+  window.addEventListener('pagehide', () => {
+    if (G && G.P) {
+      if (G.dungeon?.isDungeon100) requestLeaveDungeon100Portal(G, { keepalive: true });
+      flushOnLeaveSave(G);
+    }
+  });
+  window.addEventListener('beforeunload', () => {
+    if (G && G.P) {
+      if (G.dungeon?.isDungeon100) requestLeaveDungeon100Portal(G, { keepalive: true });
+      flushOnLeaveSave(G);
+    }
+  });
 }
 (async () => {
   // 100% Online & RAM-only auth: scrub all legacy localStorage saves/tokens on boot & require Login
