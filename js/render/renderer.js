@@ -7,6 +7,7 @@ import { HOMESTEAD_OVERWORLD_GATE, renderHomesteadWorld } from '../systems/homes
 import { renderGatherNodes, renderInWorldFishing } from '../systems/lifeSkills.js';
 import { isPortalClosed, getPortalCoords } from '../systems/portalManager.js';
 import { getVisibleRemotePlayers, getVisibleRemoteCompanions } from '../services/realtimeMultiplayer.js';
+import { drawSkeletonEntity } from '../systems/skeletonSummonSystem.js';
 import {
   REGIONS,
   BRIDGES,
@@ -1752,11 +1753,18 @@ export function renderWorld(ctx, G, VW, VH, now) {
       });
     }
 
-    // Real-time online players' synced Đệ Tử Thân Truyền / Con Cái / Đồng Hành!
+    // Real-time online players' synced Đệ Tử Thân Truyền / Con Cái / Đồng Hành / Chiến Binh Khô Lâu!
     const remoteComps = getVisibleRemoteCompanions(G);
     for (let i = 0; i < remoteComps.length; i++) {
       const rc = remoteComps[i];
       if (!rc || rc.x < vLeft - 80 || rc.x > vRight + 80 || rc.y < vTop - 80 || rc.y > vBottom + 80) continue;
+      if (rc.kind === 'skeleton') {
+        renderQueue.push({
+          y: rc.y + 18,
+          draw: () => drawSkeletonEntity(ctx, rc, now),
+        });
+        continue;
+      }
       const rcFeetY = rc.y + 20;
       const rcSz = rc.kind === 'child' ? 48 : 54;
       const rcSprite = rc.sprite || 'disciple_mortal';
@@ -1802,6 +1810,18 @@ export function renderWorld(ctx, G, VW, VH, now) {
           },
         });
         labels.push({ x: c.x, y: c.y - 30, text: c.nm, color: '#b2ebf2', hpRatio: c.hp / c.mhp, isComp: true });
+      }
+    }
+
+    if (Array.isArray(G.skeletonSummons) && G.skeletonSummons.length) {
+      for (let si = 0; si < G.skeletonSummons.length; si++) {
+        const sk = G.skeletonSummons[si];
+        if (!sk || (sk.remainingMs || 0) <= 0) continue;
+        if (sk.x < vLeft - 80 || sk.x > vRight + 80 || sk.y < vTop - 80 || sk.y > vBottom + 80) continue;
+        renderQueue.push({
+          y: sk.y + 18,
+          draw: () => drawSkeletonEntity(ctx, sk, now),
+        });
       }
     }
 

@@ -26,6 +26,7 @@ import {
   checkItemRequirements,
   itemPowerScore,
   formatItemStats,
+  getEnhancedItemStats,
 } from '../config/items.js';
 import { realmLabel } from '../config/constants.js';
 import { recalcStats, computeDaoHanh, getDetailedStats } from '../entities/player.js';
@@ -99,6 +100,7 @@ export function isItemUsableType(it) {
     || it.kind === 'tuvi_pill'
     || it.kind === 'xp_scroll'
     || it.kind === 'pill_recipe'
+    || it.kind === 'rare_skill_book'
     || it.kind === 'sect_claim_flag'
     || it.kind === 'furnace'
     || it.kind === 'fishing_rod'
@@ -174,37 +176,41 @@ function slotHasStrongerInBag(P, slot) {
 }
 
 function buildDirectStatDiffRows(it, curEq) {
+  const stNew = it?.stats ? getEnhancedItemStats(it) : (it || {});
+  const stOld = curEq ? (curEq.stats ? getEnhancedItemStats(curEq) : curEq) : null;
+  const pick = (st, key) => {
+    if (!st) return 0;
+    if (key === 'physicalPower') return Number(st.physicalPower != null ? st.physicalPower : (st.atk || 0));
+    if (key === 'magicPower') return Number(st.magicPower != null ? st.magicPower : (st.skillAtk || 0));
+    if (key === 'physicalDef') return Number(st.physicalDef != null ? st.physicalDef : (st.def || 0));
+    if (key === 'magicDef') return Number(st.magicDef != null ? st.magicDef : (st.def ? Math.round(st.def * 0.85) : 0));
+    return Number(st[key] || 0);
+  };
   const STAT_KEYS = [
-    ['atk', 'Công kích'],
-    ['def', 'Phòng ngự'],
+    ['physicalPower', 'SM Vật Lý'],
+    ['magicPower', 'SM Ma Pháp'],
+    ['physicalDef', 'Giáp VL'],
+    ['magicDef', 'Kháng Phép'],
     ['hp', 'Sinh lực'],
     ['mp', 'Nội năng'],
+    ['guard', 'Cương khí'],
     ['spd', 'Tốc độ'],
     ['crit', 'Bạo kích %'],
-    ['str', 'Sức mạnh'],
-    ['int', 'Linh lực'],
-    ['vit', 'Thể chất'],
-    ['agi', 'Thân pháp'],
   ];
   const rows = [];
   for (let i = 0; i < STAT_KEYS.length; i++) {
     const [k, label] = STAT_KEYS[i];
-    const vNew = Number(it?.[k] || 0);
-    const vOld = curEq ? Number(curEq[k] || 0) : 0;
+    const vNew = pick(stNew, k);
+    const vOld = stOld ? pick(stOld, k) : 0;
     if (vNew === 0 && vOld === 0) continue;
     const diff = vNew - vOld;
-    const valStr = k === 'crit' ? `+${Math.round(vNew * 100)}%` : `+${vNew}`;
+    const fmtVal = (v) => (k === 'crit' ? `${v > 0 ? '+' : ''}${Math.round(v * 10) / 10}%` : `${v > 0 ? '+' : ''}${Math.round(v)}`);
     let diffHtml = '';
-    if (curEq || vOld === 0) {
-      if (diff > 0) {
-        const dStr = k === 'crit' ? `+${Math.round(diff * 100)}%` : `+${diff}`;
-        diffHtml = `<span class="jx-diff-up">${dStr} ▲</span>`;
-      } else if (diff < 0) {
-        const dStr = k === 'crit' ? `${Math.round(diff * 100)}%` : `${diff}`;
-        diffHtml = `<span class="jx-diff-down">${dStr} ▼</span>`;
-      }
+    if (curEq) {
+      if (diff > 0) diffHtml = `<span class="jx-diff-up">${fmtVal(diff)} ▲</span>`;
+      else if (diff < 0) diffHtml = `<span class="jx-diff-down">${fmtVal(diff)} ▼</span>`;
     }
-    rows.push(`<div class="jx-stat-row"><span>${label}: <b>${valStr}</b></span>${diffHtml}</div>`);
+    rows.push(`<div class="jx-stat-row"><span>${label}: <b>${fmtVal(vNew)}</b></span>${diffHtml}</div>`);
   }
   if (rows.length === 0) {
     const fallback = formatItemStats(it);
@@ -340,7 +346,9 @@ function renderFloatingPopover(G) {
           ? '🚩 Cắm Cờ'
           : it.kind === 'pill_recipe'
             ? '📜 Học Công Thức'
-            : it.kind === 'furnace'
+            : it.kind === 'rare_skill_book'
+              ? '☠️ Lĩnh Ngộ Bí Kíp'
+              : it.kind === 'furnace'
               ? '🔥 Trang Bị Đan Lô'
               : it.kind === 'fishing_rod'
                 ? '🎣 Trang Bị Cần'
@@ -384,8 +392,10 @@ function renderQuickStatsOverlay(G) {
       <button type="button" class="jx-pop-close" data-act="close_qs">✕</button>
     </div>
     <div class="jx-qs-grid">
-      <div class="jx-qs-item"><span>Công Kích</span><b>${fmtNum(st.atk)}</b></div>
-      <div class="jx-qs-item"><span>Phòng Ngự</span><b>${fmtNum(st.def)}</b></div>
+      <div class="jx-qs-item"><span>SM Vật Lý</span><b style="color:#8A3A00">${fmtNum(st.physicalPower?.total ?? st.atk?.total)}</b></div>
+      <div class="jx-qs-item"><span>SM Ma Pháp</span><b style="color:#521B8A">${fmtNum(st.magicPower?.total ?? st.skillAtk?.total)}</b></div>
+      <div class="jx-qs-item"><span>Giáp VL</span><b>${fmtNum(st.physicalDef?.total ?? st.def?.total)}</b></div>
+      <div class="jx-qs-item"><span>Kháng Phép</span><b>${fmtNum(st.magicDef?.total ?? st.def?.total)}</b></div>
       <div class="jx-qs-item"><span>Sinh Lực</span><b>${fmtNum(P.mhp)}</b></div>
       <div class="jx-qs-item"><span>Nội Năng</span><b>${fmtNum(P.mmp)}</b></div>
       <div class="jx-qs-item"><span>Bạo Kích</span><b>${Math.round((st.crit || 0) * 100)}%</b></div>
@@ -513,6 +523,28 @@ function handleBagUseAction(G, idx) {
       G.gainXP?.(40);
       G.say(`Đã dùng ${it.n} (+40 Tu Vi).`, 2.4);
       audio.playHeal();
+    } else if (it.kind === 'rare_skill_book') {
+      const skId = it.skillId || 'summon_skeleton';
+      if (!Array.isArray(P.learnedRareSkills)) P.learnedRareSkills = [];
+      if (P.learnedRareSkills.includes(skId)) {
+        showToast('Bạn đã lĩnh ngộ kỹ năng cực hiếm này rồi!', 'info');
+        return;
+      }
+      P.learnedRareSkills.push(skId);
+      if (!Array.isArray(P.learnedSkills)) P.learnedSkills = [];
+      if (!P.learnedSkills.includes(skId)) P.learnedSkills.push(skId);
+      if (Array.isArray(P.equippedSkills) && !P.equippedSkills[6]) {
+        P.equippedSkills[6] = skId;
+      }
+      it.stack = (it.stack || 1) - 1;
+      if (it.stack <= 0) { P.bag.splice(idx, 1); _selected = null; }
+      G.refreshSkillButtons?.();
+      showToast('☠️ Đã lĩnh ngộ vĩnh viễn kỹ năng cực hiếm [Triệu Hồi Khô Lâu]! (Ô nhanh 7 / Q)', 'success');
+      G.say?.('☠️ Đã mở khóa vĩnh viễn kỹ năng [Triệu Hồi Khô Lâu]! Bấm phím 7 / Q để triệu hồi Chiến Binh Khô Lâu!', 4.5);
+      audio.playLevelUp?.();
+      saveInventoryChange(G, 'learn_rare_skill');
+      renderVisualInventory(G);
+      return;
     } else if (it.kind === 'xp_scroll') {
       G.gainXP?.(120);
       G.say(`Đã dùng ${it.n} (+120 Tu Vi).`, 2.4);

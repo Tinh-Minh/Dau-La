@@ -1098,6 +1098,18 @@ export function initSupabaseCloud() {
         },
       });
     },
+    async rollRareSkill(dungeonTier, dungeonId) {
+      const token = getCloudToken();
+      if (!token) return { ok: false, dropped: false, code: 'NO_TOKEN' };
+      return sbFetch('/rest/v1/rpc/rpc_roll_dungeon_rare_skill', {
+        method: 'POST',
+        body: {
+          p_dungeon_tier: Number(dungeonTier) || 0,
+          p_dungeon_id: String(dungeonId || ''),
+          p_token: token,
+        },
+      });
+    },
   });
 
   setSocialInteractionTransport({

@@ -9,6 +9,7 @@
 
 import { getSyncedWorldNowMs } from '../core/worldClock.js';
 import { DUNGEONS_100, DUNGEONS_100_BY_ID, DUNGEON_TIER_SPECS, DUNGEON_GATE_DURATION_MS } from '../data/dungeons100.js';
+import { addItemToBag, makeRareSkillBook } from '../config/items.js';
 import { pushLocalSystemMessage } from '../services/chatService.js';
 
 let _transport = null;
@@ -791,20 +792,49 @@ export async function requestAdvanceDungeon100Floor(G, inst, floorCleared) {
 export async function requestClaimDungeon100Rewards(G, inst, contributions, killerUserId, bossMaxHp) {
   const nowMs = getSyncedWorldNowMs();
   const userId = G?.user?.id || 'local_self';
+  let settlement = null;
   if (_transport && inst?.isRemote && typeof _transport.submitAndClaim === 'function') {
     try {
       const r = await _transport.submitAndClaim(inst.id, contributions, killerUserId, bossMaxHp);
-      if (r && r.ok) return r;
-      if (r && r.code === 'ALREADY_CLAIMED') return r;
+      if (r && (r.ok || r.code === 'ALREADY_CLAIMED')) settlement = r;
     } catch { /* fallback */ }
   }
-  return settlePortalRewards(inst, {
-    claimerUserId: userId,
-    contributions,
-    killerUserId,
-    bossMaxHp,
-    nowMs,
-  });
+  if (!settlement) {
+    settlement = settlePortalRewards(inst, {
+      claimerUserId: userId,
+      contributions,
+      killerUserId,
+      bossMaxHp,
+      nowMs,
+    });
+  }
+
+  // Authoritative 0.1% B4-B5 Dungeon Rare Skill Roll (`Triệu Hồi Khô Lâu`) on Server!
+  const tier = Number(inst?.tier || DUNGEONS_100_BY_ID[inst?.dungeon_id]?.tier || 0);
+  if (settlement && settlement.ok !== false && (tier === 4 || tier === 5) && _transport && typeof _transport.rollRareSkill === 'function') {
+    try {
+      const rareRes = await _transport.rollRareSkill(tier, inst?.id || inst?.dungeon_id || `dg_t${tier}`);
+      if (rareRes && rareRes.ok && rareRes.dropped && rareRes.skillId === 'summon_skeleton' && G?.P) {
+        const book = makeRareSkillBook('summon_skeleton');
+        if (book) addItemToBag(G.P, book);
+        settlement.rareSkillDrop = rareRes;
+        const pName = rareRes.characterName || G.P.name || 'Tu Sĩ';
+        const announceTxt = `☠️ ${pName} đã kỳ ngộ nhận được Bí Kíp Cực Hiếm [Triệu Hồi Khô Lâu] tại Bí Cảnh Bậc ${tier}!`;
+        G.say?.(announceTxt, 6.0);
+        pushLocalSystemMessage({
+          id: `rare_drop_${Date.now().toString(36)}`,
+          sender: 'Thiên Đạo',
+          text: announceTxt,
+          kind: 'rare_skill_drop',
+          markUnread: true,
+          ts: Date.now(),
+        });
+        G.refreshChat?.(true);
+        G.scheduleDebouncedSave?.('rare_skill_drop', 300) || G.autoSave?.();
+      }
+    } catch { /* non-fatal */ }
+  }
+  return settlement;
 }
 
 export function formatCountdownMMSS(ms) {
