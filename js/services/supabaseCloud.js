@@ -1133,25 +1133,39 @@ export function initSupabaseCloud() {
       if (!token) return { ok: false, friends: [], pending: [] };
       return sbFetch('/rest/v1/rpc/rpc_friend_list', { method: 'POST', body: { p_token: token } });
     },
-    async tradeCreateSession(partnerUserId) {
+    async tradeCreateSession(partnerUserId, mySlotIndex = null, partnerSlotIndex = null) {
       const token = getCloudToken();
       if (!token) return { ok: false, code: 'NO_TOKEN' };
-      return sbFetch('/rest/v1/rpc/rpc_trade_create_session', { method: 'POST', body: { p_partner_user_id: partnerUserId, p_token: token } });
+      const body = { p_partner_user_id: partnerUserId, p_token: token };
+      if (Number.isInteger(mySlotIndex)) body.p_slot_index = mySlotIndex;
+      if (Number.isInteger(partnerSlotIndex)) body.p_partner_slot = partnerSlotIndex;
+      return sbFetch('/rest/v1/rpc/rpc_trade_create_session_v2', { method: 'POST', body });
     },
-    async tradeUpdateOffer(tradeId, items, gold) {
+    async tradeUpdateOffer(tradeId, items, gold, slotIndex = null) {
       const token = getCloudToken();
       if (!token) return { ok: false, code: 'NO_TOKEN' };
-      return sbFetch('/rest/v1/rpc/rpc_trade_update_offer', { method: 'POST', body: { p_trade_id: tradeId, p_items: items || [], p_gold: Math.max(0, Math.floor(Number(gold) || 0)), p_token: token } });
+      const body = {
+        p_trade_id: tradeId,
+        p_items: items || [],
+        p_gold: Math.max(0, Math.floor(Number(gold) || 0)),
+        p_token: token,
+      };
+      if (Number.isInteger(slotIndex)) body.p_slot_index = slotIndex;
+      return sbFetch('/rest/v1/rpc/rpc_trade_update_offer_v2', { method: 'POST', body });
     },
-    async tradeLock(tradeId, locked) {
+    async tradeLock(tradeId, locked, slotIndex = null) {
       const token = getCloudToken();
       if (!token) return { ok: false, code: 'NO_TOKEN' };
-      return sbFetch('/rest/v1/rpc/rpc_trade_lock', { method: 'POST', body: { p_trade_id: tradeId, p_locked: !!locked, p_token: token } });
+      const body = { p_trade_id: tradeId, p_locked: !!locked, p_token: token };
+      if (Number.isInteger(slotIndex)) body.p_slot_index = slotIndex;
+      return sbFetch('/rest/v1/rpc/rpc_trade_lock_v2', { method: 'POST', body });
     },
-    async tradeConfirm(tradeId) {
+    async tradeConfirm(tradeId, slotIndex = null) {
       const token = getCloudToken();
       if (!token) return { ok: false, code: 'NO_TOKEN' };
-      return sbFetch('/rest/v1/rpc/rpc_trade_confirm', { method: 'POST', body: { p_trade_id: tradeId, p_token: token } });
+      const body = { p_trade_id: tradeId, p_token: token };
+      if (Number.isInteger(slotIndex)) body.p_slot_index = slotIndex;
+      return sbFetch('/rest/v1/rpc/rpc_trade_confirm_v2', { method: 'POST', body });
     },
     async tradeCancel(tradeId) {
       const token = getCloudToken();

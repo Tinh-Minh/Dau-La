@@ -51,20 +51,30 @@ export const xpNeed = (lv) => {
   return Math.round(36 + 20 * l + Math.pow(l, 1.48) * 3.2);
 };
 
+export const safeNum = (v, fallback = 0) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : fallback;
+};
+
 export const ringTierFromAge = (age) => {
-  if (age >= 10000) return 3;
-  if (age >= 1000) return 2;
-  if (age >= 100) return 1;
+  const a = safeNum(age, 10);
+  if (a >= 10000) return 3;
+  if (a >= 1000) return 2;
+  if (a >= 100) return 1;
   return 0;
 };
 
 export const ringPowerMult = (ring) => {
   if (!ring) return 1;
-  const ageFactor = Math.log10(Math.max(10, ring.age));
-  return 0.9 + ageFactor * 0.28 + ring.tier * 0.14;
+  const age = Math.max(10, safeNum(ring.age ?? ring.years, 10));
+  const tier = Math.max(0, safeNum(ring.tier, ringTierFromAge(age)));
+  const ageFactor = Math.log10(age);
+  const res = 0.9 + ageFactor * 0.28 + tier * 0.14;
+  return Number.isFinite(res) ? res : 1;
 };
 
 export const ringCdFactor = (ring) => {
   if (!ring) return 1;
-  return Math.max(0.65, 1 - ring.tier * 0.08);
+  const tier = Math.max(0, safeNum(ring.tier, 0));
+  return Math.max(0.65, 1 - tier * 0.08);
 };

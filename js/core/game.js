@@ -964,7 +964,11 @@ async function continueSavedGame(slotIdx = null) {
     data = await loadGameState(G.user.id).catch(() => null);
   }
   if (!data) return;
+  const prevDbSlot = Number(data.activeSlot ?? 0);
   applyLoadedSaveData(data, slotIdx);
+  if (Number.isInteger(slotIdx) && slotIdx !== prevDbSlot) {
+    saveNowMilestone(G, 'slot_switch').catch(() => {});
+  }
   G.refreshSkillButtons?.();
   if (G.P && G.P._crossFactionCleanupNotice) {
     G.say(G.P._crossFactionCleanupNotice, 6);
