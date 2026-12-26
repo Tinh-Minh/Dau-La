@@ -1253,6 +1253,20 @@ export function initSupabaseCloud() {
         timeoutMs: 4500,
       });
     },
+    async claimDungeonChest({ instanceId, chestId, characterName }) {
+      const token = getCloudToken();
+      if (!token || !instanceId || !chestId) return { ok: false, error: 'UNAUTHORIZED' };
+      return sbFetch('/rest/v1/rpc/rpc_dungeon_claim_chest', {
+        method: 'POST',
+        body: {
+          p_instance_id: String(instanceId),
+          p_chest_id: String(chestId),
+          p_character_name: String(characterName || 'Tu Sĩ'),
+          p_token: token,
+        },
+        timeoutMs: 6500,
+      });
+    },
     async syncWorldZone(zoneId, zoneSpawns = []) {
       return sbFetch('/rest/v1/rpc/rpc_world_sync_zone', {
         method: 'POST',

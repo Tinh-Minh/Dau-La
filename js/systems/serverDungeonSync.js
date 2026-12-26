@@ -12,10 +12,11 @@
 // ============================================================================
 
 import { applyServerNowSample, getSyncedServerNow } from '../core/worldClock.js';
-import { addItemToBag, makeRareSkillBook } from '../config/items.js';
+import { addItemToBag, makeItem, makeMaterial, makeRareSkillBook } from '../config/items.js';
 import { pushLocalSystemMessage } from '../services/chatService.js';
 import { showToast } from '../core/uiManager.js';
 import { audio } from '../core/audio.js';
+import { saveNowMilestone } from '../core/smartSaveManager.js';
 import { playerPhysicalDef, playerMagicDef } from '../entities/player.js';
 import { getActiveBuffModifiers, recordSupportContribution } from './supportBuffSystem.js';
 
@@ -157,6 +158,9 @@ export function buildServerFloorConfigFromLayout(dungeonDef, layout, G = null) {
     mapH: Math.round(layout?.h || dungeonDef.mapH || 2000),
     entry,
     obstacles: extractFloorObstaclesFromLayout(layout),
+    floorChests: Array.isArray(layout?.chests)
+      ? layout.chests.map((c) => ({ x: Math.round(c.x), y: Math.round(c.y), tier: Number(c.tier) || 1 }))
+      : [],
     selfCompanions: G ? collectSelfCompanionsForDb(G) : [],
     combatRooms,
     bossRoom,
@@ -483,6 +487,182 @@ function processMobAttacksList(G, mobAttacks, byId) {
   }
 }
 
+export function hydrateServerChestRow(row) {
+  if (!row || !row.id) return null;
+  return {
+    id: String(row.id),
+    instanceId: row.instanceId ? String(row.instanceId) : (row.instance_id ? String(row.instance_id) : null),
+    floor: Number(row.floor) || 1,
+    chestKey: String(row.chestKey || row.chest_key || row.id),
+    chestType: String(row.chestType || row.chest_type || 'floor'),
+    bossEntityId: row.bossEntityId || row.boss_entity_id || null,
+    tier: Math.max(1, Number(row.tier) || 1),
+    x: Number(row.x) || 0,
+    y: Number(row.y) || 0,
+    ownerUserId: row.ownerUserId ?? row.owner_user_id ?? null,
+    ownerName: row.ownerName ?? row.owner_name ?? null,
+    ownershipRule: String(row.ownershipRule || row.ownership_rule || 'FIRST_COME'),
+    killerUserId: row.killerUserId ?? row.killer_user_id ?? null,
+    killerName: row.killerName ?? row.killer_name ?? null,
+    status: String(row.status || 'active'),
+    opened: String(row.status || 'active') === 'claimed',
+    claimedByUserId: row.claimedByUserId ?? row.claimed_by_user_id ?? null,
+    claimedByName: row.claimedByName ?? row.claimed_by_name ?? null,
+    bossTop3: Array.isArray(row.bossTop3) ? row.bossTop3 : [],
+  };
+}
+
+export function hydrateServerChestsList(list) {
+  if (!Array.isArray(list)) return [];
+  return list.map((r) => hydrateServerChestRow(r)).filter((c) => c && c.status === 'active');
+}
+
+function ingestSpawnedServerChests(G, spawnedChests) {
+  const dg = G?.dungeon;
+  if (!dg || !Array.isArray(spawnedChests) || spawnedChests.length === 0) return;
+  if (!Array.isArray(dg.chests)) dg.chests = [];
+  if (!G._announcedBossChestIds) G._announcedBossChestIds = new Set();
+
+  for (const raw of spawnedChests) {
+    const ch = hydrateServerChestRow(raw);
+    if (!ch || ch.status !== 'active') continue;
+    const existsIdx = dg.chests.findIndex((c) => c && String(c.id) === String(ch.id));
+    if (existsIdx >= 0) dg.chests[existsIdx] = ch;
+    else dg.chests.push(ch);
+
+    if ((ch.chestType === 'boss' || ch.chestType === 'main_reward') && !G._announcedBossChestIds.has(ch.id)) {
+      G._announcedBossChestIds.add(ch.id);
+      const ownerNm = ch.ownerName || 'Tu Sĩ';
+      const killerNm = ch.killerName || 'Tu Sĩ';
+      const msg = ch.ownershipRule === 'OUTSIDE_TOP3_FALLBACK_TOP1'
+        ? `🏆 [${killerNm}] ngoài Top 3 hạ gục — Rương Boss thuộc về Top 1 [${ownerNm}]!`
+        : `🏆 Rương Boss thuộc về [${ownerNm}] (Top 3 & Trảm Thủ)!`;
+      G.say?.(msg, 5.5);
+      if (typeof document !== 'undefined') showToast(msg, 'info', 4800);
+    }
+  }
+}
+
+export function handleIncomingDungeonChestClaimed(G, payload) {
+  const dg = G?.dungeon;
+  if (!dg || !payload || !payload.chestId) return false;
+  if (payload.instanceId && dg.serverInstanceId && String(payload.instanceId) !== String(dg.serverInstanceId)) return false;
+  const cid = String(payload.chestId);
+  const seq = Number(payload.stateSeq) || 0;
+  if (seq > _localStateSeq) _localStateSeq = seq;
+  if (Array.isArray(dg.chests)) {
+    const idx = dg.chests.findIndex((c) => c && String(c.id) === cid);
+    if (idx >= 0) {
+      const removed = dg.chests[idx];
+      dg.chests.splice(idx, 1);
+      if (Array.isArray(G.FX)) {
+        G.FX.push({ k: 'r', x: removed.x, y: removed.y, r: 44, c: '#ffd54a', life: 0.42, m: 0.42 });
+      }
+      return true;
+    }
+  }
+  return false;
+}
+
+export async function claimServerDungeonChest(G, chest) {
+  const dg = G?.dungeon;
+  const P = G?.P;
+  if (!dg || !P || !chest || !chest.id) return { ok: false, error: 'INVALID_INPUT' };
+  if (chest._claiming) return { ok: false, error: 'IN_FLIGHT' };
+
+  const selfUid = String(G.user?.id || '');
+  const isBossOwned = (chest.chestType === 'boss' || chest.chestType === 'main_reward' || Boolean(chest.ownerUserId));
+  if (isBossOwned && chest.ownerUserId && String(chest.ownerUserId) !== selfUid) {
+    const lockMsg = `🔒 Rương Boss này thuộc về [${chest.ownerName || 'Chủ Rương'}]!`;
+    G.say?.(lockMsg, 3.5);
+    if (typeof document !== 'undefined') showToast(lockMsg, 'warn', 3200);
+    return { ok: false, error: 'CHEST_OWNED_BY_OTHER', ownerUserId: chest.ownerUserId, ownerName: chest.ownerName };
+  }
+
+  if (!_transport || typeof _transport.claimDungeonChest !== 'function') {
+    return { ok: false, error: 'NO_CHEST_TRANSPORT' };
+  }
+
+  chest._claiming = true;
+  try {
+    const res = await _transport.claimDungeonChest({
+      instanceId: dg.serverInstanceId,
+      chestId: chest.id,
+      characterName: P.name || 'Tu Sĩ',
+    });
+
+    if (res && res.ok) {
+      // Remove chest locally immediately & broadcast to all peers (<200ms vanish!)
+      if (Array.isArray(dg.chests)) {
+        dg.chests = dg.chests.filter((c) => c && String(c.id) !== String(chest.id));
+      }
+      const nextSeq = Number(res.stateSeq) || _localStateSeq;
+      if (nextSeq > _localStateSeq) _localStateSeq = nextSeq;
+
+      _roomTransport?.broadcastChestClaimed?.(dg.serverInstanceId, {
+        instanceId: dg.serverInstanceId,
+        chestId: chest.id,
+        claimedByUserId: res.claimedByUserId || selfUid,
+        claimedByName: res.claimedByName || P.name || 'Tu Sĩ',
+        stateSeq: nextSeq,
+      });
+
+      // Grant server-rolled rewards into Bối Bao + milestone cloud save!
+      const rw = res.rewards || {};
+      const gold = Math.max(0, Number(rw.gold) || 0);
+      const pills = Math.max(0, Number(rw.pills) || 0);
+      const stones = Math.max(0, Number(rw.stones) || 0);
+      const herbs = Math.max(0, Number(rw.herbs) || 0);
+      const itemTier = Math.max(1, Number(rw.itemTier) || chest.tier || 1);
+      P.gold = (P.gold || 0) + gold;
+      P.pot = (P.pot || 0) + pills;
+      if (stones > 0) addItemToBag(P, makeMaterial('enhance_stone', stones));
+      if (herbs > 0) addItemToBag(P, makeMaterial(chest.tier >= 4 ? 'herb_10000' : 'herb_1000', herbs));
+      if (rw.protectCharm > 0) addItemToBag(P, makeMaterial('protect_charm', Number(rw.protectCharm)));
+      const gear = makeItem(itemTier);
+      const addedGear = addItemToBag(P, gear);
+      if (rw.rareSkillDrop?.ok && rw.rareSkillDrop?.dropped && rw.rareSkillDrop?.skillId === 'summon_skeleton') {
+        const book = makeRareSkillBook('summon_skeleton');
+        if (book) addItemToBag(P, book);
+      }
+
+      if (Array.isArray(G.FX)) {
+        G.FX.push({ k: 'r', x: chest.x, y: chest.y, r: 52, c: '#ffd54a', life: 0.5, m: 0.5 });
+      }
+      const lootMsg = `🎁 Mở ${chest.chestType === 'floor' ? 'Rương Báu' : 'Rương Boss'}! +${gold} LT, ${pills} Đan, ${addedGear ? gear.n : 'Túi đầy'}${stones > 0 ? `, ${stones} Đá CH` : ''}!`;
+      G.say?.(lootMsg, 4.5);
+      if (typeof document !== 'undefined') showToast(lootMsg, 'success', 3800);
+      audio.playPickup?.();
+      G.checkQuestProgress?.('chest');
+      try { await (typeof G.flushSaveNow === 'function' ? G.flushSaveNow() : saveNowMilestone(G, 'dungeon_chest_claimed')); } catch { /* ignore */ }
+      return res;
+    }
+
+    if (res?.error === 'CHEST_ALREADY_CLAIMED') {
+      if (Array.isArray(dg.chests)) {
+        dg.chests = dg.chests.filter((c) => c && String(c.id) !== String(chest.id));
+      }
+      const msg = `Rương này đã được [${res.claimedByName || 'người khác'}] mở mất rồi!`;
+      G.say?.(msg, 3.2);
+      if (typeof document !== 'undefined') showToast(msg, 'warn', 3200);
+      return res;
+    }
+
+    if (res?.error === 'CHEST_OWNED_BY_OTHER') {
+      chest.ownerUserId = res.ownerUserId || chest.ownerUserId;
+      chest.ownerName = res.ownerName || chest.ownerName;
+      const msg = `🔒 Rương Boss này thuộc về [${chest.ownerName || 'Chủ Rương'}]!`;
+      G.say?.(msg, 3.5);
+      if (typeof document !== 'undefined') showToast(msg, 'warn', 3200);
+      return res;
+    }
+
+    return res || { ok: false, error: 'CLAIM_FAILED' };
+  } finally {
+    chest._claiming = false;
+  }
+}
+
 export async function syncServerDungeonOnEnter(G, dungeonDef, cycleKey, layout) {
   if (!G || !G.P || !dungeonDef) return { ok: false, error: 'Thiếu dữ liệu phó bản.' };
   if (!hasServerDungeonTransport()) {
@@ -527,6 +707,8 @@ export async function syncServerDungeonOnEnter(G, dungeonDef, cycleKey, layout) 
     instance: res.instance,
     entities,
     deadEntityIds: Array.isArray(res.deadEntityIds) ? res.deadEntityIds : [],
+    activeChests: hydrateServerChestsList(res.activeChests),
+    claimedChestIds: Array.isArray(res.claimedChestIds) ? res.claimedChestIds : [],
     contributions: Array.isArray(res.contributions) ? res.contributions : [],
     playerStates: Array.isArray(res.playerStates) ? res.playerStates : [],
     serverNowMs: Number(res.serverNowMs) || getSyncedServerNow(),
@@ -727,6 +909,15 @@ export function applyServerDungeonState(G, payload, { fromBroadcast = false, isF
     }
   }
 
+  // Always ingest any spawned Boss chests & claimed chest removals immediately!
+  if (Array.isArray(payload.spawnedChests) && payload.spawnedChests.length > 0) {
+    ingestSpawnedServerChests(G, payload.spawnedChests);
+  }
+  if (Array.isArray(payload.claimedChestIds) && payload.claimedChestIds.length > 0 && Array.isArray(dg.chests)) {
+    const cSet = new Set(payload.claimedChestIds.map((id) => String(id)));
+    dg.chests = dg.chests.filter((c) => c && !cSet.has(String(c.id)));
+  }
+
   // Always merge Top Contributions monotonically (scores only ever increase!) so an AI tick bumping stateSeq
   // can NEVER drop a peer's damage delta contribution update!
   if (Array.isArray(payload.topContributions) || Array.isArray(payload.contributions)) {
@@ -849,6 +1040,9 @@ export function applyServerDungeonState(G, payload, { fromBroadcast = false, isF
     }
     dg.enemies = nextEnemies;
     G.E = dg.enemies;
+    if (Array.isArray(payload.activeChests)) {
+      dg.chests = hydrateServerChestsList(payload.activeChests);
+    }
     if (dg.serverInstance) {
       dg.serverInstance.mobs_alive = nextEnemies.filter((e) => !e.boss && !e.dead).length;
       dg.serverInstance.boss_alive = nextEnemies.some((e) => e.boss && !e.dead);
@@ -1023,10 +1217,12 @@ export async function flushServerDungeonActions(G) {
         bossAlive: res.bossAlive ?? res.instance?.boss_alive,
         updatedEntities: res.updatedEntities || [],
         deadEntityIds: res.deadEntityIds || [],
+        spawnedChests: res.spawnedChests || [],
         topContributions: res.topContributions || [],
         floorAdvanced: !!res.floorAdvanced,
         newFloor: res.newFloor || null,
         newFloorEntities: res.newFloorEntities || [],
+        newFloorChests: res.newFloorChests || [],
         cleared: !!res.cleared,
         serverNowMs: res.serverNowMs || getSyncedServerNow(),
       });
@@ -1072,7 +1268,7 @@ export function applyServerDungeonDelta(G, delta, { fromBroadcast = false } = {}
       .map((row) => hydrateServerEntityToRenderMob(row, dg.dungeonDef))
       .filter(Boolean);
     if (typeof _onFloorTransitionHook === 'function') {
-      _onFloorTransitionHook(G, Number(delta.newFloor), inst, hydratedNext, delta.topContributions || []);
+      _onFloorTransitionHook(G, Number(delta.newFloor), inst, hydratedNext, delta.topContributions || [], delta.newFloorChests || []);
     }
   } else if (delta.cleared && !dg.settled) {
     dg.settled = true;
