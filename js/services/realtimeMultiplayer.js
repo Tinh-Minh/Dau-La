@@ -10,6 +10,7 @@ import { getRegionAt, inCity } from '../config/worldData.js';
 import { getPlayerOutfitSprite, getPlayerWeaponSprite } from '../core/assetLoader.js';
 import { getEquippedWeaponType } from '../config/items.js';
 import { normalizeVisibilityPrefs } from '../render/cultivationAuraSystem.js';
+import { spawnRemoteMobaVfx } from '../render/skillVfxEngine.js';
 import { isTabHidden } from '../core/tabLifecycleManager.js';
 import { openRemotePlayerMenu, openIncomingDuelPrompt, openIncomingPartyPrompt, openIncomingTradePrompt } from '../systems/playerInteractionUI.js';
 import {
@@ -353,6 +354,7 @@ function applyAppearanceToRemote(target, snap) {
 
 function spawnRemoteSkillVfx(G, payload) {
   if (!G || !Array.isArray(G.FX) || !payload || isTabHidden()) return;
+  if (spawnRemoteMobaVfx(G, payload)) return;
   const ox = Number(payload.originX) || 0;
   const oy = Number(payload.originY) || 0;
   const tx = Number(payload.targetX ?? ox) || ox;

@@ -1,4 +1,5 @@
 import { drawFactionSkillFX, drawSignatureParticle } from './skillAnimations.js';
+import { drawMobaSkillFx } from './skillVfxEngine.js';
 import { TIER_COLORS, TIER_STROKE } from '../config/constants.js';
 import { isTabHidden, enforceFxHardCaps } from '../core/tabLifecycleManager.js';
 
@@ -58,7 +59,9 @@ export function drawFX(ctx, FX, cam, VW, VH, zoom = 1) {
     ctx.save();
     ctx.globalAlpha = a;
 
-    if (f.k === 'faction_anim') {
+    if (f.k === 'moba_vfx') {
+      drawMobaSkillFx(ctx, f, prog, a);
+    } else if (f.k === 'faction_anim') {
       drawFactionSkillFX(ctx, f, prog, a);
     } else if (f.k === 'sig_particle') {
       drawSignatureParticle(ctx, f, a);

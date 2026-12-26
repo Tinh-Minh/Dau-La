@@ -64,6 +64,7 @@ import { SECT_W, SECT_H, getSectColliders, openSectModal, updateSectSystem } fro
 import { openFamilyModal } from '../systems/familySystem.js';
 import { spawnSpiritRingDrop } from '../entities/spiritRing.js';
 import { absorbGuard, mitigate, regenGuard, playerAttack, castSkill, playerDash, updateCombatEffects } from '../systems/combat.js';
+import { interceptBulletByPlayerWalls } from '../systems/skillMechanicsEngine.js';
 import { attemptBreakthrough, updateRingAbsorption, openBreakthroughHub } from '../systems/cultivation.js';
 import { createTribulationState, updateTribulation } from '../systems/tribulation.js';
 import { createWorldClockState, updateWorldClock } from '../systems/worldClock.js';
@@ -551,7 +552,12 @@ G.hurtPlayer = (rawDmg, atkLv, ignoreTrib = false, attacker = null) => {
   }
   d = Number.isFinite(d) ? Math.max(1, Math.round(d)) : 1;
   const nextHp = (Number.isFinite(P.hp) ? P.hp : (P.mhp || 100)) - d;
-  P.hp = Number.isFinite(nextHp) ? nextHp : 0;
+  if (P.undyingTimer > 0 && nextHp < 1) {
+    P.hp = 1;
+    G.FX.push({ k: 't', x: P.x, y: P.y - 78, txt: '✦ Bất Tử Hộ Mệnh!', c: '#ffd54f', life: 0.85, m: 0.85 });
+  } else {
+    P.hp = Number.isFinite(nextHp) ? nextHp : 0;
+  }
   if (!ignoreTrib) P.inv = 0.28;
   P.med = false;
   if (P.absorbing) {
@@ -676,6 +682,7 @@ function startNewGame(soulIdx, gender, charName, targetSlot = null) {
   G.P = createPlayer(finalName, G.sp.id);
   G.P.soulIdx = soulIdx;
   G.groundZones = []; G.traps = []; G.summons = [];
+  G.wallsActive = []; G.boomerangs = []; G.hooks = []; G.tethers = []; G.laserLinks = []; G.activeBeams = []; G.delayedWaves = [];
   ensureSkillLoadout(G.P, G.sp);
   recalcStats(G.P, G.sp);
   G.P.hp = G.P.mhp; G.P.mp = G.P.mmp;
@@ -753,6 +760,7 @@ function applyLoadedSaveData(data, forcedSlot = null) {
   G.P.factionId = G.sp.id;
   G.P.soulIdx = G.soulIdx;
   G.groundZones = []; G.traps = []; G.summons = [];
+  G.wallsActive = []; G.boomerangs = []; G.hooks = []; G.tethers = []; G.laserLinks = []; G.activeBeams = []; G.delayedWaves = [];
   const rt = (slotData.playerRuntimeState && typeof slotData.playerRuntimeState === 'object') ? slotData.playerRuntimeState : null;
   if (rt) {
     if (rt.companionMode) G.P.companionMode = rt.companionMode;
@@ -1055,24 +1063,24 @@ async function showPostLoginScreen(forceSlotView = false) {
 G.openCharacterSlots = () => showPostLoginScreen(true);
 
 const SKILL_ROLE_LABELS = {
-  single_burst: 'Bộc phát đơn',
-  cone_cleave: 'Quét / Phá giáp',
-  line_pierce: 'Xuyên thấu',
-  ground_zone_dot: 'Vùng sát thương',
-  chain_bounce: 'Liên hoàn nảy bật',
-  shield_reflect: 'Khiên / Phản đòn',
-  heal_cleanse_buff: 'Trị liệu / Hỗ trợ',
-  stack_detonate: 'Tích tầng / Kích nổ',
-  summon_unit: 'Triệu hồi chiến đấu',
-  trap_place: 'Đặt bẫy trận',
-  pull_or_knockback: 'Hút / Đẩy lùi',
-  dash_strike: 'Lướt / Cơ động',
-  blink_backstab: 'Tốc biến ám sát',
-  opener: 'Mở giao tranh',
-  control: 'Khống chế',
-  dash: 'Lướt / Cơ động',
-  barrage: 'Đa mục tiêu',
-  support: 'Hỗ trợ / Phòng thủ',
+  cone_slash: 'Quét hình quạt',
+  line_pierce: 'Xuyên thẳng',
+  beam_channel: 'Luồng năng lượng',
+  volley_fan: 'Bắn chùm quạt',
+  moving_barrage: 'Vừa chạy vừa bắn',
+  boomerang: 'Boomerang',
+  hook_pull: 'Móc kéo',
+  wall_barrier: 'Tường chắn đạn',
+  blink_backstab: 'Tốc biến / Lướt',
+  untargetable_slash: 'Miễn chọn · Liên trảm',
+  stealth_empower: 'Ẩn thân · Chí mạng',
+  aa_steroid: 'Cường hóa đánh thường',
+  chain_bounce: 'Nảy chuỗi',
+  tether_link: 'Dây nối',
+  shield_taunt_reflect: 'Khiên / Phản đòn',
+  summon_or_trap: 'Triệu hồi / Bẫy',
+  multi_wave_or_execute: 'Mưa sóng / Trảm quyết',
+  ground_zone: 'Vùng trận địa',
   ultimate: 'Tuyệt Kỹ',
 };
 
@@ -1297,8 +1305,10 @@ function showTitleMenu(targetSlot = null) {
   const showPassives = creatorSkillTab === 'passive' && passiveSkills.length > 0;
 
   const activeSkillCardsHtml = activeSkills.map((sk, idx) => {
-    const roleLbl = SKILL_ROLE_LABELS[sk.slotRole] || `Chiêu ${idx + 1}`;
+    const roleLbl = sk.tagLabel || SKILL_ROLE_LABELS[sk.mechanic || sk.slotRole] || `Chiêu ${idx + 1}`;
     const iconKey = sk.icon || 'skicon_slash';
+    const shapeTxt = sk.shapeLabel || sk.rangeLabel || 'Định hướng';
+    const dmgTxt = sk.dmgSummary ? `${sk.dmgSummary} · ` : '';
     return `<div class="creator-skill-card${sk.ultimate ? ' is-ult' : ''}">
       <div class="csc-icon-box"><img src="assets/sprites/${iconKey}.png" alt="${escapeHtml(sk.n)}"></div>
       <div class="csc-body">
@@ -1307,7 +1317,7 @@ function showTitleMenu(targetSlot = null) {
           <span class="csc-role-tag${sk.ultimate ? ' ult' : ''}">${escapeHtml(roleLbl)}</span>
         </div>
         <div class="csc-desc">${escapeHtml(sk.desc || 'Kỹ năng đặc trưng môn phái.')}</div>
-        <div class="csc-meta">Hồi ${sk.cd}s · ${sk.c} Nội lực</div>
+        <div class="csc-meta">${escapeHtml(dmgTxt)}${escapeHtml(shapeTxt)} · Hồi ${sk.cd}s · ${sk.c} NL</div>
       </div>
     </div>`;
   }).join('');
@@ -2139,6 +2149,12 @@ function update(dt) {
         life: 0.24,
         m: 0.24,
       });
+    }
+
+    // Player energy walls intercept/reflect enemy projectiles!
+    if (interceptBulletByPlayerWalls(G, b)) {
+      G.B.splice(i, 1);
+      continue;
     }
 
     let hitSomething = false;

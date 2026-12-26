@@ -2623,6 +2623,7 @@ body.mode-pc #c { cursor: crosshair; }
   align-content: start;
   gap: 8px;
   overflow-y: auto;
+  overflow-x: hidden;
   padding-right: 2px;
 }
 .creator-skill-card {
@@ -2663,13 +2664,16 @@ body.mode-pc #c { cursor: crosshair; }
 .csc-head { display: flex; align-items: center; justify-content: space-between; gap: 4px; flex-wrap: wrap; }
 .csc-name { font-size: 12px; font-weight: 800; color: #3B1E06; line-height: 1.2; }
 .csc-role-tag {
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 700;
   padding: 1px 6px;
   border-radius: 3px;
   background: #7A4E12;
   color: #FFFFFF;
-  flex-shrink: 0;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .csc-role-tag.ult { background: #A31616; }
 .csc-role-tag.passive { background: #146630; }

@@ -221,6 +221,7 @@ export function playerMoveSpeed(P) {
   const bs = fac?.baseStats || {};
   const agi = P && P.attrs ? finiteOr(P.attrs.agi, 5) : 5;
   let baseSpd = Math.min(280, Math.round(finiteOr(bs.moveSpeed, 155) + (agi - 5) * 1.6 + finiteOr(P?.eqSpd, 0)));
+  if (P?.stealthTimer > 0) baseSpd = Math.round(baseSpd * (1 + (P.stealthSpeedBonus || 0.35)));
   if (P?.pillBuffs && P.pillBuffs.spd) baseSpd = Math.round(baseSpd * P.pillBuffs.spd.mult);
   if (P?.pillBuffs && P.pillBuffs.poison > 0) baseSpd = Math.round(baseSpd * 0.90);
   if (P?.khinhCongActive) {

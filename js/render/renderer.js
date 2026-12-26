@@ -33,6 +33,7 @@ import {
 import { drawMergedRoadsMultiPassInChunk, drawDetailedRiverBridge } from '../world/roadAndBridgeSystem.js';
 import { drawNaturalRiverInChunk } from '../world/mountainAndWaterSystem.js';
 import { renderContinuousWaterSystems, drawContinuousWaterfall, isBoxInViewport } from './waterAnimationSystem.js';
+import { drawActiveMobaEntities } from './skillVfxEngine.js';
 import { drawAmbientWorldLife } from '../world/dioramaClusters.js';
 import { drawWorldClimateEffects, drawScreenClimateOverlay } from '../systems/biomeWeather.js';
 import { renderOpenWorldSects } from '../systems/openWorldSect.js';
@@ -941,27 +942,21 @@ function drawSkillTelegraph(ctx, G, now) {
   const sk = aimState.skillIdx >= 0 ? getEquippedSkill(P, sp, aimState.skillIdx) : null;
   const range = sk ? (sk.range || sk.r || 240) : (sp.basicRange || 140);
   const aimType = sk ? (sk.aimType || 'line') : (sp.basicAimType || 'line');
+  const mech = sk ? (sk.mechanic || '') : '';
   const aoeRad = sk ? (sk.aoeRadius || sk.r || 120) : 60;
   const cancelled = !!aimState.cancelled;
 
-  const strokeCol = cancelled ? 'rgba(255, 82, 82, 0.92)' : 'rgba(105, 240, 174, 0.88)';
+  const strokeCol = cancelled ? 'rgba(255, 82, 82, 0.92)' : 'rgba(105, 240, 174, 0.90)';
   const fillCol = cancelled ? 'rgba(255, 82, 82, 0.22)' : 'rgba(105, 240, 174, 0.16)';
 
   ctx.save();
-  ctx.strokeStyle = cancelled ? 'rgba(255, 82, 82, 0.6)' : 'rgba(255, 224, 130, 0.55)';
-  ctx.lineWidth = 2;
-  ctx.setLineDash([10, 7]);
-  ctx.beginPath();
-  ctx.arc(P.x, P.y, range, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.setLineDash([]);
-
   const a = aimState.angle ?? P.face;
   const tx = aimState.targetX ?? (P.x + Math.cos(a) * range * 0.7);
   const ty = aimState.targetY ?? (P.y + Math.sin(a) * range * 0.7);
+  const isSelfOnly = aimType === 'self_aoe' || mech === 'stealth_empower' || mech === 'aa_steroid';
 
-  if (aimType === 'line') {
-    const w = (sk && sk.width) || sp.basicWidth || 30;
+  if (aimType === 'line' || mech === 'line_pierce' || mech === 'beam_channel' || mech === 'hook_pull' || mech === 'boomerang') {
+    const w = (sk && sk.width) || sp.basicWidth || 44;
     ctx.save();
     ctx.translate(P.x, P.y);
     ctx.rotate(a);
@@ -974,14 +969,15 @@ function drawSkillTelegraph(ctx, G, now) {
     ctx.stroke();
     ctx.beginPath();
     ctx.moveTo(range, 0);
-    ctx.lineTo(range - 22, -w * 0.72);
-    ctx.lineTo(range - 22, w * 0.72);
+    ctx.lineTo(range - 22, -w * 0.65);
+    ctx.lineTo(range - 22, w * 0.65);
     ctx.closePath();
     ctx.fillStyle = strokeCol;
     ctx.fill();
     ctx.restore();
-  } else if (aimType === 'cone') {
-    const spread = ((sk && sk.width) || sp.basicWidth || 1.2) * 0.55;
+  } else if (aimType === 'cone' || mech === 'cone_slash' || mech === 'volley_fan') {
+    const coneDeg = (sk && sk.coneDeg) || 95;
+    const spread = (coneDeg * Math.PI / 180) * 0.5;
     ctx.fillStyle = fillCol;
     ctx.strokeStyle = strokeCol;
     ctx.lineWidth = 2;
@@ -991,7 +987,33 @@ function drawSkillTelegraph(ctx, G, now) {
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-  } else if (aimType === 'circle') {
+  } else if (aimType === 'wall' || mech === 'wall_barrier') {
+    const dx = tx - P.x, dy = ty - P.y;
+    const d = Math.hypot(dx, dy);
+    const wx = d > range ? P.x + (dx / d) * range : tx;
+    const wy = d > range ? P.y + (dy / d) * range : ty;
+    const wLen = (sk && sk.wallWidth) || 220;
+    ctx.save();
+    ctx.translate(wx, wy);
+    ctx.rotate(a + Math.PI / 2);
+    ctx.fillStyle = fillCol;
+    ctx.strokeStyle = strokeCol;
+    ctx.lineWidth = 2.4;
+    ctx.fillRect(-wLen / 2, -13, wLen, 26);
+    ctx.strokeRect(-wLen / 2, -13, wLen, 26);
+    ctx.restore();
+  } else if (aimType === 'blink' || mech === 'blink_backstab') {
+    const dist = Math.min(range, Math.hypot(tx - P.x, ty - P.y) || range * 0.75);
+    const ex = P.x + Math.cos(a) * dist;
+    const ey = P.y + Math.sin(a) * dist;
+    ctx.strokeStyle = strokeCol;
+    ctx.lineWidth = 3;
+    ctx.setLineDash([8, 6]);
+    ctx.beginPath(); ctx.moveTo(P.x, P.y); ctx.lineTo(ex, ey); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = fillCol;
+    ctx.beginPath(); ctx.arc(ex, ey, 22, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  } else if (aimType === 'circle' || mech === 'ground_zone' || mech === 'summon_or_trap') {
     const dx = tx - P.x, dy = ty - P.y;
     const d = Math.hypot(dx, dy);
     const cx = d > range ? P.x + (dx / d) * range : tx;
@@ -1007,21 +1029,28 @@ function drawSkillTelegraph(ctx, G, now) {
     ctx.moveTo(cx - 8, cy); ctx.lineTo(cx + 8, cy);
     ctx.moveTo(cx, cy - 8); ctx.lineTo(cx, cy + 8);
     ctx.stroke();
-  } else {
+  } else if (isSelfOnly) {
+    // Tight subtle aura around caster (never giant circle!)
     ctx.fillStyle = fillCol;
     ctx.strokeStyle = strokeCol;
-    ctx.lineWidth = 2.2;
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(P.x, P.y, aoeRad, 0, Math.PI * 2);
+    ctx.arc(P.x, P.y, Math.min(130, aoeRad), 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
   }
 
-  if (sk && sk.rangeLabel) {
+  // Clean telegraph label ABOVE overhead nameplate (P.y - 88, NEVER overlaps P.y - 52, ZERO "Tầm 420px"!)
+  if (sk) {
+    const cleanShape = sk.shapeLabel || '';
+    const txt = cancelled ? '✕ Thả để hủy chiêu' : (cleanShape ? `${sk.n} · ${cleanShape}` : sk.n);
     ctx.font = '700 11px system-ui, sans-serif';
     ctx.textAlign = 'center';
+    ctx.strokeStyle = 'rgba(0,0,0,0.75)';
+    ctx.lineWidth = 3;
+    ctx.strokeText(txt, P.x, P.y - 88);
     ctx.fillStyle = cancelled ? '#ff8a80' : '#ffe082';
-    ctx.fillText(cancelled ? '✕ Thả để hủy chiêu' : `${sk.n} · ${sk.rangeLabel}`, P.x, P.y - 54);
+    ctx.fillText(txt, P.x, P.y - 88);
   }
   ctx.restore();
 }
@@ -2081,92 +2110,8 @@ export function renderWorld(ctx, G, VW, VH, now) {
       ctx.restore();
     }
 
-    // Persistent Combat Mechanics: Ground Zones (DoT), Armed Traps, Autonomous Summons & Active Player Shield!
-    if (Array.isArray(G.groundZones) && G.groundZones.length > 0) {
-      for (const z of G.groundZones) {
-        if (z.x + z.r < vLeft || z.x - z.r > vRight || z.y + z.r < vTop || z.y - z.r > vBottom) continue;
-        const fade = Math.min(1, z.life / Math.min(1, z.maxLife));
-        ctx.save();
-        ctx.translate(z.x, z.y);
-        ctx.globalAlpha = 0.28 * fade;
-        const rg = ctx.createRadialGradient(0, 0, z.r * 0.15, 0, 0, z.r);
-        rg.addColorStop(0, z.color2 || '#ffffff');
-        rg.addColorStop(0.7, z.color || '#ff7043');
-        rg.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = rg;
-        ctx.beginPath(); ctx.arc(0, 0, z.r, 0, Math.PI * 2); ctx.fill();
-        ctx.globalAlpha = 0.72 * fade;
-        ctx.rotate(now * 0.9);
-        ctx.strokeStyle = z.color || '#ff7043';
-        ctx.lineWidth = 3;
-        ctx.setLineDash([14, 8]);
-        ctx.beginPath(); ctx.arc(0, 0, z.r * 0.94, 0, Math.PI * 2); ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.restore();
-      }
-    }
-    if (Array.isArray(G.traps) && G.traps.length > 0) {
-      for (const tr of G.traps) {
-        if (tr.x < vLeft - 140 || tr.x > vRight + 140 || tr.y < vTop - 140 || tr.y > vBottom + 140) continue;
-        const pulse = 0.85 + Math.sin(now * 6) * 0.15;
-        ctx.save();
-        ctx.translate(tr.x, tr.y);
-        ctx.strokeStyle = tr.color || '#ffb74d';
-        ctx.lineWidth = 2.2;
-        ctx.globalAlpha = 0.65;
-        ctx.setLineDash([6, 6]);
-        ctx.beginPath(); ctx.arc(0, 0, (tr.triggerR || 100) * 0.55 * pulse, 0, Math.PI * 2); ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.fillStyle = tr.color2 || '#ffe082';
-        ctx.font = '800 18px serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(tr.glyph || '陣', 0, 0);
-        ctx.restore();
-      }
-    }
-    if (Array.isArray(G.summons) && G.summons.length > 0) {
-      for (const sm of G.summons) {
-        if (sm.x < vLeft - 80 || sm.x > vRight + 80 || sm.y < vTop - 80 || sm.y > vBottom + 80) continue;
-        const bob = Math.sin(now * 5) * 4;
-        ctx.save();
-        ctx.translate(sm.x, sm.y + bob);
-        ctx.shadowColor = sm.color || '#ffd54f';
-        ctx.shadowBlur = 16;
-        ctx.fillStyle = sm.color || '#ffd54f';
-        ctx.beginPath(); ctx.arc(0, 0, sm.r || 18, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = sm.color2 || '#ffffff';
-        ctx.lineWidth = 3;
-        ctx.stroke();
-        ctx.fillStyle = '#1b1208';
-        ctx.font = '900 16px serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(sm.glyph || '靈', 0, 1);
-        // Lifetime progress bar
-        const pct = Math.max(0, Math.min(1, sm.life / Math.max(1, sm.maxLife)));
-        ctx.shadowBlur = 0;
-        ctx.fillStyle = 'rgba(0,0,0,0.65)';
-        ctx.fillRect(-20, -(sm.r || 18) - 12, 40, 4);
-        ctx.fillStyle = sm.color2 || '#ffe082';
-        ctx.fillRect(-20, -(sm.r || 18) - 12, Math.round(40 * pct), 4);
-        ctx.fillStyle = '#fff8e1';
-        ctx.font = '700 10px system-ui, sans-serif';
-        ctx.fillText(sm.name || 'Triệu Hoán', 0, -(sm.r || 18) - 18);
-        ctx.restore();
-      }
-    }
-    if (P && P.shieldHp > 0 && P.shieldTimer > 0) {
-      ctx.save();
-      ctx.translate(P.x, P.y - 6);
-      ctx.strokeStyle = '#ffe082';
-      ctx.shadowColor = '#ffd54f';
-      ctx.shadowBlur = 14;
-      ctx.lineWidth = 3;
-      ctx.globalAlpha = 0.72 + Math.sin(now * 7) * 0.18;
-      ctx.beginPath(); ctx.arc(0, 0, 32, 0, Math.PI * 2); ctx.stroke();
-      ctx.restore();
-    }
+    // Persistent MOBA Entities: Walls, Boomerangs, Hooks, Tethers, Dual-Star Lasers, Beams, Summons, Traps & Octagonal Shields!
+    drawActiveMobaEntities(ctx, G, vLeft, vRight, vTop, vBottom, now);
 
     if (G.tribulation && G.tribulation.active) {
       const tb = G.tribulation;

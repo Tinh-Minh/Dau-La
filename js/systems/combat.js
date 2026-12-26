@@ -3,6 +3,7 @@ import { getEquippedSkill, isFactionExclusiveSkill, checkSkillWeaponRequirement,
 import { FACTION_BY_ID } from '../config/factions.js';
 import { getBasicAttackProfile } from '../config/basicAttackProfiles.js';
 import { spawnFactionSkillAnimation } from '../render/skillAnimations.js';
+import { executeMobaSkill, updateMobaMechanics } from './skillMechanicsEngine.js';
 import { TIER_COLORS, WORLD_W, WORLD_H, ringPowerMult, ringCdFactor } from '../config/constants.js';
 import { isPointInWater, isPointInAnyWater } from '../config/worldData.js';
 import { pointInRect } from '../core/collision.js';
@@ -178,14 +179,36 @@ export function playerAttack(G, aimOverride = null) {
 
   const prof = getBasicAttackProfile(sp.id);
   const isRanged = prof.mode.startsWith('ranged');
-  const basicRange = sp.basicRange || (isRanged ? 340 : 130);
+  const stAid = P.aaSteroid && P.aaSteroid.timer > 0 ? P.aaSteroid : null;
+  const basicRange = (sp.basicRange || (isRanged ? 340 : 130)) + (stAid ? (stAid.rangeBonus || 0) : 0);
   const pDet = getDetailedStats(P);
-  const atkSpd = Math.max(0.65, Math.min(1.6, safeNum(pDet.attackSpeed, 1.0)));
+  const atkSpd = Math.max(0.65, Math.min(2.1, safeNum(pDet.attackSpeed, 1.0) + (stAid ? (stAid.atkSpdBonus || 0) : 0)));
 
   P.ca = (prof.cooldown + (prof.group === 'blade' && step === 2 ? 0.06 : 0)) / atkSpd;
   const aim = resolveAimTarget(G, basicRange, aimOverride);
   const a = aim.angle;
-  const rawA = playerAtk(P) * (step === 2 ? 1.24 : 1.0);
+  let stealthBonus = 1.0;
+  let forceCrit = false;
+  if (P.stealthTimer > 0) {
+    P.stealthTimer = 0;
+    stealthBonus = P.stealthEmpowerMult || 2.2;
+    forceCrit = true;
+    FX.push({ k: 't', x: P.x, y: P.y - 78, txt: '💥 Phá Ẩn Chí Mạng!', c: '#ea80fc', life: 0.9, m: 0.9 });
+  }
+  let steroidMult = 1.0;
+  let thirdHitProc = false;
+  if (stAid) {
+    stAid.hits = (stAid.hits || 0) + 1;
+    steroidMult = 1 + (stAid.bonusDmgMult || 0.3);
+    if (stAid.hits % 3 === 0) {
+      thirdHitProc = true;
+      steroidMult += 0.35;
+    }
+  }
+  const maxHpBonus = (stAid && stAid.maxHpOnHitPct) ? P.mhp * stAid.maxHpOnHitPct : 0;
+  const rawA = (playerAtk(P) * (step === 2 ? 1.24 : 1.0) * stealthBonus * steroidMult) + maxHpBonus;
+  P._forceNextCrit = forceCrit;
+  P._thirdHitProc = thirdHitProc ? stAid : null;
   P.face = a;
   if (Math.abs(Math.cos(a)) > 0.05) P.facingX = Math.cos(a) < 0 ? -1 : 1;
   P.dir8 = ((Math.round((a + Math.PI / 2) / (Math.PI / 4)) % 8) + 8) % 8;
@@ -258,17 +281,28 @@ export function playerAttack(G, aimOverride = null) {
     }
 
     for (const ang of angles) {
-      const { dmg, isCrit } = rollPlayerCrit(P, Math.max(1, Math.round(rawA * dmgMult)));
-      G.shoot(handOx, handOy, ang, spd, dmg, 'p', prof.primary, (prof.radius || 9) + (step === 2 ? 1.5 : 0), P.lv, 0, {
+      const { dmg, isCrit } = P._forceNextCrit
+        ? { dmg: sanitizeDamage(rawA * dmgMult * 1.65, 1), isCrit: true }
+        : rollPlayerCrit(P, Math.max(1, Math.round(rawA * dmgMult)));
+      G.shoot(handOx, handOy, ang, spd, dmg, 'p', stAid ? (stAid.color || prof.primary) : prof.primary, (prof.radius || 9) + (step === 2 ? 1.5 : 0) + (thirdHitProc ? 2.5 : 0), P.lv, thirdHitProc && stAid?.thirdHitEffect === 'freeze' ? 1.2 : 0, {
         shape: prof.shape,
         trail: prof.trail,
-        c2: prof.secondary,
+        c2: stAid ? (stAid.color2 || prof.secondary) : prof.secondary,
         step,
-        explode: prof.explode ? (step === 2 ? prof.explode + 12 : prof.explode) : 0,
+        explode: prof.explode ? (step === 2 ? prof.explode + 12 : prof.explode) : (thirdHitProc ? 48 : 0),
         life,
         isCrit,
+        stackTag: stAid?.stackTag || null,
+        stackApply: stAid?.stackTag ? 1 : 0,
       });
     }
+    if (thirdHitProc && stAid?.thirdHitEffect === 'heal_ally') {
+      const h = Math.max(8, Math.round(playerAtk(P) * 0.6));
+      P.hp = Math.min(P.mhp, P.hp + h);
+      FX.push({ k: 't', x: P.x, y: P.y - 26, txt: `+${h}`, c: '#69f0ae', life: 0.75, m: 0.75 });
+    }
+    P._forceNextCrit = false;
+    P._thirdHitProc = null;
 
     for (let k = 0; k < 3; k++) {
       const spread = a + (Math.random() - 0.5) * 0.55;
@@ -330,10 +364,20 @@ export function playerAttack(G, aimOverride = null) {
     if (dist < reach + e.r && g < arc) {
       const blockedSect = checkAnySectBarrierBlock(P, e, getAllOpenWorldSects(), G.user?.id || G._guestRtId);
       if (blockedSect) { emitBarrierBlockedFx(G, e.x, e.y, blockedSect.id); continue; }
-      const { dmg, isCrit } = rollPlayerCrit(P, rawA);
-      G.hurtEnemy(e, dmg, false, isCrit);
+      const { dmg, isCrit } = P._forceNextCrit
+        ? { dmg: sanitizeDamage(rawA * 1.65, 1), isCrit: true }
+        : rollPlayerCrit(P, rawA);
+      const dealt = G.hurtEnemy(e, dmg, false, isCrit);
+      if (stAid && stAid.lifeStealBonus > 0 && dealt > 0) {
+        P.hp = Math.min(P.mhp, P.hp + Math.max(1, Math.round(dealt * stAid.lifeStealBonus)));
+      }
+      if (thirdHitProc && stAid?.thirdHitEffect === 'stun') {
+        e.slow = Math.max(e.slow || 0, 1.4);
+      }
     }
   }
+  P._forceNextCrit = false;
+  P._thirdHitProc = null;
 }
 
 export function castSkill(G, i, aimOverride = null) {
@@ -393,7 +437,7 @@ export function castSkill(G, i, aimOverride = null) {
   const A = Math.max(1, safeNum(playerSkillAtk(P), 20));
   const skillPower = Math.max(0.5, safeNum(s.d ?? s.dmgMult, 1.5));
   const sig = skillFaction && skillFaction.visualSignature;
-  const c = (ring && TIER_COLORS[ring.tier]) || (sig && sig.primaryColor) || '#ffd54a';
+  const c = (ring && TIER_COLORS[ring.tier]) || (skillFaction && skillFaction.c) || (sig && sig.particleColor) || (sig && sig.rimColor) || '#ffd54a';
   P.face = a;
   if (Math.abs(Math.cos(a)) > 0.05) P.facingX = Math.cos(a) < 0 ? -1 : 1;
   P.dir8 = ((Math.round((a + Math.PI / 2) / (Math.PI / 4)) % 8) + 8) % 8;
@@ -405,23 +449,27 @@ export function castSkill(G, i, aimOverride = null) {
   P.atkAnim = 0.30;
   P.atkAngle = a;
 
-  const skillName = branch.name ? `${s.n} · ${branch.name}` : s.n;
-  FX.push({ k: 't', x: P.x, y: P.y - 46, txt: skillName, c, life: 1.35, m: 1.35 });
+  // Floating skill cast name cleanly ABOVE overhead nameplate (P.y - 78, never overlaps P.y - 52, ZERO "Tầm xxxpx"!)
+  const skillName = branch.name ? `${s.n}` : s.n;
+  FX.push({ k: 't', x: P.x, y: P.y - 78, txt: skillName, c, life: 1.05, m: 1.05 });
 
-  // Sync skill VFX broadcast to all nearby online players in real time!
+  // Sync MOBA skill VFX shape broadcast to all nearby online players in real time!
   broadcastSkillVfx(G, {
     skillId: s.id || `skill_${i}`,
-    kind: s.t || s.aimType || 'aoe',
+    kind: s.mechanic || s.t || s.aimType || 'cone_slash',
     weaponType: s.weaponType || null,
     elemColor: c,
-    elemColor2: (sig && sig.secondaryColor) || '#ffffff',
+    elemColor2: (sig && sig.coreColor) || '#ffffff',
     originX: P.x,
     originY: P.y,
     targetX: aim.x ?? (P.x + Math.cos(a) * Math.min(skillRange, 240)),
     targetY: aim.y ?? (P.y + Math.sin(a) * Math.min(skillRange, 240)),
     angle: a,
     range: skillRange,
-    radius: s.aoeRadius || s.r || 120,
+    radius: s.aoeRadius || s.r || 150,
+    width: s.width || 56,
+    coneDeg: s.coneDeg || 105,
+    fanCount: s.fanCount || 5,
     step: i,
     rarity: ring ? (ring.tier || 0) : 0,
   });
@@ -431,11 +479,33 @@ export function castSkill(G, i, aimOverride = null) {
   if (rbPen.active && Math.random() < rbPen.backlashChance) {
     const blDmg = Math.max(5, Math.round(P.mhp * rbPen.backlashHpPct));
     P.hp = Math.max(1, P.hp - blDmg);
-    FX.push({ k: 't', x: P.x, y: P.y - 62, txt: `💔 Tẩu Hỏa Phản Phệ -${blDmg}`, c: '#ff1744', life: 1.4, m: 1.4 });
+    FX.push({ k: 't', x: P.x, y: P.y - 96, txt: `💔 Tẩu Hỏa Phản Phệ -${blDmg}`, c: '#ff1744', life: 1.4, m: 1.4 });
   }
 
-  // Spawn signature multi-layer faction & skill-role animation
-  spawnFactionSkillAnimation(G, skillFaction, s, aim, i);
+  // Only spawn legacy faction animation for non-MOBA World Manuals (MOBA faction skills use bespoke 14-shape skillVfxEngine!)
+  const isMobaSkill = !!(s.mechanic && [
+    'cone_slash', 'line_pierce', 'beam_channel', 'volley_fan', 'moving_barrage',
+    'boomerang', 'hook_pull', 'wall_barrier', 'blink_backstab', 'untargetable_slash',
+    'stealth_empower', 'aa_steroid', 'chain_bounce', 'tether_link', 'shield_taunt_reflect',
+    'summon_or_trap', 'multi_wave_or_execute', 'ground_zone',
+  ].includes(s.mechanic));
+  if (!isMobaSkill) {
+    spawnFactionSkillAnimation(G, skillFaction, s, aim, i);
+  } else if (sig) {
+    // Emit lightweight faction-signature particles without any fallback ground circle!
+    for (let k = 0; k < 7; k++) {
+      const pa = a + (Math.random() - 0.5) * 1.4;
+      const spd = 75 + Math.random() * 110;
+      FX.push({
+        k: 'sig_particle', shape: sig.particleShape, glyph: sig.glyph,
+        x: P.x + (Math.random() - 0.5) * 20, y: P.y + (Math.random() - 0.5) * 20,
+        vx: Math.cos(pa) * spd, vy: Math.sin(pa) * spd - 14,
+        rot: Math.random() * Math.PI * 2,
+        c: k % 2 === 0 ? sig.particleColor : sig.coreColor, rim: sig.rimColor,
+        r: 5, life: 0.42 + Math.random() * 0.25, m: 0.67,
+      });
+    }
+  }
 
   // Signature Divine World Manual VFX Burst on Canvas (15 new Cấp Thần manuals!)
   if (s.isWorldManual && (s.rarity === 'divine' || s.isDivineManual)) {
@@ -512,6 +582,15 @@ export function castSkill(G, i, aimOverride = null) {
       FX.push({ k: 't', x: P.x, y: P.y - 24, txt: `+${h}`, c: '#69f0ae', life: 0.75, m: 0.75 });
     }
   };
+
+  // Delegate directly to MOBA 14-Mechanic Engine for all 23 Factions!
+  if (isMobaSkill && executeMobaSkill(G, s, i, aim, {
+    E, A, skillPower, pMult,
+    c, c2: (sig && sig.coreColor) || '#ffffff', glyph: (sig && sig.glyph) || '道',
+    skillRange, applyHitExtras, applyLifeStealTotal, sanitizeDamage,
+  })) {
+    return { ok: true, skill: s };
+  }
 
   // MECHANIC 1: DASH_STRIKE & BLINK_BACKSTAB (Strictly only for the 7 agile/assassin classes!)
   if (s.t === 'dash' || mech === 'dash_strike' || mech === 'blink_backstab') {
@@ -1059,6 +1138,7 @@ export function updateCombatEffects(G, dt) {
     P.partyBuffTimer = Math.max(0, P.partyBuffTimer - safeDt);
     if (P.partyBuffTimer <= 0) P.partyBuffPct = 0;
   }
+  updateMobaMechanics(G, safeDt);
   const E = getCombatEnemies(G);
 
   // 1. Ground Zones (DoT)

@@ -1,0 +1,698 @@
+// MOBA Skill VFX Engine (14+ Distinct Visual Silhouettes — ZERO Plain Hollow Circles!)
+// Every mechanic renders an unmistakable geometric silhouette tailored to the faction palette.
+
+export const MOBA_MECHANIC_TYPES = [
+  'cone_slash',
+  'line_pierce',
+  'beam_channel',
+  'volley_fan',
+  'moving_barrage',
+  'boomerang',
+  'hook_pull',
+  'wall_barrier',
+  'blink_backstab',
+  'untargetable_slash',
+  'stealth_empower',
+  'aa_steroid',
+  'chain_bounce',
+  'tether_link',
+  'shield_taunt_reflect',
+  'summon_or_trap',
+  'multi_wave_or_execute',
+  'ground_zone',
+];
+
+function drawGlowPath(ctx, color, coreColor, wOuter, wInner, pathFn) {
+  ctx.save();
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 16;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = wOuter;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  pathFn();
+  ctx.stroke();
+
+  ctx.shadowBlur = 6;
+  ctx.strokeStyle = coreColor || '#ffffff';
+  ctx.lineWidth = wInner;
+  ctx.beginPath();
+  pathFn();
+  ctx.stroke();
+  ctx.restore();
+}
+
+/**
+ * Draw any `k === 'moba_vfx'` entry inside `drawFX` (`js/render/vfx.js`).
+ */
+export function drawMobaSkillFx(ctx, f, prog, a) {
+  const c1 = f.c || '#ffd54f';
+  const c2 = f.c2 || '#ffffff';
+  const kind = f.mobaKind || 'cone_slash';
+
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, Math.min(1, a));
+
+  if (kind === 'cone_slash') {
+    const rad = (f.r || 170) * (0.72 + prog * 0.34);
+    const halfAng = ((f.coneDeg || 110) * Math.PI / 180) * 0.5;
+    const sweep = f.angle || 0;
+    ctx.translate(f.x, f.y);
+    ctx.rotate(sweep);
+    // Layered translucent gradient fan fill
+    const grad = ctx.createRadialGradient(0, 0, rad * 0.12, 0, 0, rad);
+    grad.addColorStop(0, 'rgba(255,255,255,0)');
+    grad.addColorStop(0.55, `${c1}44`);
+    grad.addColorStop(0.92, `${c1}bb`);
+    grad.addColorStop(1, `${c2}dd`);
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, rad, -halfAng, halfAng);
+    ctx.closePath();
+    ctx.fill();
+
+    // Razor-sharp glowing outer slash crescent sweeping across the fan
+    const leadA = -halfAng + halfAng * 2 * Math.min(1, prog * 1.45);
+    const trailA = Math.max(-halfAng, leadA - halfAng * 1.45);
+    drawGlowPath(ctx, c1, c2, 12 * a, 4.5 * a, () => {
+      ctx.arc(0, 0, rad * 0.96, trailA, leadA);
+    });
+    // Inner air-rip streaks
+    ctx.strokeStyle = c2;
+    ctx.lineWidth = 2 * a;
+    for (let k = -2; k <= 2; k++) {
+      const sa = (k / 2.5) * halfAng;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(sa) * rad * 0.35, Math.sin(sa) * rad * 0.35);
+      ctx.lineTo(Math.cos(sa) * rad * (0.85 + prog * 0.14), Math.sin(sa) * rad * (0.85 + prog * 0.14));
+      ctx.stroke();
+    }
+  } else if (kind === 'line_pierce' || kind === 'beam_channel') {
+    const x1 = f.x, y1 = f.y;
+    const x2 = f.x2 ?? (x1 + Math.cos(f.angle || 0) * (f.range || 380));
+    const y2 = f.y2 ?? (y1 + Math.sin(f.angle || 0) * (f.range || 380));
+    const dx = x2 - x1, dy = y2 - y1;
+    const len = Math.hypot(dx, dy) || 1;
+    const ang = Math.atan2(dy, dx);
+    const halfW = Math.max(12, (f.w || 54) * 0.5) * (kind === 'beam_channel' ? (0.85 + Math.sin(prog * 22) * 0.15) : (1.15 - prog * 0.35));
+
+    ctx.translate(x1, y1);
+    ctx.rotate(ang);
+    // Directional energy corridor rectangle
+    const lg = ctx.createLinearGradient(0, -halfW, 0, halfW);
+    lg.addColorStop(0, 'rgba(0,0,0,0)');
+    lg.addColorStop(0.22, `${c1}cc`);
+    lg.addColorStop(0.5, c2);
+    lg.addColorStop(0.78, `${c1}cc`);
+    lg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = lg;
+    ctx.shadowColor = c1;
+    ctx.shadowBlur = 18;
+    ctx.fillRect(10, -halfW, Math.max(20, len - 10), halfW * 2);
+
+    // Side airflow chevrons rushing forward
+    ctx.strokeStyle = c2;
+    ctx.lineWidth = 2.6 * a;
+    const chevCount = Math.max(3, Math.floor(len / 85));
+    for (let k = 0; k < chevCount; k++) {
+      const cx = ((k / chevCount + prog * 1.4) % 1) * len;
+      ctx.beginPath();
+      ctx.moveTo(cx - 16, -halfW * 0.85);
+      ctx.lineTo(cx + 12, 0);
+      ctx.lineTo(cx - 16, halfW * 0.85);
+      ctx.stroke();
+    }
+    // Piercing spearhead tip
+    ctx.fillStyle = c2;
+    ctx.beginPath();
+    ctx.moveTo(len + 18, 0);
+    ctx.lineTo(len - 18, -halfW * 0.9);
+    ctx.lineTo(len - 8, 0);
+    ctx.lineTo(len - 18, halfW * 0.9);
+    ctx.closePath();
+    ctx.fill();
+  } else if (kind === 'volley_fan' || kind === 'moving_barrage') {
+    const cnt = f.fanCount || 5;
+    const spread = ((f.coneDeg || 55) * Math.PI / 180);
+    const len = (f.range || 360) * (0.35 + prog * 0.65);
+    ctx.translate(f.x, f.y);
+    ctx.rotate(f.angle || 0);
+    for (let k = 0; k < cnt; k++) {
+      const off = cnt > 1 ? ((k / (cnt - 1)) - 0.5) * spread : 0;
+      const sx = Math.cos(off) * 18, sy = Math.sin(off) * 18;
+      const ex = Math.cos(off) * len, ey = Math.sin(off) * len;
+      drawGlowPath(ctx, c1, c2, 5.5 * a, 2.2 * a, () => {
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(ex, ey);
+      });
+    }
+  } else if (kind === 'hook_pull') {
+    const x1 = f.x, y1 = f.y, x2 = f.x2 ?? f.x, y2 = f.y2 ?? f.y;
+    const dx = x2 - x1, dy = y2 - y1;
+    const ang = Math.atan2(dy, dx);
+    // Dashed glowing chain links + claw head at tip
+    ctx.save();
+    ctx.strokeStyle = c1;
+    ctx.shadowColor = c1;
+    ctx.shadowBlur = 12;
+    ctx.lineWidth = 6 * a;
+    ctx.setLineDash([12, 7]);
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.strokeStyle = c2;
+    ctx.lineWidth = 2.2 * a;
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    // Hook claw head
+    ctx.translate(x2, y2);
+    ctx.rotate(ang);
+    ctx.fillStyle = c2;
+    ctx.beginPath();
+    ctx.moveTo(14, 0); ctx.lineTo(-8, -13); ctx.lineTo(-2, 0); ctx.lineTo(-8, 13);
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+  } else if (kind === 'blink_backstab') {
+    const x1 = f.x, y1 = f.y, x2 = f.x2 ?? f.x, y2 = f.y2 ?? f.y;
+    // 3 afterimage silhouettes + sharp dark-bright dash streak + X-cut at destination
+    for (let k = 0; k < 4; k++) {
+      const t = k / 3;
+      const px = x1 + (x2 - x1) * t;
+      const py = y1 + (y2 - y1) * t;
+      ctx.fillStyle = c1;
+      ctx.globalAlpha = a * (0.18 + t * 0.42);
+      ctx.beginPath();
+      ctx.ellipse(px, py - 8, 13, 22, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = a;
+    drawGlowPath(ctx, c1, c2, 8 * a, 3 * a, () => {
+      ctx.moveTo(x1, y1); ctx.lineTo(x2, y2);
+    });
+    // Backstab X-slash at arrival point
+    drawGlowPath(ctx, c1, c2, 7 * a, 2.8 * a, () => {
+      ctx.moveTo(x2 - 28, y2 - 28); ctx.lineTo(x2 + 28, y2 + 28);
+      ctx.moveTo(x2 + 28, y2 - 28); ctx.lineTo(x2 - 28, y2 + 28);
+    });
+  } else if (kind === 'untargetable_slash') {
+    // Dramatic 5-point pentagram / zigzag lightning slashes across combat zone!
+    const rad = f.r || 220;
+    ctx.translate(f.x, f.y);
+    const pts = [];
+    for (let k = 0; k < 6; k++) {
+      const ang = (k * 4 * Math.PI) / 5 + (f.angle || 0);
+      pts.push([Math.cos(ang) * rad * 0.86, Math.sin(ang) * rad * 0.86]);
+    }
+    const visCuts = Math.max(1, Math.min(5, Math.ceil(prog * 6)));
+    for (let k = 0; k < visCuts; k++) {
+      const [ax, ay] = pts[k];
+      const [bx, by] = pts[k + 1];
+      drawGlowPath(ctx, c1, c2, 10 * a, 3.6 * a, () => {
+        ctx.moveTo(ax, ay); ctx.lineTo(bx, by);
+      });
+    }
+  } else if (kind === 'stealth_empower') {
+    // Swirling shadow mist wisps (NO hollow circle!)
+    ctx.translate(f.x, f.y);
+    for (let k = 0; k < 6; k++) {
+      const ang = k * (Math.PI / 3) + prog * 3.5;
+      const dist = 12 + prog * 46;
+      ctx.fillStyle = k % 2 === 0 ? c1 : c2;
+      ctx.globalAlpha = a * 0.55;
+      ctx.beginPath();
+      ctx.ellipse(Math.cos(ang) * dist, Math.sin(ang) * dist * 0.7, 16, 7, ang, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (kind === 'aa_steroid') {
+    // Rising elemental flame/star pillar streaks hugging the caster (NO flat ground circle!)
+    ctx.translate(f.x, f.y);
+    for (let k = -2; k <= 2; k++) {
+      const ox = k * 11;
+      const h = 48 + (2 - Math.abs(k)) * 16 + prog * 28;
+      drawGlowPath(ctx, c1, c2, 5 * a, 2 * a, () => {
+        ctx.moveTo(ox, 16);
+        ctx.lineTo(ox + Math.sin(prog * 9 + k) * 6, 16 - h);
+      });
+    }
+  } else if (kind === 'chain_bounce') {
+    const pts = Array.isArray(f.points) && f.points.length >= 2
+      ? f.points
+      : [{ x: f.x, y: f.y }, { x: f.x2 ?? f.x + 120, y: f.y2 ?? f.y }];
+    for (let p = 0; p < pts.length - 1; p++) {
+      const p0 = pts[p], p1 = pts[p + 1];
+      drawGlowPath(ctx, c1, c2, 6 * a, 2.4 * a, () => {
+        ctx.moveTo(p0.x, p0.y);
+        for (let s = 1; s < 6; s++) {
+          const t = s / 6;
+          const jx = Math.sin(t * 19 + prog * 30 + p * 3) * 14;
+          const jy = Math.cos(t * 23 + prog * 28 + p * 5) * 14;
+          ctx.lineTo(p0.x + (p1.x - p0.x) * t + jx, p0.y + (p1.y - p0.y) * t + jy);
+        }
+        ctx.lineTo(p1.x, p1.y);
+      });
+    }
+  } else if (kind === 'shield_taunt_reflect') {
+    // Octagonal Vajra Bell / Sacred Aegis Polygon hugging caster + radial taunt shock spikes!
+    ctx.translate(f.x, f.y - 6);
+    const rad = 34 + prog * 14;
+    drawGlowPath(ctx, c1, c2, 6 * a, 2.5 * a, () => {
+      for (let k = 0; k <= 8; k++) {
+        const ang = (k / 8) * Math.PI * 2 + Math.PI / 8;
+        const px = Math.cos(ang) * rad;
+        const py = Math.sin(ang) * rad * 0.86;
+        if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+    });
+    if (f.tauntR > 0) {
+      const tr = f.tauntR * (0.28 + prog * 0.72);
+      ctx.strokeStyle = c1;
+      ctx.lineWidth = 3.2 * a;
+      for (let k = 0; k < 12; k++) {
+        const ang = (k / 12) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(ang) * tr * 0.7, Math.sin(ang) * tr * 0.7);
+        ctx.lineTo(Math.cos(ang) * tr, Math.sin(ang) * tr);
+        ctx.stroke();
+      }
+    }
+  } else if (kind === 'multi_wave_or_execute') {
+    // Towering vertical sky-cleaving execution blade / golden Buddha palm / meteor pillar!
+    const tx = f.x2 ?? f.x;
+    const ty = f.y2 ?? f.y;
+    const dropY = ty - (1 - Math.min(1, prog * 1.9)) * 220;
+    const bladeW = Math.max(24, (f.w || 68) * 0.55);
+    // Vertical sky beam
+    const vg = ctx.createLinearGradient(tx - bladeW, ty, tx + bladeW, ty);
+    vg.addColorStop(0, 'rgba(0,0,0,0)');
+    vg.addColorStop(0.28, `${c1}cc`);
+    vg.addColorStop(0.5, c2);
+    vg.addColorStop(0.72, `${c1}cc`);
+    vg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = vg;
+    ctx.shadowColor = c1;
+    ctx.shadowBlur = 22;
+    ctx.fillRect(tx - bladeW, dropY - 220, bladeW * 2, 230);
+    // Ground impact cracks (starburst polygon, NOT hollow circle!)
+    if (prog > 0.32) {
+      const cr = (f.r || 130) * Math.min(1, (prog - 0.32) * 1.8);
+      drawGlowPath(ctx, c1, c2, 5.5 * a, 2.2 * a, () => {
+        for (let k = 0; k < 8; k++) {
+          const ang = (k / 8) * Math.PI * 2 + 0.25;
+          ctx.moveTo(tx, ty);
+          ctx.lineTo(tx + Math.cos(ang) * cr * 0.55, ty + Math.sin(ang) * cr * 0.42);
+          ctx.lineTo(tx + Math.cos(ang + 0.12) * cr, ty + Math.sin(ang + 0.12) * cr * 0.72);
+        }
+      });
+    }
+    if (f.glyph) {
+      ctx.font = `900 ${Math.round(38 + prog * 16)}px serif`;
+      ctx.fillStyle = c2;
+      ctx.textAlign = 'center';
+      ctx.fillText(f.glyph, tx, dropY - 24);
+    }
+  } else {
+    // Styled formation burst (glyph + radial spokes — never plain circle!)
+    ctx.translate(f.x, f.y);
+    const rad = (f.r || 120) * (0.4 + prog * 0.65);
+    drawGlowPath(ctx, c1, c2, 4.5 * a, 2 * a, () => {
+      for (let k = 0; k < 6; k++) {
+        const ang = (k / 6) * Math.PI * 2 + prog * 1.2;
+        ctx.moveTo(Math.cos(ang) * rad * 0.3, Math.sin(ang) * rad * 0.3);
+        ctx.lineTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
+      }
+    });
+  }
+
+  ctx.restore();
+}
+
+/**
+ * Draw all live persistent MOBA world entities each frame inside `renderer.js`:
+ * - `G.wallsActive` (Energy Walls blocking movement & bullets)
+ * - `G.boomerangs` (Spinning outbound/return weapons with ribbons)
+ * - `G.hooks` (Live extending/retracting hook chains)
+ * - `G.tethers` (Undulating energy cords linking caster <-> ally/enemy)
+ * - `G.laserLinks` (Dual-Star cutting laser beams)
+ * - `G.activeBeams` (Channeled sweeping lasers & poison tidal waves)
+ * - `G.groundZones` (Stylized themed domain — MAX 1 per faction!)
+ * - `G.traps` (Armed traps with crisp rune diamond)
+ * - `G.summons` (Autonomous Puppets / Spirit Wolves / Buff Pagodas)
+ * - Player active octagonal Shield / Orbiting blades / Stealth shimmer
+ */
+export function drawActiveMobaEntities(ctx, G, vLeft, vRight, vTop, vBottom, now) {
+  const { P } = G;
+
+  // 1. Stylized Ground Domains (max 1 per faction — rich layered runes/petals, never plain circle)
+  if (Array.isArray(G.groundZones)) {
+    for (const z of G.groundZones) {
+      if (z.x + z.r < vLeft || z.x - z.r > vRight || z.y + z.r < vTop || z.y - z.r > vBottom) continue;
+      const fade = Math.min(1, z.life / Math.min(1, z.maxLife || 1));
+      ctx.save();
+      ctx.translate(z.x, z.y);
+      ctx.globalAlpha = 0.34 * fade;
+      const rg = ctx.createRadialGradient(0, 0, z.r * 0.1, 0, 0, z.r);
+      rg.addColorStop(0, z.color2 || '#ffffff');
+      rg.addColorStop(0.65, z.color || '#69f0ae');
+      rg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = rg;
+      ctx.beginPath(); ctx.arc(0, 0, z.r, 0, Math.PI * 2); ctx.fill();
+
+      // Rotating 8-point sacred polygon + central glyph
+      ctx.globalAlpha = 0.78 * fade;
+      ctx.rotate(now * 0.7);
+      ctx.strokeStyle = z.color || '#69f0ae';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      for (let k = 0; k <= 8; k++) {
+        const a = (k / 8) * Math.PI * 2;
+        const px = Math.cos(a) * z.r * 0.92;
+        const py = Math.sin(a) * z.r * 0.92;
+        if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * z.r * 0.48, Math.sin(a) * z.r * 0.48);
+        ctx.lineTo(Math.cos(a) * z.r * 0.92, Math.sin(a) * z.r * 0.92);
+        ctx.stroke();
+      }
+      ctx.rotate(-now * 0.7);
+      ctx.fillStyle = z.color2 || '#fff';
+      ctx.font = '900 32px serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(z.glyph || '陣', 0, 0);
+      ctx.restore();
+    }
+  }
+
+  // 2. Energy Wall Barriers (perpendicular solid shields blocking enemies & bullets!)
+  if (Array.isArray(G.wallsActive)) {
+    for (const w of G.wallsActive) {
+      const halfL = (w.length || 220) * 0.5;
+      const thick = w.thickness || 24;
+      const fade = Math.min(1, w.life / 0.5);
+      ctx.save();
+      ctx.translate(w.x, w.y);
+      ctx.rotate(w.angle || 0); // Wall runs along local X axis (-halfL..+halfL)
+      ctx.globalAlpha = 0.9 * fade;
+      const grad = ctx.createLinearGradient(0, -thick, 0, thick);
+      grad.addColorStop(0, 'rgba(0,0,0,0)');
+      grad.addColorStop(0.25, `${w.color || '#ffd54f'}bb`);
+      grad.addColorStop(0.5, w.color2 || '#ffffff');
+      grad.addColorStop(0.75, `${w.color || '#ffd54f'}bb`);
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = grad;
+      ctx.shadowColor = w.color || '#ffd54f';
+      ctx.shadowBlur = 16;
+      ctx.fillRect(-halfL, -thick * 0.55, halfL * 2, thick * 1.1);
+      ctx.strokeStyle = w.color2 || '#fff';
+      ctx.lineWidth = 2.4;
+      ctx.strokeRect(-halfL, -thick * 0.42, halfL * 2, thick * 0.84);
+      // Glowing end pillars
+      for (const px of [-halfL, halfL]) {
+        ctx.fillStyle = w.color || '#ffd54f';
+        ctx.beginPath(); ctx.arc(px, 0, 10, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath(); ctx.arc(px, 0, 4.5, 0, Math.PI * 2); ctx.fill();
+      }
+      // Center glyph seal
+      ctx.fillStyle = '#221406';
+      ctx.font = '900 16px serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(w.glyph || '壁', 0, 0);
+      ctx.restore();
+    }
+  }
+
+  // 3. Dual-Star Cutting Laser Links (`Song Tinh Liên Tuyến`)
+  if (Array.isArray(G.laserLinks)) {
+    for (const ll of G.laserLinks) {
+      const fade = Math.min(1, ll.life / 0.4);
+      ctx.save();
+      ctx.globalAlpha = fade;
+      drawGlowPath(ctx, ll.color || '#7986cb', ll.color2 || '#fff59d', 12 + Math.sin(now * 24) * 3, 4.5, () => {
+        ctx.moveTo(ll.x1, ll.y1); ctx.lineTo(ll.x2, ll.y2);
+      });
+      for (const [sx, sy] of [[ll.x1, ll.y1], [ll.x2, ll.y2]]) {
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.rotate(now * 4);
+        ctx.fillStyle = ll.color2 || '#fff59d';
+        ctx.shadowColor = ll.color || '#7986cb';
+        ctx.shadowBlur = 14;
+        ctx.beginPath();
+        for (let k = 0; k < 8; k++) {
+          const a = (k / 8) * Math.PI * 2;
+          const rr = k % 2 === 0 ? 15 : 6;
+          if (k === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+          else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+        }
+        ctx.closePath(); ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+  }
+
+  // 4. Armed Ground Traps (Diamond rune cage, NOT plain hollow circle!)
+  if (Array.isArray(G.traps)) {
+    for (const tr of G.traps) {
+      if (tr.x < vLeft - 140 || tr.x > vRight + 140 || tr.y < vTop - 140 || tr.y > vBottom + 140) continue;
+      const pulse = 0.88 + Math.sin(now * 7) * 0.12;
+      const rad = Math.min(48, (tr.triggerR || 75) * 0.58) * pulse;
+      ctx.save();
+      ctx.translate(tr.x, tr.y);
+      ctx.strokeStyle = tr.color || '#ffb74d';
+      ctx.fillStyle = `${tr.color || '#ffb74d'}22`;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(0, -rad); ctx.lineTo(rad, 0); ctx.lineTo(0, rad); ctx.lineTo(-rad, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = tr.color2 || '#ffe082';
+      ctx.font = '800 16px serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(tr.glyph || '阱', 0, 0);
+      ctx.restore();
+    }
+  }
+
+  // 5. Spinning Boomerangs
+  if (Array.isArray(G.boomerangs)) {
+    for (const bm of G.boomerangs) {
+      ctx.save();
+      // Motion ribbon tail
+      if (Array.isArray(bm.trail) && bm.trail.length >= 2) {
+        drawGlowPath(ctx, bm.color || '#80deea', bm.color2 || '#fff', 8, 3, () => {
+          ctx.moveTo(bm.trail[0].x, bm.trail[0].y);
+          for (let k = 1; k < bm.trail.length; k++) ctx.lineTo(bm.trail[k].x, bm.trail[k].y);
+        });
+      }
+      ctx.translate(bm.x, bm.y);
+      ctx.rotate(now * 18);
+      ctx.shadowColor = bm.color || '#80deea';
+      ctx.shadowBlur = 16;
+      ctx.strokeStyle = bm.color || '#80deea';
+      ctx.lineWidth = 6;
+      ctx.beginPath(); ctx.arc(0, 0, 18, -1.3, 1.3); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 0, 18, Math.PI - 1.3, Math.PI + 1.3); ctx.stroke();
+      ctx.fillStyle = bm.color2 || '#fff';
+      ctx.beginPath(); ctx.arc(0, 0, 6, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  // 6. Live Extending/Retracting Hook Chains
+  if (Array.isArray(G.hooks)) {
+    for (const hk of G.hooks) {
+      drawMobaSkillFx(ctx, { mobaKind: 'hook_pull', x: P.x, y: P.y, x2: hk.x, y2: hk.y, c: hk.color, c2: hk.color2 }, 0.3, 1);
+    }
+  }
+
+  // 7. Live Undulating Energy Tethers (Ally Buff / Enemy Soul Drain)
+  if (Array.isArray(G.tethers) && P) {
+    for (const te of G.tethers) {
+      const tx = te.target ? te.target.x : te.tx;
+      const ty = te.target ? te.target.y : te.ty;
+      const dx = tx - P.x, dy = ty - P.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      const nx = -dy / dist, ny = dx / dist;
+      drawGlowPath(ctx, te.color || '#ffd54f', te.color2 || '#ffffff', 6.5, 2.5, () => {
+        ctx.moveTo(P.x, P.y - 6);
+        for (let s = 1; s <= 10; s++) {
+          const t = s / 10;
+          const wave = Math.sin(t * Math.PI * 3 - now * 11) * 9 * Math.sin(t * Math.PI);
+          ctx.lineTo(P.x + dx * t + nx * wave, P.y - 6 + dy * t + ny * wave);
+        }
+      });
+      // Flowing energy orb along tether
+      const orbT = (now * 1.8) % 1;
+      const ox = P.x + dx * orbT;
+      const oy = P.y - 6 + dy * orbT;
+      ctx.save();
+      ctx.fillStyle = te.color2 || '#fff';
+      ctx.shadowColor = te.color || '#ffd54f';
+      ctx.shadowBlur = 12;
+      ctx.beginPath(); ctx.arc(ox, oy, 6, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  // 8. Channeled Sweeping Beams & Tidal Waves
+  if (Array.isArray(G.activeBeams)) {
+    for (const bm of G.activeBeams) {
+      const prog = 1 - Math.max(0, bm.life / Math.max(0.1, bm.maxLife));
+      drawMobaSkillFx(ctx, {
+        mobaKind: 'beam_channel',
+        x: bm.x, y: bm.y, x2: bm.x2, y2: bm.y2,
+        w: bm.width || 65, c: bm.color, c2: bm.color2,
+      }, prog, 0.92);
+    }
+  }
+
+  // 9. Autonomous Summons (Tank Puppet, Spirit Wolf, Buff Pagoda)
+  if (Array.isArray(G.summons)) {
+    for (const sm of G.summons) {
+      if (sm.x < vLeft - 80 || sm.x > vRight + 80 || sm.y < vTop - 80 || sm.y > vBottom + 80) continue;
+      const bob = Math.sin(now * 5) * 4;
+      ctx.save();
+      ctx.translate(sm.x, sm.y + bob);
+      // Pagoda aura indicator (subtle dashed octagram)
+      if (sm.isPagoda) {
+        ctx.strokeStyle = `${sm.color || '#ffd54f'}88`;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([8, 8]);
+        ctx.beginPath(); ctx.arc(0, 0, sm.auraR || 190, 0, Math.PI * 2); ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      ctx.shadowColor = sm.color || '#ffd54f';
+      ctx.shadowBlur = 16;
+      // Distinct silhouette: diamond spire for Pagoda, armored hex for Puppet, sharp beast crest for Wolf
+      ctx.fillStyle = sm.color || '#ffd54f';
+      ctx.strokeStyle = sm.color2 || '#ffffff';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      const rr = sm.r || 18;
+      if (sm.isPagoda) {
+        ctx.moveTo(0, -rr * 1.4); ctx.lineTo(rr * 0.95, 0); ctx.lineTo(0, rr); ctx.lineTo(-rr * 0.95, 0);
+      } else {
+        for (let k = 0; k < 6; k++) {
+          const a = (k / 6) * Math.PI * 2 - Math.PI / 2;
+          if (k === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+          else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+        }
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#1b1208';
+      ctx.font = '900 15px serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(sm.glyph || '靈', 0, 1);
+      const pct = Math.max(0, Math.min(1, sm.life / Math.max(1, sm.maxLife)));
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = 'rgba(0,0,0,0.68)';
+      ctx.fillRect(-22, -rr - 14, 44, 4);
+      ctx.fillStyle = sm.color2 || '#ffe082';
+      ctx.fillRect(-22, -rr - 14, Math.round(44 * pct), 4);
+      ctx.fillStyle = '#fff8e1';
+      ctx.font = '700 10px system-ui, sans-serif';
+      ctx.fillText(sm.name || 'Triệu Hoán', 0, -rr - 21);
+      ctx.restore();
+    }
+  }
+
+  // 10. Player Active Buff Silhouettes: Octagonal Shield, Orbiting Runes/Wraiths, AA Steroid, Stealth Shimmer
+  if (P) {
+    if (P.shieldHp > 0 && P.shieldTimer > 0) {
+      ctx.save();
+      ctx.translate(P.x, P.y - 6);
+      const rad = 32;
+      drawGlowPath(ctx, '#ffd54f', '#fff9c4', 4.5, 1.8, () => {
+        for (let k = 0; k <= 8; k++) {
+          const ang = (k / 8) * Math.PI * 2 + now * 0.9;
+          const px = Math.cos(ang) * rad;
+          const py = Math.sin(ang) * rad * 0.85;
+          if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+      });
+      ctx.restore();
+    }
+    if (P.orbitTimer > 0 && P.orbitCount > 0) {
+      ctx.save();
+      for (let k = 0; k < P.orbitCount; k++) {
+        const ang = now * 5.2 + (k / P.orbitCount) * Math.PI * 2;
+        const ox = P.x + Math.cos(ang) * (P.orbitR || 58);
+        const oy = P.y - 4 + Math.sin(ang) * (P.orbitR || 58) * 0.78;
+        ctx.fillStyle = P.orbitColor || '#80deea';
+        ctx.shadowColor = P.orbitColor || '#80deea';
+        ctx.shadowBlur = 12;
+        ctx.beginPath(); ctx.arc(ox, oy, 8, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath(); ctx.arc(ox, oy, 3.5, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+    }
+    if (P.aaSteroid && P.aaSteroid.timer > 0) {
+      ctx.save();
+      ctx.translate(P.x, P.y - 8);
+      ctx.strokeStyle = P.aaSteroid.color || '#80deea';
+      ctx.shadowColor = P.aaSteroid.color || '#80deea';
+      ctx.shadowBlur = 12;
+      ctx.lineWidth = 2.5;
+      for (let k = 0; k < 3; k++) {
+        const ang = now * 4.5 + (k * Math.PI * 2) / 3;
+        const rx = Math.cos(ang) * 26;
+        const ry = Math.sin(ang) * 16;
+        ctx.beginPath(); ctx.moveTo(rx, ry + 8); ctx.lineTo(rx, ry - 12); ctx.stroke();
+      }
+      ctx.restore();
+    }
+    if (P.stealthTimer > 0) {
+      ctx.save();
+      ctx.translate(P.x, P.y - 6);
+      ctx.strokeStyle = 'rgba(186, 104, 200, 0.7)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath(); ctx.ellipse(0, 4, 22, 12, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+  }
+}
+
+/**
+ * Render synced remote player MOBA VFX from `skill_vfx_broadcast`.
+ */
+export function spawnRemoteMobaVfx(G, payload) {
+  if (!G || !Array.isArray(G.FX) || !payload) return false;
+  const kind = String(payload.kind || '');
+  if (!MOBA_MECHANIC_TYPES.includes(kind)) return false;
+  G.FX.push({
+    k: 'moba_vfx',
+    mobaKind: kind,
+    x: Number(payload.originX) || 0,
+    y: Number(payload.originY) || 0,
+    x2: Number(payload.targetX) || 0,
+    y2: Number(payload.targetY) || 0,
+    angle: Number(payload.angle) || 0,
+    r: Number(payload.radius) || 150,
+    range: Number(payload.range) || 320,
+    w: Number(payload.width) || 56,
+    coneDeg: Number(payload.coneDeg) || 105,
+    fanCount: Number(payload.fanCount) || 5,
+    c: payload.elemColor || '#80deea',
+    c2: payload.elemColor2 || '#ffffff',
+    life: 0.48,
+    m: 0.48,
+  });
+  return true;
+}
