@@ -6,8 +6,8 @@ import { WW, WH } from '../config/constants.js';
 const BASE_WALK_PX_PER_SEC = 260;
 const MOUNT_MULT_MAX = 2.6;
 const DASH_GRACE_PX = 360;
-const MAX_PK_RANGE_PX = 440;
-const MIN_PK_HIT_INTERVAL_MS = 160;
+const MAX_PK_RANGE_PX = 960;
+const MIN_PK_HIT_INTERVAL_MS = 45;
 const MAX_SEQ_HISTORY = 250;
 
 const playerTrackers = new Map();
@@ -166,9 +166,9 @@ export function validateMovementSample(payload) {
   return { ok: true, x, y };
 }
 
-export function validateIncomingPkHit({ payload, attackerRp, defenderP, inDuelWithAttacker }) {
-  const fromId = String(payload.fromId || '');
-  const toId = String(payload.toId || '');
+export function validateIncomingPkHit({ payload, attackerRp, defenderP, inDuelWithAttacker, allowSelfDefense = false }) {
+  const fromId = String(payload.fromId || payload.attackerUserId || '');
+  const toId = String(payload.toId || payload.targetUserId || '');
   if (!fromId || !toId || fromId === toId) {
     return { ok: false, reason: 'invalid_pk_ids' };
   }
@@ -176,7 +176,7 @@ export function validateIncomingPkHit({ payload, attackerRp, defenderP, inDuelWi
     recordViolation(fromId, 'ghost_pk_hit', 'Attacker not present in active map');
     return { ok: false, reason: 'attacker_not_visible' };
   }
-  if (!inDuelWithAttacker && attackerRp.pkMode !== 'pk') {
+  if (!inDuelWithAttacker && !allowSelfDefense && attackerRp.pkMode !== 'pk') {
     recordViolation(fromId, 'pk_without_mode', 'Hit without Duel or Red PK mode');
     return { ok: false, reason: 'pk_mode_inactive' };
   }
@@ -201,8 +201,8 @@ export function validateIncomingPkHit({ payload, attackerRp, defenderP, inDuelWi
 
   const lv = Math.max(1, Math.min(120, Number(attackerRp.lv || 1)));
   const atk = Math.max(10, Math.min(50000, Number(attackerRp.atk || 25)));
-  const maxSaneDmg = Math.max(120, Math.round(atk * 5.2 + lv * 35));
-  const rawDmg = Number(payload.dmg);
+  const maxSaneDmg = Math.max(180, Math.round(atk * 7.5 + lv * 45));
+  const rawDmg = Number(payload.rawDamage ?? payload.dmg);
   if (!Number.isFinite(rawDmg) || rawDmg <= 0) {
     return { ok: false, reason: 'invalid_dmg' };
   }

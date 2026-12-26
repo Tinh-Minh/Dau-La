@@ -11,7 +11,7 @@ import { getPlayerOutfitSprite, getPlayerWeaponSprite } from '../core/assetLoade
 import { getEquippedWeaponType } from '../config/items.js';
 import { normalizeVisibilityPrefs } from '../render/cultivationAuraSystem.js';
 import { spawnRemoteMobaVfx } from '../render/skillVfxEngine.js';
-import { setSupportRealtimeHooks, handleIncomingAllyBuffSync } from '../systems/supportBuffSystem.js';
+import { setSupportRealtimeHooks, handleIncomingAllyBuffSync, getActiveBuffModifiers } from '../systems/supportBuffSystem.js';
 import { isTabHidden } from '../core/tabLifecycleManager.js';
 import { openRemotePlayerMenu, openIncomingDuelPrompt, openIncomingPartyPrompt, openIncomingTradePrompt } from '../systems/playerInteractionUI.js';
 import {
@@ -21,6 +21,9 @@ import {
   finishActiveDuel,
   isDuelCombatLive,
   isPartyMember,
+  handleIncomingPartyInvite,
+  handleIncomingPartyInviteRejectedAlreadyInParty,
+  handleIncomingPartyDisbanded,
   addMemberToPartyOnAccept,
   applyIncomingPartySync,
   handleIncomingPartyExpShare,
@@ -29,8 +32,9 @@ import {
   handleIncomingFriendRemoved,
   handleIncomingWaveEmote,
 } from '../systems/playerInteractionSystem.js';
+import { setPartyChatTransport, ingestIncomingPartyChatMessage } from '../systems/partyChatSystem.js';
 import { setTradeBroadcaster, handleIncomingTradeEvent } from '../systems/directTradeUI.js';
-import { computeDaoHanh, playerAtk } from '../entities/player.js';
+import { computeDaoHanh, playerAtk, playerPhysicalDef, playerMagicDef } from '../entities/player.js';
 import {
   computeEnvelopeDigest,
   validateEnvelope,
@@ -70,6 +74,14 @@ let joined = false;
 let sessionLockTopic = null;
 let sessionLockJoined = false;
 let sessionLockJoinRef = 0;
+let partyChatTopic = null;
+let partyChatJoined = false;
+let partyChatJoinRef = 0;
+const _pendingPartyChatMsgs = [];
+let _testBroadcastInterceptor = null;
+const _seenPvpHitIds = new Set();
+let _localHpSyncSeq = 0;
+let _pvpHitCounter = 0;
 let _pendingSessionClaim = null; // { userId, newSessionToken }
 let _onSessionClaimedHandler = null;
 let _onSessionHeartbeatHandler = null;
@@ -205,23 +217,90 @@ function sendFrame(topic, event, payload, ref = nextRef(), jRef = null) {
   }
 }
 
+export function setRealtimeBroadcastInterceptorForTest(fn) {
+  _testBroadcastInterceptor = typeof fn === 'function' ? fn : null;
+}
+
+function getPartyChatTopic(partyId) {
+  const clean = String(partyId || '').trim();
+  if (!clean) return null;
+  return `realtime:party_chat:${clean}`;
+}
+
+export function subscribePartyChatChannel(partyId) {
+  const topic = getPartyChatTopic(partyId);
+  if (!topic) return false;
+  if (partyChatTopic && partyChatTopic !== topic) {
+    unsubscribePartyChatChannel();
+  }
+  partyChatTopic = topic;
+  if (ws && ws.readyState === 1) {
+    partyChatJoined = false;
+    partyChatJoinRef = ++joinRef;
+    sendFrame(topic, 'phx_join', {
+      config: {
+        broadcast: { ack: false, self: false },
+      },
+    }, nextRef(), partyChatJoinRef);
+  }
+  return true;
+}
+
+export function unsubscribePartyChatChannel() {
+  if (partyChatTopic && ws && ws.readyState === 1) {
+    sendFrame(partyChatTopic, 'phx_leave', {}, nextRef(), partyChatJoinRef || null);
+  }
+  partyChatTopic = null;
+  partyChatJoined = false;
+  partyChatJoinRef = 0;
+  _pendingPartyChatMsgs.length = 0;
+}
+
+export function broadcastPartyChatMessage(partyId, msg) {
+  const topic = getPartyChatTopic(partyId);
+  if (!topic || !msg) return false;
+  if (_testBroadcastInterceptor) {
+    _testBroadcastInterceptor('party_chat_msg', { ...msg, _topic: topic });
+    return true;
+  }
+  if (!ws || ws.readyState !== 1) return false;
+  if (partyChatTopic !== topic) {
+    subscribePartyChatChannel(partyId);
+  }
+  if (!partyChatJoined) {
+    _pendingPartyChatMsgs.push({ topic, msg });
+    if (_pendingPartyChatMsgs.length > 20) _pendingPartyChatMsgs.shift();
+    return true;
+  }
+  return sendFrame(topic, 'broadcast', {
+    type: 'broadcast',
+    event: 'party_chat_msg',
+    payload: msg,
+  });
+}
+
 export function broadcastGameEvent(eventName, payload) {
-  if (!joined || !ws || ws.readyState !== 1) return false;
   const senderId = String(payload?.fromId || payload?.id || getSelfPlayerId(activeG) || '');
   if (!senderId) return false;
   localSeq += 1;
   const ts = Date.now();
   const sig = computeEnvelopeDigest(senderId, eventName, localSeq, ts);
+  const fullPayload = {
+    ...payload,
+    fromId: payload?.fromId || senderId,
+    seq: localSeq,
+    ts,
+    sig,
+  };
+  if (_testBroadcastInterceptor) {
+    _testBroadcastInterceptor(eventName, fullPayload);
+    return true;
+  }
+  if (!joined || !ws || ws.readyState !== 1) return false;
   return sendFrame(CHANNEL_TOPIC, 'broadcast', {
     type: 'broadcast',
     event: eventName,
-    payload: {
-      ...payload,
-      fromId: payload?.fromId || senderId,
-      seq: localSeq,
-      ts,
-      sig,
-    },
+    payload: fullPayload,
   });
 }
 
@@ -312,6 +391,8 @@ export function buildAppearanceSnapshot(G) {
     visibilityPrefs: normalizeVisibilityPrefs(P.visibilityPrefs),
     sectName: P.sect?.name || '',
     pkMode: G.pkMode === 'pk' ? 'pk' : 'peace',
+    partyId: G.partyId || null,
+    partyLeaderId: G.partyLeaderId || null,
   };
 }
 
@@ -325,8 +406,10 @@ export function broadcastAppearanceUpdate(G = activeG) {
 export function broadcastSkillVfx(G = activeG, vfx = {}) {
   const P = G?.P;
   if (!P) return false;
+  const selfId = getSelfId(G);
   return broadcastGameEvent('skill_vfx_broadcast', {
-    casterId: getSelfId(G),
+    fromId: selfId,
+    casterId: selfId,
     skillId: String(vfx.skillId || 'basic').slice(0, 48),
     kind: String(vfx.kind || 'slash').slice(0, 32),
     weaponType: vfx.weaponType ? String(vfx.weaponType).slice(0, 20) : null,
@@ -373,6 +456,8 @@ function applyAppearanceToRemote(target, snap) {
   }
   if (snap.sectName !== undefined) target.sectName = sanitizePlayerDisplay(snap.sectName || '', 32);
   if (snap.pkMode) target.pkMode = snap.pkMode === 'pk' ? 'pk' : 'peace';
+  if (snap.partyId !== undefined) target.partyId = snap.partyId ? String(snap.partyId).slice(0, 64) : null;
+  if (snap.partyLeaderId !== undefined) target.partyLeaderId = snap.partyLeaderId ? String(snap.partyLeaderId).slice(0, 64) : null;
 }
 
 function spawnRemoteSkillVfx(G, payload) {
@@ -432,6 +517,8 @@ function buildSelfSnapshot(G) {
     mounted: !!P.mounted,
     pkMode: G.pkMode || 'peace', // 'peace' | 'pk'
     duelTargetId: G.activeDuel?.targetId || null,
+    partyId: G.partyId || null,
+    partyLeaderId: G.partyLeaderId || null,
     regionId: r ? r.id : 0,
     inDungeon: G.dungeon ? G.dungeon.id : null,
     inCelestial: !!G.inCelestialRealm,
@@ -511,6 +598,11 @@ setSupportRealtimeHooks({
   isDuelEnemy: (G, id) => Boolean(G?.activeDuel && String(G.activeDuel.targetId).toLowerCase() === String(id).toLowerCase() && isDuelCombatLive(G)),
 });
 setTradeBroadcaster(broadcastGameEvent);
+setPartyChatTransport({
+  subscribe: subscribePartyChatChannel,
+  unsubscribe: unsubscribePartyChatChannel,
+  broadcast: broadcastPartyChatMessage,
+});
 
 function handleIncomingPostgresChat(G, payload) {
   const rec = payload?.data?.record || payload?.record || null;
@@ -547,12 +639,17 @@ function handleIncomingBroadcast(G, evt, payload) {
   // 2. Per-sender rate limit
   if (evt === 'pos') {
     if (!checkRateLimit(`rt_pos:${senderId}`, 18, 1000)) return;
-  } else if (evt === 'pk_hit' || evt === 'skill_vfx_broadcast' || evt === 'ally_buff_sync') {
-    if (!checkRateLimit(`rt_vfx:${senderId}`, 16, 1000)) return;
+  } else if (evt === 'pk_hit' || evt === 'pvp_damage_event' || evt === 'pvp_damage_confirmed' || evt === 'hp_sync' || evt === 'skill_vfx_broadcast' || evt === 'ally_buff_sync') {
+    if (!checkRateLimit(`rt_vfx:${senderId}`, 28, 1000)) return;
   } else if (evt === 'player_appearance_update' || evt === 'companions_sync') {
     if (!checkRateLimit(`rt_app:${senderId}`, 10, 1000)) return;
+  } else if (evt.startsWith('trade_') || evt.startsWith('party_') || evt.startsWith('pk_duel') || evt === 'duel_finish' || evt === 'duel_invite') {
+    if (!checkRateLimit(`rt_social:${senderId}`, 36, 2000)) {
+      recordViolation(senderId, 'broadcast_spam', evt);
+      return;
+    }
   } else {
-    if (!checkRateLimit(`rt_evt:${senderId}`, 14, 2000)) {
+    if (!checkRateLimit(`rt_evt:${senderId}`, 20, 2000)) {
       recordViolation(senderId, 'broadcast_spam', evt);
       return;
     }
@@ -637,7 +734,11 @@ function handleIncomingBroadcast(G, evt, payload) {
         existing.dir8 = Number.isInteger(payload.dir8) ? ((payload.dir8 % 8) + 8) % 8 : (existing.dir8 || 0);
         existing.animState = typeof payload.animState === 'string' ? payload.animState : (payload.mounted ? 'mounted' : 'idle');
         existing.isMounted = Boolean(payload.isMounted ?? payload.mounted);
-        existing.hp = safeHp;
+        // Protect authoritative HP synced by `pvp_damage_confirmed` / `hp_sync` from stale `pos` overwrite!
+        const hpRecentlyConfirmed = existing._lastHpSyncAt && (Date.now() - existing._lastHpSyncAt) < 1200;
+        if (!hpRecentlyConfirmed || safeHp <= existing.hp) {
+          existing.hp = safeHp;
+        }
         existing.mhp = safeMhp;
         existing.lv = safeLv;
         existing.realm = sanitizePlayerDisplay(payload.realm || 'Phàm Nhân', 32);
@@ -666,7 +767,11 @@ function handleIncomingBroadcast(G, evt, payload) {
         existing.inHomestead = !!payload.inHomestead;
         existing.inSect = !!payload.inSect;
         existing.sectId = payload.sectId ? String(payload.sectId) : null;
-        existing.shieldHp = Math.max(0, Math.round(Number(payload.shieldHp) || 0));
+        existing.shieldHp = hpRecentlyConfirmed
+          ? Math.min(existing.shieldHp || 0, Math.max(0, Math.round(Number(payload.shieldHp) || 0)))
+          : Math.max(0, Math.round(Number(payload.shieldHp) || 0));
+        existing.partyId = payload.partyId ? String(payload.partyId).slice(0, 64) : null;
+        existing.partyLeaderId = payload.partyLeaderId ? String(payload.partyLeaderId).slice(0, 64) : null;
         existing.daoHanh = Math.max(0, Number(payload.daoHanh) || 0);
         existing.atk = Math.max(5, Math.min(50000, Number(payload.atk) || 20));
         existing.safe = !!payload.safe;
@@ -767,6 +872,7 @@ function handleIncomingBroadcast(G, evt, payload) {
       if (String(payload.toId || '').toLowerCase() !== String(selfId).toLowerCase()) return;
       if (payload.accepted) {
         startActiveDuel(G, {
+          duelId: payload.duelId || null,
           targetId: senderId,
           targetName: payload.fromName,
           centerX: payload.centerX,
@@ -780,49 +886,68 @@ function handleIncomingBroadcast(G, evt, payload) {
       break;
     }
 
+    case 'pvp_damage_event':
     case 'pk_hit': {
-      if (String(payload.toId || '').toLowerCase() !== String(selfId).toLowerCase()) return;
-      const inDuelWithAttacker = Boolean(G.activeDuel && String(G.activeDuel.targetId).toLowerCase() === String(senderId).toLowerCase());
-      if (!inDuelWithAttacker && isPartyMember(G, senderId)) return; // Hard friendly-fire guard!
-      const inSectSiege = isInsideHostileSiegeTerritory(G, G.P.x, G.P.y);
-      if (!inDuelWithAttacker && !inSectSiege && (G.isSafe?.() || inCity(G.P.x, G.P.y))) return;
+      handleIncomingPvpHit(G, senderId, payload);
+      break;
+    }
 
-      const attackerRp = G.remotePlayers.get(senderId);
-      const hitCheck = validateIncomingPkHit({
-        payload,
-        attackerRp,
-        defenderP: G.P,
-        inDuelWithAttacker: inDuelWithAttacker || inSectSiege,
-      });
-      if (!hitCheck.ok) return;
-
-      const dmg = Math.max(1, Math.round(Number(hitCheck.dmg) || 1));
-      if (inDuelWithAttacker) {
-        G.P.hp = Math.max(1, Math.round((Number(G.P.hp) || 1) - dmg));
-      } else {
-        G.P.hp = Math.max(0, Math.round((Number(G.P.hp) || 0) - dmg));
-      }
-      if (G.FX) {
-        G.FX.push({ k: 't', x: G.P.x, y: G.P.y - 28, txt: `-${dmg}`, c: '#ff5252', life: 0.9, m: 0.9 });
-      }
-      if ((inDuelWithAttacker && G.P.hp <= 1) || (!inDuelWithAttacker && G.P.hp <= 0)) {
-        const winnerName = sanitizePlayerDisplay(attackerRp?.name || payload.fromName || 'Đối thủ');
-        const isDuel = !!inDuelWithAttacker;
-        broadcastGameEvent('pk_defeat', {
-          fromId: selfId,
-          fromName: G.P.name,
-          toId: senderId,
-          isDuel,
-        });
-        if (isDuel) {
-          finishActiveDuel(G, { won: false, reason: 'ko', opponentName: winnerName });
-        } else {
-          grantTeleportGrace(selfId, 3000);
-          G.say(`💀 Bạn bị ${winnerName} đánh bại! Hồi sinh tại Thiên Thành.`, 5);
-          G.P.hp = G.P.mhp;
-          G.P.x = 460;
-          G.P.y = 460;
+    case 'pvp_damage_confirmed':
+    case 'hp_sync': {
+      const targetId = String(payload.targetUserId || payload.targetId || senderId || '');
+      const rp = G.remotePlayers.get(targetId);
+      const newHp = Math.max(0, Math.round(Number(payload.newHp ?? payload.hp ?? 0)));
+      const maxHp = Math.max(1, Math.round(Number(payload.maxHp ?? payload.mhp ?? rp?.mhp ?? 100)));
+      const newShield = Math.max(0, Math.round(Number(payload.newShieldHp ?? payload.shieldHp ?? 0)));
+      const hpSeq = Number(payload.hpSeq || payload.seq || 0);
+      if (rp) {
+        if (!rp._lastHpSyncSeq || hpSeq >= rp._lastHpSyncSeq || (Date.now() - (rp._lastHpSyncAt || 0)) > 1500) {
+          rp.hp = Math.min(maxHp, newHp);
+          rp.mhp = maxHp;
+          rp.shieldHp = newShield;
+          rp._lastHpSyncAt = Date.now();
+          rp._lastHpSyncSeq = hpSeq;
         }
+        rp.lastSeen = Date.now();
+        if (evt === 'pvp_damage_confirmed' && !isTabHidden() && Array.isArray(G.FX)) {
+          const finalDmg = Math.max(0, Math.round(Number(payload.finalDamage) || 0));
+          if (payload.dodged === 'untargetable') {
+            G.FX.push({ k: 't', x: rp.x, y: rp.y - 34, txt: '✨ Miễn Chọn', c: '#bae6fd', life: 0.85, m: 0.85 });
+          } else if (finalDmg > 0) {
+            const dType = payload.damageType || 'physical';
+            const col = dType === 'true' ? '#ffffff' : (dType === 'magic' ? '#a78bfa' : '#ff7043');
+            const critPrefix = payload.isCrit ? '💥 ' : '';
+            G.FX.push({ k: 't', x: rp.x, y: rp.y - 32, txt: `${critPrefix}-${finalDmg}`, c: col, life: 0.9, m: 0.9 });
+          }
+        }
+      }
+      // If duel ended on target & we are the attacker -> finish duel cleanly as Winner!
+      if (payload.duelEnded && String(payload.attackerUserId || '').toLowerCase() === String(selfId).toLowerCase()) {
+        const isActiveDuel = Boolean(G.activeDuel && String(G.activeDuel.targetId).toLowerCase() === targetId.toLowerCase());
+        if (isActiveDuel) {
+          finishActiveDuel(G, {
+            won: true,
+            reason: 'ko',
+            opponentName: sanitizePlayerDisplay(payload.targetName || rp?.name || 'Đối thủ'),
+          });
+        }
+      }
+      break;
+    }
+
+    case 'duel_finish': {
+      const winnerId = String(payload.winnerId || '');
+      const loserId = String(payload.loserId || '');
+      const isMeWinner = winnerId && winnerId.toLowerCase() === String(selfId).toLowerCase();
+      const isMeLoser = loserId && loserId.toLowerCase() === String(selfId).toLowerCase();
+      if (!isMeWinner && !isMeLoser) break;
+      const expectedTarget = isMeWinner ? loserId : winnerId;
+      if (G.activeDuel && String(G.activeDuel.targetId).toLowerCase() === expectedTarget.toLowerCase()) {
+        finishActiveDuel(G, {
+          won: isMeWinner,
+          reason: payload.reason || 'ko',
+          opponentName: sanitizePlayerDisplay(isMeWinner ? payload.loserName : payload.winnerName),
+        });
       }
       break;
     }
@@ -872,14 +997,20 @@ function handleIncomingBroadcast(G, evt, payload) {
     case 'party_invite': {
       if (String(payload.toId || '').toLowerCase() !== String(selfId).toLowerCase()) return;
       if (payload.ts && Date.now() - Number(payload.ts) > 15000) return;
-      openIncomingPartyPrompt(G, { ...payload, fromId: senderId });
+      handleIncomingPartyInvite(G, { ...payload, fromId: senderId }, openIncomingPartyPrompt);
+      break;
+    }
+
+    case 'party_invite_rejected_already_in_party': {
+      if (String(payload.toId || '').toLowerCase() !== String(selfId).toLowerCase()) return;
+      handleIncomingPartyInviteRejectedAlreadyInParty(G, { ...payload, fromId: senderId });
       break;
     }
 
     case 'party_reply': {
       if (String(payload.toId || '').toLowerCase() !== String(selfId).toLowerCase()) return;
       if (payload.accepted) {
-        addMemberToPartyOnAccept(G, senderId, payload.fromName);
+        addMemberToPartyOnAccept(G, senderId, payload.fromName, payload.partyId || null);
         G.say(`👥 ${sanitizePlayerDisplay(payload.fromName)} đã gia nhập Tổ Đội!`, 4);
       } else {
         G.say(`${sanitizePlayerDisplay(payload.fromName)} đã từ chối lời mời tổ đội.`, 3);
@@ -889,6 +1020,11 @@ function handleIncomingBroadcast(G, evt, payload) {
 
     case 'party_sync': {
       applyIncomingPartySync(G, { ...payload, fromId: senderId });
+      break;
+    }
+
+    case 'party_disbanded': {
+      handleIncomingPartyDisbanded(G, { ...payload, fromId: senderId });
       break;
     }
 
@@ -934,42 +1070,337 @@ function handleIncomingBroadcast(G, evt, payload) {
   }
 }
 
-export function tryDamageRemotePlayers(G, originX, originY, radius, rawDmg, isSkill = false) {
-  if (!G || !G.P || !G.remotePlayers || G.remotePlayers.size === 0) return 0;
+export function canDealPvpDamageTo(G, rp, nowMs = Date.now()) {
+  if (!G || !G.P || !rp) return { allowed: false, isDuel: false, duelId: null };
+  const isDuelTarget = Boolean(G.activeDuel && String(G.activeDuel.targetId).toLowerCase() === String(rp.id).toLowerCase());
+  if (isDuelTarget) {
+    if (!isDuelCombatLive(G, nowMs)) return { allowed: false, isDuel: true, reason: 'countdown', duelId: G.activeDuel.duelId || null };
+    return { allowed: true, isDuel: true, duelId: G.activeDuel.duelId || null };
+  }
+  if (isPartyMember(G, rp.id)) return { allowed: false, isDuel: false, reason: 'party_member', duelId: null };
+  const inSectSiege = isInsideHostileSiegeTerritory(G, rp.x, rp.y);
+  const mySafe = Boolean(G.isSafe?.() || inCity(G.P.x, G.P.y));
+  if (!inSectSiege && (mySafe || rp.safe)) return { allowed: false, isDuel: false, reason: 'safe_zone', duelId: null };
+  const selfDefUntil = Number(G._selfDefenseAttackers?.get(String(rp.id).toLowerCase()) || 0);
+  const isSelfDefense = nowMs < selfDefUntil || rp.pkMode === 'pk';
+  const isRedPkAllowed = G.pkMode === 'pk' || inSectSiege || isSelfDefense;
+  if (!isRedPkAllowed) return { allowed: false, isDuel: false, reason: 'peace_mode', duelId: null };
+  return { allowed: true, isDuel: false, duelId: null, isSelfDefense };
+}
+
+/**
+ * Authoritative PvP Hit Dispatcher (`dispatchPvpDamage`) — ZERO fake local damage numbers!
+ * Emits `pvp_damage_event` ONLY when PvP rules pass; Machine A renders damage numbers & HP drop
+ * when Machine B confirms real HP deduction via `pvp_damage_confirmed`!
+ */
+export function dispatchPvpDamage(G, {
+  hitId = null,
+  attackerUserId = null,
+  targetUserId,
+  rawDamage,
+  damageType = 'physical',
+  armorPen = 0,
+  magicPen = 0,
+  skillId = 'basic',
+  ccEffect = null,
+  duelId = null,
+  isCrit = false,
+  isSkill = false,
+  isReflect = false,
+} = {}) {
+  if (!G || !G.P || !targetUserId) return false;
+  const rp = G.remotePlayers?.get(targetUserId)
+    || [...(G.remotePlayers?.values() || [])].find((r) => String(r.id).toLowerCase() === String(targetUserId).toLowerCase());
+  if (!rp || !isSameLayer(G, rp)) return false;
+
+  const selfId = attackerUserId || getSelfId(G);
+  const blockedSect = checkAnySectBarrierBlock(G.P, rp, getAllOpenWorldSects(), selfId);
+  if (blockedSect) {
+    emitBarrierBlockedFx(G, rp.x, rp.y, blockedSect.id);
+    return false;
+  }
+
+  const rule = canDealPvpDamageTo(G, rp);
+  if (!rule.allowed) return false;
+
+  const dmgVal = Math.max(1, Math.round(Number(rawDamage) || 0));
+  if (!Number.isFinite(dmgVal) || dmgVal <= 0) return false;
+
+  _pvpHitCounter += 1;
+  const resolvedHitId = hitId || `pvp_${selfId.slice(0, 8)}_${Date.now().toString(36)}_${_pvpHitCounter}`;
+  return broadcastGameEvent('pvp_damage_event', {
+    hitId: resolvedHitId,
+    fromId: selfId,
+    attackerUserId: selfId,
+    fromName: G.P.name,
+    toId: rp.id,
+    targetUserId: rp.id,
+    rawDamage: dmgVal,
+    dmg: dmgVal, // Backward compatibility with legacy anti-cheat/tests
+    damageType: ['physical', 'magic', 'true'].includes(damageType) ? damageType : 'physical',
+    armorPen: Math.max(0, Math.min(0.85, Number(armorPen) || 0)),
+    magicPen: Math.max(0, Math.min(0.85, Number(magicPen) || 0)),
+    skillId: String(skillId || 'basic').slice(0, 48),
+    ccEffect: ccEffect || null,
+    duelId: duelId || rule.duelId || null,
+    isCrit: !!isCrit,
+    isSkill: !!isSkill,
+    isReflect: !!isReflect,
+  });
+}
+
+/**
+ * Authoritative Defender-side PvP Damage Handler (`handleIncomingPvpHit`):
+ * Deduplicates `hitId`, validates Duel / Red PK / Self-Defense, applies untargetable /
+ * Defense + Penetration / Support mitigation & damage share / Shield / Immortal / CC / Reflect,
+ * mutates `G.P.hp` directly, and immediately broadcasts `pvp_damage_confirmed`!
+ */
+export function handleIncomingPvpHit(G, senderId, payload) {
+  if (!G || !G.P || !payload) return { ok: false, reason: 'invalid' };
   const selfId = getSelfId(G);
+  const toId = String(payload.targetUserId || payload.toId || '');
+  if (toId.toLowerCase() !== String(selfId).toLowerCase()) return { ok: false, reason: 'wrong_target' };
+
+  // 1. Deduplicate `hitId` so every hit deducts HP strictly ONCE
+  const hitId = String(payload.hitId || `legacy_${senderId}_${payload.seq || Date.now()}`);
+  if (_seenPvpHitIds.has(hitId)) return { ok: false, reason: 'duplicate_hit' };
+  _seenPvpHitIds.add(hitId);
+  if (_seenPvpHitIds.size > 400) {
+    const first = _seenPvpHitIds.values().next().value;
+    if (first) _seenPvpHitIds.delete(first);
+  }
+
+  // 2. Validate Duel OR Red PK / Self-Defense legality
+  // Note: 3-2-1 countdown is enforced strictly on Attacker (`canDealPvpDamageTo`); Defender accepts valid
+  // duel hits immediately to avoid clock-skew drops between two devices right as countdown finishes!
+  const inDuelWithAttacker = Boolean(
+    G.activeDuel
+    && String(G.activeDuel.targetId).toLowerCase() === String(senderId).toLowerCase()
+    && (!payload.duelId || !G.activeDuel.duelId || String(payload.duelId) === String(G.activeDuel.duelId)),
+  );
+  if (!inDuelWithAttacker && isPartyMember(G, senderId)) return { ok: false, reason: 'party_member' };
+
+  const inSectSiege = isInsideHostileSiegeTerritory(G, G.P.x, G.P.y);
+  if (!inDuelWithAttacker && !inSectSiege && (G.isSafe?.() || inCity(G.P.x, G.P.y))) {
+    return { ok: false, reason: 'safe_zone' };
+  }
+
+  const attackerRp = G.remotePlayers?.get(senderId);
+  const allowSelfDefense = G.pkMode === 'pk' || Boolean(payload.isReflect);
+  const hitCheck = validateIncomingPkHit({
+    payload,
+    attackerRp,
+    defenderP: G.P,
+    inDuelWithAttacker: inDuelWithAttacker || inSectSiege,
+    allowSelfDefense,
+  });
+  if (!hitCheck.ok) return { ok: false, reason: hitCheck.reason };
+
+  // Record attacker for 20s self-defense window if Red PK
+  if (!inDuelWithAttacker) {
+    if (!G._selfDefenseAttackers) G._selfDefenseAttackers = new Map();
+    G._selfDefenseAttackers.set(String(senderId).toLowerCase(), Date.now() + 20_000);
+  }
+
+  const P = G.P;
+  const dType = ['physical', 'magic', 'true'].includes(payload.damageType) ? payload.damageType : 'physical';
+  const emitConfirmed = (details) => {
+    _localHpSyncSeq += 1;
+    broadcastGameEvent('pvp_damage_confirmed', {
+      fromId: selfId,
+      hitId,
+      attackerUserId: senderId,
+      targetUserId: selfId,
+      targetName: P.name || 'Tu Sĩ',
+      newHp: Math.max(0, Math.round(P.hp || 0)),
+      maxHp: Math.max(1, Math.round(P.mhp || 100)),
+      newShieldHp: Math.max(0, Math.round(P.shieldHp || 0)),
+      damageType: dType,
+      isCrit: !!payload.isCrit,
+      skillId: payload.skillId || 'basic',
+      duelId: G.activeDuel?.duelId || payload.duelId || null,
+      hpSeq: _localHpSyncSeq,
+      ...details,
+    });
+  };
+
+  // 3. Check Untargetable immunity
+  if ((P.untargetableTimer || 0) > 0) {
+    if (Array.isArray(G.FX)) {
+      G.FX.push({ k: 't', x: P.x, y: P.y - 34, txt: '✨ Miễn Chọn Mục Tiêu', c: '#bae6fd', life: 0.9, m: 0.9 });
+    }
+    emitConfirmed({ finalDamage: 0, hpDamage: 0, shieldAbsorbed: 0, dodged: 'untargetable', duelEnded: false });
+    return { ok: true, finalDamage: 0, dodged: 'untargetable' };
+  }
+
+  // 4. Compute real damage with Physical/Magic Defense, Penetration, Support Reduction & Damage Share
+  // Modern `pvp_damage_event` passes `rawDamage` + `damageType`; legacy `pk_hit` passed post-mitigation `dmg`.
+  let dmg = Math.max(1, Number(hitCheck.dmg) || 1);
+  const isModernRawEvent = payload.rawDamage != null || payload.damageType != null;
+  if (isModernRawEvent) {
+    if (dType === 'magic') {
+      const pen = Math.max(0, Math.min(0.85, Number(payload.magicPen) || 0));
+      const effDef = Math.max(0, playerMagicDef(P) * (1 - pen));
+      dmg *= 100 / (100 + effDef);
+    } else if (dType === 'physical') {
+      const pen = Math.max(0, Math.min(0.85, Number(payload.armorPen) || 0));
+      const effDef = Math.max(0, playerPhysicalDef(P) * (1 - pen));
+      dmg *= 100 / (100 + effDef);
+    }
+  }
+  const buffMods = getActiveBuffModifiers(P);
+  if (buffMods.dmgReductionPct > 0) {
+    dmg *= Math.max(0.2, 1 - Math.min(0.75, buffMods.dmgReductionPct));
+  }
+  if (buffMods.dmgSharePct > 0) {
+    dmg *= Math.max(0.4, 1 - Math.min(0.5, buffMods.dmgSharePct));
+  }
+  const finalDamage = Math.max(1, Math.round(dmg));
+
+  // 5. Absorb with Shield FIRST, then deduct real `P.hp`
+  let remaining = finalDamage;
+  let shieldAbsorbed = 0;
+  if ((P.shieldHp || 0) > 0) {
+    shieldAbsorbed = Math.min(P.shieldHp, remaining);
+    P.shieldHp = Math.max(0, Math.round(P.shieldHp - shieldAbsorbed));
+    remaining -= shieldAbsorbed;
+  }
+
+  const isImmortal = Boolean((P.undyingTimer || 0) > 0 || buffMods.immortal);
+  const minHp = (inDuelWithAttacker || isImmortal) ? 1 : 0;
+  const prevHp = Math.max(0, Math.round(Number(P.hp) || 0));
+  const nextHp = Math.max(minHp, Math.round(prevHp - remaining));
+  const hpDamage = Math.max(0, prevHp - nextHp);
+  P.hp = nextHp;
+
+  // 6. Apply incoming CC effects (`stun`, `root`, `slow`, `silence`, `knockback`, `pull`, `dot`)
+  const cc = payload.ccEffect;
+  if (cc && typeof cc === 'object') {
+    if (cc.stun > 0) P.stunned = Math.max(P.stunned || 0, Math.min(2.5, Number(cc.stun)));
+    if (cc.root > 0) P.rooted = Math.max(P.rooted || 0, Math.min(3.0, Number(cc.root)));
+    if (cc.slow > 0) P.slow = Math.max(P.slow || 0, Math.min(4.0, Number(cc.slow)));
+    if (cc.silence > 0) P.silenced = Math.max(P.silenced || 0, Math.min(3.0, Number(cc.silence)));
+    if ((cc.knockback > 0 || cc.pull > 0) && attackerRp) {
+      const ang = Math.atan2(P.y - attackerRp.y, P.x - attackerRp.x);
+      const shift = cc.pull > 0 ? -Math.min(180, Number(cc.pull)) : Math.min(180, Number(cc.knockback));
+      P.x = Math.max(40, P.x + Math.cos(ang) * shift);
+      P.y = Math.max(40, P.y + Math.sin(ang) * shift);
+    }
+    if (cc.dotDmg > 0 && cc.dotDur > 0) {
+      if (!P.pillBuffs) P.pillBuffs = {};
+      P.pillBuffs.poison = Math.max(P.pillBuffs.poison || 0, Math.min(6, Number(cc.dotDur)));
+    }
+  }
+
+  // 7. Damage Reflect back to attacker if active (non-recursive)
+  if (!payload.isReflect && (P.reflectPct || 0) > 0 && (P.reflectTimer || 0) > 0) {
+    const reflDmg = Math.max(1, Math.round(finalDamage * Math.min(0.6, Number(P.reflectPct))));
+    dispatchPvpDamage(G, {
+      targetUserId: senderId,
+      rawDamage: reflDmg,
+      damageType: 'true',
+      skillId: 'reflect',
+      isReflect: true,
+    });
+  }
+
+  // 8. Visual feedback on Defender
+  if (Array.isArray(G.FX)) {
+    const col = dType === 'true' ? '#ffffff' : (dType === 'magic' ? '#a78bfa' : '#ff5252');
+    G.FX.push({ k: 't', x: P.x, y: P.y - 28, txt: `${payload.isCrit ? '💥 ' : ''}-${finalDamage}`, c: col, life: 0.9, m: 0.9 });
+  }
+
+  const duelEnded = Boolean(inDuelWithAttacker && P.hp <= 1);
+  const pkKilled = Boolean(!inDuelWithAttacker && !isImmortal && P.hp <= 0);
+
+  // 9. Broadcast authoritative confirmation IMMEDIATELY back to Machine A & bystanders!
+  emitConfirmed({ finalDamage, hpDamage, shieldAbsorbed, duelEnded });
+
+  // 10. Handle Duel Finish or Red PK Defeat
+  if (duelEnded) {
+    const winnerName = sanitizePlayerDisplay(attackerRp?.name || payload.fromName || 'Đối thủ');
+    broadcastGameEvent('duel_finish', {
+      fromId: selfId,
+      duelId: G.activeDuel?.duelId || null,
+      winnerId: senderId,
+      winnerName,
+      loserId: selfId,
+      loserName: P.name || 'Tu Sĩ',
+      reason: 'ko',
+    });
+    finishActiveDuel(G, { won: false, reason: 'ko', opponentName: winnerName });
+  } else if (pkKilled) {
+    const winnerName = sanitizePlayerDisplay(attackerRp?.name || payload.fromName || 'Đối thủ');
+    broadcastGameEvent('pk_defeat', {
+      fromId: selfId,
+      fromName: P.name,
+      toId: senderId,
+      isDuel: false,
+    });
+    grantTeleportGrace(selfId, 3000);
+    G.say?.(`💀 Bạn bị ${winnerName} đánh bại! Hồi sinh tại Thiên Thành.`, 5);
+    P.hp = P.mhp;
+    P.x = 460;
+    P.y = 460;
+  }
+
+  return { ok: true, finalDamage, hpDamage, shieldAbsorbed, newHp: P.hp, duelEnded };
+}
+
+export function tryDamageRemotePlayers(G, originX, originY, radius, rawDmg, isSkillOrOpts = false) {
+  if (!G || !G.P || !G.remotePlayers || G.remotePlayers.size === 0) return 0;
+  const opts = typeof isSkillOrOpts === 'object' && isSkillOrOpts !== null
+    ? isSkillOrOpts
+    : { isSkill: !!isSkillOrOpts };
+  const isSkill = Boolean(opts.isSkill);
+  const damageType = opts.damageType || (G.sp?.damageType === 'magic' ? 'magic' : 'physical');
   let hits = 0;
 
   for (const rp of G.remotePlayers.values()) {
     if (!isSameLayer(G, rp)) continue;
-    if (Math.hypot(rp.x - originX, rp.y - originY) > radius) continue;
-
-    // HARD LAW: Hộ Sơn Trận & Locked Tier-4 Master Gate block 100% ranged/AoE attacks across sealed gates!
-    const blockedSect = checkAnySectBarrierBlock(G.P, rp, getAllOpenWorldSects(), selfId);
-    if (blockedSect) {
-      emitBarrierBlockedFx(G, rp.x, rp.y, blockedSect.id);
-      continue;
-    }
-
-    const isDuelTarget = Boolean(G.activeDuel && String(G.activeDuel.targetId).toLowerCase() === String(rp.id).toLowerCase());
-    if (isDuelTarget && !isDuelCombatLive(G)) continue; // Wait for 3-2-1 countdown to finish!
-    if (!isDuelTarget && isPartyMember(G, rp.id)) continue; // HARD LAW: NEVER damage teammates even when PK Red is ON!
-
-    const inSectSiege = isInsideHostileSiegeTerritory(G, rp.x, rp.y);
-    const isRedPkAllowed = (G.pkMode === 'pk' || inSectSiege) && !G.isSafe?.() && !rp.safe;
-    if (!isDuelTarget && !isRedPkAllowed) continue;
-
-    const finalDmg = Math.max(5, Math.round((Number(rawDmg) || 10) * (isSkill ? 0.9 : 0.7)));
-    broadcastGameEvent('pk_hit', {
-      fromId: selfId,
-      fromName: G.P.name,
-      toId: rp.id,
-      dmg: finalDmg,
+    if (Math.hypot(rp.x - originX, rp.y - originY) > radius + 22) continue;
+    const scaledDmg = Math.max(1, Math.round((Number(rawDmg) || 10) * (opts.noScale ? 1 : (isSkill ? 0.9 : 0.75))));
+    const sent = dispatchPvpDamage(G, {
+      targetUserId: rp.id,
+      rawDamage: scaledDmg,
+      damageType,
+      armorPen: opts.armorPen || 0,
+      magicPen: opts.magicPen || 0,
+      skillId: opts.skillId || (isSkill ? 'skill' : 'basic'),
+      ccEffect: opts.ccEffect || null,
+      isCrit: !!opts.isCrit,
       isSkill,
     });
-    if (G.FX) {
-      G.FX.push({ k: 't', x: rp.x, y: rp.y - 30, txt: `-${finalDmg}`, c: '#ff9800', life: 0.8, m: 0.8 });
-    }
-    hits++;
+    if (sent) hits++;
+  }
+  return hits;
+}
+
+export function tryDamageRemotePlayersOnSegment(G, x1, y1, x2, y2, halfW, rawDmg, opts = {}) {
+  if (!G || !G.P || !G.remotePlayers || G.remotePlayers.size === 0) return 0;
+  const vx = x2 - x1;
+  const vy = y2 - y1;
+  const len2 = vx * vx + vy * vy || 1;
+  const damageType = opts.damageType || (G.sp?.damageType === 'magic' ? 'magic' : 'physical');
+  let hits = 0;
+
+  for (const rp of G.remotePlayers.values()) {
+    if (!isSameLayer(G, rp)) continue;
+    const t = Math.max(0, Math.min(1, ((rp.x - x1) * vx + (rp.y - y1) * vy) / len2));
+    const dist = Math.hypot(rp.x - (x1 + t * vx), rp.y - (y1 + t * vy));
+    if (dist > halfW + 22) continue;
+    const sent = dispatchPvpDamage(G, {
+      targetUserId: rp.id,
+      rawDamage: Math.max(1, Math.round((Number(rawDmg) || 10) * 0.9)),
+      damageType,
+      armorPen: opts.armorPen || 0,
+      magicPen: opts.magicPen || 0,
+      skillId: opts.skillId || 'line_skill',
+      ccEffect: opts.ccEffect || null,
+      isCrit: !!opts.isCrit,
+      isSkill: true,
+    });
+    if (sent) hits++;
   }
   return hits;
 }
@@ -1123,6 +1554,14 @@ function connectSocket(G) {
     if (lockUid) {
       joinSessionLockChannel(lockUid);
     }
+    // Re-join ephemeral Party Chat channel if currently in a party
+    if (partyChatTopic) {
+      partyChatJoined = false;
+      partyChatJoinRef = ++joinRef;
+      sendFrame(partyChatTopic, 'phx_join', {
+        config: { broadcast: { ack: false, self: false } },
+      }, nextRef(), partyChatJoinRef);
+    }
 
     startBackgroundHeartbeatWorker();
   };
@@ -1130,6 +1569,22 @@ function connectSocket(G) {
   ws.onmessage = (ev) => {
     try {
       const msg = JSON.parse(ev.data);
+      if (msg.event === 'phx_reply' && partyChatTopic && msg.topic === partyChatTopic && msg.payload?.status === 'ok') {
+        partyChatJoined = true;
+        while (_pendingPartyChatMsgs.length > 0) {
+          const item = _pendingPartyChatMsgs.shift();
+          if (item && item.topic === partyChatTopic) {
+            sendFrame(item.topic, 'broadcast', { type: 'broadcast', event: 'party_chat_msg', payload: item.msg });
+          }
+        }
+        return;
+      }
+      if (msg.event === 'broadcast' && partyChatTopic && msg.topic === partyChatTopic && msg.payload) {
+        if (msg.payload.event === 'party_chat_msg' && msg.payload.payload) {
+          ingestIncomingPartyChatMessage(activeG || G, msg.payload.payload);
+        }
+        return;
+      }
       if (msg.event === 'phx_reply' && sessionLockTopic && msg.topic === sessionLockTopic && msg.payload?.status === 'ok') {
         sessionLockJoined = true;
         realtimeState.sessionLockJoined = true;
@@ -1243,6 +1698,9 @@ export function stopRealtimeMultiplayer() {
   joined = false;
   sessionLockJoined = false;
   sessionLockTopic = null;
+  partyChatJoined = false;
+  partyChatTopic = null;
+  _pendingPartyChatMsgs.length = 0;
   _pendingSessionClaim = null;
   realtimeState.connected = false;
   realtimeState.joined = false;
@@ -1264,8 +1722,8 @@ export function updateRealtimeMultiplayer(G, dt) {
       removed = true;
       continue;
     }
-    rp.x += (rp.tx - rp.x) * lerp;
-    rp.y += (rp.ty - rp.y) * lerp;
+    if (Number.isFinite(rp.tx)) rp.x += (rp.tx - rp.x) * lerp;
+    if (Number.isFinite(rp.ty)) rp.y += (rp.ty - rp.y) * lerp;
     if ((rp._atkAnimTimer || 0) > 0) rp._atkAnimTimer = Math.max(0, rp._atkAnimTimer - dt);
     if (Array.isArray(rp.companions)) {
       for (let ci = 0; ci < rp.companions.length; ci++) {
@@ -1284,7 +1742,7 @@ export function updateRealtimeMultiplayer(G, dt) {
   const snap = buildSelfSnapshot(G);
   if (!snap) return;
   const vis = snap.visibilityPrefs || {};
-  const sig = `${snap.x}|${snap.y}|${snap.hp}|${snap.mounted ? 1 : 0}|${snap.outfitKey}|${snap.weaponSprite}|${snap.mountId}|${snap.lv}|${snap.companions?.length || 0}|${vis.showRealm ? 1 : 0}${vis.showSpiritRings ? 1 : 0}${vis.showAura ? 1 : 0}${vis.showLevel ? 1 : 0}|${snap.pkMode}|${snap.duelTargetId || ''}|${snap.inDungeon || ''}|${snap.inCelestial ? 1 : 0}|${snap.inHomestead ? 1 : 0}|${snap.inSect ? 1 : 0}`;
+  const sig = `${snap.x}|${snap.y}|${snap.hp}|${snap.mounted ? 1 : 0}|${snap.outfitKey}|${snap.weaponSprite}|${snap.mountId}|${snap.lv}|${snap.companions?.length || 0}|${vis.showRealm ? 1 : 0}${vis.showSpiritRings ? 1 : 0}${vis.showAura ? 1 : 0}${vis.showLevel ? 1 : 0}|${snap.pkMode}|${snap.duelTargetId || ''}|${snap.partyId || ''}|${snap.inDungeon || ''}|${snap.inCelestial ? 1 : 0}|${snap.inHomestead ? 1 : 0}|${snap.inSect ? 1 : 0}`;
   if (sig === lastSentSig && (now - lastBroadcastAt) < IDLE_HEARTBEAT_POS_MS) return;
 
   lastSentSig = sig;

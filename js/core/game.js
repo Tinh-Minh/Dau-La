@@ -35,7 +35,8 @@ import { resolveEntityCollisions, pointInRect } from './collision.js';
 import { hasSave, saveGameState, loadGameState, saveRawAccountPayload, clearSave } from './saveSystem.js';
 import { authService, purgeLegacyAuthStorage } from '../services/authService.js';
 import { initSupabaseCloud, getCloudStatus, setGlobalSessionReplacedHandler } from '../services/supabaseCloud.js';
-import { initRealtimeMultiplayer, updateRealtimeMultiplayer, stopRealtimeMultiplayer, getSelfPlayerId, setSessionLockHandlers, announceSessionClaimed, broadcastAppearanceUpdate } from '../services/realtimeMultiplayer.js';
+import { initRealtimeMultiplayer, updateRealtimeMultiplayer, stopRealtimeMultiplayer, getSelfPlayerId, setSessionLockHandlers, announceSessionClaimed, broadcastAppearanceUpdate, canDealPvpDamageTo, dispatchPvpDamage } from '../services/realtimeMultiplayer.js';
+import { clearAndHidePartyChat } from '../systems/partyChatSystem.js';
 import { normalizeVisibilityPrefs } from '../render/cultivationAuraSystem.js';
 import { grantTeleportGrace } from '../services/antiCheat.js';
 initSupabaseCloud();
@@ -292,6 +293,10 @@ G.openFamily = () => openFamilyModal(G);
 G.addMaterial = (kind, qty = 1) => addItemToBag(G.P, makeMaterial(kind, qty));
 G.forceReturnToLogin = async () => {
   stopRealtimeMultiplayer();
+  clearAndHidePartyChat(G);
+  G.partyId = null;
+  G.partyMembers = [];
+  G.partyLeaderId = null;
   resetSmartSaveState();
   resetPublicChatSession();
   resetDungeonBannerSession();
@@ -312,6 +317,10 @@ G.forceReturnToLogin = async () => {
 };
 G.logoutAccount = async () => {
   stopRealtimeMultiplayer();
+  clearAndHidePartyChat(G);
+  G.partyId = null;
+  G.partyMembers = [];
+  G.partyLeaderId = null;
   if (G.P && G.user && !G.user.isGuest && !G.networkFrozen) {
     await saveNowMilestone(G, 'logout').catch(() => {});
   }
@@ -2221,6 +2230,25 @@ function update(dt) {
               e.skillStacks[b.stackTag] = Math.min(8, (e.skillStacks[b.stackTag] || 0) + b.stackApply);
             }
             b.life = 0; hitSomething = true; break;
+          }
+        }
+        // Authoritative PvP / 1v1 Duel projectile contact check against valid remote players!
+        if (!hitSomething && !inHs && !inSc && G.remotePlayers && G.remotePlayers.size > 0) {
+          for (const rp of G.remotePlayers.values()) {
+            if (Math.hypot(rp.x - b.x, rp.y - b.y) <= 22 + b.r && canDealPvpDamageTo(G, rp).allowed) {
+              dispatchPvpDamage(G, {
+                targetUserId: rp.id,
+                rawDamage: Math.max(1, Math.round(b.d || 10)),
+                damageType: b.damageType || (G.sp?.damageType === 'magic' ? 'magic' : 'physical'),
+                skillId: b.skillId || 'projectile',
+                ccEffect: b.slow ? { slow: b.slow } : null,
+                isCrit: !!b.isCrit,
+                isSkill: !!b.isSkill,
+              });
+              b.life = 0;
+              hitSomething = true;
+              break;
+            }
           }
         }
       }

@@ -10,6 +10,7 @@
 import { getDetailedStats, playerMagicPower } from '../entities/player.js';
 import { assets } from '../core/assetLoader.js';
 import { audio } from '../core/audio.js';
+import { canDealPvpDamageTo, dispatchPvpDamage } from '../services/realtimeMultiplayer.js';
 
 export const SKELETON_DURATION_MS = 180000; // Exact 3 minutes
 export const SKELETON_MANA_PCT = 0.02;      // Exact 2% Max MP
@@ -228,15 +229,24 @@ export function updateSkeletonSummons(G, dt) {
       sk.y = homeY;
     }
 
-    // Acquire nearest hostile target within 420px of owner
+    // Acquire nearest hostile target within 420px of owner (PvE mobs OR valid PvP / 1v1 Duel remote players!)
     let target = null;
+    let targetIsRemotePvp = false;
     let bestD = 420;
     for (let j = 0; j < enemies.length; j++) {
       const e = enemies[j];
       if (!e || e.dead || e.t === 'guard' || (e.t === 'npc' && !e.hostile)) continue;
       if (Math.hypot(e.x - P.x, e.y - P.y) > 460) continue;
       const d = Math.hypot(e.x - sk.x, e.y - sk.y);
-      if (d < bestD) { bestD = d; target = e; }
+      if (d < bestD) { bestD = d; target = e; targetIsRemotePvp = false; }
+    }
+    if (!G.inHomestead && !G.inSect && G.remotePlayers) {
+      for (const rp of G.remotePlayers.values()) {
+        if (!canDealPvpDamageTo(G, rp).allowed) continue;
+        if (Math.hypot(rp.x - P.x, rp.y - P.y) > 480) continue;
+        const d = Math.hypot(rp.x - sk.x, rp.y - sk.y);
+        if (d < bestD) { bestD = d; target = rp; targetIsRemotePvp = true; }
+      }
     }
 
     if (target) {
@@ -254,7 +264,16 @@ export function updateSkeletonSummons(G, dt) {
       } else if (sk.atkCd <= 0) {
         const isCrit = (Math.random() * 100) < (sk.critRate || 6);
         const rawDmg = isCrit ? Math.round(sk.attackPower * ((sk.critDmg || 155) / 100)) : sk.attackPower;
-        if (typeof G.hurtEnemy === 'function') {
+        if (targetIsRemotePvp) {
+          dispatchPvpDamage(G, {
+            targetUserId: target.id,
+            rawDamage: rawDmg,
+            damageType: 'magic',
+            skillId: 'summon_skeleton',
+            isCrit,
+            isSkill: true,
+          });
+        } else if (typeof G.hurtEnemy === 'function') {
           G.hurtEnemy(target, rawDmg, true, isCrit, 'magic');
         } else if (target.hp != null) {
           target.hp = Math.max(0, target.hp - rawDmg);

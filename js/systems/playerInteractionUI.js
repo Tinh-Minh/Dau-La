@@ -15,8 +15,8 @@ import {
   sendPartyInvite,
   acceptPartyInvite,
   declinePartyInvite,
-  leaveParty,
   isPartyMember,
+  isTargetInAnotherParty,
   sendFriendRequest,
   respondFriendRequest,
   removeFriend,
@@ -66,8 +66,12 @@ export function openRemotePlayerMenu(G, rp) {
     : '<span style="color:#146630;font-weight:800">● Hòa Bình</span>';
 
   const sameParty = isPartyMember(G, rp.id);
-  const partyLabel = sameParty ? '👥 Rời Tổ Đội' : '👥 Mời Tổ Đội';
-  const partyCls = sameParty ? 'ui-btn-sec' : 'ui-btn-jade';
+  const otherParty = !sameParty && isTargetInAnotherParty(G, rp);
+  const partyLabel = sameParty
+    ? '✓ Đã cùng Tổ Đội'
+    : (otherParty ? '👥 Đã có Tổ Đội' : '👥 Mời Tổ Đội');
+  const partyCls = sameParty ? 'ui-btn-sec' : (otherParty ? 'ui-btn-sec' : 'ui-btn-jade');
+  const partyDisabledAttr = sameParty ? 'disabled style="max-width:none;width:100%;opacity:0.65;cursor:not-allowed"' : 'style="max-width:none;width:100%"';
 
   const friendRel = getFriendRelationStatus(G, rp.id);
   const friendLabel = friendRel === 'accepted'
@@ -105,7 +109,7 @@ export function openRemotePlayerMenu(G, rp) {
       <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:${isMob ? '5px' : '6px'}">
         <button type="button" class="ui-btn ui-btn-sm ui-btn-gold" data-rp-act="duel" style="max-width:none;width:100%">⚔️ Mời Tỉ Thí (1v1)</button>
         <button type="button" class="ui-btn ui-btn-sm ${pkBtnCls}" data-rp-act="pk" style="max-width:none;width:100%">${pkBtnLabel}</button>
-        <button type="button" class="ui-btn ui-btn-sm ${partyCls}" data-rp-act="party" style="max-width:none;width:100%">${partyLabel}</button>
+        <button type="button" class="ui-btn ui-btn-sm ${partyCls}" data-rp-act="party" ${partyDisabledAttr}>${partyLabel}</button>
         <button type="button" class="ui-btn ui-btn-sm ui-btn-sec" data-rp-act="trade" style="max-width:none;width:100%">⚖️ Giao Dịch</button>
         <button type="button" class="ui-btn ui-btn-sm ${friendCls}" data-rp-act="friend" style="max-width:none;width:100%">${friendLabel}</button>
         <button type="button" class="ui-btn ui-btn-sm ui-btn-sec" data-rp-act="emote" style="max-width:none;width:100%">👋 Vẫy Chào</button>
@@ -131,7 +135,7 @@ export function openRemotePlayerMenu(G, rp) {
     theme: 'parchment',
     pageClass: 'ui-page-compact',
     bodyHtml: html,
-    footerLeftHtml: isMob ? '' : 'Nhấn ESC hoặc X để đóng',
+    footerLeftHtml: '',
     footerRightHtml: isMob ? '' : '<button type="button" class="ui-btn ui-btn-sec ui-btn-sm" data-page-close="1">Đóng</button>',
     onClose: () => { _activeMenuTargetId = null; },
     onMount: (pageEl) => {
@@ -164,13 +168,12 @@ export function openRemotePlayerMenu(G, rp) {
             togglePkRedMode(G);
             openRemotePlayerMenu(G, rp);
           } else if (act === 'party') {
-            if (isPartyMember(G, rp.id)) {
-              leaveParty(G);
-              openRemotePlayerMenu(G, rp);
+            // NEVER kick/leave own party when clicking party button on another player!
+            const res = sendPartyInvite(G, rp);
+            if (!res.ok) {
+              if (res.error) showToast(`⚠ ${res.error}`, 'info', 2800);
             } else {
-              const res = sendPartyInvite(G, rp);
-              if (!res.ok) showToast(`⚠ ${res.error}`, 'error', 2800);
-              else closeAllPages(G);
+              closeAllPages(G);
             }
           } else if (act === 'trade') {
             const res = sendTradeInvite(G, rp);
@@ -202,6 +205,7 @@ export function openRemotePlayerMenu(G, rp) {
 }
 
 function openTimedInvitePrompt(G, { id, icon, title, message, subtext, acceptLabel, acceptCls = 'ui-btn-gold', expiresAt, onAccept, onDecline }) {
+  if (typeof document === 'undefined') return;
   const endMs = Number(expiresAt) || (Date.now() + DUEL_INVITE_TIMEOUT_MS);
   let timerId = null;
 
