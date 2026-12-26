@@ -1,18 +1,18 @@
 {
-  "version": "2.10.0",
-  "build": "202612260205",
+  "version": "2.11.0",
+  "build": "202612260805",
   "channel": "stable",
   "shellVersion": 2,
-  "shellCache": "dtdl-shell-v42",
+  "shellCache": "dtdl-shell-v43",
   "runtimeCache": "dtdl-runtime-v20",
   "minShellVersion": 2,
-  "notes": "Bản đại tu toàn diện 23 Môn Phái Độc Bản v2.10.0 (Chỉ Số Thực · Phá Khuôn 6 Chiêu · 13 Cơ Chế Chiến Đấu · 184 Icon Kỹ Năng Độc Bản): (1) Xóa bỏ hoàn toàn bộ chỉ số nhân bản 98/84/78/82 và Lv.1 giống nhau; phân hóa đầy đủ vai trò, baseStats, statGrowth, armorPen, critRate, critDmg, dmgReduction, lifeSteal & 4 thanh đánh giá độc bản cho 100% 23 môn phái (biên độ 47-63 điểm, 0 cặp trùng); (2) Phá bỏ khuôn đúc 6 ô kỹ năng, áp luật cứng chỉ 7/23 phái cơ động/sát thủ có chiêu Lướt/Tốc biến (trải đều các ô 1/2/3/4/6) và 16/23 phái KHÔNG CÓ Lướt; (3) Triển khai thật 13 cơ chế chiến đấu trong combat.js (Bộc phát đơn, Quét phá giáp, Xuyên thấu, Vùng DoT, Liên hoàn nảy bật, Khiên phản đòn & Khiêu khích, Trị liệu thanh tẩy + Buff tổ đội, Tích tầng & Kích nổ, Triệu hồi Khôi Lỗi/Linh Thú/Bảo Tháp/Quỷ Tướng, Đặt bẫy trận, Hút/Đẩy lùi, Lướt & Tốc biến ám sát); (4) Tạo mới & gắn đồng bộ 184 icon kỹ năng độc bản 128x128 (23 phái x 6 Chủ động + 2 Bị động, 0% trùng lặp) lên Tạo Nhân Vật, Võ Học, PC #pcHotbar và Mobile #R.",
+  "notes": "Bản đại tu hệ thống kỹ năng MOBA chuẩn Liên Quân cho toàn bộ 23 Môn Phái v2.11.0 (18 Cơ Chế & Hình Dạng VFX Riêng · Xóa Bỏ Vòng Tròn Trơn · Sạch Tên Nhân Vật): (1) Xây dựng 2 lõi chuyên biệt skillMechanicsEngine.js & skillVfxEngine.js hỗ trợ đủ 18 cơ chế MOBA thực chiến (Quét quạt, Tia xuyên thấu, Luồng laser/sóng, Bắn chùm quạt, Vừa chạy vừa bắn Hayate, Boomerang 2 chiều, Móc kéo xích, Tường chắn/phản đạn, Tốc biến sau lưng, Miễn chọn cắt 5 đường, Tàng hình chí mạng, Cường hóa đòn đánh + nội tại đòn 3, Nảy chuỗi ziczac, Dây nối đồng đội/hút hồn, Khiên bát giác + Khiêu khích + Phản đòn, Triệu hồi/Bẫy ẩn/2 Sao Laser, Mưa thiên thạch theo vệt & Trảm Quyết); (2) Thiết kế lại đủ 23 môn phái x 6 chiêu = 138 chiêu phủ đủ 6 hệ cơ bản + 17 hệ lai A+B, chỉ 3/138 chiêu dùng vùng trận địa (tối đa 1/phái, 20/23 phái có 0 vòng tròn mặt đất); (3) Sửa màu nguyên tố VFX từng phái, đồng bộ hình dạng chỉ báo ngắm (mũi tên thẳng/hình quạt/thanh tường/điểm lướt), đẩy chữ tung chiêu lên trên bảng tên nhân vật và xóa sạch chuỗi 'Tầm xxxpx'.",
   "changelog": [
-    "Phân Hóa 100% Chỉ Số, Tăng Trưởng & Vai Trò Cho Cả 23 Môn Phái (js/config/factions.js, js/entities/player.js, js/core/game.js): Khai báo baseStats, statGrowth, roleTag và statRatings độc bản cho 23/23 môn phái (0 cặp trùng, độ rộng mỗi thanh 47-63 điểm); nối trực tiếp vào createPlayer, recalcStats, playerAtk, playerSkillAtk, playerMoveSpeed, getDetailedStats và G.hurtPlayer",
-    "Phá Khuôn 6 Chiêu & Triển Khai 13 Cơ Chế Chiến Đấu Thật (js/systems/combat.js, js/core/game.js, js/render/vfx.js, js/render/renderer.js): Chỉ 7/23 phái có Lướt/Tốc biến trên nhiều ô khác nhau, 16/23 phái thay bằng Khiên phản đòn, Khiêu khích, Đặt bẫy, Triệu hồi tự chiến, Chuỗi nảy bật, Vùng DoT, Tích tầng kích nổ, Hút/Đẩy lùi, Thanh tẩy + Buff tổ đội; tách biệt rõ sát thương bộc phát (Thất Sát Kiếm Lv.10 gây 1.432 sát thương vs Kim Cương Tự 325 & Cửu Bảo Tháp 260, 0 NaN)",
-    "184 Icon Kỹ Năng Độc Bản 128x128 Đồng Bộ Toàn Bộ UI (assets/sprites/skills/, js/core/assetLoader.js, js/render/hud.js, css/hud-jx2.css, js/systems/skillLoadout.js): Slicing 168 icon Nano Banana + 16 icon sơn thủy độc bản cho Cổ Thư Viện & Hỗn Độn Đạo (184/184 PNG không trùng hash), hiển thị sắc nét trên Tạo Nhân Vật, Võ Học (Chủ Động & Bị Động), thanh chiêu PC #pcHotbar và Mobile #R"
+    "Động Cơ 18 Cơ Chế & Hình Dạng VFX MOBA Độc Lập (js/systems/skillMechanicsEngine.js, js/render/skillVfxEngine.js, js/systems/combat.js, js/render/vfx.js, js/render/renderer.js, js/services/realtimeMultiplayer.js): Xóa bỏ vòng tròn nét mảnh trơn đại trà; vẽ hình dạng & màu nguyên tố đúng bản sắc từng môn phái (lục độc Vạn Độc, lam băng Hàn Băng, tím điện Cửu Tiêu Lôi, vàng Phật quang Kim Cương...) và đồng bộ 100% sang Multiplayer qua skill_vfx_broadcast",
+    "Đại Tu 23/23 Môn Phái (6 Hệ Cơ Bản + 17 Hệ Lai A+B) Chuẩn Liên Quân (js/config/factions.js, js/entities/player.js): Hoàn thiện 138 kỹ năng chủ động có công thức sát thương, loại chiêu và phạm vi rõ ràng (0 phái > 1 chiêu vùng tròn, mỗi phái >= 4 cơ chế khác nhau, Vạn Độc Giáo dùng đủ 6 cơ chế aa_steroid/cone_slash/chain_bounce/summon_or_trap/multi_wave_or_execute/beam_channel)",
+    "Chỉ Báo Ngắm Khớp Hình Dạng & Sửa Triệt Để Chữ Đè Tên Nhân Vật (js/render/renderer.js, js/core/game.js, js/systems/skillLoadout.js, js/render/hud.js, css/style.css): Hiển thị đúng hình ngắm (mũi tên thẳng/hình quạt/thanh tường ngang/mũi tên lướt), nâng chữ tung chiêu lên P.y - 78 / P.y - 88 không bao giờ đè lên bảng tên nhân vật và xóa sạch toàn bộ chuỗi 'Tầm xxxpx' thừa"
   ],
-  "updatedAt": "2026-12-26T02:05:00+07:00",
+  "updatedAt": "2026-12-26T08:05:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",

@@ -1636,7 +1636,7 @@ export function syncSkillButtons(G) {
       if (lbl && lbl.textContent !== shortNm) lbl.textContent = shortNm;
       pcb.style.opacity = op;
       pcb.title = sk
-        ? (wLocked ? `🔒 ${wChk.reason}` : `${sk.n} — ${sk.rangeLabel || ''} (${sk.c || 0} MP · CD ${sk.cd || 4}s)`)
+        ? (wLocked ? `🔒 ${wChk.reason}` : `${sk.n} — ${sk.shapeLabel || sk.rangeLabel || ''} (${sk.c || 0} NL · Hồi ${sk.cd || 4}s)`)
         : 'Ô trống — Bấm K (Võ Học) để gắn chiêu';
     }
   }

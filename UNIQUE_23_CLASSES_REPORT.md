@@ -50,3 +50,4 @@
 - `tests/unique_23_classes_audit.test.mjs`: **PASS 100%**.
 - `tests/browser_unique_23_classes.test.mjs` (Chrome CDP thật trên 6 phái đối chứng + PC `#pcHotbar` + Mobile `#R` + tung chiêu trực tiếp): **PASS 100% (0 console error, 0 page error, 0 HTTP 404)**.
 - `tests/ui_clean_consistent_hero_mouse_pwd.test.mjs` (hồi quy 7 trụ cột v2.9.5): **PASS 7/7 (0 error, 0 404)**.
+

@@ -156,29 +156,29 @@ console.log(`Lv.10 3-Skill Burst Damage — Thất Sát Kiếm: ${swordBurst} vs
 assert.ok(swordBurst > tankBurst * 1.6, `Sword burst (${swordBurst}) must be > 1.6x Tank burst (${tankBurst})`);
 assert.ok(swordBurst > healBurst * 1.6, `Sword burst (${swordBurst}) must be > 1.6x Support burst (${healBurst})`);
 
-// Verify real Shield-Reflect on Kim Cương Tự (Slot 2 = Kim Chung Tráo Phản Chấn)
+// Verify real Shield-Reflect on Kim Cương Tự (Slot 2 = Kim Chung Tráo: 22% HP shield + 35% reflect)
 simTank.P.mp = 999;
 castSkill(simTank.G, 2);
-assert.ok(simTank.P.shieldHp > 150 && simTank.P.reflectPct >= 0.45, 'Kim Cương shield_reflect must grant real shieldHp & reflectPct');
+assert.ok(simTank.P.shieldHp > 150 && simTank.P.reflectPct >= 0.35, 'Kim Cương shield_taunt_reflect must grant real shieldHp & reflectPct');
 
-// Verify real Summon & Trap on Khôi Lỗi Môn
+// Verify real Summon & Trap on Khôi Lỗi Môn (Slot 0 = Thiết Giáp Khôi Lỗi, Slot 1 = Địa Lôi Cơ Quan)
 simSummon.P.mp = 999;
-castSkill(simSummon.G, 1); // Trap
-assert.equal(simSummon.G.traps.length, 1, 'Khôi Lỗi trap_place must deploy trap');
-castSkill(simSummon.G, 2); // Summon Puppet
-assert.equal(simSummon.G.summons.length, 1, 'Khôi Lỗi summon_unit must deploy autonomous puppet');
+castSkill(simSummon.G, 0); // Summon Tanker Puppet
+assert.equal(simSummon.G.summons.length, 1, 'Khôi Lỗi summon_or_trap must deploy autonomous puppet');
+castSkill(simSummon.G, 1); // Ground Trap
+assert.equal(simSummon.G.traps.length, 1, 'Khôi Lỗi summon_or_trap must deploy trap');
 const dealtBeforeTick = simSummon.getTotalDealt();
 for (let t = 0; t < 25; t++) updateCombatEffects(simSummon.G, 0.1);
 assert.ok(simSummon.getTotalDealt() > dealtBeforeTick, 'Trap & Autonomous Puppet must actively deal damage during updateCombatEffects');
 
-// Verify real Stack + Detonate on Hỏa Phượng Hoàng
-simFire.P.mp = 999;
-castSkill(simFire.G, 1); // Ground zone DoT + burn stack
-assert.equal(simFire.G.groundZones.length, 1, 'Hỏa Phượng Hoàng ground_zone_dot must spawn persistent zone');
-assert.ok((simFire.dummy.skillStacks?.burn || 0) >= 1, 'Burn stack must be applied to dummy');
-simFire.P.mp = 999;
-castSkill(simFire.G, 5); // Ultimate detonates burn stacks!
-assert.equal(simFire.dummy.skillStacks.burn, 0, 'Detonate must consume burn stacks');
+// Verify real Poison Stack + True-Damage Detonate on Vạn Độc Giáo (Slot 1 = Độc Vụ Phun Quạt, Slot 4 = Dị Độc Bạo Phá)
+const simPoison = makeMockGame('vandoc');
+simPoison.P.mp = 999;
+castSkill(simPoison.G, 1); // Cone slash applying 2 poison stacks
+assert.ok((simPoison.dummy.skillStacks?.poison || 0) >= 2, 'Poison stacks must be applied to dummy');
+simPoison.P.mp = 999;
+castSkill(simPoison.G, 4); // True-damage stack detonation!
+assert.equal(simPoison.dummy.skillStacks.poison, 0, 'Detonate must consume poison stacks');
 
 // 4. Verify all 184 icons registered in assetLoader.js
 const loaderSrc = fs.readFileSync(path.join(ROOT, 'js', 'core', 'assetLoader.js'), 'utf8');
