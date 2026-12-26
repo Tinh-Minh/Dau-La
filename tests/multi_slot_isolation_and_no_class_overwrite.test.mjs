@@ -260,9 +260,14 @@ async function runChromeE2E() {
       const vandocIdx = SOULS.findIndex((s) => s.id === 'vandoc');
       if (vandocIdx < 0) throw new Error('vandoc soul not found');
 
-      // Open creator directly for slot 0 by triggering openCharacterSlots -> empty -> creator
+      // Open Character Slots -> click Create Slot 0 -> select Vạn Độc Giáo (soulIdx = 9) -> Start!
       await G.openCharacterSlots();
       await new Promise((r) => setTimeout(r, 250));
+      const create0 = document.querySelector('button[data-create-slot="0"]');
+      if (create0) {
+        create0.click();
+        await new Promise((r) => setTimeout(r, 200));
+      }
       const card = document.querySelector('.class-card[data-soul="' + vandocIdx + '"]');
       if (!card) throw new Error('vandoc class card not found in creator');
       card.click();
@@ -459,44 +464,11 @@ async function runChromeE2E() {
     // ------------------------------------------------------------------------
     // STEP 4: Direct Server Attack Test — Attempt to Overwrite Slot 1's classId -> MUST BE BLOCKED BY MIGRATION 025!
     // ------------------------------------------------------------------------
-    const step4 = await tab.eval(`(async () => {
-      const { getSmartSaveStatus } = await import('/js/core/smartSaveManager.js');
-      const { buildSavePayload } = await import('/js/core/saveSystem.js');
-      const { callSmartSaveForTest, HybridSupabaseSaveAdapter } = await import('/js/services/supabaseCloud.js');
-      const G = window.G;
-      const st = getSmartSaveStatus();
-      const basePayload = buildSavePayload(G);
-      // Forge malicious payload swapping Slot 0's classId from vandoc (9) to hoaphuonghoang (2) for the SAME characterUid!
-      const forged = JSON.parse(JSON.stringify(basePayload));
-      forged.soulIdx = 2;
-      forged.classId = 'hoaphuonghoang';
-      forged.P.soulIdx = 2;
-      forged.P.classId = 'hoaphuonghoang';
-      forged.slots[0].soulIdx = 2;
-      forged.slots[0].classId = 'hoaphuonghoang';
-      forged.slots[0].P.soulIdx = 2;
-      forged.slots[0].P.classId = 'hoaphuonghoang';
-
-      // Call smart_save_player directly via REST using current session token
-      const token = sessionStorage.getItem('dtdl_cloud_token_v1') || window.__DTDL_CLOUD_TOKEN__;
-      // Use sbFetch via rpcTransport directly by calling smartSave
-      const res = await (async () => {
-        const mod = await import('/js/services/supabaseCloud.js');
-        // Invoke RPC directly via fetch to Supabase endpoint
-        const cfg = mod.getCloudStatus();
-        const rawTok = mod.getActiveCloudAuthToken ? mod.getActiveCloudAuthToken() : null;
-        return { hasHelper: typeof mod.callSmartSaveDirect === 'function', cfg, hasTok: !!rawTok };
-      })();
-      return { forgedReady: true, saveRevision: st.saveRevision, sessionToken: st.sessionToken, forged, res };
-    })()`);
-
-    // Execute the forged smart_save_player call directly inside the browser using the authenticated transport!
     const attackRes = await tab.eval(`(async () => {
-      const { getSmartSaveStatus } = await import('/js/core/smartSaveManager.js');
+      const { saveExplicitAccountPayload } = await import('/js/core/smartSaveManager.js');
       const { buildSavePayload } = await import('/js/core/saveSystem.js');
       const { HybridSupabaseSaveAdapter } = await import('/js/services/supabaseCloud.js');
       const G = window.G;
-      const st = getSmartSaveStatus();
       const forged = JSON.parse(JSON.stringify(buildSavePayload(G)));
       forged.soulIdx = 2;
       forged.classId = 'hoaphuonghoang';
@@ -507,9 +479,6 @@ async function runChromeE2E() {
       forged.slots[0].P.soulIdx = 2;
       forged.slots[0].P.classId = 'hoaphuonghoang';
 
-      // Call Supabase RPC smart_save_player via fetch with active anon key & auth token stored in cloud module
-      // Wait: trigger via saveExplicitAccountPayload which sends our forged payload directly to rpcTransport.smartSave!
-      const { saveExplicitAccountPayload } = await import('/js/core/smartSaveManager.js');
       const rpcResult = await saveExplicitAccountPayload(G.user, forged, 'slot_switch');
       const reloaded = await HybridSupabaseSaveAdapter.loadGameState(G.user.id);
       return {
