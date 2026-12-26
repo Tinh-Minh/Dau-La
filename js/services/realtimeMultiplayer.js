@@ -8,6 +8,7 @@ import { setPrivateDmBroadcaster, ingestIncomingPrivateDm } from './privateChatS
 import { realmLabel } from '../config/constants.js';
 import { getRegionAt, inCity } from '../config/worldData.js';
 import { getPlayerOutfitSprite, getPlayerWeaponSprite } from '../core/assetLoader.js';
+import { getCharacterVisualBundle } from '../render/characterAppearanceRegistry.js';
 import { getEquippedWeaponType } from '../config/items.js';
 import { normalizeVisibilityPrefs } from '../render/cultivationAuraSystem.js';
 import { playSkillVfx, buildSkillCastEvent } from '../render/skillVfxEngine.js';
@@ -505,7 +506,7 @@ export function buildAppearanceSnapshot(G) {
     soulIdx: G.soulIdx || 0,
     soulName: G.sp?.n || 'Tán Tu',
     gender: G.gender === 'female' ? 'female' : 'male',
-    outfitKey: getPlayerOutfitSprite(P, G.gender || 'male', G.appearance || null),
+    outfitKey: G.appearance?.sprite || getCharacterVisualBundle(classId, G.gender || 'male').showcaseKey,
     armorTier: P.eq?.armor ? Number(P.eq.armor.t || 0) : -1,
     weaponId: eqW ? String(eqW.id || eqW.n || '') : null,
     weaponSprite: getPlayerWeaponSprite(P, classId),
@@ -556,7 +557,7 @@ function applyAppearanceToRemote(target, snap) {
   if (snap.soulIdx != null) target.soulIdx = Number(snap.soulIdx) || 0;
   if (snap.soulName) target.soulName = sanitizePlayerDisplay(snap.soulName, 28);
   if (snap.gender) target.gender = snap.gender === 'female' ? 'female' : 'male';
-  if (snap.outfitKey) target.outfitKey = String(snap.outfitKey).slice(0, 48);
+  if (snap.outfitKey) target.outfitKey = String(snap.outfitKey).slice(0, 64);
   if (snap.weaponSprite) target.weaponSprite = String(snap.weaponSprite).slice(0, 48);
   if (snap.weaponType !== undefined) target.weaponType = snap.weaponType ? String(snap.weaponType).slice(0, 20) : null;
   if (snap.weaponRarity != null) target.weaponRarity = Math.max(0, Math.min(5, Number(snap.weaponRarity) || 0));

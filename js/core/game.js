@@ -30,6 +30,7 @@ import { WW, WH, realmLabel } from '../config/constants.js';
 import { SOULS, APPEARANCES } from '../config/souls.js';
 import { REGIONS, BUILDINGS, CITY_WALLS, CHASM_RECTS, BRIDGE_RAILS, WATER_RECTS, LINH_MACH, ML, generateOverworldProps, getRegionAt, inCity, zoneName, snapToSafeInteriorLand, isPointInRiver, isPointBlockedByMountain } from '../config/worldData.js';
 import { assets, getClassHeroSprite, getClassWeaponSprite, getPlayerOutfitSprite, getPlayerWeaponSprite } from './assetLoader.js';
+import { getCharacterVisualBundle } from '../render/characterAppearanceRegistry.js';
 import {
   MAX_CHARACTER_SLOTS,
   clampSlotIndex,
@@ -789,6 +790,8 @@ function startNewGame(soulIdx, gender, charName, targetSlot = null) {
   G.gender = gender || 'male';
   G.appearanceIdx = -1;
   G.appearance = null;
+  const _startBundle = getCharacterVisualBundle(G.sp.id, G.gender);
+  assets.prefetchKeys([_startBundle.showcaseKey, _startBundle.sheetKey, _startBundle.meditateKey]);
   const finalName = sanitizeEntityName((charName || '').trim() || (G.user ? G.user.displayName : 'Tu Sĩ'), 'Tu Sĩ', 36);
   G.P = createPlayer(finalName, G.sp.id);
   G.P.soulIdx = soulIdx;
@@ -1030,6 +1033,10 @@ async function continueSavedGame(slotIdx = null) {
   if (!data) return;
   const prevDbSlot = Number(data.activeSlot ?? 0);
   applyLoadedSaveData(data, slotIdx);
+  if (G.sp) {
+    const _loadedBundle = getCharacterVisualBundle(G.sp.id, G.gender || 'male');
+    assets.prefetchKeys([_loadedBundle.showcaseKey, _loadedBundle.sheetKey, _loadedBundle.meditateKey]);
+  }
   if (Number.isInteger(slotIdx) && slotIdx !== prevDbSlot) {
     saveNowMilestone(G, 'slot_switch').catch(() => {});
   }
@@ -1176,7 +1183,7 @@ async function showPostLoginScreen(forceSlotView = false) {
   }
 }
 
-G.openCharacterSlots = () => showPostLoginScreen(true);
+G.openCharacterSlots = (accountSave = null) => (accountSave ? showCharacterSlotsScreen(accountSave) : showPostLoginScreen(true));
 
 const SKILL_ROLE_LABELS = {
   cone_slash: 'Quét hình quạt',
@@ -1247,9 +1254,10 @@ function showCharacterSlotsScreen(accountSave) {
       if (slotChar && slotChar.P) {
         const soul = SOULS[slotChar.soulIdx || 0] || SOULS[0];
         const gender = slotChar.gender || 'male';
-        const heroKey = getPlayerOutfitSprite(slotChar.P, gender, slotChar.appearanceIdx >= 0 ? APPEARANCES[slotChar.appearanceIdx] : null);
-        const wpnKey = getPlayerWeaponSprite(slotChar.P, soul.id);
-        const auraCls = getWeaponAuraProfile(slotChar.P?.eq?.weapon?.enh || 0).cssClass;
+        const charBundle = getCharacterVisualBundle(soul.id, gender);
+        const heroSrc = slotChar.appearanceIdx >= 0 && APPEARANCES[slotChar.appearanceIdx]?.sprite
+          ? `assets/sprites/${APPEARANCES[slotChar.appearanceIdx].sprite}.png`
+          : charBundle.showcasePath;
         const tempP = createPlayer(slotChar.P.name);
         Object.assign(tempP, slotChar.P);
         recalcStats(tempP);
@@ -1260,8 +1268,7 @@ function showCharacterSlotsScreen(accountSave) {
         return `<article class="char-slot-card occupied${idx === activeSlot ? ' is-active' : ''}" data-slot-card="${idx}">
           <div class="char-slot-badge">Ô ${idx + 1}/${MAX_CHARACTER_SLOTS}</div>
           <div class="armed-hero-stage slot-hero-stage">
-            <img class="ah-body" src="assets/sprites/${heroKey}.png" alt="${escapeHtml(tempP.name)}">
-            <img class="ah-wpn ${auraCls}" src="assets/sprites/${wpnKey}.png" alt="Vũ khí ${escapeHtml(soul.n)}">
+            <img class="ah-body" src="${heroSrc}" alt="${escapeHtml(tempP.name)}">
           </div>
           <div class="char-slot-name">${escapeHtml(tempP.name)}</div>
           <div class="char-slot-class">${escapeHtml(soul.n)} · ${gender === 'female' ? 'Nữ' : 'Nam'}</div>
@@ -1386,8 +1393,7 @@ function showTitleMenu(targetSlot = null) {
   ov.querySelector('p').textContent = '';
 
   const selectedSoul = SOULS[creatorSoulIdx] || SOULS[0];
-  const selHeroKey = getClassHeroSprite(selectedSoul.id, creatorGender);
-  const selWpnKey = selectedSoul.weaponSprite || getClassWeaponSprite(selectedSoul.id);
+  const selBundle = getCharacterVisualBundle(selectedSoul.id, creatorGender);
   const roleTag = getFactionRoleTag(selectedSoul);
   const statBars = getFactionStatBars(selectedSoul);
 
@@ -1402,14 +1408,12 @@ function showTitleMenu(targetSlot = null) {
     if (creatorFilter === 'legacy' && i >= 6) continue;
     if (creatorFilter === 'new' && i < 6) continue;
     const s = SOULS[i];
-    const heroKey = getClassHeroSprite(s.id, creatorGender);
-    const wpnKey = s.weaponSprite || getClassWeaponSprite(s.id);
+    const cardBundle = getCharacterVisualBundle(s.id, creatorGender);
     const sel = i === creatorSoulIdx ? ' selected' : '';
     const fRole = getFactionRoleTag(s);
     factionCardsHtml += `<div class="class-card${sel}" data-soul="${i}">
       <div class="armed-hero-stage armed-hero-mini">
-        <img class="ah-body" src="assets/sprites/${heroKey}.png" alt="${escapeHtml(s.n)}">
-        <img class="ah-wpn" src="assets/sprites/${wpnKey}.png" alt="${escapeHtml(s.n)}">
+        <img class="ah-body" src="${cardBundle.showcasePath}" alt="${escapeHtml(s.n)}">
       </div>
       <div class="c-title">${escapeHtml(s.n)}</div>
       <div class="c-desc">${escapeHtml(s.element || 'Linh')} · ${escapeHtml(fRole)}</div>
@@ -1489,8 +1493,7 @@ function showTitleMenu(targetSlot = null) {
 
         <section class="creator-hero-col">
           <div class="armed-hero-stage armed-hero-showcase">
-            <img class="ah-body" src="assets/sprites/${selHeroKey}.png" alt="${escapeHtml(selectedSoul.n)}">
-            <img class="ah-wpn" src="assets/sprites/${selWpnKey}.png" alt="${escapeHtml(selectedSoul.n)}">
+            <img class="ah-body" src="${selBundle.showcasePath}" alt="${escapeHtml(selectedSoul.n)}">
           </div>
           <div class="creator-class-title">${escapeHtml(selectedSoul.n)}</div>
           <div class="creator-class-badges">
