@@ -4,6 +4,7 @@ import { FACTION_BY_ID } from '../config/factions.js';
 import { getBasicAttackProfile } from '../config/basicAttackProfiles.js';
 import { spawnFactionSkillAnimation } from '../render/skillAnimations.js';
 import { executeMobaSkill, updateMobaMechanics } from './skillMechanicsEngine.js';
+import { calcSupportPower, getActiveBuffModifiers, tickSupportBuffs, applySupportPackageToAllies, applyEnemyDebuff } from './supportBuffSystem.js';
 import { TIER_COLORS, WORLD_W, WORLD_H, ringPowerMult, ringCdFactor } from '../config/constants.js';
 import { isPointInWater, isPointInAnyWater } from '../config/worldData.js';
 import { pointInRect } from '../core/collision.js';
@@ -427,15 +428,19 @@ export function castSkill(G, i, aimOverride = null) {
   const pMult = (ring ? ringPowerMult(ring) : 1.0) * (branch.dMult || 1);
   const cdFactor = ring ? ringCdFactor(ring) : 1.0;
   const skillRange = s.range || s.r || 260;
+  const pBuffMods = getActiveBuffModifiers(P);
+  const cdrMult = Math.max(0.55, 1 - safeNum(pBuffMods.cdrPct, 0));
 
   P.mp -= (s.c || 0);
-  P.cd[i] = (s.cd || 4) * cdFactor;
+  P.cd[i] = +((s.cd || 4) * cdFactor * cdrMult).toFixed(2);
   P.med = false;
 
   const aim = resolveAimTarget(G, skillRange, aimOverride);
   const a = aim.angle;
   const A = Math.max(1, safeNum(playerSkillAtk(P), 20));
-  const skillPower = Math.max(0.5, safeNum(s.d ?? s.dmgMult, 1.5));
+  const rawD = s.d ?? s.dmgMult;
+  const skillPower = rawD === 0 ? 0 : Math.max(0.25, safeNum(rawD, 1.5));
+  const supportPower = calcSupportPower(P, skillFaction);
   const sig = skillFaction && skillFaction.visualSignature;
   const c = (ring && TIER_COLORS[ring.tier]) || (skillFaction && skillFaction.c) || (sig && sig.particleColor) || (sig && sig.rimColor) || '#ffd54a';
   P.face = a;
@@ -585,7 +590,7 @@ export function castSkill(G, i, aimOverride = null) {
 
   // Delegate directly to MOBA 14-Mechanic Engine for all 23 Factions!
   if (isMobaSkill && executeMobaSkill(G, s, i, aim, {
-    E, A, skillPower, pMult,
+    E, A, skillPower, pMult, supportPower,
     c, c2: (sig && sig.coreColor) || '#ffffff', glyph: (sig && sig.glyph) || '道',
     skillRange, applyHitExtras, applyLifeStealTotal, sanitizeDamage,
   })) {
@@ -1138,6 +1143,7 @@ export function updateCombatEffects(G, dt) {
     P.partyBuffTimer = Math.max(0, P.partyBuffTimer - safeDt);
     if (P.partyBuffTimer <= 0) P.partyBuffPct = 0;
   }
+  tickSupportBuffs(G, safeDt);
   updateMobaMechanics(G, safeDt);
   const E = getCombatEnemies(G);
 
@@ -1167,6 +1173,16 @@ export function updateCombatEffects(G, dt) {
             }
           }
         }
+        if (z.allyHealPerTick > 0) {
+          applySupportPackageToAllies(G, {
+            originX: z.x,
+            originY: z.y,
+            radius: z.r,
+            healAmt: z.allyHealPerTick,
+            cleanse: !!z.allyCleanse,
+            color: z.color || '#69f0ae',
+          });
+        }
         if (z.lifesteal > 0 && tickDealt > 0) {
           P.hp = Math.min(P.mhp, P.hp + Math.max(1, Math.round(tickDealt * z.lifesteal)));
         }
@@ -1193,7 +1209,10 @@ export function updateCombatEffects(G, dt) {
         FX.push({ k: 't', x: tr.x, y: tr.y - 26, txt: `💥 Bẫy Kích Hoạt!`, c: tr.color, life: 0.9, m: 0.9 });
         for (const e of E) {
           if (!e.dead && Math.hypot(e.x - tr.x, e.y - tr.y) <= tr.aoeR + e.r) {
-            G.hurtEnemy(e, tr.dmg, false, false);
+            if ((tr.dmg || 0) > 0) G.hurtEnemy(e, tr.dmg, false, false);
+            if (tr.enemyDebuff) {
+              applyEnemyDebuff(e, tr.enemyDebuff.key || 'trap_debuff', tr.enemyDebuff);
+            }
             if (tr.slow) {
               e.slow = Math.max(e.slow || 0, tr.slow);
               e.rooted = Math.max(e.rooted || 0, Math.min(3.0, tr.slow * 0.7));
@@ -1217,26 +1236,42 @@ export function updateCombatEffects(G, dt) {
       const sm = G.summons[i];
       sm.life -= safeDt;
       sm.atkTimer -= safeDt;
+      if (sm.auraBuff) {
+        sm.auraTimer = (sm.auraTimer ?? 0.1) - safeDt;
+        if (sm.auraTimer <= 0) {
+          sm.auraTimer = sm.auraBuff.interval || 1.0;
+          applySupportPackageToAllies(G, {
+            originX: sm.x,
+            originY: sm.y,
+            radius: sm.auraR || 260,
+            color: sm.color || '#ffd54f',
+            ...sm.auraBuff,
+          });
+          FX.push({ k: 'r', x: sm.x, y: sm.y, r: sm.auraR || 260, c: sm.color || '#ffd54f', life: 0.45, m: 0.45 });
+        }
+      }
       if (sm.isPagoda) {
-        // Stationary Buff Pagoda: heals player & fires prism bolts at nearby enemies!
+        // Stationary Buff Pagoda / Banner / Seal Totem: heals/buffs allies; only fires bolts if sm.atk > 0
         if (sm.atkTimer <= 0) {
           sm.atkTimer = 1.25;
-          if (Math.hypot(P.x - sm.x, P.y - sm.y) <= 280) {
+          if (!sm.auraBuff && Math.hypot(P.x - sm.x, P.y - sm.y) <= 280) {
             const h = Math.max(6, Math.round(P.mhp * 0.05));
             P.hp = Math.min(P.mhp, P.hp + h);
             FX.push({ k: 't', x: P.x, y: P.y - 26, txt: `+${h}`, c: '#ffd54f', life: 0.65, m: 0.65 });
           }
-          let nearest = null;
-          let bd = 340;
-          for (const e of E) {
-            if (!e.dead) {
-              const d = Math.hypot(e.x - sm.x, e.y - sm.y);
-              if (d < bd) { bd = d; nearest = e; }
+          if ((sm.atk || 0) > 0) {
+            let nearest = null;
+            let bd = 340;
+            for (const e of E) {
+              if (!e.dead) {
+                const d = Math.hypot(e.x - sm.x, e.y - sm.y);
+                if (d < bd) { bd = d; nearest = e; }
+              }
             }
-          }
-          if (nearest) {
-            FX.push({ k: 'chain_arc', x: sm.x, y: sm.y - 16, x2: nearest.x, y2: nearest.y, c: sm.color, c2: '#ffffff', life: 0.28, m: 0.28 });
-            G.hurtEnemy(nearest, sm.atk, true, false);
+            if (nearest) {
+              FX.push({ k: 'chain_arc', x: sm.x, y: sm.y - 16, x2: nearest.x, y2: nearest.y, c: sm.color, c2: '#ffffff', life: 0.28, m: 0.28 });
+              G.hurtEnemy(nearest, sm.atk, true, false);
+            }
           }
         }
       } else {

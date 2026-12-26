@@ -1,4 +1,5 @@
 import { castLearnedSkillInCombat } from '../systems/skillTeaching.js';
+import { getActiveBuffModifiers } from '../systems/supportBuffSystem.js';
 import { getChildSprite } from '../systems/familySystem.js';
 // Companion AI: Tiểu Nguyệt (support healer/ranged) & Lục Uyên (melee assassin if spared)
 
@@ -92,19 +93,21 @@ export function updateCompanions(G, dt) {
       const ex = target.x - c.x;
       const ey = target.y - c.y;
       const d = Math.hypot(ex, ey) || 1;
+      const cMods = getActiveBuffModifiers(c);
       if (c.id === 'tn') {
         // Ranged support
+        const spdMult = 1 + cMods.moveSpeedPct;
         if (d > 170) {
-          c.x += (ex / d) * 110 * dt;
-          c.y += (ey / d) * 110 * dt;
+          c.x += (ex / d) * 110 * spdMult * dt;
+          c.y += (ey / d) * 110 * spdMult * dt;
         } else if (d < 100) {
-          c.x -= (ex / d) * 80 * dt;
-          c.y -= (ey / d) * 80 * dt;
+          c.x -= (ex / d) * 80 * spdMult * dt;
+          c.y -= (ey / d) * 80 * spdMult * dt;
         }
         if (c.cd <= 0) {
-          const dmg = Math.round(10 + c.lv * 2.2);
+          const dmg = Math.round((10 + c.lv * 2.2) * (1 + cMods.atkPct));
           G.shoot(c.x, c.y, Math.atan2(ey, ex), 340, dmg, 'p', '#f48fb1', 6, c.lv);
-          c.cd = 1.35;
+          c.cd = Math.max(0.45, 1.35 / (1 + cMods.atkSpeedPct));
         }
       } else {
         // Lục Uyên melee assassin
@@ -114,13 +117,13 @@ export function updateCompanions(G, dt) {
           c.dashCd = 4.5;
           G.FX.push({ k: 'a', x: c.x, y: c.y, a: Math.atan2(ey, ex), life: 0.16, m: 0.16, c: '#b0bec5' });
         } else if (d > 38) {
-          c.x += (ex / d) * 145 * dt;
-          c.y += (ey / d) * 145 * dt;
+          c.x += (ex / d) * 145 * (1 + cMods.moveSpeedPct) * dt;
+          c.y += (ey / d) * 145 * (1 + cMods.moveSpeedPct) * dt;
         }
         if (d < 56 && c.cd <= 0) {
-          const dmg = Math.round(16 + c.lv * 3.4);
+          const dmg = Math.round((16 + c.lv * 3.4) * (1 + cMods.atkPct));
           G.hurtEnemy(target, dmg, true);
-          c.cd = 0.95;
+          c.cd = Math.max(0.35, 0.95 / (1 + cMods.atkSpeedPct));
         }
       }
     } else if (compMode === 'follow') {
@@ -173,6 +176,10 @@ export function syncDeployedRetinue(G) {
       cd: old ? old.cd : 0.6,
       skillCds: old ? old.skillCds : {},
       lastCastSkillId: old ? old.lastCastSkillId : null,
+      supportBuffs: old ? old.supportBuffs : undefined,
+      shieldHp: old ? (old.shieldHp || 0) : 0,
+      shieldMax: old ? (old.shieldMax || 0) : 0,
+      shieldTimer: old ? (old.shieldTimer || 0) : 0,
       r: 14,
     };
   });
@@ -232,12 +239,13 @@ export function updateDeployedRetinue(G, dt) {
       }
 
       if (!castDone) {
+        const fMods = getActiveBuffModifiers(f);
         if (dist > 52) {
-          f.x += (dx / dist) * 145 * dt;
-          f.y += (dy / dist) * 145 * dt;
+          f.x += (dx / dist) * 145 * (1 + fMods.moveSpeedPct) * dt;
+          f.y += (dy / dist) * 145 * (1 + fMods.moveSpeedPct) * dt;
         } else if (f.cd <= 0 && typeof G.hurtEnemy === 'function') {
-          G.hurtEnemy(target, Math.round(f.atk || 30), true);
-          f.cd = 1.05;
+          G.hurtEnemy(target, Math.max(1, Math.round((f.atk || 30) * (1 + fMods.atkPct))), true);
+          f.cd = Math.max(0.35, 1.05 / (1 + fMods.atkSpeedPct));
         }
       }
     } else {

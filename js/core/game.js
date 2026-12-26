@@ -65,6 +65,7 @@ import { openFamilyModal } from '../systems/familySystem.js';
 import { spawnSpiritRingDrop } from '../entities/spiritRing.js';
 import { absorbGuard, mitigate, regenGuard, playerAttack, castSkill, playerDash, updateCombatEffects } from '../systems/combat.js';
 import { interceptBulletByPlayerWalls } from '../systems/skillMechanicsEngine.js';
+import { getActiveBuffModifiers, getEnemyDebuffModifiers, recordSupportContribution } from '../systems/supportBuffSystem.js';
 import { attemptBreakthrough, updateRingAbsorption, openBreakthroughHub } from '../systems/cultivation.js';
 import { createTribulationState, updateTribulation } from '../systems/tribulation.js';
 import { createWorldClockState, updateWorldClock } from '../systems/worldClock.js';
@@ -483,9 +484,21 @@ G.hurtEnemy = (e, rawDmg, fromComp = false, isCrit = false) => {
     return 1;
   }
   const atkLv = fromComp ? Math.max(1, (G.P?.lv || 1) - 1) : (G.P?.lv || 1);
-  const mit = mitigate(rawDmg, atkLv, e);
+  const eDeb = getEnemyDebuffModifiers(e);
+  const vulnMult = 1 + (eDeb.vulnerablePct || 0);
+  const mit = mitigate(rawDmg * vulnMult, atkLv, e);
   const afterGuard = absorbGuard(e, mit);
   const d = Number.isFinite(afterGuard) ? Math.max(1, Math.round(afterGuard)) : 1;
+  // Credit 25% of Support Vulnerability / Buff-Amplified damage directly to Support's contributionScore!
+  if (eDeb.vulnerablePct > 0 && eDeb.vulnSourceId) {
+    const extraDmg = Math.round(d * (eDeb.vulnerablePct / (1 + eDeb.vulnerablePct)));
+    if (extraDmg > 0) recordSupportContribution(G, eDeb.vulnSourceId, Math.max(1, Math.round(extraDmg * 0.25)), 'buff_assist', eDeb.vulnSourceName);
+  }
+  const pMods = getActiveBuffModifiers(G.P);
+  if (!fromComp && pMods.atkPct > 0 && pMods.primaryBuffSourceId) {
+    const extraBuffDmg = Math.round(d * (pMods.atkPct / (1 + pMods.atkPct)));
+    if (extraBuffDmg > 0) recordSupportContribution(G, pMods.primaryBuffSourceId, Math.max(1, Math.round(extraBuffDmg * 0.25)), 'buff_assist', pMods.primaryBuffSourceName);
+  }
   const nextHp = e.hp - d;
   e.hp = Number.isFinite(nextHp) ? Math.max(0, nextHp) : 0;
   e.hit = 0.14;
@@ -518,8 +531,23 @@ G.hurtPlayer = (rawDmg, atkLv, ignoreTrib = false, attacker = null) => {
       return;
     }
   }
-  const mit = mitigate(rawDmg, atkLv || P.lv || 1, P);
+  const atkDeb = attacker ? getEnemyDebuffModifiers(attacker) : { weakenPct: 0 };
+  const weakenedRaw = atkDeb.weakenPct > 0 ? Math.max(1, Math.round(rawDmg * (1 - atkDeb.weakenPct))) : rawDmg;
+  const mit = mitigate(weakenedRaw, atkLv || P.lv || 1, P);
   let remDmg = mit;
+  // Support Damage-Sharing (Gánh 30%-35% sát thương thay đồng đội!)
+  const pSupMods = getActiveBuffModifiers(P);
+  if (pSupMods.dmgSharePct > 0 && remDmg > 1) {
+    const shared = Math.max(1, Math.round(remDmg * pSupMods.dmgSharePct));
+    remDmg = Math.max(1, remDmg - shared);
+    if (pSupMods.dmgShareSourceRef && pSupMods.dmgShareSourceRef !== P) {
+      const supEnt = pSupMods.dmgShareSourceRef;
+      const supTake = Math.max(1, Math.round(shared * 0.72));
+      supEnt.hp = Math.max(1, (supEnt.hp || 100) - supTake);
+    }
+    recordSupportContribution(G, pSupMods.dmgShareSourceId, shared, 'shield');
+    G.FX.push({ k: 't', x: P.x, y: P.y - 34, txt: `🔗 Gánh -${shared}`, c: '#80cbc4', life: 0.7, m: 0.7 });
+  }
   if (P.reflectTimer > 0 && P.reflectPct > 0 && attacker && !attacker.dead && remDmg > 0) {
     const refDmg = Math.max(1, Math.round(remDmg * P.reflectPct));
     G.hurtEnemy(attacker, refDmg, false, false);
@@ -529,6 +557,9 @@ G.hurtPlayer = (rawDmg, atkLv, ignoreTrib = false, attacker = null) => {
     const abs = Math.min(P.shieldHp, remDmg);
     P.shieldHp = Math.max(0, P.shieldHp - abs);
     remDmg -= abs;
+    if (abs > 0 && P.shieldSourceId) {
+      recordSupportContribution(G, P.shieldSourceId, abs, 'shield', P.shieldSourceName);
+    }
     if (remDmg <= 0) {
       if (!ignoreTrib) P.inv = 0.16;
       audio.playHit();
@@ -552,7 +583,7 @@ G.hurtPlayer = (rawDmg, atkLv, ignoreTrib = false, attacker = null) => {
   }
   d = Number.isFinite(d) ? Math.max(1, Math.round(d)) : 1;
   const nextHp = (Number.isFinite(P.hp) ? P.hp : (P.mhp || 100)) - d;
-  if (P.undyingTimer > 0 && nextHp < 1) {
+  if ((P.undyingTimer > 0 || pSupMods.immortal) && nextHp < 1) {
     P.hp = 1;
     G.FX.push({ k: 't', x: P.x, y: P.y - 78, txt: '✦ Bất Tử Hộ Mệnh!', c: '#ffd54f', life: 0.85, m: 0.85 });
   } else {
@@ -1305,19 +1336,20 @@ function showTitleMenu(targetSlot = null) {
   const showPassives = creatorSkillTab === 'passive' && passiveSkills.length > 0;
 
   const activeSkillCardsHtml = activeSkills.map((sk, idx) => {
+    const isSupSk = !!(sk.isSupportSkill || sk.d === 0 || sk.supportPkg);
     const roleLbl = sk.tagLabel || SKILL_ROLE_LABELS[sk.mechanic || sk.slotRole] || `Chiêu ${idx + 1}`;
     const iconKey = sk.icon || 'skicon_slash';
     const shapeTxt = sk.shapeLabel || sk.rangeLabel || 'Định hướng';
     const dmgTxt = sk.dmgSummary ? `${sk.dmgSummary} · ` : '';
-    return `<div class="creator-skill-card${sk.ultimate ? ' is-ult' : ''}">
+    return `<div class="creator-skill-card${sk.ultimate ? ' is-ult' : ''}${isSupSk ? ' is-support' : ''}">
       <div class="csc-icon-box"><img src="assets/sprites/${iconKey}.png" alt="${escapeHtml(sk.n)}"></div>
       <div class="csc-body">
         <div class="csc-head">
           <span class="csc-name">${idx + 1}. ${escapeHtml(sk.n)}</span>
-          <span class="csc-role-tag${sk.ultimate ? ' ult' : ''}">${escapeHtml(roleLbl)}</span>
+          <span class="csc-role-tag${sk.ultimate ? ' ult' : isSupSk ? ' support' : ''}">${escapeHtml(roleLbl)}</span>
         </div>
         <div class="csc-desc">${escapeHtml(sk.desc || 'Kỹ năng đặc trưng môn phái.')}</div>
-        <div class="csc-meta">${escapeHtml(dmgTxt)}${escapeHtml(shapeTxt)} · Hồi ${sk.cd}s · ${sk.c} NL</div>
+        <div class="csc-meta${isSupSk ? ' is-support-meta' : ''}">${escapeHtml(dmgTxt)}${escapeHtml(shapeTxt)} · Hồi ${sk.cd}s · ${sk.c} NL</div>
       </div>
     </div>`;
   }).join('');
@@ -1378,7 +1410,7 @@ function showTitleMenu(targetSlot = null) {
           <div class="creator-class-title">${escapeHtml(selectedSoul.n)}</div>
           <div class="creator-class-badges">
             <span class="cc-badge elem">${escapeHtml(selectedSoul.element || 'Linh')}</span>
-            <span class="cc-badge role">${escapeHtml(roleTag)}</span>
+            <span class="cc-badge ${selectedSoul.isSupportRole ? 'support' : 'role'}">${escapeHtml(roleTag)}</span>
           </div>
           <p class="creator-class-lore">${escapeHtml(selectedSoul.d || '')}</p>
           <div class="creator-stat-bars">${statBarsHtml}</div>

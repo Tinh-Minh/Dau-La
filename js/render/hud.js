@@ -1,5 +1,6 @@
 import { getCompanionAutoTrainSummary } from '../systems/companionTrain.js';
 import { hasRootBoneInjury } from '../systems/rootBoneSystem.js';
+import { getBuffBadgesForEntity } from '../systems/supportBuffSystem.js';
 import { getEquippedSkill, checkSkillWeaponRequirement } from '../systems/skillLoadout.js';
 import { WW, WH, MAX_LV, realmLabel, xpNeed } from '../config/constants.js';
 import { SECT_W, SECT_H, SECT_LOCS, SECT_POND, SECT_BRIDGES, HOMESTEAD_W, HOMESTEAD_H, HS_LOCS } from './privateMaps.js';
@@ -204,7 +205,7 @@ function drawJxPanel(ctx, x, y, w, h, radius = 8) {
   ctx.stroke();
 }
 
-function drawJxBar(ctx, x, y, w, h, v, m, cTop, cBot, text = null) {
+function drawJxBar(ctx, x, y, w, h, v, m, cTop, cBot, text = null, shieldVal = 0) {
   const ratio = Math.max(0, Math.min(1, v / Math.max(1, m)));
   ctx.fillStyle = 'rgba(6, 4, 4, 0.82)';
   ctx.beginPath();
@@ -219,8 +220,24 @@ function drawJxBar(ctx, x, y, w, h, v, m, cTop, cBot, text = null) {
     ctx.roundRect(x + 1, y + 1, Math.max(2, (w - 2) * ratio), h - 2, 2);
     ctx.fill();
   }
-  ctx.strokeStyle = 'rgba(217, 176, 97, 0.45)';
-  ctx.lineWidth = 1;
+  // Luminous White/Gold Support Shield Bar Overlay right on HP bar!
+  if (shieldVal > 0) {
+    const shRatio = Math.max(0.04, Math.min(1, shieldVal / Math.max(1, m)));
+    const shW = Math.max(4, (w - 2) * shRatio);
+    const sg = ctx.createLinearGradient(x, y, x, y + h);
+    sg.addColorStop(0, 'rgba(255, 253, 240, 0.92)');
+    sg.addColorStop(0.55, 'rgba(255, 224, 130, 0.85)');
+    sg.addColorStop(1, 'rgba(224, 247, 250, 0.88)');
+    ctx.fillStyle = sg;
+    ctx.beginPath();
+    ctx.roundRect(x + 1, y + 1, shW, h - 2, 2);
+    ctx.fill();
+    // Glowing right cap of shield bar
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(x + 1 + shW - 2, y + 1, 2, h - 2);
+  }
+  ctx.strokeStyle = shieldVal > 0 ? 'rgba(255, 245, 180, 0.92)' : 'rgba(217, 176, 97, 0.45)';
+  ctx.lineWidth = shieldVal > 0 ? 1.4 : 1;
   ctx.beginPath();
   ctx.roundRect(x, y, w, h, 3);
   ctx.stroke();
@@ -281,6 +298,17 @@ function getActiveBuffPills(P) {
   }
   if (P.med) {
     pills.push({ text: '🧘 Đang Thiền Định', bg: 'rgba(20, 66, 54, 0.92)', bd: '#69f0ae', fg: '#e8f5e9' });
+  }
+  const supBadges = getBuffBadgesForEntity(P);
+  for (const sb of supBadges) {
+    const lbl = sb.text || sb.label || '';
+    if (!lbl) continue;
+    pills.push({
+      text: `${sb.icon} ${lbl}`,
+      bg: sb.bg || 'rgba(18, 52, 42, 0.92)',
+      bd: sb.col || sb.color || '#69f0ae',
+      fg: '#fffdf4',
+    });
   }
   return pills;
 }
@@ -894,7 +922,8 @@ function drawMobileHUD(ctx, G, VW, VH, now) {
   }
   ctx.fillText(titleStr, bx, 18, bw);
 
-  drawJxBar(ctx, bx, 24, bw, 13, P.hp, P.mhp, '#ef5350', '#991b1b', `${Math.ceil(P.hp)} / ${P.mhp}`);
+  const mobShield = Math.max(0, Math.round(P.shieldHp || 0));
+  drawJxBar(ctx, bx, 24, bw, 13, P.hp, P.mhp, '#ef5350', '#991b1b', `${Math.ceil(P.hp)} / ${P.mhp}${mobShield > 0 ? ` 🛡️${mobShield}` : ''}`, mobShield);
   drawJxBar(ctx, bx, 40, bw, 13, P.mp, P.mmp, '#42a5f5', '#0d47a1', `${Math.floor(P.mp)} / ${P.mmp}`);
   drawJxBar(ctx, bx, 56, bw, 11, P.xp, need, '#ffd54f', '#b45309', `TV ${Math.floor(P.xp)} / ${need}`);
 
@@ -930,19 +959,24 @@ function drawMobileHUD(ctx, G, VW, VH, now) {
   let nextTopY = top + Math.round(phRaw * plateScale) + 4;
   const buffPills = getActiveBuffPills(P);
   if (buffPills.length) {
-    const buffStr = buffPills.length > 1 ? `${buffPills[0].text} +${buffPills.length - 1}` : buffPills[0].text;
     ctx.save();
-    ctx.font = '700 9.5px system-ui, sans-serif';
-    const maxBw = Math.round(pwRaw * plateScale);
-    const clippedBuff = ellipsizeText(ctx, buffStr, maxBw - 14);
-    const pillW = Math.min(maxBw, Math.ceil(ctx.measureText(clippedBuff).width) + 12);
-    ctx.fillStyle = 'rgba(13, 22, 36, 0.65)';
-    ctx.strokeStyle = 'rgba(255, 217, 125, 0.36)';
-    ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.roundRect(left, nextTopY, pillW, 15, 7); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#fde68a';
-    ctx.textAlign = 'left';
-    ctx.fillText(clippedBuff, left + 6, nextTopY + 10.5);
+    ctx.font = '700 9px system-ui, sans-serif';
+    const maxBw = Math.round(pwRaw * plateScale) + 28;
+    let curX = left;
+    const shown = buffPills.slice(0, 4);
+    for (const bp of shown) {
+      const clipped = ellipsizeText(ctx, bp.text, 92);
+      const pwPill = Math.ceil(ctx.measureText(clipped).width) + 10;
+      if (curX + pwPill > left + maxBw && curX > left) break;
+      ctx.fillStyle = bp.bg || 'rgba(13, 22, 36, 0.78)';
+      ctx.strokeStyle = bp.bd || 'rgba(255, 217, 125, 0.55)';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.roundRect(curX, nextTopY, pwPill, 15, 6); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = bp.fg || '#fde68a';
+      ctx.textAlign = 'left';
+      ctx.fillText(clipped, curX + 5, nextTopY + 10.5);
+      curX += pwPill + 4;
+    }
     ctx.restore();
     nextTopY += 18;
   }
@@ -1302,7 +1336,8 @@ export function drawHUD(ctx, G, VW, VH, now) {
   ctx.fillText(titleStr, bx, py + 19, bw);
 
   const need = xpNeed(P.lv);
-  drawJxBar(ctx, bx, py + 25, bw, 13, P.hp, P.mhp, '#ef5350', '#991b1b', `${Math.ceil(P.hp)} / ${P.mhp}`);
+  const pcShield = Math.max(0, Math.round(P.shieldHp || 0));
+  drawJxBar(ctx, bx, py + 25, bw, 13, P.hp, P.mhp, '#ef5350', '#991b1b', `${Math.ceil(P.hp)} / ${P.mhp}${pcShield > 0 ? ` 🛡️${pcShield}` : ''}`, pcShield);
   drawJxBar(ctx, bx, py + 41, bw, 13, P.mp, P.mmp, '#42a5f5', '#0d47a1', `${Math.floor(P.mp)} / ${P.mmp}`);
   drawJxBar(ctx, bx, py + 57, bw, 11, P.xp, need, '#ffd54f', '#b45309', `TV ${Math.floor(P.xp)} / ${need}`);
   // Split Stamina (left) & Guard Qi (right)
