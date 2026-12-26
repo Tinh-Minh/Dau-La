@@ -1230,6 +1230,29 @@ export function initSupabaseCloud() {
         timeoutMs: 5500,
       });
     },
+    async getRoomSnapshot({ instanceId, sinceSeq = 0 }) {
+      return sbFetch('/rest/v1/rpc/rpc_dungeon_room_snapshot', {
+        method: 'POST',
+        body: {
+          p_instance_id: String(instanceId),
+          p_since_seq: Math.max(0, Math.round(Number(sinceSeq) || 0)),
+        },
+        timeoutMs: 5000,
+      });
+    },
+    async syncPlayerCompanions({ instanceId, companions }) {
+      const token = getCloudToken();
+      if (!token || !instanceId) return { ok: false, code: 'NO_TOKEN' };
+      return sbFetch('/rest/v1/rpc/rpc_dungeon_sync_player_companions', {
+        method: 'POST',
+        body: {
+          p_instance_id: String(instanceId),
+          p_companions: Array.isArray(companions) ? companions : [],
+          p_token: token,
+        },
+        timeoutMs: 4500,
+      });
+    },
     async syncWorldZone(zoneId, zoneSpawns = []) {
       return sbFetch('/rest/v1/rpc/rpc_world_sync_zone', {
         method: 'POST',

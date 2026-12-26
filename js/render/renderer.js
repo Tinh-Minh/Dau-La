@@ -1760,13 +1760,14 @@ export function renderWorld(ctx, G, VW, VH, now) {
       }
       const rcFeetY = rc.y + 20;
       const rcSz = rc.kind === 'child' ? 48 : 54;
-      const rcSprite = rc.sprite || (rc.id === 'tn' ? 'npc_tieunguyet' : rc.id === 'hd' ? 'npc_lucuyen' : 'disciple_mortal');
+      const rcSprite = rc.spriteKey || rc.sprite || (rc.id === 'tn' ? 'npc_tieunguyet' : rc.id === 'hd' ? 'npc_lucuyen' : 'disciple_mortal');
+      const rcFacing = rc.facingDir != null ? (Number(rc.facingDir) < 0 ? -1 : 1) : ((rc.dir8 >= 5) ? -1 : 1);
       renderQueue.push({
         y: rcFeetY,
         draw: () => {
           drawShadow(ctx, rc.x, rcFeetY, 14, 5.5);
           assets.drawAnimatedEntity(ctx, rcSprite, rc.x, rcFeetY, rcSz, rcSz, {
-            flipX: shouldFlipSprite(rcSprite, (rc.dir8 >= 5) ? -1 : 1),
+            flipX: shouldFlipSprite(rcSprite, rcFacing),
             moving: rc.animState === 'run',
             now,
             phase: 1.7 + i,

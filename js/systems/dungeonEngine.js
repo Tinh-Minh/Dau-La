@@ -37,6 +37,7 @@ import { escapeHtml } from '../core/sanitize.js';
 import {
   computeDeterministicServerEntityPos,
   registerServerFloorTransitionHook,
+  registerServerPlayerDownHook,
 } from './serverDungeonSync.js';
 
 export const MAX_DUNGEON_REVIVES = 3;
@@ -936,6 +937,8 @@ export function handleDungeon100PlayerDown(G) {
   G.say('👻 Bạn đã hết 3 lượt hồi sinh — chuyển sang Hồn Ma Quan Sát (vẫn giữ cống hiến đã gây ra!).', 5);
   return true;
 }
+
+registerServerPlayerDownHook(handleDungeon100PlayerDown);
 
 /**
  * Trigger sequential transition from Floor X -> Floor X+1 (via walking onto Gate OR pressing [E]).
