@@ -1,18 +1,19 @@
 {
-  "version": "2.14.0",
-  "build": "202612270014",
+  "version": "2.14.1",
+  "build": "202612270120",
   "channel": "stable",
   "shellVersion": 2,
-  "shellCache": "dtdl-shell-v53",
+  "shellCache": "dtdl-shell-v54",
   "runtimeCache": "dtdl-runtime-v22",
   "minShellVersion": 2,
-  "notes": "Bộ 46 Tạo Hình Nhân Vật Độc Bản (23 Môn Phái × Nam & Nữ) & Đồng Bộ Nhất Quán 100% Đủ 9 Vị Trí (v2.14.0): (1) Hoàn thiện trọn vẹn 46 bộ sprite độc bản Nano Banana (138 PNG nền trong suốt 4/4 góc alpha=0, 100% SHA-256 duy nhất, khác biệt pixel nhóm phái >= 86.9%, Nam/Nữ >= 66.5%), cầm vũ khí bản môn tự nhiên trên tay — xóa bỏ hoàn toàn tình trạng dùng chung thân và dán chồng sprite vũ khí giả (`ah-wpn`, `xx-wpn-img`, `drawGrippedWeapon` trên bộ 46 nhân vật); (2) Mỗi cặp (Class × Giới tính) có đủ 3 file riêng: `showcase.png`, `sheet.png` (4 khung Đứng/Bước A/Bước B/Đánh), và `meditate.png` (ngồi thiền kiết già riêng không bị bẹp ảnh đứng); (3) Đồng bộ 100% qua nguồn sự thật duy nhất `characterAppearanceRegistry.js` ở đủ 9 vị trí: Tạo Nhân Vật (đổi Nam/Nữ tức thì cả 23 thẻ & mẫu giữa), Chọn Nhân Vật, Avatar HUD góc trái (PC & Mobile), Bối Bao Paper-Doll & Hồ Sơ, Đại Lục & 100 Bí Cảnh (Đứng/Đi 8 hướng/Đánh), Thiền Định, Khinh Công, Cưỡi Thú và Multiplayer + Popup Tương Tác Người Chơi.",
+  "notes": "Khóa Cứng Tiên Hồn 0 HP, Vùng An Toàn Cổng Hồi Sinh, Quái Chạy Mượt 60 FPS & Đồng Bộ Đòn Đánh/VFX 23 Môn Phái 2 Chiều (v2.14.1): (1) Khóa 100% Server-Authoritative `rpc_dungeon_report_death` + `rpc_dungeon_apply_action` (Migration 024) và khóa cứng Client: khi hết 3/3 lượt hồi sinh (`HP = 0`, Tiên Hồn Quan Sát) tuyệt đối cấm đánh thường, tung skill, triệu hồi Khô Lâu, gây sát thương, tăng Top Cống Hiến hoặc bị quái chọn mục tiêu; (2) Vùng An Toàn Cổng Hồi Sinh (`safe_spawn_radius = 240px`): tự xóa sạch aggro khi người chơi ngã xuống, cấp 3 giây bất tử sau hồi sinh và đẩy quái quay về vị trí tuần tra thay vì cắm trại kín cổng; (3) Quái Phó Bản chạy mượt 60 FPS với nội suy giới hạn vận tốc (`maxFrameStep <= 9px`), hoạt ảnh chạy liên tục và bụi chân thay vì dịch chuyển tức thời; (4) Đồng bộ 100% đòn đánh thường đúng tầm thật (`trueRange`) của toàn bộ 23 môn phái (cận chiến cung chém/đâm/chưởng lẫn tầm xa đạn/phi tiêu bay thật) và khắc phục triệt để mất VFX 1 chiều của cả 6 chiêu Thất Sát Kiếm; (5) Đồng bộ vị trí & trạng thái hồi sinh/Tiên Hồn tức thì giữa 2 máy (`force_pos_sync` + đối chiếu `players` từ DB), giữ nguyên 0 sửa UI/CSS và 0 sửa Đồng Hành.",
   "changelog": [
-    "46/46 Tạo Hình Độc Bản (assets/sprites/characters/<classId>/{male,female}_{showcase,sheet,meditate}.png — 138 PNG): 23 Môn Phái × 2 Giới tính Nam/Nữ thiết kế riêng theo đúng trang phục, tông màu và vũ khí bản môn, 4/4 góc trong suốt alpha=0, 0 trùng lặp SHA-256",
-    "Đồng Bộ Đủ 9 Vị Trí & Xóa Dán Vũ Khí Đè (js/render/characterAppearanceRegistry.js, js/core/assetLoader.js, js/core/game.js, js/render/hud.js, js/systems/inventoryUI.js, js/systems/profileUI.js, js/render/hero8DirRenderer.js, js/render/unifiedCharacterRenderer.js, js/render/renderer.js, js/services/realtimeMultiplayer.js, js/systems/playerInteractionUI.js): Thống nhất 100% ngoại hình Nam/Nữ từ Tạo Nhân Vật -> Chọn Nhân Vật -> HUD -> Bối Bao -> Hồ Sơ -> Đại Lục/Bí Cảnh -> Thiền Định -> Khinh Công -> Cưỡi Thú -> Multiplayer & Popup Tương Tác",
-    "Kiểm Chứng Toàn Diện (tests/unique_46_characters_audit.test.mjs & tests/browser_unique_46_characters.test.mjs): 138/138 PNG PASS, Anti-Clone Pixel Diff >= 86.9% (nhóm phái) & >= 66.5% (Nam/Nữ), Chrome CDP E2E PC 1280×720 & Mobile 800×360 PASS 100% (0 lỗi console, 0 lỗi 404)"
+    "Migration 024 Live (`database/migration_024_spectator_safezone_and_smooth_mob_sync.sql`): Thêm `revives_left`, `is_spectator`, `invulnerable_until`, `pos_seq` vào `dungeon_player_states` & `spawn_x/y`, `safe_spawn_radius` vào `dungeon_instances`; RPC nguyên tử `rpc_dungeon_report_death`; chặn `PLAYER_IS_SPECTATING_OR_DEAD` trên `rpc_dungeon_apply_action`; xóa aggro + đẩy quái khỏi Vùng An Toàn 240px trong `rpc_dungeon_step_ai`",
+    "Khóa Tiên Hồn 0 HP & Chạy Mượt 60 FPS (`js/systems/dungeonEngine.js`, `js/systems/serverDungeonSync.js`, `js/core/assetLoader.js`, `js/render/renderer.js`, `js/systems/combat.js`, `js/systems/skillMechanicsEngine.js`, `js/systems/skeletonSummonSystem.js`): Quái nội suy tốc độ mượt + hoạt ảnh chạy + bụi chân; Tiên Hồn trong suốt `alpha=0.45` + nhãn `👻 ... (Tiên Hồn)` đồng bộ cả 2 màn hình",
+    "Đòn Đánh Thường Đúng Tầm 23 Phái & VFX 2 Chiều (`js/config/basicAttackProfiles.js`, `js/render/skillVfxEngine.js`, `js/services/realtimeMultiplayer.js`): Kênh `player_basic_attack` + `force_pos_sync` đồng bộ cung kiếm 260px, phi tiêu độc 345px và đủ 6/6 kỹ năng Thất Sát Kiếm (gồm Kiếm Khí Xuyên Vân, Thất Sát Liên Kiếm, Vạn Kiếm Hành Lang) 2 chiều",
+    "Kiểm Chứng Toàn Diện (`tests/spectator_smooth_mob_true_range_audit.test.mjs` + hồi quy `proactive_ai_vfx_60fps_audit`, `dungeon_chest_single_owner_and_boss_top3`, `unique_46_characters_audit`): 100% PASS, 0 lỗi Console/Page/HTTP, 0 file UI/CSS hay Đồng Hành bị chỉnh sửa"
   ],
-  "updatedAt": "2026-12-27T00:14:00+07:00",
+  "updatedAt": "2026-12-27T01:20:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",

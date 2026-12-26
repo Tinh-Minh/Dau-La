@@ -50,7 +50,7 @@ import { resolveEntityCollisions, pointInRect } from './collision.js';
 import { hasSave, saveGameState, loadGameState, saveRawAccountPayload, clearSave } from './saveSystem.js';
 import { authService, purgeLegacyAuthStorage } from '../services/authService.js';
 import { initSupabaseCloud, getCloudStatus, setGlobalSessionReplacedHandler } from '../services/supabaseCloud.js';
-import { initRealtimeMultiplayer, updateRealtimeMultiplayer, stopRealtimeMultiplayer, getSelfPlayerId, setSessionLockHandlers, announceSessionClaimed, broadcastAppearanceUpdate, canDealPvpDamageTo, dispatchPvpDamage } from '../services/realtimeMultiplayer.js';
+import { initRealtimeMultiplayer, updateRealtimeMultiplayer, stopRealtimeMultiplayer, getSelfPlayerId, setSessionLockHandlers, announceSessionClaimed, broadcastAppearanceUpdate, broadcastForcePosSync, canDealPvpDamageTo, dispatchPvpDamage } from '../services/realtimeMultiplayer.js';
 import { clearAndHidePartyChat } from '../systems/partyChatSystem.js';
 import { normalizeVisibilityPrefs } from '../render/cultivationAuraSystem.js';
 import { grantTeleportGrace } from '../services/antiCheat.js';
@@ -505,8 +505,9 @@ G.clearCrimeAndAggro = () => {
 };
 
 G.hurtEnemy = (e, rawDmg, fromComp = false, isCrit = false, damageType = null) => {
-  // 100% spatial isolation: peaceful private maps (Gia Viên / Sơn Môn) NEVER damage overworld entities or trigger Guards!
+  // 100% spatial isolation & HARD ANTI-ZOMBIE SPECTATOR LOCK:
   if (!e || e.dead || G.inHomestead || G.inSect) return 0;
+  if (G.dungeon?.ghostMode || G.P?.isSpectating || (G.dungeon?.isDungeon100 && (G.P?.hp || 0) <= 0)) return 0;
   // Self-heal any corrupted monster HP immediately so no mob can ever become NaN-immortal
   if (!Number.isFinite(e.mhp) || e.mhp <= 0) {
     e.mhp = Number.isFinite(e.maxHp) && e.maxHp > 0 ? Math.round(e.maxHp) : 100;
@@ -572,6 +573,7 @@ G.hurtEnemy = (e, rawDmg, fromComp = false, isCrit = false, damageType = null) =
 G.hurtPlayer = (rawDmg, atkLv, ignoreTrib = false, attacker = null) => {
   const { P } = G;
   if (!P) return;
+  if (G.dungeon?.ghostMode || P.isSpectating || (G.dungeon?.isDungeon100 && (P.hp || 0) <= 0)) return;
   if (P.inv > 0 && !ignoreTrib) return;
   const st = getDetailedStats(P);
   if (!ignoreTrib) {
@@ -706,6 +708,11 @@ G.exitDungeon = (toCity = false) => {
     hideDungeonHudBar();
   }
   G.dungeon = null;
+  if (G.P) {
+    G.P.isSpectating = false;
+    G.P.invulnerableUntilMs = 0;
+    if ((G.P.hp || 0) <= 0) G.P.hp = Math.max(1, Math.round(G.P.mhp || 100));
+  }
   G.overworldCache = null;
   G.B.length = 0;
   G.pendingNpcInteract = null;
@@ -1980,6 +1987,11 @@ function update(dt) {
     isMeditating: !!(P.med || P.absorbing),
   });
   if (locoRes) P.dir8 = locoRes.dir8;
+  const _movingNowForSync = (mv.mag > 0.1 || P.dt > 0);
+  if (P._wasMovingForSync && !_movingNowForSync) {
+    broadcastForcePosSync(G, 'stop');
+  }
+  P._wasMovingForSync = _movingNowForSync;
   P.locomotion.inShallowWater = !!P.inShallowWater;
   updateLocomotionParticles(dt);
 

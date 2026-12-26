@@ -27,6 +27,7 @@ import {
   buildDungeon100FloorFromServer,
   syncDungeonHudBar,
 } from './dungeonEngine.js';
+import { broadcastForcePosSync } from '../services/realtimeMultiplayer.js';
 import {
   syncServerDungeonOnEnter,
   hasServerDungeonTransport,
@@ -409,10 +410,18 @@ export async function enterDungeon100Run(G, dungeonDef, instance) {
   G.groundRings = [];
   G.pendingNpcInteract = null;
   if (G.P.mounted) G.P.mounted = false;
-  G.P.x = dg.entry.x;
-  G.P.y = dg.entry.y;
+  G.P.x = dg.spawnX ?? dg.entry.x;
+  G.P.y = dg.spawnY ?? dg.entry.y;
+  if (dg.ghostMode) {
+    G.P.isSpectating = true;
+    G.P.hp = 0;
+    G.P.inv = 9999;
+  } else {
+    G.P.isSpectating = false;
+  }
   G.syncCompanions?.();
   startServerDungeonAiLoop(G);
+  broadcastForcePosSync(G, 'enter_dungeon');
   if (typeof window !== 'undefined') {
     syncDungeonHudBar(G, window.innerWidth || 1280, window.innerHeight || 720);
   }

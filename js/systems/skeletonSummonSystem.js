@@ -104,6 +104,10 @@ function emitSkeletonAshFx(G, x, y, isSpawn = false) {
 export function castSummonSkeleton(G, opts = {}) {
   const P = G?.P;
   if (!P) return { ok: false, code: 'NO_PLAYER' };
+  if (P.isSpectating || G.dungeon?.ghostMode || (G.dungeon?.isDungeon100 && (P.hp || 0) <= 0)) {
+    G.say?.('👻 Đang ở trạng thái Tiên Hồn Quan Sát — không thể triệu hồi Khô Lâu!', 2.2);
+    return { ok: false, code: 'SPECTATING' };
+  }
   if (!opts.bypassLearnCheck && !hasLearnedSummonSkeleton(P)) {
     G.say?.('Bạn chưa lĩnh ngộ Bí Kíp [Triệu Hồi Khô Lâu]!', 2.2);
     return { ok: false, code: 'NOT_LEARNED' };

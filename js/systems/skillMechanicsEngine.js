@@ -481,11 +481,15 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
     const rad = s.aoeRadius || 220;
 
     if (mech === 'untargetable_slash') {
-      const cx = aim.x ?? P.x;
-      const cy = aim.y ?? P.y;
+      const cx = Math.round(aim.x ?? P.x);
+      const cy = Math.round(aim.y ?? P.y);
       P.inv = Math.max(P.inv || 0, 0.95);
       P.untargetableTimer = 0.95;
-      FX.push({ k: 'moba_vfx', mobaKind: 'untargetable_slash', x: cx, y: cy, angle: a, r: rad, c, c2, life: 0.72, m: 0.72 });
+      if (ctx.castEvent) {
+        playSkillVfx(G, { ...ctx.castEvent, targetX: cx, targetY: cy, radius: rad }, { isRemote: false });
+      } else {
+        FX.push({ k: 'moba_vfx', mobaKind: 'untargetable_slash', x: cx, y: cy, angle: a, r: rad, c, c2, life: 0.72, m: 0.72 });
+      }
       G.shake = Math.max(G.shake || 0, 0.35);
       safePvpCheck(cx, cy, rad, baseDmg);
       let totalDealt = 0;
@@ -530,7 +534,15 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
     enforceOpenWorldSectBarrier(G, startX, startY);
     endX = P.x; endY = P.y;
     P.inv = Math.max(P.inv || 0, 0.35);
-    FX.push({ k: 'moba_vfx', mobaKind: 'blink_backstab', x: startX, y: startY, x2: endX, y2: endY, c, c2, life: 0.42, m: 0.42 });
+    const finalBlinkEv = ctx.castEvent
+      ? { ...ctx.castEvent, originX: Math.round(startX), originY: Math.round(startY), targetX: Math.round(endX), targetY: Math.round(endY) }
+      : null;
+    if (finalBlinkEv) {
+      playSkillVfx(G, finalBlinkEv, { isRemote: false });
+      ctx.onBroadcastFinalEvent?.(finalBlinkEv);
+    } else {
+      FX.push({ k: 'moba_vfx', mobaKind: 'blink_backstab', x: startX, y: startY, x2: endX, y2: endY, c, c2, life: 0.42, m: 0.42 });
+    }
     safePvpSegment(startX, startY, endX, endY, 64, baseDmg);
     safePvpCheck(endX, endY, 82, baseDmg);
     let totalDealt = 0;
@@ -590,7 +602,11 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
       P.orbitColor = c;
       P.orbitLifesteal = s.lifesteal || 0.15;
     }
-    FX.push({ k: 'moba_vfx', mobaKind: 'aa_steroid', x: P.x, y: P.y, c, c2, life: 0.6, m: 0.6 });
+    if (ctx.castEvent) {
+      playSkillVfx(G, ctx.castEvent, { isRemote: false });
+    } else {
+      FX.push({ k: 'moba_vfx', mobaKind: 'aa_steroid', x: P.x, y: P.y, c, c2, life: 0.6, m: 0.6 });
+    }
     return true;
   }
 
@@ -724,7 +740,11 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
       P.orbitColor = c;
       P.orbitLifesteal = s.lifesteal || 0;
     }
-    FX.push({ k: 'moba_vfx', mobaKind: 'shield_taunt_reflect', x: P.x, y: P.y, tauntR: s.tauntRadius || 0, c, c2, life: 0.65, m: 0.65 });
+    if (ctx.castEvent) {
+      playSkillVfx(G, ctx.castEvent, { isRemote: false });
+    } else {
+      FX.push({ k: 'moba_vfx', mobaKind: 'shield_taunt_reflect', x: P.x, y: P.y, tauntR: s.tauntRadius || 0, c, c2, life: 0.65, m: 0.65 });
+    }
     if (!isZeroDmgSupport && (s.tauntRadius > 0 || s.novaDmg)) {
       const rad = s.tauntRadius || s.aoeRadius || 170;
       if (baseDmg > 0) safePvpCheck(P.x, P.y, rad, baseDmg * 0.7);
@@ -830,6 +850,9 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
     const cx = Math.round(aim.x ?? (P.x + Math.cos(a) * Math.min(skillRange, 220)));
     const cy = Math.round(aim.y ?? (P.y + Math.sin(a) * Math.min(skillRange, 220)));
     if (s.waveCount > 1) {
+      if (ctx.castEvent) {
+        playSkillVfx(G, { ...ctx.castEvent, targetX: cx, targetY: cy, waveCount: s.waveCount, waveSpan: s.waveSpan || 240, waveRadius: s.waveRadius || 105 }, { isRemote: false });
+      }
       if (!Array.isArray(G.delayedWaves)) G.delayedWaves = [];
       const count = s.waveCount;
       const span = s.waveSpan || 240;

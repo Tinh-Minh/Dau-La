@@ -212,8 +212,12 @@ export function hydrateServerEntityToRenderMob(row, dungeonDef = null) {
     y,
     serverX: x,
     serverY: y,
+    _posInit: true,
     homeX: hx,
     homeY: hy,
+    moveSpeed: Math.max(120, Number(row.move_speed ?? meta.sp) || spd),
+    visualSpeed: 0,
+    animTime: 0,
     aiState: String(row.ai_state || 'idle'),
     facingLeft: Number(row.facing_dir) < 0,
     attackSeq: Number(row.attack_seq) || 0,
@@ -274,13 +278,30 @@ export function hydrateRoomPlayerStatesToRemotePlayers(G, playerStates) {
   if (!G.remotePlayers) G.remotePlayers = new Map();
   const selfUid = String(G.user?.id || '');
   const dgId = G.dungeon ? G.dungeon.id : null;
+  const nowMs = Date.now();
   for (const ps of playerStates) {
-    if (!ps || !ps.user_id || String(ps.user_id) === selfUid) continue;
+    if (!ps || !ps.user_id) continue;
     const uid = String(ps.user_id);
+    if (uid === selfUid) {
+      // Enforce authoritative spectator lock even on self if server already marked us spectator!
+      if (ps.is_spectator && G.dungeon && G.P) {
+        G.dungeon.ghostMode = true;
+        G.dungeon.revivesUsed = 3;
+        G.P.isSpectating = true;
+        G.P.hp = 0;
+        G.P.inv = 9999;
+      }
+      continue;
+    }
+    const px = Number(ps.x);
+    const py = Number(ps.y);
+    const hasCoords = Number.isFinite(px) && Number.isFinite(py);
+    const isSpec = Boolean(ps.is_spectator || ps.isSpectator);
+    const dbPosSeq = Number(ps.pos_seq ?? ps.posSeq) || 0;
     const comps = Array.isArray(ps.companions)
       ? ps.companions.slice(0, 6).map((c) => {
-          const cx = Number(c.x ?? ps.x) || 260;
-          const cy = Number(c.y ?? ps.y) || 900;
+          const cx = Number(c.x ?? px) || 260;
+          const cy = Number(c.y ?? py) || 900;
           const spr = String(c.spriteKey || c.sprite || (c.id === 'tn' ? 'npc_tieunguyet' : c.id === 'hd' ? 'npc_lucuyen' : 'disciple_mortal'));
           return {
             ...c,
@@ -299,21 +320,53 @@ export function hydrateRoomPlayerStatesToRemotePlayers(G, playerStates) {
         existing.companions = comps;
       }
       if (dgId && !existing.inDungeon) existing.inDungeon = dgId;
-      existing.lastSeen = Date.now();
-    } else if (comps.length > 0) {
+      existing.isSpectating = isSpec;
+      existing.isSpectator = isSpec;
+      if (isSpec) {
+        existing.hp = 0;
+      } else if (Number.isFinite(Number(ps.hp))) {
+        existing.hp = Math.max(0, Math.round(Number(ps.hp)));
+      }
+      if (Number.isFinite(Number(ps.max_hp)) && Number(ps.max_hp) > 0) {
+        existing.mhp = Math.max(existing.mhp || 100, Math.round(Number(ps.max_hp)));
+      }
+      // Background-tab position desync healer: if DB position drifts > 45px from our local remotePlayer,
+      // converge cleanly (and snap immediately if > 240px such as respawn at portal!)
+      if (hasCoords) {
+        const curTx = Number.isFinite(existing.tx) ? existing.tx : existing.x;
+        const curTy = Number.isFinite(existing.ty) ? existing.ty : existing.y;
+        const drift = Math.hypot(px - curTx, py - curTy);
+        const staleRealtime = !existing._lastForcePosAt || (nowMs - existing._lastForcePosAt) > 600;
+        if (drift > 240 && staleRealtime) {
+          existing.x = px;
+          existing.y = py;
+          existing.tx = px;
+          existing.ty = py;
+          existing._dbPosSeq = Math.max(existing._dbPosSeq || 0, dbPosSeq);
+        } else if (drift > 45 && staleRealtime) {
+          existing.tx = px;
+          existing.ty = py;
+          existing._dbPosSeq = Math.max(existing._dbPosSeq || 0, dbPosSeq);
+        }
+      }
+      existing.lastSeen = nowMs;
+    } else {
       G.remotePlayers.set(uid, {
         id: uid,
         name: String(ps.character_name || 'Tu Sĩ'),
-        x: Number(ps.x) || 260,
-        y: Number(ps.y) || 900,
-        tx: Number(ps.x) || 260,
-        ty: Number(ps.y) || 900,
-        hp: Math.max(0, Number(ps.hp) || 1000),
+        x: hasCoords ? px : 260,
+        y: hasCoords ? py : 900,
+        tx: hasCoords ? px : 260,
+        ty: hasCoords ? py : 900,
+        hp: isSpec ? 0 : Math.max(0, Number(ps.hp) || 1000),
         mhp: Math.max(1, Number(ps.max_hp) || 1000),
+        isSpectating: isSpec,
+        isSpectator: isSpec,
+        _dbPosSeq: dbPosSeq,
         lv: 1,
         inDungeon: dgId,
         companions: comps,
-        lastSeen: Date.now(),
+        lastSeen: nowMs,
       });
     }
   }
@@ -343,7 +396,20 @@ export function computeDeterministicServerEntityPos(ent, G, nowMs = getSyncedSer
 export function handleMobAttackOnPlayer(G, mobAttack, attackerEnt = null) {
   const P = G?.P;
   const dg = G?.dungeon;
-  if (!P || !mobAttack || dg?.ghostMode) return { ok: false, damage: 0 };
+  if (!P || !mobAttack) return { ok: false, damage: 0 };
+  if (dg?.ghostMode || P.isSpectating || (P.hp || 0) <= 0) return { ok: false, damage: 0 };
+  if ((P.inv || 0) > 0 || (P.invulnerableUntilMs && getSyncedServerNow() < P.invulnerableUntilMs)) {
+    return { ok: false, damage: 0, invulnerable: true };
+  }
+  // Safe Spawn Sanctuary guard on client too (mirrors PostgreSQL safe_spawn_radius)
+  if (dg?.entry) {
+    const safeR = Number(dg.safeSpawnRadius) || 240;
+    const spX = Number(dg.spawnX ?? dg.entry.x) || 260;
+    const spY = Number(dg.spawnY ?? dg.entry.y) || 900;
+    if (Math.hypot(P.x - spX, P.y - spY) <= safeR) {
+      return { ok: false, damage: 0, inSafeSpawn: true };
+    }
+  }
 
   const rawDamage = Math.max(12, Number(mobAttack.rawDamage ?? mobAttack.damage) || 28);
   const dType = mobAttack.damageType === 'magic' ? 'magic' : 'physical';
@@ -404,7 +470,9 @@ export function handleMobAttackOnPlayer(G, mobAttack, attackerEnt = null) {
   _roomTransport?.broadcastHpSync?.(G);
 
   if (P.hp <= 0 && !isImmortal) {
-    if (typeof _onPlayerDownHook === 'function') {
+    if (dg?.isServerAuthoritative) {
+      reportServerDungeonDeath(G).catch(() => {});
+    } else if (typeof _onPlayerDownHook === 'function') {
       _onPlayerDownHook(G);
     } else if (typeof G.handleDungeon100PlayerDown === 'function') {
       G.handleDungeon100PlayerDown();
@@ -663,6 +731,76 @@ export async function claimServerDungeonChest(G, chest) {
   }
 }
 
+export async function reportServerDungeonDeath(G) {
+  const dg = G?.dungeon;
+  const P = G?.P;
+  if (!dg || !P) return { ok: false, skipped: true };
+  if (dg.ghostMode || P.isSpectating) {
+    P.hp = 0;
+    P.isSpectating = true;
+    return { ok: true, isSpectator: true, revivesLeft: 0 };
+  }
+  if (dg._deathProcessing) return { ok: true, deferred: true };
+  dg._deathProcessing = true;
+  try {
+    let res = null;
+    if (dg.isServerAuthoritative && dg.serverInstanceId && _transport && typeof _transport.reportDungeonDeath === 'function') {
+      res = await _transport.reportDungeonDeath({
+        instanceId: dg.serverInstanceId,
+        floor: dg.floor,
+      });
+    }
+    if (res && res.ok) {
+      const nextSeq = Number(res.stateSeq) || _localStateSeq;
+      if (nextSeq > _localStateSeq) _localStateSeq = nextSeq;
+      const revLeft = Math.max(0, Number(res.revivesLeft) || 0);
+      dg.revivesUsed = Math.max(0, Math.min(3, 3 - revLeft));
+      if (res.isSpectator) {
+        dg.ghostMode = true;
+        P.isSpectating = true;
+        P.hp = 0;
+        P.inv = 9999;
+        P.invulnerableUntilMs = 0;
+        _pendingHits = [];
+        G.say?.('👻 Đã hết 3 lượt hồi sinh — chuyển sang Tiên Hồn Quan Sát (khóa tấn công, giữ nguyên Cống Hiến!).', 5.5);
+        if (typeof document !== 'undefined') showToast('👻 Hết 3 lượt hồi sinh — Chế độ Tiên Hồn Quan Sát!', 'warn', 4200);
+      } else {
+        dg.ghostMode = false;
+        P.isSpectating = false;
+        const sx = Number(res.spawnX ?? dg.spawnX ?? dg.entry?.x) || 260;
+        const sy = Number(res.spawnY ?? dg.spawnY ?? dg.entry?.y) || 900;
+        P.x = sx;
+        P.y = sy;
+        P.hp = Math.max(1, Math.round(Number(P.mhp) || 1000));
+        P.mp = Math.max(0, Math.round(Number(P.mmp) || 100));
+        P.inv = 3.0;
+        P.invulnerableUntilMs = Number(res.invulnerableUntilMs) || (getSyncedServerNow() + 3000);
+        if (G.cam) { G.cam.cx = sx; G.cam.cy = sy; }
+        G.say?.(`✨ Đã hồi sinh tại Cổng An Toàn Tầng ${dg.floor}/${dg.maxFloors} (miễn thương 3s · còn ${revLeft}/3 lượt)!`, 4.0);
+        if (typeof document !== 'undefined') showToast(`✨ Hồi sinh tại cổng (còn ${revLeft}/3 lượt · miễn thương 3s)`, 'info', 3400);
+      }
+      // Clear local aggro indicator on mobs chasing us & immediately force-sync position + HP + spectator state!
+      const selfUid = String(G.user?.id || '');
+      for (const e of (dg.enemies || [])) {
+        if (e && String(e.aggroUserId || '') === selfUid) {
+          e.aggroUserId = null;
+          e.aiState = 'return';
+        }
+      }
+      _roomTransport?.broadcastForcePosSync?.(G, res.isSpectator ? 'spectator' : 'respawn');
+      _roomTransport?.broadcastHpSync?.(G);
+      return res;
+    }
+    // Fallback if offline/non-server-auth test
+    if (typeof _onPlayerDownHook === 'function') {
+      _onPlayerDownHook(G);
+    }
+    return res || { ok: false, error: 'REPORT_DEATH_FAILED' };
+  } finally {
+    dg._deathProcessing = false;
+  }
+}
+
 export async function syncServerDungeonOnEnter(G, dungeonDef, cycleKey, layout) {
   if (!G || !G.P || !dungeonDef) return { ok: false, error: 'Thiếu dữ liệu phó bản.' };
   if (!hasServerDungeonTransport()) {
@@ -704,6 +842,10 @@ export async function syncServerDungeonOnEnter(G, dungeonDef, cycleKey, layout) 
     ok: true,
     created: !!res.created,
     stateSeq: _localStateSeq,
+    spawnX: Number(res.spawnX ?? res.instance?.spawn_x ?? layout?.entry?.x) || 260,
+    spawnY: Number(res.spawnY ?? res.instance?.spawn_y ?? layout?.entry?.y) || 900,
+    safeSpawnRadius: Number(res.safeSpawnRadius ?? res.instance?.safe_spawn_radius) || 240,
+    selfPlayerState: res.selfPlayerState || null,
     instance: res.instance,
     entities,
     deadEntityIds: Array.isArray(res.deadEntityIds) ? res.deadEntityIds : [],
@@ -767,6 +909,9 @@ export async function reconcileServerDungeonSnapshot(G, { force = false } = {}) 
     if (Number.isFinite(Number(res.serverNowMs))) {
       applyServerNowSample(Number(res.serverNowMs), t0, t1);
     }
+    if (Array.isArray(res.playerStates || res.players)) {
+      hydrateRoomPlayerStatesToRemotePlayers(G, res.playerStates || res.players);
+    }
     if (res.unchanged) return res;
     applyServerDungeonState(G, res, { isFullSnapshot: true });
     return res;
@@ -790,9 +935,9 @@ export async function stepServerDungeonAiNow(G) {
       floor: dg.floor,
       playerX: P.x,
       playerY: P.y,
-      playerHp: P.hp,
+      playerHp: (dg.ghostMode || P.isSpectating) ? 0 : P.hp,
       playerMaxHp: P.mhp,
-      isAlive: !dg.ghostMode && (P.hp || 0) > 0,
+      isAlive: !dg.ghostMode && !P.isSpectating && (P.hp || 0) > 0,
       characterName: P.name || 'Tu Sĩ',
     });
     const t1 = Date.now();
@@ -1000,9 +1145,9 @@ export function applyServerDungeonState(G, payload, { fromBroadcast = false, isF
     applyContributionsArray(dg, payload.topContributions || payload.contributions);
   }
 
-  // Sync room playerStates (companions!)
-  if (Array.isArray(payload.playerStates)) {
-    hydrateRoomPlayerStatesToRemotePlayers(G, payload.playerStates);
+  // Sync room playerStates (positions, spectator status & companions!)
+  if (Array.isArray(payload.playerStates || payload.players)) {
+    hydrateRoomPlayerStatesToRemotePlayers(G, payload.playerStates || payload.players);
   }
 
   // FULL SNAPSHOT RECONCILIATION: exact set equality with PostgreSQL aliveEntities!
@@ -1020,9 +1165,12 @@ export function applyServerDungeonState(G, payload, { fromBroadcast = false, isF
         existing.maxHp = existing.mhp;
         if (Number.isFinite(Number(row.x))) existing.serverX = Number(row.x);
         if (Number.isFinite(Number(row.y))) existing.serverY = Number(row.y);
-        if (row.ai_state) existing.aiState = String(row.ai_state);
-        if (row.facing_dir != null) existing.facingLeft = Number(row.facing_dir) < 0;
-        existing.aggroUserId = row.aggro_user_id || null;
+        if (Number.isFinite(Number(row.move_speed ?? row.moveSpeed))) {
+          existing.moveSpeed = Math.max(120, Number(row.move_speed ?? row.moveSpeed));
+        }
+        if (row.ai_state || row.aiState) existing.aiState = String(row.ai_state || row.aiState);
+        if (row.facing_dir != null || row.facingDir != null) existing.facingLeft = Number(row.facing_dir ?? row.facingDir) < 0;
+        existing.aggroUserId = row.aggro_user_id ?? row.aggroUserId ?? null;
         if (Number.isFinite(Number(row.attack_seq))) existing.attackSeq = Math.max(existing.attackSeq || 0, Number(row.attack_seq));
         existing.stateVersion = Math.max(existing.stateVersion || 0, Number(row.state_version) || 1);
         existing.dead = (row.status === 'dead' || existing.hp <= 0) ? 1 : 0;
@@ -1079,9 +1227,14 @@ export function applyServerDungeonState(G, payload, { fromBroadcast = false, isF
     ent.stateVersion = Math.max(ent.stateVersion || 0, nextVer);
     if (Number.isFinite(Number(ch.x))) ent.serverX = Number(ch.x);
     if (Number.isFinite(Number(ch.y))) ent.serverY = Number(ch.y);
-    if (ch.ai_state) ent.aiState = String(ch.ai_state);
-    if (ch.facing_dir != null) ent.facingLeft = Number(ch.facing_dir) < 0;
-    ent.aggroUserId = ch.aggro_user_id || null;
+    if (Number.isFinite(Number(ch.targetX ?? ch.target_x))) ent.targetX = Number(ch.targetX ?? ch.target_x);
+    if (Number.isFinite(Number(ch.targetY ?? ch.target_y))) ent.targetY = Number(ch.targetY ?? ch.target_y);
+    if (Number.isFinite(Number(ch.moveSpeed ?? ch.move_speed))) {
+      ent.moveSpeed = Math.max(120, Number(ch.moveSpeed ?? ch.move_speed));
+    }
+    if (ch.aiState || ch.ai_state) ent.aiState = String(ch.aiState || ch.ai_state);
+    if (ch.facingDir != null || ch.facing_dir != null) ent.facingLeft = Number(ch.facingDir ?? ch.facing_dir) < 0;
+    ent.aggroUserId = ch.aggroUserId ?? ch.aggro_user_id ?? null;
     if (Number.isFinite(Number(ch.hp))) ent.hp = Math.max(0, Number(ch.hp));
     if (ch.status === 'dead' || ent.hp <= 0) ent.dead = 1;
     if (Number.isFinite(Number(ch.attack_seq))) ent.attackSeq = Math.max(ent.attackSeq || 0, Number(ch.attack_seq));
@@ -1155,6 +1308,7 @@ export function queueServerDungeonSupportScore(G, delta) {
 
 export function queueServerDungeonHit(G, entity, { damage, damageType = 'physical', isCrit = false } = {}) {
   if (!G || !G.dungeon || !entity || !entity.serverEntityId) return false;
+  if (G.dungeon.ghostMode || G.P?.isSpectating || (G.P?.hp || 0) <= 0) return false;
   const instId = G.dungeon.serverInstanceId || _activeRoomInstanceId;
   if (!instId) return false;
   const safeDmg = Math.max(1, Math.round(Number(damage) || 1));
@@ -1186,6 +1340,11 @@ export async function flushServerDungeonActions(G) {
   const dg = G?.dungeon;
   const instId = dg?.serverInstanceId || _activeRoomInstanceId;
   if (!dg || !dg.isDungeon100 || !instId) return { ok: false, skipped: true };
+  if (dg.ghostMode || G.P?.isSpectating || (G.P?.hp || 0) <= 0) {
+    _pendingHits = [];
+    _pendingSupportScore = 0;
+    return { ok: false, error: 'PLAYER_IS_SPECTATING_OR_DEAD', isSpectator: true };
+  }
   if (_pendingHits.length === 0 && _pendingSupportScore <= 0) return { ok: true, empty: true };
 
   const hits = _pendingHits.splice(0, 40);
@@ -1202,6 +1361,13 @@ export async function flushServerDungeonActions(G) {
       supportScore: supScore,
     });
     const t1 = Date.now();
+    if (res && (res.error === 'PLAYER_IS_SPECTATING_OR_DEAD' || res.code === 'PLAYER_IS_SPECTATING_OR_DEAD')) {
+      dg.ghostMode = true;
+      if (G.P) { G.P.isSpectating = true; G.P.hp = 0; G.P.inv = 9999; }
+      _pendingHits = [];
+      _pendingSupportScore = 0;
+      return res;
+    }
     if (res && res.ok) {
       if (Number.isFinite(Number(res.serverNowMs))) {
         applyServerNowSample(Number(res.serverNowMs), t0, t1);

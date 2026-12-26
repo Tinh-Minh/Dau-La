@@ -141,7 +141,7 @@ async function relayBus(tabs) {
             const pkt = ${JSON.stringify(pkt)};
             const { handleIncomingDungeonOccupancyEvent } = await import('/js/systems/dungeonPortalScheduler.js');
             const { applyServerDungeonDelta, applyServerDungeonAiDelta } = await import('/js/systems/serverDungeonSync.js');
-            const { spawnRemoteSkillVfx } = await import('/js/services/realtimeMultiplayer.js');
+            const { spawnRemoteSkillVfx, spawnRemoteBasicAttackVfx } = await import('/js/services/realtimeMultiplayer.js');
             const G = window.G;
             if (pkt.evt === 'dungeon_occupancy_event') {
               handleIncomingDungeonOccupancyEvent(G, pkt.payload);
@@ -149,8 +149,10 @@ async function relayBus(tabs) {
               applyServerDungeonDelta(G, pkt.payload, { fromBroadcast: true });
             } else if (pkt.evt === 'dungeon_ai_delta') {
               applyServerDungeonAiDelta(G, pkt.payload, { fromBroadcast: true });
-            } else if (pkt.evt === 'skill_vfx_broadcast') {
+            } else if (pkt.evt === 'skill_vfx_broadcast' || pkt.evt === 'player_skill_cast') {
               spawnRemoteSkillVfx(G, pkt.payload);
+            } else if (pkt.evt === 'player_basic_attack') {
+              spawnRemoteBasicAttackVfx(G, pkt.payload);
             } else if (pkt.evt === 'hp_sync') {
               const id = String(pkt.payload?.playerId || pkt.payload?.fromId || '');
               const rp = G.remotePlayers?.get(id);
