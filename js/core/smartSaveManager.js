@@ -448,13 +448,14 @@ async function executeSingleCloudSave(G, { isMilestone = false, reason = 'period
   if (!state.isCloudUser || !rpcTransport || !G || !G.P || !G.user || G.user.isGuest) {
     return { ok: false, code: 'AUTH_REQUIRED', blocked: true };
   }
-  if (G.activeSlot == null || !Number.isInteger(Number(G.activeSlot))) {
+  if (G.activeSlot === null) {
     return { ok: false, code: 'NO_ACTIVE_SLOT', blocked: true };
   }
   if (G.P._classIntegrityMismatch) {
     return { ok: false, code: 'CLASS_INTEGRITY_MISMATCH', blocked: true };
   }
-  if (G.P.slotIndex != null && Number(G.P.slotIndex) !== Number(G.activeSlot)) {
+  const resolvedSlot = G.activeSlot ?? 0;
+  if (G.P.slotIndex != null && Number(G.P.slotIndex) !== Number(resolvedSlot)) {
     return { ok: false, code: 'SLOT_IDENTITY_MISMATCH', blocked: true };
   }
   if (state.sessionLocked || state.authExpired) {
@@ -601,13 +602,14 @@ async function enqueueCloudSave(G, opts = {}) {
   if (!state.isCloudUser || !rpcTransport || !G || !G.P || !G.user || G.user.isGuest) {
     return { ok: false, code: 'AUTH_REQUIRED', blocked: true };
   }
-  if (G.activeSlot == null || !Number.isInteger(Number(G.activeSlot))) {
+  if (G.activeSlot === null) {
     return { ok: false, code: 'NO_ACTIVE_SLOT', blocked: true };
   }
   if (G.P._classIntegrityMismatch) {
     return { ok: false, code: 'CLASS_INTEGRITY_MISMATCH', blocked: true };
   }
-  if (G.P.slotIndex != null && Number(G.P.slotIndex) !== Number(G.activeSlot)) {
+  const resolvedSlot = G.activeSlot ?? 0;
+  if (G.P.slotIndex != null && Number(G.P.slotIndex) !== Number(resolvedSlot)) {
     return { ok: false, code: 'SLOT_IDENTITY_MISMATCH', blocked: true };
   }
   if (state.sessionLocked) return { ok: false, code: 'SESSION_REPLACED', blocked: true };

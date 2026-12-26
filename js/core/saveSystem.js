@@ -88,10 +88,10 @@ export function buildSavePayload(G) {
   if (G.user && G.user.isGuest) return null;
   const uid = (G.user && G.user.id) || null;
   if (!uid || uid === 'guest_offline') return null;
-  if (G.activeSlot == null || !Number.isInteger(Number(G.activeSlot))) return null;
+  if (G.activeSlot === null) return null;
   const P = G.P;
   if (P._classIntegrityMismatch) return null;
-  const activeSlot = clampSlotIndex(G.activeSlot);
+  const activeSlot = clampSlotIndex(G.activeSlot ?? 0);
   // Hard cross-slot identity check: NEVER allow Player of Slot A to serialize into Slot B!
   if (P.slotIndex != null && clampSlotIndex(P.slotIndex) !== activeSlot) return null;
   const existingTargetSlot = Array.isArray(G.accountSlots) ? G.accountSlots[activeSlot] : null;
