@@ -64,6 +64,7 @@ import {
   setServerDungeonRoomTransport,
   applyServerDungeonDelta,
   applyServerDungeonAiDelta,
+  handleIncomingDungeonChestClaimed,
   ingestServerDungeonPgChange,
 } from '../systems/serverDungeonSync.js';
 
@@ -377,6 +378,7 @@ setServerDungeonRoomTransport({
   unsubscribeRoom: () => unsubscribeDungeonRoomChannel(),
   broadcastRoom: (instanceId, delta) => broadcastDungeonRoomDelta(instanceId, delta, 'dungeon_room_delta'),
   broadcastAiDelta: (instanceId, delta) => broadcastDungeonRoomDelta(instanceId, delta, 'dungeon_ai_delta'),
+  broadcastChestClaimed: (instanceId, payload) => broadcastDungeonRoomDelta(instanceId, payload, 'dungeon_chest_claimed'),
   broadcastHpSync: (G) => broadcastPlayerHpSync(G),
 });
 
@@ -724,6 +726,10 @@ export function processRealtimeBroadcast(G, evt, payload) {
   }
   if (evt === 'dungeon_ai_delta') {
     applyServerDungeonAiDelta(G, payload, { fromBroadcast: true });
+    return;
+  }
+  if (evt === 'dungeon_chest_claimed') {
+    handleIncomingDungeonChestClaimed(G, payload);
     return;
   }
   if (evt === 'player_skill_cast') {
@@ -1813,6 +1819,8 @@ function connectSocket(G) {
           applyServerDungeonDelta(targetG, roomData, { fromBroadcast: true });
         } else if (roomEvt === 'dungeon_ai_delta' && roomData) {
           applyServerDungeonAiDelta(targetG, roomData, { fromBroadcast: true });
+        } else if (roomEvt === 'dungeon_chest_claimed' && roomData) {
+          handleIncomingDungeonChestClaimed(targetG, roomData);
         } else if ((roomEvt === 'player_skill_cast' || roomEvt === 'skill_vfx_broadcast') && roomData) {
           const casterId = String(roomData.casterUserId || roomData.casterId || roomData.fromId || '');
           if (casterId && casterId !== myUid && !isTabHidden()) {
