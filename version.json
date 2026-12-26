@@ -1,18 +1,18 @@
 {
-  "version": "2.13.2",
-  "build": "202612261945",
+  "version": "2.13.3",
+  "build": "202612262005",
   "channel": "stable",
   "shellVersion": 2,
-  "shellCache": "dtdl-shell-v47",
+  "shellCache": "dtdl-shell-v48",
   "runtimeCache": "dtdl-runtime-v21",
   "minShellVersion": 2,
-  "notes": "Bản vá Pháp Y Giao Dịch 1-1 Đa Slot & Sửa Dứt Điểm ĐH NaN v2.13.2: (1) Migration 018 sửa tận gốc 4 lỗi thực tế trên DB Live (`Thiên Kiếm Đế` + `Minh`): `smart_save_player` so sánh biến động Linh Thạch/Cấp độ trên ĐÚNG CÙNG 1 SLOT NHÂN VẬT (`slots[new_slot].P`) thay vì so chéo Slot 0 (Lv.92) với Slot 1 (Lv.12), triệt tiêu 100% lỗi `SANITY_REJECTED (GOLD_SPIKE)` khi đổi nhân vật; nâng giới hạn sức chứa túi giao dịch từ `48` lên chuẩn `125` (`MAX_BAG`); truyền tường minh `p_slot_index` xuyên suốt bộ hàm `rpc_trade_*_v2` (ưu tiên tuyệt đối slot đang giao dịch hơn `activeSlot` cũ); bổ sung khớp dự phòng an toàn cho trang bị cũ chưa có `uid` theo `(id/itemId + tên gốc bỏ +enh + enhance)` và hủy mọi auto-save cũ ngay sau khi giao dịch thành công; (2) Diệt tận gốc lỗi `ĐH NaN`: chuẩn hóa `ring.age ?? ring.years` trong `ringPowerMult`/`ringCdFactor`, bọc toàn bộ `computeDaoHanh` và `itemPowerScore` bằng `safeNum`, vệ sinh đệ quy `sanitizeSavePayload` loại sạch `NaN`/`Infinity` trước khi lưu Cloud, và chuẩn hóa hiển thị Hồn Hoàn cấp Thần (`tier 4`) trong Hồ Sơ & Đột Phá.",
+  "notes": "Bản vá Đồng Bộ Sĩ Số 100 Bí Cảnh & Đồng Hồ Server Authoritative v2.13.3: (1) Migration 019 (`public.dungeon_portal_occupancy` + 4 RPC `rpc_dungeon_join`, `rpc_dungeon_leave`, `rpc_dungeon_heartbeat`, `rpc_dungeon_lobby_snapshot`, RLS bật kín & Realtime publication) làm 1 nguồn sự thật duy nhất cho sĩ số cả trong lẫn ngoài Bí Cảnh, tự động khóa chống vượt quá sĩ số (`DUNGEON_FULL`), tự rời cổng cũ khi chuyển cổng và tự thu hồi suất quá hạn 45s không heartbeat; (2) Khóa Đồng Hồ Server chuẩn xác (`serverTimeOffsetMs = round(serverNowMs - (t0+t1)/2)`) ngay khi mở game, mở Sảnh và mỗi 60s — triệt tiêu hoàn toàn lệch 9 giây giữa 2 máy (sai số <= 1s); (3) Đồng bộ Realtime tức thì <200ms trên kênh `dungeon_lobby_global` + `postgres_changes`, cập nhật Zero-Flash không giật danh sách trên Sảnh 100 Bí Cảnh & HUD trong Bí Cảnh, thông báo vào/ra đồng nhất 100% (`🚪 [Tên] đã vào/rời #[ID] [Tên Bí Cảnh] (X/Y người)`), kèm `keepalive` tự trả suất khi đóng tab và gỡ bỏ dòng thừa `Nhấn ESC hoặc X để đóng` ở đáy Sảnh 100 Bí Cảnh.",
   "changelog": [
-    "Migration 018 (database/migration_018_multislot_save_and_trade_sync_fix.sql): Sửa `smart_save_player` so sánh anti-cheat theo đúng slot nhân vật (`slots[new_slot].P`), triệt tiêu chặn lưu `GOLD_SPIKE` giả khi đổi slot; nâng giới hạn túi giao dịch `48 -> 125` (`MAX_BAG`); thêm `rpc_trade_create_session_v2 / update_offer_v2 / lock_v2 / confirm_v2` nhận `p_slot_index` tường minh + cờ `slot_*_explicit` ưu tiên tuyệt đối slot đang giao dịch; chuẩn hóa khớp vật phẩm cũ chưa có `uid`",
-    "Giao Dịch 1-1 Client & Chống Ghi Đè Auto-Save (js/systems/directTradeUI.js, js/services/supabaseCloud.js, js/core/smartSaveManager.js, js/core/saveSystem.js, js/core/game.js): Gán `uid` quyết định (deterministic) cho trang bị thiếu `uid`, bắt buộc kiểm tra kết quả `flushSaveNow({ force: true })` trước khi gọi RPC (cấm nuốt lỗi), đồng bộ `activeSlot` ngay khi đổi nhân vật, và gọi `cancelPendingAutoSavesAfterServerCommit` ngay sau khi hoàn tất giao dịch",
-    "Diệt Tận Gốc Lỗi ĐH NaN & Hồn Hoàn `years` (js/config/constants.js, js/entities/player.js, js/config/items.js, js/core/saveSystem.js, js/systems/profileUI.js, js/systems/cultivation.js, js/services/realtimeMultiplayer.js): Đọc `ring.age ?? ring.years` trong `ringPowerMult`/`ringCdFactor`, bọc `safeNum` toàn bộ công thức `computeDaoHanh` & `itemPowerScore`, thêm `sanitizeSavePayload` khử đệ quy `NaN`/`Infinity` trước khi đẩy Cloud"
+    "Migration 019 (database/migration_019_dungeon_occupancy_sync.sql): Tạo bảng `public.dungeon_portal_occupancy` (RLS + Realtime, khóa unique `(dungeon_id, cycle_key, user_id)`) và 4 RPC authoritative (`rpc_dungeon_join`, `rpc_dungeon_leave`, `rpc_dungeon_heartbeat`, `rpc_dungeon_lobby_snapshot`), khóa `pg_advisory_xact_lock` chống vượt maxPlayers, tự động chuyển `expired` sau 45s mất heartbeat",
+    "Khóa Đồng Hồ Server Chuẩn Xác & Xóa Đếm Cục Bộ Giả (js/core/worldClock.js, js/services/supabaseCloud.js, js/systems/dungeonPortalScheduler.js): Tính `serverTimeOffsetMs` bù RTT từ `rpc_dungeon_lobby_snapshot` ngay khi vào game & mỗi 60s (triệt tiêu lệch 9s → sai số <= 1s); dùng duy nhất `dungeonOccupancyStore` + heartbeat 15s + `keepalive` leave khi đóng tab",
+    "Realtime `dungeon_lobby_global`, HUD & Zero-Flash Sảnh 100 Bí Cảnh (js/services/realtimeMultiplayer.js, js/systems/dungeonUI.js, js/systems/dungeonEngine.js, js/core/game.js): Cập nhật in-place Zero-Flash sĩ số `X/Y người` & đếm ngược đồng nhất giữa trong Bí Cảnh (`#dungeonHudBar`, Top Cống Hiến) và Sảnh ngoài, thống nhất 1 mẫu thông báo vào/ra, bỏ dòng thừa `Nhấn ESC hoặc X để đóng`"
   ],
-  "updatedAt": "2026-12-26T19:45:00+07:00",
+  "updatedAt": "2026-12-26T20:05:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",

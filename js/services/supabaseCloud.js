@@ -778,14 +778,30 @@ export async function pullCloudWorldRegistryIntoLocal() {
 }
 
 export async function fetchServerWorldClock() {
-  if (!_worldClockSchemaReady) {
-    return { ok: true, server_epoch_ms: Date.now(), world_seed: 20260418, fallback: true };
+  try {
+    const snap = await sbFetch('/rest/v1/rpc/rpc_dungeon_lobby_snapshot', {
+      method: 'POST',
+      body: { p_cycle_key: null },
+      timeoutMs: 4500,
+    });
+    if (snap && snap.ok && Number.isFinite(Number(snap.serverNowMs))) {
+      return {
+        ok: true,
+        server_epoch_ms: Number(snap.serverNowMs),
+        serverNowMs: Number(snap.serverNowMs),
+        countsByDungeon: snap.countsByDungeon || {},
+        world_seed: 20260418,
+      };
+    }
+  } catch { /* fallback below */ }
+  if (_worldClockSchemaReady) {
+    return sbFetch('/rest/v1/rpc/get_world_clock', {
+      method: 'POST',
+      body: {},
+      timeoutMs: 4500,
+    });
   }
-  return sbFetch('/rest/v1/rpc/get_world_clock', {
-    method: 'POST',
-    body: {},
-    timeoutMs: 4500,
-  });
+  return { ok: false, server_epoch_ms: Date.now(), world_seed: 20260418, fallback: true };
 }
 
 export function initSupabaseCloud() {
@@ -1056,6 +1072,55 @@ export function initSupabaseCloud() {
     },
   });
   setDungeon100Transport({
+    async fetchLobbySnapshot(cycleKey = null) {
+      return sbFetch('/rest/v1/rpc/rpc_dungeon_lobby_snapshot', {
+        method: 'POST',
+        body: { p_cycle_key: cycleKey || null },
+        timeoutMs: 5500,
+      });
+    },
+    async joinOccupancy({ dungeonSeq, cycleKey, characterName, maxPlayers }) {
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'NO_TOKEN', error: 'Chưa đăng nhập tài khoản trực tuyến.' };
+      return sbFetch('/rest/v1/rpc/rpc_dungeon_join', {
+        method: 'POST',
+        body: {
+          p_dungeon_id: Number(dungeonSeq),
+          p_cycle_key: String(cycleKey || ''),
+          p_character_name: String(characterName || 'Tu Sĩ'),
+          p_max_players: Number(maxPlayers) || 25,
+          p_token: token,
+        },
+        timeoutMs: 6500,
+      });
+    },
+    async leaveOccupancy({ dungeonSeq = null, cycleKey = null, keepalive = false } = {}) {
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'NO_TOKEN' };
+      return sbFetch('/rest/v1/rpc/rpc_dungeon_leave', {
+        method: 'POST',
+        body: {
+          p_dungeon_id: dungeonSeq != null ? Number(dungeonSeq) : null,
+          p_cycle_key: cycleKey || null,
+          p_token: token,
+        },
+        timeoutMs: 5500,
+        keepalive: !!keepalive,
+      });
+    },
+    async heartbeatOccupancy({ dungeonSeq, cycleKey }) {
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'NO_TOKEN' };
+      return sbFetch('/rest/v1/rpc/rpc_dungeon_heartbeat', {
+        method: 'POST',
+        body: {
+          p_dungeon_id: Number(dungeonSeq),
+          p_cycle_key: String(cycleKey || ''),
+          p_token: token,
+        },
+        timeoutMs: 5500,
+      });
+    },
     async fetchOpenInstances() {
       if (!_dungeons100SchemaReady) return [];
       return sbFetch('/rest/v1/dungeon_instances?select=*&status=in.(open_recruiting,closed_running)&order=opened_at.desc&limit=100', { timeoutMs: 5500 });

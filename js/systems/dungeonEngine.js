@@ -26,6 +26,8 @@ import {
   requestAdvanceDungeon100Floor,
   requestClaimDungeon100Rewards,
   formatCountdownMMSS,
+  getAuthoritativeDungeonCount,
+  getSyncedServerNow,
 } from './dungeonPortalScheduler.js';
 import { getSyncedWorldNowMs, WORLD_SEED } from '../core/worldClock.js';
 import { assets } from '../core/assetLoader.js';
@@ -70,8 +72,11 @@ export function syncDungeonHudBar(G, VW, VH) {
   const tier = dg.dungeonDef?.tier || 1;
   const rawName = String(dg.baseName || dg.name || 'Bí Cảnh');
   const progPct = Math.round(Math.min(100, (dg.floor / Math.max(1, dg.maxFloors)) * 100));
+  const maxP = Number(dg.instance?.max_players || dg.dungeonDef?.maxPlayers || 25);
+  const authCnt = dg.dungeonDef ? getAuthoritativeDungeonCount(dg.dungeonDef, getSyncedServerNow()) : 0;
+  const curP = authCnt > 0 ? authCnt : Math.max(1, Number(dg.instance?.player_count || 1));
 
-  const sig = `${isMob ? 'm' : 'p'}|${dg.floor}/${dg.maxFloors}|${rawName}|${tier}|${revLeft}|${mmss}|${aliveMobs}|${bossDead ? 1 : 0}|${dg.isFinalFloor ? 1 : 0}`;
+  const sig = `${isMob ? 'm' : 'p'}|${dg.floor}/${dg.maxFloors}|${rawName}|${tier}|${curP}/${maxP}|${revLeft}|${mmss}|${aliveMobs}|${bossDead ? 1 : 0}|${dg.isFinalFloor ? 1 : 0}`;
   if (el.hidden) el.hidden = false;
 
   // Enforce strict safe-zone geometry directly when in mobile so even instant resize/notch/uiScale NEVER clips!
@@ -94,7 +99,9 @@ export function syncDungeonHudBar(G, VW, VH) {
     _lastDungeonHudSig = sig;
     const floorLabel = isMob ? `T${dg.floor}/${dg.maxFloors}` : `Tầng ${dg.floor} / ${dg.maxFloors}`;
     const tierLabel = isMob ? `(B${tier})` : `· Bậc ${tier}`;
-    const metaLabel = isMob ? `❤️${revLeft}/${MAX_DUNGEON_REVIVES} · ${mmss}` : `❤️ ${revLeft}/${MAX_DUNGEON_REVIVES} · ⏱ ${mmss}`;
+    const metaLabel = isMob
+      ? `👥${curP}/${maxP} · ❤️${revLeft}/${MAX_DUNGEON_REVIVES} · ${mmss}`
+      : `👥 ${curP}/${maxP} người · ❤️ ${revLeft}/${MAX_DUNGEON_REVIVES} · ⏱ ${mmss}`;
     const mobsLabel = isMob ? `Quái: ${aliveMobs}` : `👹 Quái còn: ${aliveMobs}`;
     const bossLabel = bossDead
       ? (dg.isFinalFloor
@@ -1362,10 +1369,14 @@ export function renderDungeon100Overlay(ctx, G, VW, VH, now) {
   const maxRowsByRoom = Math.max(0, Math.floor((availH - 42) / 15));
 
   const inst = dg.instance;
+  const maxP = Number(inst?.max_players || dg.dungeonDef?.maxPlayers || 25);
+  const authCnt = dg.dungeonDef ? getAuthoritativeDungeonCount(dg.dungeonDef, getSyncedServerNow()) : 0;
+  const liveCnt = authCnt > 0 ? authCnt : Math.max(1, Number(inst?.player_count || 1));
+  if (inst) inst.player_count = liveCnt;
   const gateOpen = inst && inst.status === 'open_recruiting';
   const gateTxt = gateOpen
-    ? `Cổng mở ${formatCountdownMMSS(inst.gate_closes_at_ms - getSyncedWorldNowMs())} (${inst.player_count}/${inst.max_players})`
-    : `Đang chinh chiến (${inst ? inst.player_count : 1}/${dg.dungeonDef?.maxPlayers || 30} ng)`;
+    ? `Cổng mở ${formatCountdownMMSS(inst.gate_closes_at_ms - getSyncedServerNow())} (${liveCnt}/${maxP} người)`
+    : `Đang chinh chiến (${liveCnt}/${maxP} người)`;
 
   const sorted = [...(dg.contributions?.values() || [])]
     .map((c) => ({ ...c, score: c.damage_dealt + Math.floor(c.damage_tanked * 0.25) + Math.floor(c.healing_done * 0.35) }))

@@ -54,12 +54,18 @@ import {
   getAllOpenWorldSects,
 } from '../systems/openWorldSect.js';
 import { checkAnySectBarrierBlock, emitBarrierBlockedFx } from '../systems/sectLivingAI.js';
-import { ingestRealtimeDungeonInstanceChange } from '../systems/dungeonPortalScheduler.js';
+import {
+  ingestRealtimeDungeonInstanceChange,
+  setDungeonOccupancyBroadcaster,
+  handleIncomingDungeonOccupancyEvent,
+  ingestRealtimeDungeonOccupancyRow,
+} from '../systems/dungeonPortalScheduler.js';
 
 function getRealtimeWsUrl() {
   return `${SUPABASE_URL.replace(/^https:/, 'wss:').replace(/^http:/, 'ws:')}/realtime/v1/websocket?apikey=${encodeURIComponent(SUPABASE_PUBLISHABLE_KEY)}&vsn=1.0.0`;
 }
 const CHANNEL_TOPIC = 'realtime:dtdl_world';
+const DUNGEON_LOBBY_TOPIC = 'realtime:dungeon_lobby_global';
 const SYNC_INTERVAL_MS = 100; // 10 Hz smooth real-time broadcast
 const IDLE_HEARTBEAT_POS_MS = 2200;
 const STALE_PLAYER_MS = 22000;
@@ -77,7 +83,10 @@ let sessionLockJoinRef = 0;
 let partyChatTopic = null;
 let partyChatJoined = false;
 let partyChatJoinRef = 0;
+let dungeonLobbyJoined = false;
+let dungeonLobbyJoinRef = 0;
 const _pendingPartyChatMsgs = [];
+const _pendingDungeonLobbyMsgs = [];
 let _testBroadcastInterceptor = null;
 const _seenPvpHitIds = new Set();
 let _localHpSyncSeq = 0;
@@ -278,6 +287,33 @@ export function broadcastPartyChatMessage(partyId, msg) {
     payload: msg,
   });
 }
+
+export function broadcastDungeonLobbyEvent(payload) {
+  if (!payload || typeof payload !== 'object') return false;
+  if (_testBroadcastInterceptor) {
+    _testBroadcastInterceptor('dungeon_occupancy_event', { ...payload, _topic: DUNGEON_LOBBY_TOPIC });
+    return true;
+  }
+  if (!ws || ws.readyState !== 1 || !dungeonLobbyJoined) {
+    if (_pendingDungeonLobbyMsgs.length < 20) _pendingDungeonLobbyMsgs.push(payload);
+    // Also mirror onto world topic if world is already joined
+    if (ws && ws.readyState === 1 && joined) {
+      return sendFrame(CHANNEL_TOPIC, 'broadcast', {
+        type: 'broadcast',
+        event: 'dungeon_occupancy_event',
+        payload,
+      });
+    }
+    return false;
+  }
+  return sendFrame(DUNGEON_LOBBY_TOPIC, 'broadcast', {
+    type: 'broadcast',
+    event: 'dungeon_occupancy_event',
+    payload,
+  });
+}
+
+setDungeonOccupancyBroadcaster((payload) => broadcastDungeonLobbyEvent(payload));
 
 export function broadcastGameEvent(eventName, payload) {
   const senderId = String(payload?.fromId || payload?.id || getSelfPlayerId(activeG) || '');
@@ -665,6 +701,11 @@ function handleIncomingBroadcast(G, evt, payload) {
 
     case 'dungeon_portal_opened': {
       ingestRealtimeDungeonInstanceChange(G, { eventType: 'INSERT', new: payload });
+      break;
+    }
+
+    case 'dungeon_occupancy_event': {
+      handleIncomingDungeonOccupancyEvent(G, payload);
       break;
     }
 
@@ -1549,6 +1590,18 @@ function connectSocket(G) {
       },
     }, nextRef(), joinRef);
 
+    // Dedicated global channel for 100-Dungeon Lobby occupancy & join/leave events (<200ms sync)
+    dungeonLobbyJoined = false;
+    dungeonLobbyJoinRef = ++joinRef;
+    sendFrame(DUNGEON_LOBBY_TOPIC, 'phx_join', {
+      config: {
+        broadcast: { ack: false, self: false },
+        postgres_changes: [
+          { event: '*', schema: 'public', table: 'dungeon_portal_occupancy' },
+        ],
+      },
+    }, nextRef(), dungeonLobbyJoinRef);
+
     // LAYER 1 — Subscribe to private per-account session lock channel: realtime:session_lock:<user_id>
     const lockUid = _pendingSessionClaim?.userId || (activeG?.user?.id || G?.user?.id);
     if (lockUid) {
@@ -1617,10 +1670,32 @@ function connectSocket(G) {
         }
         return;
       }
+      if (msg.event === 'phx_reply' && msg.topic === DUNGEON_LOBBY_TOPIC && msg.payload?.status === 'ok') {
+        dungeonLobbyJoined = true;
+        while (_pendingDungeonLobbyMsgs.length > 0) {
+          const item = _pendingDungeonLobbyMsgs.shift();
+          if (item) {
+            sendFrame(DUNGEON_LOBBY_TOPIC, 'broadcast', {
+              type: 'broadcast',
+              event: 'dungeon_occupancy_event',
+              payload: item,
+            });
+          }
+        }
+        return;
+      }
+      if (msg.event === 'broadcast' && msg.topic === DUNGEON_LOBBY_TOPIC && msg.payload) {
+        if (msg.payload.event === 'dungeon_occupancy_event' && msg.payload.payload) {
+          handleIncomingDungeonOccupancyEvent(activeG || G, msg.payload.payload);
+        }
+        return;
+      }
       if (msg.event === 'postgres_changes' && msg.payload) {
         const tbl = msg.payload?.data?.table || msg.payload?.table || '';
         if (tbl === 'open_world_sects') {
           ingestRealtimeSectChange(activeG || G, msg.payload);
+        } else if (tbl === 'dungeon_portal_occupancy') {
+          ingestRealtimeDungeonOccupancyRow(activeG || G, msg.payload);
         } else if (tbl === 'dungeon_instances') {
           ingestRealtimeDungeonInstanceChange(activeG || G, msg.payload);
         } else {
@@ -1643,6 +1718,7 @@ function connectSocket(G) {
   ws.onclose = () => {
     realtimeState.connected = false;
     realtimeState.joined = false;
+    dungeonLobbyJoined = false;
     realtimeState.sessionLockJoined = false;
     joined = false;
     sessionLockJoined = false;
