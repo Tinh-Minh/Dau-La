@@ -40,6 +40,7 @@ import {
   registerServerPlayerDownHook,
   claimServerDungeonChest,
   hydrateServerChestsList,
+  reportServerDungeonDeath,
 } from './serverDungeonSync.js';
 
 export const MAX_DUNGEON_REVIVES = 3;
@@ -583,6 +584,11 @@ export function buildDungeon100FloorFromServer(dungeonDef, serverState, occupanc
   }
 
   const playerCount = Math.max(1, Number(occupancyInstance?.player_count || 1));
+  const selfPs = serverState?.selfPlayerState || null;
+  const revLeft = selfPs != null && Number.isFinite(Number(selfPs.revivesLeft))
+    ? Math.max(0, Math.min(MAX_DUNGEON_REVIVES, Number(selfPs.revivesLeft)))
+    : MAX_DUNGEON_REVIVES;
+  const isSpec = Boolean(selfPs?.isSpectator);
   return {
     id: dungeonDef.id,
     baseName: dungeonDef.name,
@@ -592,6 +598,9 @@ export function buildDungeon100FloorFromServer(dungeonDef, serverState, occupanc
     serverInstanceId: srvInst.id ? String(srvInst.id) : null,
     serverInstance: srvInst,
     serverCycleKey: String(srvInst.cycle_key || occupancyInstance?.cycleKey || ''),
+    spawnX: Number(serverState?.spawnX ?? srvInst.spawn_x ?? layout.entry.x) || layout.entry.x,
+    spawnY: Number(serverState?.spawnY ?? srvInst.spawn_y ?? layout.entry.y) || layout.entry.y,
+    safeSpawnRadius: Number(serverState?.safeSpawnRadius ?? srvInst.safe_spawn_radius) || 240,
     isHidden: !!dungeonDef.isHidden,
     dungeonDef,
     instance: occupancyInstance,
@@ -619,8 +628,8 @@ export function buildDungeon100FloorFromServer(dungeonDef, serverState, occupanc
       : [],
     enemies,
     liteRaidMode: playerCount > 8,
-    revivesUsed: 0,
-    ghostMode: false,
+    revivesUsed: MAX_DUNGEON_REVIVES - revLeft,
+    ghostMode: isSpec,
     leaderboardCollapsed: false,
     startedAtMs: srvInst.created_at ? Date.parse(srvInst.created_at) || getSyncedWorldNowMs() : getSyncedWorldNowMs(),
     floorClearBanner: null,
@@ -925,20 +934,26 @@ export function recordDungeonContribution(G, { userId, playerName, damageDealt =
 export function handleDungeon100PlayerDown(G) {
   const dg = G?.dungeon;
   if (!dg || !dg.isDungeon100 || !G.P) return false;
+  if (dg.isServerAuthoritative) {
+    reportServerDungeonDeath(G).catch(() => {});
+    return true;
+  }
   if (dg.revivesUsed < MAX_DUNGEON_REVIVES) {
     dg.revivesUsed += 1;
     G.P.x = dg.entry.x;
     G.P.y = dg.entry.y;
     G.P.hp = G.P.mhp;
     G.P.mp = G.P.mmp;
-    G.P.inv = 2.5;
+    G.P.inv = 3.0;
+    G.P.isSpectating = false;
     G.say(`✨ Đã hồi sinh tại đầu Tầng ${dg.floor}/${dg.maxFloors}! (Còn ${MAX_DUNGEON_REVIVES - dg.revivesUsed}/${MAX_DUNGEON_REVIVES} lượt)`, 3.5);
     return true;
   }
   dg.ghostMode = true;
-  G.P.hp = 1;
+  G.P.isSpectating = true;
+  G.P.hp = 0;
   G.P.inv = 9999;
-  G.say('👻 Bạn đã hết 3 lượt hồi sinh — chuyển sang Hồn Ma Quan Sát (vẫn giữ cống hiến đã gây ra!).', 5);
+  G.say('👻 Bạn đã hết 3 lượt hồi sinh — chuyển sang Tiên Hồn Quan Sát (khóa tấn công, giữ nguyên Cống Hiến!).', 5);
   return true;
 }
 
@@ -1043,29 +1058,62 @@ export function updateDungeon100(G, dt) {
     dg.contributions.set(selfUid, { user_id: selfUid, player_name: P.name || 'Tu Sĩ', damage_dealt: 0, damage_tanked: 0, healing_done: 0 });
   }
 
-  // Smooth 60 FPS Interpolation toward Server-Authoritative AI `(serverX, serverY)` + Lunge & Knock-Jiggle!
+  // Smooth Velocity-Clamped 60 FPS Interpolation toward Server-Authoritative AI `(serverX, serverY)`
+  // + True Run/Walk Animation Cycle & Subtle Footstep Dust (ZERO choppy teleport bursts!)
   if (dg.isServerAuthoritative) {
-    const lerpK = Math.min(1, dt * 8.5);
+    const safeDt = Math.max(0.001, Math.min(0.05, Number(dt) || 0.016));
     for (let i = 0; i < dg.enemies.length; i++) {
       const ent = dg.enemies[i];
       if (!ent || ent.dead || !ent.isServerAuthoritative) continue;
       if ((ent.jiggleTimer || 0) > 0) {
-        ent.jiggleTimer = Math.max(0, ent.jiggleTimer - dt);
+        ent.jiggleTimer = Math.max(0, ent.jiggleTimer - safeDt);
         if (ent.jiggleTimer === 0) { ent.jiggleX = 0; ent.jiggleY = 0; }
       }
       if ((ent.lungeTimer || 0) > 0) {
-        ent.lungeTimer = Math.max(0, ent.lungeTimer - dt);
+        ent.lungeTimer = Math.max(0, ent.lungeTimer - safeDt);
       }
       const tx = Number.isFinite(ent.serverX) ? ent.serverX : ent.homeX;
       const ty = Number.isFinite(ent.serverY) ? ent.serverY : ent.homeY;
-      const oldX = ent.x;
-      const oldY = ent.y;
-      ent.x += (tx - ent.x) * lerpK;
-      ent.y += (ty - ent.y) * lerpK;
-      const dxM = ent.x - oldX;
-      const dyM = ent.y - oldY;
-      ent.moving = Math.hypot(dxM, dyM) > 0.25 || ent.aiState === 'chase' || ent.aiState === 'leash';
-      if (Math.abs(dxM) > 0.12) ent.facingLeft = dxM < 0;
+      const dx = tx - ent.x;
+      const dy = ty - ent.y;
+      const dist = Math.hypot(dx, dy);
+      let step = 0;
+
+      if (!ent._posInit || dist > 320) {
+        ent.x = tx;
+        ent.y = ty;
+        ent._posInit = true;
+      } else if (dist > 1.5) {
+        const baseSpd = Math.max(120, Number(ent.moveSpeed || ent.sp) || 155);
+        const stepSpeed = Math.max(baseSpd, dist * 4.5);
+        step = Math.min(dist, stepSpeed * safeDt);
+        ent.x += (dx / dist) * step;
+        ent.y += (dy / dist) * step;
+      }
+
+      ent.visualSpeed = step / safeDt;
+      const isRunning = ent.visualSpeed > 8 || ((ent.aiState === 'chase' || ent.aiState === 'return' || ent.aiState === 'leash') && dist > 2);
+      ent.moving = isRunning;
+      if (isRunning) {
+        ent.animTime = (ent.animTime || 0) + safeDt;
+        ent._dustCd = (ent._dustCd || 0) - safeDt;
+        if (ent._dustCd <= 0 && Array.isArray(G.FX)) {
+          ent._dustCd = 0.26;
+          const invD = dist > 0.1 ? (1 / dist) : 0;
+          G.FX.push({
+            k: 'dust',
+            x: ent.x,
+            y: ent.y + (ent.r || 16) * 0.72,
+            vx: -dx * invD * 22,
+            vy: -10,
+            r: ent.boss ? 4.5 : 3.0,
+            c: 'rgba(215,205,185,0.46)',
+            life: 0.26,
+            m: 0.26,
+          });
+        }
+      }
+      if (Math.abs(dx) > 1.2) ent.facingLeft = dx < 0;
     }
   }
 

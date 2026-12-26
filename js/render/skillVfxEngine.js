@@ -3,6 +3,7 @@
 
 import { drawFastGlowPath, stampFastGlow, acquireFxObject } from './vfxPool.js';
 import { getSyncedServerNow } from '../core/worldClock.js';
+import { getBasicAttackProfile, getBasicAttackStyle } from '../config/basicAttackProfiles.js';
 
 export const MOBA_MECHANIC_TYPES = [
   'cone_slash',
@@ -88,9 +89,81 @@ export function buildSkillCastEvent(G, params = {}) {
     mode: params.mode ? String(params.mode).slice(0, 24) : null,
     shape: params.shape ? String(params.shape).slice(0, 24) : null,
     weaponType: params.weaponType ? String(params.weaponType).slice(0, 20) : null,
+    waveCount: Math.max(0, Math.min(8, Math.round(Number(params.waveCount) || 0))),
+    waveSpan: Math.max(0, Math.min(480, Math.round(Number(params.waveSpan) || 0))),
+    waveRadius: Math.max(0, Math.min(220, Math.round(Number(params.waveRadius) || 0))),
+    tauntRadius: Math.max(0, Math.min(360, Math.round(Number(params.tauntRadius) || 0))),
+    inDungeon: params.inDungeon ?? (G?.dungeon ? G.dungeon.id : null),
+    instanceId: params.instanceId ?? (G?.dungeon?.serverInstanceId || null),
     rarity: Number(params.rarity) || 0,
     serverNowMs: Number(params.serverNowMs) || getSyncedServerNow(),
     castAt: Date.now(),
+  };
+}
+
+let _basicAttackSeq = 0;
+
+/**
+ * Build ONE immutable `BasicAttackEvent` in 100% World Coordinates with EXACT `trueRange`
+ * and faction `attackStyle` (shared identically by Local Caster & Remote Viewer!).
+ */
+export function buildBasicAttackEvent(G, params = {}) {
+  const P = G?.P;
+  const classId = String(params.classId || G?.sp?.id || 'thatsatkiem').slice(0, 32);
+  const prof = getBasicAttackProfile(classId);
+  const attackStyle = String(params.attackStyle || getBasicAttackStyle(classId)).slice(0, 32);
+  const casterUserId = String(params.casterUserId || params.casterId || params.fromId || G?.user?.id || G?._guestRtId || 'local');
+  const ox = Math.round(Number(params.originX ?? P?.x) || 0);
+  const oy = Math.round(Number(params.originY ?? P?.y) || 0);
+  const isRanged = String(params.mode || prof.mode || '').startsWith('ranged');
+  const trueRange = Math.max(80, Math.min(720, Math.round(Number(params.trueRange ?? params.range) || (isRanged ? 340 : 145))));
+  const fallbackAngle = Number.isFinite(Number(params.aimAngle ?? params.angle))
+    ? Number(params.aimAngle ?? params.angle)
+    : (Number.isFinite(Number(P?.face)) ? Number(P.face) : 0);
+  const safeAngle = Number.isFinite(fallbackAngle) ? +fallbackAngle.toFixed(4) : 0;
+  const tx = Number.isFinite(Number(params.targetX))
+    ? Math.round(Number(params.targetX))
+    : Math.round(ox + Math.cos(safeAngle) * trueRange);
+  const ty = Number.isFinite(Number(params.targetY))
+    ? Math.round(Number(params.targetY))
+    : Math.round(oy + Math.sin(safeAngle) * trueRange);
+
+  _basicAttackSeq += 1;
+  const attackId = String(params.attackId || `atk_${casterUserId.slice(0, 8)}_${Date.now().toString(36)}_${_basicAttackSeq}`);
+
+  return {
+    attackId,
+    casterUserId,
+    casterId: casterUserId,
+    fromId: casterUserId,
+    classId,
+    attackStyle,
+    damageType: String(params.damageType || (G?.sp?.primaryPowerType === 'magic' ? 'magic' : 'physical')).slice(0, 16),
+    element: String(params.element || G?.sp?.element || '').slice(0, 24),
+    originX: ox,
+    originY: oy,
+    targetX: tx,
+    targetY: ty,
+    aimAngle: safeAngle,
+    angle: safeAngle,
+    trueRange,
+    arcAngle: +(Number(params.arcAngle ?? prof.arc ?? 1.2)).toFixed(3),
+    width: Math.max(16, Math.min(180, Math.round(Number(params.width) || (isRanged ? 22 : 48)))),
+    projectileSpeed: Math.max(0, Math.round(Number(params.projectileSpeed ?? (isRanged ? (prof.speed || 500) : 0)))),
+    projectileAngles: Array.isArray(params.projectileAngles) ? params.projectileAngles.map((a) => +Number(a).toFixed(4)) : [safeAngle],
+    hitX: Number.isFinite(Number(params.hitX)) ? Math.round(Number(params.hitX)) : null,
+    hitY: Number.isFinite(Number(params.hitY)) ? Math.round(Number(params.hitY)) : null,
+    isEmpowered: Boolean(params.isEmpowered),
+    isCrit: Boolean(params.isCrit),
+    elemColor: String(params.elemColor || prof.primary || '#80deea').slice(0, 24),
+    elemColor2: String(params.elemColor2 || prof.secondary || '#ffffff').slice(0, 24),
+    shape: String(params.shape || prof.shape || 'sword_wave').slice(0, 24),
+    trail: String(params.trail || prof.trail || 'spark').slice(0, 24),
+    mode: String(params.mode || prof.mode || 'ranged_slash').slice(0, 24),
+    step: Number(params.step) || 0,
+    inDungeon: params.inDungeon ?? (G?.dungeon ? G.dungeon.id : null),
+    instanceId: params.instanceId ?? (G?.dungeon?.serverInstanceId || null),
+    serverNowMs: Number(params.serverNowMs) || getSyncedServerNow(),
   };
 }
 
@@ -456,6 +529,114 @@ export function drawMobaSkillFx(ctx, f, prog, a) {
       ctx.textBaseline = 'middle';
       ctx.fillText(f.glyph, 0, 0);
     }
+  } else if (kind === 'true_melee_basic') {
+    // True-Range Melee Basic Attack: renders EXACT `trueRange` radius & `arcAngle` with bright core + elemental fill + outer range edge!
+    const rad = Math.max(70, f.r || 150);
+    const halfArc = Math.max(0.28, (f.arcAngle || 1.2) * 0.5);
+    const dir = f.step === 1 ? -1 : 1;
+    const style = f.attackStyle || 'melee_sword_arc';
+    ctx.translate(f.x, f.y);
+    ctx.rotate(f.angle || 0);
+
+    if (style === 'melee_spear_thrust') {
+      const reach = rad * Math.min(1, 0.32 + prog * 0.92);
+      const halfW = Math.max(12, (f.w || 34) * 0.42);
+      // Translucent lance sweep showing full thrust corridor
+      const lg = ctx.createLinearGradient(0, -halfW, 0, halfW);
+      lg.addColorStop(0, 'rgba(0,0,0,0)');
+      lg.addColorStop(0.5, `${c1}bb`);
+      lg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = lg;
+      ctx.fillRect(14, -halfW, Math.max(16, reach - 14), halfW * 2);
+      drawGlowPath(ctx, c1, c2, 9 * a, 3.6 * a, () => {
+        ctx.moveTo(14, 0);
+        ctx.lineTo(reach, 0);
+      });
+      // Razor spear tip at exact trueRange reach
+      ctx.fillStyle = c2;
+      ctx.beginPath();
+      ctx.moveTo(reach + 16, 0);
+      ctx.lineTo(reach - 14, -11);
+      ctx.lineTo(reach - 6, 0);
+      ctx.lineTo(reach - 14, 11);
+      ctx.closePath();
+      ctx.fill();
+    } else if (style === 'melee_claw_cross') {
+      const rNow = rad * (0.76 + prog * 0.26);
+      // True-range arc boundary rim so viewer sees exact melee reach!
+      const grad = ctx.createRadialGradient(0, 0, rNow * 0.25, 0, 0, rNow);
+      grad.addColorStop(0, 'rgba(0,0,0,0)');
+      grad.addColorStop(0.7, `${c1}55`);
+      grad.addColorStop(1, `${c2}aa`);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, rNow, -halfArc, halfArc);
+      ctx.closePath();
+      ctx.fill();
+      // Twin X-claw slashes extending to full rNow
+      for (let k = -1; k <= 1; k++) {
+        drawGlowPath(ctx, k === 0 ? c2 : c1, '#ffffff', (k === 0 ? 7.5 : 5.0) * a, 2.4 * a, () => {
+          ctx.arc(0, k * 9 * dir, rNow * 0.96 - Math.abs(k) * 8, -halfArc * 0.92 * dir, halfArc * 0.92 * dir, dir < 0);
+        });
+      }
+    } else if (style === 'melee_palm_wave') {
+      const rNow = rad * Math.min(1, 0.35 + prog * 0.72);
+      const grad = ctx.createRadialGradient(0, 0, rNow * 0.2, 0, 0, rNow);
+      grad.addColorStop(0, `${c2}22`);
+      grad.addColorStop(0.65, `${c1}88`);
+      grad.addColorStop(1, `${c2}dd`);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, rNow, -halfArc, halfArc);
+      ctx.closePath();
+      ctx.fill();
+      drawGlowPath(ctx, c1, c2, 11 * a, 4.2 * a, () => {
+        ctx.arc(0, 0, rNow * 0.96, -halfArc, halfArc);
+      });
+    } else {
+      // `melee_sword_arc` & `melee_heavy_cleave`: vivid full-radius crescent arc + bright white blade edge!
+      const isHeavy = style === 'melee_heavy_cleave';
+      const rNow = rad * (0.78 + prog * 0.24);
+      const grad = ctx.createRadialGradient(0, 0, rNow * 0.35, 0, 0, rNow);
+      grad.addColorStop(0, 'rgba(0,0,0,0)');
+      grad.addColorStop(0.62, `${c1}66`);
+      grad.addColorStop(0.90, `${c1}cc`);
+      grad.addColorStop(1, `${c2}ee`);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, rNow, -halfArc, halfArc);
+      ctx.closePath();
+      ctx.fill();
+
+      // Crisp outer reach border + glowing razor arc sweeping across full trueRange
+      ctx.strokeStyle = `${c1}aa`;
+      ctx.lineWidth = 2.0 * a;
+      ctx.beginPath();
+      ctx.arc(0, 0, rNow, -halfArc, halfArc);
+      ctx.stroke();
+
+      drawGlowPath(ctx, c1, c2, (isHeavy ? 15 : 11) * a, (isHeavy ? 5.2 : 3.8) * a, () => {
+        ctx.arc(0, 0, rNow * 0.96, -halfArc * dir, halfArc * dir, dir < 0);
+      });
+    }
+  } else if (kind === 'ranged_basic_trail') {
+    // Crisp glowing trajectory streak for ranged basic attacks showing exact firing vector & true range!
+    const x1 = f.x, y1 = f.y;
+    const x2 = f.x2 ?? (x1 + Math.cos(f.angle || 0) * (f.range || 300));
+    const y2 = f.y2 ?? (y1 + Math.sin(f.angle || 0) * (f.range || 300));
+    const curEndT = Math.min(1, 0.25 + prog * 1.15);
+    const tailT = Math.max(0, curEndT - 0.52);
+    const sx = x1 + (x2 - x1) * tailT;
+    const sy = y1 + (y2 - y1) * tailT;
+    const ex = x1 + (x2 - x1) * curEndT;
+    const ey = y1 + (y2 - y1) * curEndT;
+    drawGlowPath(ctx, c1, c2, 5.2 * a, 2.0 * a, () => {
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(ex, ey);
+    });
   } else {
     // Styled formation burst (glyph + radial spokes — never plain circle!)
     ctx.translate(f.x, f.y);
@@ -805,12 +986,203 @@ export function drawActiveMobaEntities(ctx, G, vLeft, vRight, vTop, vBottom, now
 }
 
 /**
+ * SINGLE UNIFIED BASIC ATTACK VFX ENTRYPOINT (`playBasicAttackVfx`):
+ * Shared identically by Local Caster & Remote Viewer!
+ * - Melee styles: renders full `trueRange` crescent/cleave/thrust/palm/claw arc with clear outer reach rim.
+ * - Ranged / Sword-Qi styles: launches real visual projectile(s) flying the FULL `trueRange` along `aimAngle`
+ *   with faction-specific shape & glowing trail (NO faint vague blobs around caster!).
+ */
+export function playBasicAttackVfx(G, rawEvent, { isRemote = false } = {}) {
+  if (!G || !Array.isArray(G.FX) || !rawEvent) return false;
+  const ev = (rawEvent.attackId && rawEvent.attackStyle && Number.isFinite(Number(rawEvent.trueRange)))
+    ? rawEvent
+    : buildBasicAttackEvent(G, rawEvent);
+
+  if (ev.attackId) {
+    if (!G._playedAttackIds) G._playedAttackIds = new Map();
+    const nowTs = Date.now();
+    if (G._playedAttackIds.has(ev.attackId)) return false;
+    G._playedAttackIds.set(ev.attackId, nowTs);
+    if (G._playedAttackIds.size > 160) {
+      for (const [k, t] of G._playedAttackIds.entries()) {
+        if (nowTs - t > 6000) G._playedAttackIds.delete(k);
+      }
+    }
+  }
+
+  const record = {
+    attackId: ev.attackId,
+    casterUserId: ev.casterUserId,
+    classId: ev.classId,
+    attackStyle: ev.attackStyle,
+    damageType: ev.damageType,
+    originX: Number(ev.originX) || 0,
+    originY: Number(ev.originY) || 0,
+    targetX: Number(ev.targetX) || 0,
+    targetY: Number(ev.targetY) || 0,
+    aimAngle: Number(ev.aimAngle) || 0,
+    trueRange: Number(ev.trueRange) || 160,
+    arcAngle: Number(ev.arcAngle) || 1.2,
+    projectileSpeed: Number(ev.projectileSpeed) || 0,
+    hitX: ev.hitX ?? null,
+    hitY: ev.hitY ?? null,
+    isEmpowered: Boolean(ev.isEmpowered),
+    isCrit: Boolean(ev.isCrit),
+    isRemote: Boolean(isRemote),
+  };
+  G._lastBasicAttackVfx = record;
+  if (isRemote) {
+    G._lastRemoteBasicAttackVfx = record;
+    if (!Array.isArray(G._remoteBasicAttackLog)) G._remoteBasicAttackLog = [];
+    G._remoteBasicAttackLog.push(record);
+    if (G._remoteBasicAttackLog.length > 40) G._remoteBasicAttackLog.shift();
+  } else {
+    G._lastLocalBasicAttackVfx = record;
+    if (!Array.isArray(G._localBasicAttackLog)) G._localBasicAttackLog = [];
+    G._localBasicAttackLog.push(record);
+    if (G._localBasicAttackLog.length > 40) G._localBasicAttackLog.shift();
+  }
+
+  const ox = record.originX;
+  const oy = record.originY;
+  const ang = record.aimAngle;
+  const trueRange = record.trueRange;
+  const c1 = ev.elemColor || '#80deea';
+  const c2 = ev.elemColor2 || '#ffffff';
+  const style = record.attackStyle;
+  const isRangedStyle = style.startsWith('ranged_') || (record.projectileSpeed > 0 && String(ev.mode || '').startsWith('ranged'));
+
+  if (!isRangedStyle) {
+    // Pure Melee True-Range Arc / Cleave / Thrust / Claw / Palm at EXACT `trueRange`!
+    G.FX.push(acquireFxObject({
+      k: 'moba_vfx',
+      mobaKind: 'true_melee_basic',
+      attackStyle: style,
+      x: ox,
+      y: oy,
+      angle: ang,
+      r: trueRange,
+      arcAngle: record.arcAngle,
+      w: ev.width || 44,
+      step: ev.step || 0,
+      c: c1,
+      c2,
+      life: 0.28,
+      m: 0.28,
+      _pooled: true,
+    }));
+    const tipX = record.hitX ?? (ox + Math.cos(ang) * trueRange * 0.82);
+    const tipY = record.hitY ?? (oy + Math.sin(ang) * trueRange * 0.82);
+    for (let s = 0; s < 4; s++) {
+      const sa = ang + (s - 1.5) * 0.28;
+      G.FX.push(acquireFxObject({
+        k: 'p', x: tipX, y: tipY,
+        vx: Math.cos(sa) * 145, vy: Math.sin(sa) * 145,
+        c: s % 2 === 0 ? c2 : c1, r: 3.4, life: 0.22, m: 0.22, _pooled: true,
+      }));
+    }
+    return true;
+  }
+
+  // Ranged & Sword-Qi (`thatsatkiem`, `thaicuc`, `vandoc`, `hanbang`, etc.):
+  // 1) Launch arc for sword-qi / fan styles, or cast sigil for staff/orb styles
+  if (style === 'melee_sword_arc') {
+    G.FX.push(acquireFxObject({
+      k: 'moba_vfx',
+      mobaKind: 'true_melee_basic',
+      attackStyle: 'melee_sword_arc',
+      x: ox,
+      y: oy,
+      angle: ang,
+      r: Math.min(110, Math.max(76, trueRange * 0.44)),
+      arcAngle: record.arcAngle || 1.25,
+      step: ev.step || 0,
+      c: c1,
+      c2,
+      life: 0.24,
+      m: 0.24,
+      _pooled: true,
+    }));
+  } else if (ev.mode === 'ranged_fan') {
+    G.FX.push(acquireFxObject({ k: 'fan_sweep', x: ox, y: oy, a: ang, step: ev.step || 0, range: 72, c: c1, c2, life: 0.24, m: 0.24, _pooled: true }));
+  } else if (ev.mode === 'ranged_cast') {
+    G.FX.push(acquireFxObject({ k: 'cast_sigil', x: ox + Math.cos(ang) * 20, y: oy + Math.sin(ang) * 20, a: ang, r: 18, c: c1, c2, life: 0.22, m: 0.22, _pooled: true }));
+  }
+
+  // 2) Bright full-range flight tracer along the EXACT firing path (ox, oy) -> (endX, endY)
+  const spd = Math.max(360, record.projectileSpeed || 520);
+  const travelDist = (record.hitX != null && record.hitY != null)
+    ? Math.max(48, Math.min(trueRange, Math.hypot(record.hitX - ox, record.hitY - oy)))
+    : trueRange;
+  const angles = (Array.isArray(ev.projectileAngles) && ev.projectileAngles.length > 0) ? ev.projectileAngles : [ang];
+
+  for (const pAng of angles) {
+    const endX = Math.round(ox + Math.cos(pAng) * travelDist);
+    const endY = Math.round(oy + Math.sin(pAng) * travelDist);
+    G.FX.push(acquireFxObject({
+      k: 'moba_vfx',
+      mobaKind: 'ranged_basic_trail',
+      x: ox + Math.cos(pAng) * 18,
+      y: oy + Math.sin(pAng) * 18,
+      x2: endX,
+      y2: endY,
+      angle: pAng,
+      range: travelDist,
+      c: c1,
+      c2,
+      life: Math.max(0.24, Math.min(0.65, travelDist / spd)),
+      m: Math.max(0.24, Math.min(0.65, travelDist / spd)),
+      _pooled: true,
+    }));
+    // On Remote viewer, spawn the REAL visual projectile flying at exact `spd` for exact `travelDist`!
+    // (Local caster already spawned the damage-dealing `G.shoot(...)` projectile with identical `spd` & `life`.)
+    if (isRemote && Array.isArray(G.B)) {
+      G.B.push({
+        x: ox + Math.cos(pAng) * 20,
+        y: oy + Math.sin(pAng) * 20,
+        originX: ox,
+        originY: oy,
+        vx: Math.cos(pAng) * spd,
+        vy: Math.sin(pAng) * spd,
+        d: 0,
+        own: 'p_fx',
+        visualOnly: true,
+        c: c1,
+        c2,
+        r: (ev.step === 2 ? 10.5 : 9) + (record.isEmpowered ? 2 : 0),
+        shape: ev.shape || 'sword_wave',
+        trail: ev.trail || 'spark',
+        trueRange,
+        attackStyle: style,
+        life: Math.max(0.18, travelDist / spd),
+      });
+    }
+  }
+
+  // Impact spark if hit point known
+  if (record.hitX != null && record.hitY != null) {
+    for (let s = 0; s < 4; s++) {
+      const sa = ang + Math.PI + (s - 1.5) * 0.5;
+      G.FX.push(acquireFxObject({
+        k: 'p', x: record.hitX, y: record.hitY,
+        vx: Math.cos(sa) * 120, vy: Math.sin(sa) * 120,
+        c: s % 2 === 0 ? c2 : c1, r: 3.4, life: 0.22, m: 0.22, _pooled: true,
+      }));
+    }
+  }
+  return true;
+}
+
+/**
  * SINGLE UNIFIED VFX ENTRYPOINT (`playSkillVfx`):
  * Called identically by BOTH the local caster AND every remote viewer receiving `player_skill_cast`!
  * Guarantees 100% identical mechanicType, originX/Y, targetX/Y, aimAngle, radius, width & coneAngle.
  */
 export function playSkillVfx(G, rawEvent, { isRemote = false } = {}) {
   if (!G || !Array.isArray(G.FX) || !rawEvent) return false;
+  if (rawEvent.attackId || rawEvent.attackStyle) {
+    return playBasicAttackVfx(G, rawEvent, { isRemote });
+  }
   const ev = (rawEvent.castId && rawEvent.mechanicType && Number.isFinite(Number(rawEvent.aimAngle)))
     ? rawEvent
     : buildSkillCastEvent(G, rawEvent);
@@ -1005,9 +1377,58 @@ export function playSkillVfx(G, rawEvent, { isRemote = false } = {}) {
     return true;
   }
 
-  // 5. ALL OTHER MOBA MECHANICS (identical parameters on both screens!)
+  // 5. MULTI-WAVE CORRIDOR (`Vạn Kiếm Hành Lang`, `Liệt Diễm Lưu Tinh`, etc.):
+  // Renders all sequential lane impacts along `aimAngle` across `waveSpan` on BOTH Local & Remote!
+  if (kind === 'multi_wave_or_execute' && (Number(ev.waveCount) || 0) > 1) {
+    const count = Math.min(8, Math.max(2, Number(ev.waveCount) || 4));
+    const span = Math.max(120, Number(ev.waveSpan) || 260);
+    const wr = Math.max(64, Number(ev.waveRadius) || 95);
+    // Immediate glowing corridor telegraph along the sword/meteor lane
+    G.FX.push(acquireFxObject({
+      k: 'moba_vfx',
+      mobaKind: 'line_pierce',
+      x: Math.round(tx - Math.cos(ang) * span * 0.5),
+      y: Math.round(ty - Math.sin(ang) * span * 0.5),
+      x2: Math.round(tx + Math.cos(ang) * span * 0.5),
+      y2: Math.round(ty + Math.sin(ang) * span * 0.5),
+      angle: ang,
+      w: Math.max(46, wr * 0.65),
+      range: span,
+      c: c1,
+      c2,
+      life: 0.55,
+      m: 0.55,
+      _pooled: true,
+    }));
+    // Spawn all visual wave strikes along the corridor (on Remote as visual-only; Local also has `G.delayedWaves` for damage!)
+    for (let k = 0; k < count; k++) {
+      const frac = (k / Math.max(1, count - 1)) - 0.5;
+      const wx = Math.round(tx + Math.cos(ang) * span * frac);
+      const wy = Math.round(ty + Math.sin(ang) * span * frac);
+      G.FX.push(acquireFxObject({
+        k: 'moba_vfx',
+        mobaKind: 'multi_wave_or_execute',
+        x: wx,
+        y: wy,
+        x2: wx,
+        y2: wy,
+        angle: ang,
+        r: wr,
+        w: 58,
+        glyph,
+        c: c1,
+        c2,
+        life: 0.48 + k * 0.14,
+        m: 0.48 + k * 0.14,
+        _pooled: true,
+      }));
+    }
+    return true;
+  }
+
+  // 6. ALL OTHER MOBA MECHANICS (identical parameters on both screens!)
   if (MOBA_MECHANIC_TYPES.includes(kind)) {
-    const dur = Math.max(0.32, Math.min(0.75, lifeSec));
+    const dur = Math.max(0.36, Math.min(0.85, lifeSec));
     const drawX = (kind === 'untargetable_slash' || kind === 'ground_zone') ? tx : ox;
     const drawY = (kind === 'untargetable_slash' || kind === 'ground_zone') ? ty : oy;
     G.FX.push(acquireFxObject({
@@ -1023,6 +1444,7 @@ export function playSkillVfx(G, rawEvent, { isRemote = false } = {}) {
       w: width,
       coneDeg,
       fanCount: ev.fanCount || 5,
+      tauntR: Number(ev.tauntRadius) || 0,
       glyph,
       c: c1,
       c2,

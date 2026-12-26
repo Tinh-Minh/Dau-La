@@ -1690,6 +1690,7 @@ export function renderWorld(ctx, G, VW, VH, now) {
       const isDuelTarget = G.activeDuel && G.activeDuel.targetId === rp.id;
       const isRedPk = rp.pkMode === 'pk';
       const rpAtkActive = (rp._atkAnimTimer || 0) > 0;
+      const rpIsSpec = Boolean(rp.isSpectating || rp.isSpectator);
       const rpPhase = now * (rMoving ? 7.2 : 2.6) + (rp.id || '').length * 0.7;
 
       renderQueue.push({
@@ -1724,27 +1725,28 @@ export function renderWorld(ctx, G, VW, VH, now) {
             comboStep: rp._comboStep || 0,
             rings: Array.isArray(rp.rings) ? rp.rings : [],
             visibilityPrefs: rp.visibilityPrefs || null,
-            hitFlash: (rp._hurtFlash || 0) > 0,
+            hitFlash: !rpIsSpec && (rp._hurtFlash || 0) > 0,
+            alpha: rpIsSpec ? 0.45 : 1.0,
           }, {
             now,
             isLocal: false,
             worldScale: 0.96,
-            duelRingColor: isDuelTarget ? '#ffd54a' : (isRedPk ? '#ff5252' : null),
+            duelRingColor: rpIsSpec ? null : (isDuelTarget ? '#ffd54a' : (isRedPk ? '#ff5252' : null)),
           });
         },
       });
       labels.push({
         x: rp.x,
         y: rp.y - 42,
-        text: formatCharacterOverheadLabel({
+        text: `${formatCharacterOverheadLabel({
           name: rp.name,
           lv: rp.lv || 1,
           realm: rp.realm,
-          prefix: isRedPk ? '💀 ' : '🟢 ',
+          prefix: rpIsSpec ? '👻 ' : (isRedPk ? '💀 ' : '🟢 '),
           visibilityPrefs: rp.visibilityPrefs,
-        }),
-        color: isRedPk ? '#ff8a80' : '#86efac',
-        hpRatio: Math.max(0, Math.min(1, (rp.hp || 0) / Math.max(1, rp.mhp || 1))),
+        })}${rpIsSpec ? ' (Tiên Hồn)' : ''}`,
+        color: rpIsSpec ? '#cbd5e1' : (isRedPk ? '#ff8a80' : '#86efac'),
+        hpRatio: rpIsSpec ? 0 : Math.max(0, Math.min(1, (rp.hp || 0) / Math.max(1, rp.mhp || 1))),
         isComp: true,
       });
     }
@@ -1889,7 +1891,13 @@ export function renderWorld(ctx, G, VW, VH, now) {
           }
           drawShadow(ctx, exDraw, feetY, sz * 0.3, sz * 0.11);
           assets.drawAnimatedEntity(ctx, e.sprite, exDraw, feetY, sz, sz, {
-            flipX: shouldFlipSprite(e.sprite, e.facingLeft ? -1 : 1), moving: !!e.moving, now, phase: e.animPhase || 0, hitFlash: e.hit > 0,
+            flipX: shouldFlipSprite(e.sprite, e.facingLeft ? -1 : 1),
+            moving: !!e.moving,
+            now,
+            animTime: e.animTime != null ? e.animTime : now,
+            speedScale: e.moving ? Math.max(0.85, Math.min(1.65, (e.visualSpeed || e.moveSpeed || 150) / 145)) : 1,
+            phase: e.animPhase || 0,
+            hitFlash: e.hit > 0,
             fallbackFn: () => {
               ctx.fillStyle = e.t === 'wolf' ? (e.col || '#8d8d99') : e.t === 'hd' ? '#111' : e.t === 'guard' ? '#ffb300' : e.boss ? '#6a1b9a' : '#4a3a6a';
               ctx.beginPath(); ctx.arc(exDraw, eyDraw, e.r, 0, Math.PI * 2); ctx.fill();
@@ -1976,8 +1984,8 @@ export function renderWorld(ctx, G, VW, VH, now) {
           attacking: pIsAttacking,
           casting: pIsCasting,
           animProgress: pAnimProg,
-          hitFlash: (P.hurtFlash || 0) > 0 || P.inv > 0.18,
-          alpha: P.inv > 0 ? 0.62 : 1.0,
+          hitFlash: !Boolean(P.isSpectating || G.dungeon?.ghostMode) && ((P.hurtFlash || 0) > 0 || P.inv > 0.18),
+          alpha: (P.isSpectating || G.dungeon?.ghostMode) ? 0.45 : (P.inv > 0 ? 0.62 : 1.0),
           visibilityPrefs: P.visibilityPrefs || null,
         }, {
           now,
@@ -1994,16 +2002,18 @@ export function renderWorld(ctx, G, VW, VH, now) {
       },
     });
 
-    // Local Player Overhead Nameplate honoring Visibility Settings (showLevel & showRealm)!
+    // Local Player Overhead Nameplate honoring Visibility Settings (showLevel & showRealm) + Tiên Hồn status!
+    const localIsSpec = Boolean(P.isSpectating || G.dungeon?.ghostMode);
     labels.push({
       x: P.x,
       y: pFeetY - 74 - (activeMount ? 20 : 0) - kcAlt,
-      text: formatCharacterOverheadLabel({
+      text: `${formatCharacterOverheadLabel({
         name: P.name || 'Tu Sĩ',
         lv: P.lv || 1,
+        prefix: localIsSpec ? '👻 ' : '',
         visibilityPrefs: P.visibilityPrefs,
-      }),
-      color: '#fef08a',
+      })}${localIsSpec ? ' (Tiên Hồn)' : ''}`,
+      color: localIsSpec ? '#cbd5e1' : '#fef08a',
       isComp: true,
     });
 

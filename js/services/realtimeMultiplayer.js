@@ -11,7 +11,7 @@ import { getPlayerOutfitSprite, getPlayerWeaponSprite } from '../core/assetLoade
 import { getCharacterVisualBundle } from '../render/characterAppearanceRegistry.js';
 import { getEquippedWeaponType } from '../config/items.js';
 import { normalizeVisibilityPrefs } from '../render/cultivationAuraSystem.js';
-import { playSkillVfx, buildSkillCastEvent } from '../render/skillVfxEngine.js';
+import { playSkillVfx, buildSkillCastEvent, playBasicAttackVfx, buildBasicAttackEvent } from '../render/skillVfxEngine.js';
 import { setSupportRealtimeHooks, handleIncomingAllyBuffSync, getActiveBuffModifiers } from '../systems/supportBuffSystem.js';
 import { isTabHidden } from '../core/tabLifecycleManager.js';
 import { openRemotePlayerMenu, openIncomingDuelPrompt, openIncomingPartyPrompt, openIncomingTradePrompt } from '../systems/playerInteractionUI.js';
@@ -103,6 +103,7 @@ const _pendingDungeonRoomMsgs = [];
 let _testBroadcastInterceptor = null;
 const _seenPvpHitIds = new Set();
 let _localHpSyncSeq = 0;
+let _localForcePosSeq = 0;
 let _pvpHitCounter = 0;
 let _pendingSessionClaim = null; // { userId, newSessionToken }
 let _onSessionClaimedHandler = null;
@@ -363,8 +364,10 @@ export function broadcastPlayerHpSync(G = activeG) {
   const payload = {
     fromId: selfId,
     playerId: selfId,
-    hp: Math.max(0, Math.round(P.hp || 0)),
+    hp: (P.isSpectating || G.dungeon?.ghostMode) ? 0 : Math.max(0, Math.round(P.hp || 0)),
     mhp: Math.max(1, Math.round(P.mhp || 100)),
+    isSpectating: Boolean(P.isSpectating || G.dungeon?.ghostMode),
+    isSpectator: Boolean(P.isSpectating || G.dungeon?.ghostMode),
     shieldHp: Math.max(0, Math.round(P.shieldHp || 0)),
     ts: Date.now(),
   };
@@ -374,6 +377,40 @@ export function broadcastPlayerHpSync(G = activeG) {
   return broadcastGameEvent('hp_sync', payload);
 }
 
+export function broadcastForcePosSync(G = activeG, reason = 'sync') {
+  const P = G?.P;
+  if (!P) return false;
+  const selfId = getSelfId(G);
+  _localForcePosSeq += 1;
+  const isSpec = Boolean(P.isSpectating || G.dungeon?.ghostMode);
+  const payload = {
+    id: selfId,
+    fromId: selfId,
+    playerId: selfId,
+    name: P.name || G.user?.displayName || 'Tu Sĩ',
+    x: Math.round(P.x),
+    y: Math.round(P.y),
+    face: +(P.face || 0).toFixed(2),
+    dir8: Number.isInteger(P.dir8) ? P.dir8 : 0,
+    hp: isSpec ? 0 : Math.max(0, Math.round(P.hp || 0)),
+    mhp: Math.max(1, Math.round(P.mhp || 100)),
+    isSpectating: isSpec,
+    isSpectator: isSpec,
+    revivesLeft: G.dungeon ? Math.max(0, 3 - (G.dungeon.revivesUsed || 0)) : 3,
+    inDungeon: G.dungeon ? G.dungeon.id : null,
+    instanceId: dungeonRoomInstanceId || G.dungeon?.serverInstanceId || null,
+    posSeq: _localForcePosSeq,
+    reason: String(reason || 'sync').slice(0, 24),
+    ts: Date.now(),
+  };
+  if (dungeonRoomInstanceId) {
+    broadcastDungeonRoomDelta(dungeonRoomInstanceId, payload, 'force_pos_sync');
+  }
+  lastSentSig = '';
+  lastBroadcastAt = Date.now();
+  return broadcastGameEvent('force_pos_sync', payload);
+}
+
 setServerDungeonRoomTransport({
   subscribeRoom: (instanceId) => subscribeDungeonRoomChannel(instanceId),
   unsubscribeRoom: () => unsubscribeDungeonRoomChannel(),
@@ -381,6 +418,7 @@ setServerDungeonRoomTransport({
   broadcastAiDelta: (instanceId, delta) => broadcastDungeonRoomDelta(instanceId, delta, 'dungeon_ai_delta'),
   broadcastChestClaimed: (instanceId, payload) => broadcastDungeonRoomDelta(instanceId, payload, 'dungeon_chest_claimed'),
   broadcastHpSync: (G) => broadcastPlayerHpSync(G),
+  broadcastForcePosSync: (G, reason) => broadcastForcePosSync(G, reason),
 });
 
 export function broadcastDungeonLobbyEvent(payload) {
@@ -542,13 +580,30 @@ export function broadcastSkillVfx(G = activeG, vfx = {}) {
   const P = G?.P;
   if (!P) return false;
   const selfId = getSelfId(G);
+  const inDg = G.dungeon ? G.dungeon.id : null;
+  const instId = dungeonRoomInstanceId || G.dungeon?.serverInstanceId || null;
   const packet = (vfx && vfx.castId && vfx.mechanicType && Number.isFinite(Number(vfx.aimAngle)))
-    ? { ...vfx, fromId: selfId, casterId: selfId, casterUserId: selfId }
-    : buildSkillCastEvent(G, { ...vfx, fromId: selfId, casterId: selfId, casterUserId: selfId });
+    ? { ...vfx, fromId: selfId, casterId: selfId, casterUserId: selfId, inDungeon: inDg, instanceId: instId }
+    : buildSkillCastEvent(G, { ...vfx, fromId: selfId, casterId: selfId, casterUserId: selfId, inDungeon: inDg, instanceId: instId });
   if (dungeonRoomInstanceId) {
     broadcastDungeonRoomDelta(dungeonRoomInstanceId, packet, 'player_skill_cast');
   }
   return broadcastGameEvent('skill_vfx_broadcast', packet);
+}
+
+export function broadcastBasicAttackVfx(G = activeG, atk = {}) {
+  const P = G?.P;
+  if (!P) return false;
+  const selfId = getSelfId(G);
+  const inDg = G.dungeon ? G.dungeon.id : null;
+  const instId = dungeonRoomInstanceId || G.dungeon?.serverInstanceId || null;
+  const packet = (atk && atk.attackId && atk.attackStyle && Number.isFinite(Number(atk.trueRange)))
+    ? { ...atk, fromId: selfId, casterId: selfId, casterUserId: selfId, inDungeon: inDg, instanceId: instId }
+    : buildBasicAttackEvent(G, { ...atk, fromId: selfId, casterId: selfId, casterUserId: selfId, inDungeon: inDg, instanceId: instId });
+  if (dungeonRoomInstanceId) {
+    broadcastDungeonRoomDelta(dungeonRoomInstanceId, packet, 'player_basic_attack');
+  }
+  return broadcastGameEvent('player_basic_attack', packet);
 }
 
 function applyAppearanceToRemote(target, snap) {
@@ -589,6 +644,68 @@ export function spawnRemoteSkillVfx(G, payload) {
   return played;
 }
 
+export function spawnRemoteBasicAttackVfx(G, payload) {
+  if (!G || !Array.isArray(G.FX) || !payload || isTabHidden()) return false;
+  const played = playBasicAttackVfx(G, payload, { isRemote: true });
+  if (played) G._remoteBasicAttackCount = (G._remoteBasicAttackCount || 0) + 1;
+  return played;
+}
+
+function applyIncomingForcePosSync(G, senderId, payload) {
+  if (!G || !payload || !senderId) return false;
+  if (!G.remotePlayers) G.remotePlayers = new Map();
+  const px = Number(payload.x);
+  const py = Number(payload.y);
+  if (!Number.isFinite(px) || !Number.isFinite(py)) return false;
+  const posSeq = Number(payload.posSeq) || 0;
+  const isSpec = Boolean(payload.isSpectating || payload.isSpectator);
+  const snapHard = payload.reason === 'respawn' || payload.reason === 'dash' || payload.reason === 'enter_dungeon' || isTabHidden();
+  let rp = G.remotePlayers.get(senderId);
+  if (rp) {
+    if (posSeq > 0 && rp._forcePosSeq && posSeq < rp._forcePosSeq) return false;
+    rp._forcePosSeq = Math.max(rp._forcePosSeq || 0, posSeq);
+    const dist = Math.hypot(px - rp.x, py - rp.y);
+    rp.tx = px;
+    rp.ty = py;
+    if (snapHard || dist > 180) {
+      rp.x = px;
+      rp.y = py;
+    }
+    if (Number.isFinite(Number(payload.face))) rp.face = Number(payload.face);
+    if (Number.isInteger(payload.dir8)) rp.dir8 = ((payload.dir8 % 8) + 8) % 8;
+    rp.isSpectating = isSpec;
+    rp.isSpectator = isSpec;
+    if (isSpec) rp.hp = 0;
+    else if (Number.isFinite(Number(payload.hp))) rp.hp = Math.max(0, Math.round(Number(payload.hp)));
+    if (Number.isFinite(Number(payload.mhp)) && Number(payload.mhp) > 0) rp.mhp = Math.round(Number(payload.mhp));
+    if (payload.inDungeon !== undefined) rp.inDungeon = payload.inDungeon ? String(payload.inDungeon) : null;
+    rp._lastForcePosAt = Date.now();
+    rp.lastSeen = Date.now();
+  } else {
+    G.remotePlayers.set(senderId, {
+      id: senderId,
+      name: sanitizePlayerDisplay(payload.name || 'Tu Sĩ', 28),
+      x: px,
+      y: py,
+      tx: px,
+      ty: py,
+      face: Number(payload.face) || 0,
+      dir8: Number.isInteger(payload.dir8) ? payload.dir8 : 0,
+      hp: isSpec ? 0 : Math.max(0, Math.round(Number(payload.hp) || 1000)),
+      mhp: Math.max(1, Math.round(Number(payload.mhp) || 1000)),
+      isSpectating: isSpec,
+      isSpectator: isSpec,
+      _forcePosSeq: posSeq,
+      _lastForcePosAt: Date.now(),
+      lv: 1,
+      inDungeon: payload.inDungeon ? String(payload.inDungeon) : null,
+      companions: [],
+      lastSeen: Date.now(),
+    });
+  }
+  return true;
+}
+
 function buildSelfSnapshot(G) {
   const P = G.P;
   if (!P) return null;
@@ -604,8 +721,10 @@ function buildSelfSnapshot(G) {
     dir8: Number.isInteger(P.dir8) ? P.dir8 : 0,
     animState: P.locomotion?.animState || (P.mounted ? 'mounted' : 'idle'),
     isMounted: !!P.mounted,
-    hp: Math.max(0, Math.round(P.hp || 0)),
+    hp: (P.isSpectating || G.dungeon?.ghostMode) ? 0 : Math.max(0, Math.round(P.hp || 0)),
     mhp: Math.max(1, Math.round(P.mhp || 100)),
+    isSpectating: Boolean(P.isSpectating || G.dungeon?.ghostMode),
+    isSpectator: Boolean(P.isSpectating || G.dungeon?.ghostMode),
     shieldHp: Math.max(0, Math.round(P.shieldHp || 0)),
     sectId: P.sect?.id || P.sect?.sectId || null,
     atk: Math.round(playerAtk(P)),
@@ -735,9 +854,39 @@ export function processRealtimeBroadcast(G, evt, payload) {
   }
   if (evt === 'player_skill_cast') {
     const casterId = String(payload.casterUserId || payload.casterId || payload.fromId || '');
-    if (casterId && casterId !== selfId && !isTabHidden() && !G.compactAllyFx) {
-      spawnRemoteSkillVfx(G, payload);
+    if (casterId && casterId !== selfId && !isTabHidden()) {
+      const rp = G.remotePlayers?.get(casterId);
+      if (rp) {
+        const ang = Number.isFinite(Number(payload.aimAngle ?? payload.angle)) ? Number(payload.aimAngle ?? payload.angle) : (rp.face || 0);
+        rp._atkAnimTimer = 0.28;
+        rp._atkAngle = ang;
+        if (Math.abs(Math.cos(ang)) > 0.05) rp._facingX = Math.cos(ang) < 0 ? -1 : 1;
+        rp._comboStep = Number(payload.step) || 0;
+        rp.lastSeen = Date.now();
+      }
+      if (!G.compactAllyFx) spawnRemoteSkillVfx(G, payload);
     }
+    return;
+  }
+  if (evt === 'player_basic_attack') {
+    const casterId = String(payload.casterUserId || payload.casterId || payload.fromId || '');
+    if (casterId && casterId !== selfId && !isTabHidden()) {
+      const rp = G.remotePlayers?.get(casterId);
+      if (rp) {
+        const ang = Number.isFinite(Number(payload.aimAngle ?? payload.angle)) ? Number(payload.aimAngle ?? payload.angle) : (rp.face || 0);
+        rp._atkAnimTimer = 0.28;
+        rp._atkAngle = ang;
+        if (Math.abs(Math.cos(ang)) > 0.05) rp._facingX = Math.cos(ang) < 0 ? -1 : 1;
+        rp._comboStep = Number(payload.step) || 0;
+        rp.lastSeen = Date.now();
+      }
+      spawnRemoteBasicAttackVfx(G, payload);
+    }
+    return;
+  }
+  if (evt === 'force_pos_sync') {
+    const uid = String(payload.playerId || payload.id || payload.fromId || '');
+    if (uid && uid !== selfId) applyIncomingForcePosSync(G, uid, payload);
     return;
   }
   return handleIncomingBroadcast(G, evt, payload);
@@ -754,10 +903,10 @@ function handleIncomingBroadcast(G, evt, payload) {
   const senderId = envCheck.senderId;
 
   // 2. Per-sender rate limit
-  if (evt === 'pos') {
-    if (!checkRateLimit(`rt_pos:${senderId}`, 18, 1000)) return;
-  } else if (evt === 'pk_hit' || evt === 'pvp_damage_event' || evt === 'pvp_damage_confirmed' || evt === 'hp_sync' || evt === 'skill_vfx_broadcast' || evt === 'ally_buff_sync') {
-    if (!checkRateLimit(`rt_vfx:${senderId}`, 28, 1000)) return;
+  if (evt === 'pos' || evt === 'force_pos_sync') {
+    if (!checkRateLimit(`rt_pos:${senderId}`, 24, 1000)) return;
+  } else if (evt === 'pk_hit' || evt === 'pvp_damage_event' || evt === 'pvp_damage_confirmed' || evt === 'hp_sync' || evt === 'skill_vfx_broadcast' || evt === 'player_basic_attack' || evt === 'ally_buff_sync') {
+    if (!checkRateLimit(`rt_vfx:${senderId}`, 36, 1000)) return;
   } else if (evt === 'player_appearance_update' || evt === 'companions_sync') {
     if (!checkRateLimit(`rt_app:${senderId}`, 10, 1000)) return;
   } else if (evt.startsWith('trade_') || evt.startsWith('party_') || evt.startsWith('pk_duel') || evt === 'duel_finish' || evt === 'duel_invite') {
@@ -806,16 +955,47 @@ function handleIncomingBroadcast(G, evt, payload) {
       break;
     }
 
+    case 'force_pos_sync': {
+      applyIncomingForcePosSync(G, senderId, payload);
+      break;
+    }
+
+    case 'player_basic_attack': {
+      if (isTabHidden()) return;
+      const myDg = G.dungeon ? G.dungeon.id : null;
+      const myInst = G.dungeon?.serverInstanceId || null;
+      const sameRoom = Boolean(myInst && payload.instanceId && String(payload.instanceId) === String(myInst));
+      const rp = G.remotePlayers.get(senderId);
+      if (!sameRoom && payload.inDungeon !== undefined && (payload.inDungeon || null) !== myDg) return;
+      if (!sameRoom && rp && payload.inDungeon === undefined && !isSameLayer(G, rp)) return;
+      if (rp) {
+        const ang = Number.isFinite(Number(payload.aimAngle ?? payload.angle)) ? Number(payload.aimAngle ?? payload.angle) : (rp.face || 0);
+        rp._atkAnimTimer = 0.28;
+        rp._atkAngle = ang;
+        if (Math.abs(Math.cos(ang)) > 0.05) rp._facingX = Math.cos(ang) < 0 ? -1 : 1;
+        rp._comboStep = Number(payload.step) || 0;
+        rp.lastSeen = Date.now();
+      }
+      spawnRemoteBasicAttackVfx(G, payload);
+      break;
+    }
+
     case 'hit_spark':
     case 'ripple':
     case 'player_skill_cast':
     case 'skill_vfx_broadcast': {
       if (isTabHidden()) return;
+      const myDg = G.dungeon ? G.dungeon.id : null;
+      const myInst = G.dungeon?.serverInstanceId || null;
+      const sameRoom = Boolean(myInst && payload.instanceId && String(payload.instanceId) === String(myInst));
       const rp = G.remotePlayers.get(senderId);
-      if (rp && !isSameLayer(G, rp)) return;
+      if (!sameRoom && payload.inDungeon !== undefined && (payload.inDungeon || null) !== myDg) return;
+      if (!sameRoom && rp && payload.inDungeon === undefined && !isSameLayer(G, rp)) return;
       if (rp) {
+        const ang = Number.isFinite(Number(payload.aimAngle ?? payload.angle)) ? Number(payload.aimAngle ?? payload.angle) : (rp.face || 0);
         rp._atkAnimTimer = 0.28;
-        rp._atkAngle = Number.isFinite(Number(payload.aimAngle ?? payload.angle)) ? Number(payload.aimAngle ?? payload.angle) : (rp.face || 0);
+        rp._atkAngle = ang;
+        if (Math.abs(Math.cos(ang)) > 0.05) rp._facingX = Math.cos(ang) < 0 ? -1 : 1;
         rp._comboStep = Number(payload.step) || 0;
         rp.lastSeen = Date.now();
       }
@@ -864,9 +1044,9 @@ function handleIncomingBroadcast(G, evt, payload) {
         existing.isMounted = Boolean(payload.isMounted ?? payload.mounted);
         // Protect authoritative HP synced by `pvp_damage_confirmed` / `hp_sync` from stale `pos` overwrite!
         const hpRecentlyConfirmed = existing._lastHpSyncAt && (Date.now() - existing._lastHpSyncAt) < 1200;
-        if (!hpRecentlyConfirmed || safeHp <= existing.hp) {
-          existing.hp = safeHp;
-        }
+        existing.hp = (payload.isSpectating || payload.isSpectator) ? 0 : ((!hpRecentlyConfirmed || safeHp <= existing.hp) ? safeHp : existing.hp);
+        existing.isSpectating = Boolean(payload.isSpectating || payload.isSpectator);
+        existing.isSpectator = Boolean(payload.isSpectating || payload.isSpectator);
         existing.mhp = safeMhp;
         existing.lv = safeLv;
         existing.realm = sanitizePlayerDisplay(payload.realm || 'Phàm Nhân', 32);
@@ -1827,12 +2007,33 @@ function connectSocket(G) {
           if (casterId && casterId !== myUid && !isTabHidden()) {
             const rp = targetG?.remotePlayers?.get(casterId);
             if (rp) {
+              const ang = Number.isFinite(Number(roomData.aimAngle ?? roomData.angle)) ? Number(roomData.aimAngle ?? roomData.angle) : (rp.face || 0);
               rp._atkAnimTimer = 0.28;
-              rp._atkAngle = Number.isFinite(Number(roomData.aimAngle ?? roomData.angle)) ? Number(roomData.aimAngle ?? roomData.angle) : (rp.face || 0);
+              rp._atkAngle = ang;
+              if (Math.abs(Math.cos(ang)) > 0.05) rp._facingX = Math.cos(ang) < 0 ? -1 : 1;
               rp._comboStep = Number(roomData.step) || 0;
               rp.lastSeen = Date.now();
             }
             if (!targetG?.compactAllyFx) spawnRemoteSkillVfx(targetG, roomData);
+          }
+        } else if (roomEvt === 'player_basic_attack' && roomData) {
+          const casterId = String(roomData.casterUserId || roomData.casterId || roomData.fromId || '');
+          if (casterId && casterId !== myUid && !isTabHidden()) {
+            const rp = targetG?.remotePlayers?.get(casterId);
+            if (rp) {
+              const ang = Number.isFinite(Number(roomData.aimAngle ?? roomData.angle)) ? Number(roomData.aimAngle ?? roomData.angle) : (rp.face || 0);
+              rp._atkAnimTimer = 0.28;
+              rp._atkAngle = ang;
+              if (Math.abs(Math.cos(ang)) > 0.05) rp._facingX = Math.cos(ang) < 0 ? -1 : 1;
+              rp._comboStep = Number(roomData.step) || 0;
+              rp.lastSeen = Date.now();
+            }
+            spawnRemoteBasicAttackVfx(targetG, roomData);
+          }
+        } else if (roomEvt === 'force_pos_sync' && roomData) {
+          const uid = String(roomData.playerId || roomData.id || roomData.fromId || '');
+          if (uid && uid !== myUid) {
+            applyIncomingForcePosSync(targetG, uid, roomData);
           }
         } else if (roomEvt === 'hp_sync' && roomData) {
           const uid = String(roomData.targetUserId || roomData.playerId || roomData.fromId || '');

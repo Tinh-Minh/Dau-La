@@ -1267,6 +1267,19 @@ export function initSupabaseCloud() {
         timeoutMs: 6500,
       });
     },
+    async reportDungeonDeath({ instanceId, floor }) {
+      const token = getCloudToken();
+      if (!token || !instanceId) return { ok: false, error: 'UNAUTHORIZED' };
+      return sbFetch('/rest/v1/rpc/rpc_dungeon_report_death', {
+        method: 'POST',
+        body: {
+          p_instance_id: String(instanceId),
+          p_floor: floor != null ? Number(floor) : null,
+          p_token: token,
+        },
+        timeoutMs: 6500,
+      });
+    },
     async syncWorldZone(zoneId, zoneSpawns = []) {
       return sbFetch('/rest/v1/rpc/rpc_world_sync_zone', {
         method: 'POST',

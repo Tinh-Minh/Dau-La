@@ -13,6 +13,7 @@ export const BASIC_ATTACK_PROFILES = {
   thatsatkiem: {
     group: 'sword',
     mode: 'ranged_slash',
+    attackStyle: 'melee_sword_arc',
     weaponScale: 1.06,
     gripY: 0.82,
     shape: 'sword_wave',
@@ -23,11 +24,13 @@ export const BASIC_ATTACK_PROFILES = {
     duration: 0.24,
     speed: 520,
     radius: 10,
+    arc: 1.25,
     shake: 0.04,
   },
   thaicuc: {
     group: 'sword',
     mode: 'ranged_slash',
+    attackStyle: 'melee_sword_arc',
     weaponScale: 1.02,
     gripY: 0.82,
     shape: 'sword_wave',
@@ -38,12 +41,14 @@ export const BASIC_ATTACK_PROFILES = {
     duration: 0.24,
     speed: 480,
     radius: 10,
+    arc: 1.2,
     dualOnFinisher: true,
     shake: 0.04,
   },
   hanbang: {
     group: 'sword',
     mode: 'ranged_slash',
+    attackStyle: 'ranged_arrow',
     weaponScale: 1.04,
     gripY: 0.82,
     shape: 'ice_shard',
@@ -61,6 +66,7 @@ export const BASIC_ATTACK_PROFILES = {
   huyetsat: {
     group: 'blade',
     mode: 'melee_cleave',
+    attackStyle: 'melee_heavy_cleave',
     weaponScale: 1.16,
     gripY: 0.84,
     fxKind: 'blade_cleave',
@@ -74,6 +80,7 @@ export const BASIC_ATTACK_PROFILES = {
   haothienchuy: {
     group: 'blade',
     mode: 'melee_hammer',
+    attackStyle: 'melee_heavy_cleave',
     weaponScale: 1.18,
     gripY: 0.84,
     fxKind: 'hammer_smash',
@@ -89,6 +96,7 @@ export const BASIC_ATTACK_PROFILES = {
   longtoc: {
     group: 'spear',
     mode: 'melee_thrust',
+    attackStyle: 'melee_spear_thrust',
     weaponScale: 1.18,
     gripY: 0.72,
     fxKind: 'spear_thrust',
@@ -102,6 +110,7 @@ export const BASIC_ATTACK_PROFILES = {
   lamnganthao: {
     group: 'spear',
     mode: 'melee_vine',
+    attackStyle: 'melee_spear_thrust',
     weaponScale: 1.08,
     gripY: 0.78,
     fxKind: 'vine_whip',
@@ -117,6 +126,7 @@ export const BASIC_ATTACK_PROFILES = {
   kimcuong: {
     group: 'fist',
     mode: 'melee_palm',
+    attackStyle: 'melee_palm_wave',
     weaponScale: 0.88,
     gripY: 0.65,
     fxKind: 'palm_shockwave',
@@ -130,6 +140,7 @@ export const BASIC_ATTACK_PROFILES = {
   uminhlinhmieu: {
     group: 'fist',
     mode: 'melee_claw',
+    attackStyle: 'melee_claw_cross',
     weaponScale: 0.86,
     gripY: 0.65,
     fxKind: 'claw_slash',
@@ -143,6 +154,7 @@ export const BASIC_ATTACK_PROFILES = {
   nguthu: {
     group: 'fist',
     mode: 'melee_claw',
+    attackStyle: 'melee_claw_cross',
     weaponScale: 0.94,
     gripY: 0.70,
     fxKind: 'claw_slash',
@@ -158,6 +170,7 @@ export const BASIC_ATTACK_PROFILES = {
   khoiloi: {
     group: 'bow_dart',
     mode: 'ranged_projectile',
+    attackStyle: 'ranged_arrow',
     weaponScale: 0.98,
     gripY: 0.68,
     shape: 'gear_blade',
@@ -174,6 +187,7 @@ export const BASIC_ATTACK_PROFILES = {
   vandoc: {
     group: 'bow_dart',
     mode: 'ranged_projectile',
+    attackStyle: 'ranged_poison_needle',
     weaponScale: 0.94,
     gripY: 0.74,
     shape: 'dart',
@@ -192,6 +206,7 @@ export const BASIC_ATTACK_PROFILES = {
   thanhphong: {
     group: 'fan_music',
     mode: 'ranged_fan',
+    attackStyle: 'ranged_wind_blade',
     weaponScale: 0.96,
     gripY: 0.78,
     shape: 'fan_wave',
@@ -207,6 +222,7 @@ export const BASIC_ATTACK_PROFILES = {
   amluat: {
     group: 'fan_music',
     mode: 'ranged_fan',
+    attackStyle: 'ranged_music_note',
     weaponScale: 0.98,
     gripY: 0.72,
     shape: 'sound_wave',
@@ -222,6 +238,7 @@ export const BASIC_ATTACK_PROFILES = {
   cothuvien: {
     group: 'fan_music',
     mode: 'ranged_fan',
+    attackStyle: 'ranged_ink_brush',
     weaponScale: 0.98,
     gripY: 0.78,
     shape: 'brush_ink',
@@ -239,6 +256,7 @@ export const BASIC_ATTACK_PROFILES = {
   hoaphuonghoang: {
     group: 'staff_orb',
     mode: 'ranged_cast',
+    attackStyle: 'ranged_fire_bolt',
     weaponScale: 1.06,
     gripY: 0.76,
     shape: 'feather_flame',
@@ -255,6 +273,7 @@ export const BASIC_ATTACK_PROFILES = {
   cuubaoluuly: {
     group: 'staff_orb',
     mode: 'ranged_cast',
+    attackStyle: 'ranged_spirit_orb',
     weaponScale: 0.96,
     gripY: 0.75,
     shape: 'prism_beam',
@@ -270,6 +289,7 @@ export const BASIC_ATTACK_PROFILES = {
   cuutieuloi: {
     group: 'staff_orb',
     mode: 'ranged_cast',
+    attackStyle: 'ranged_lightning_bolt',
     weaponScale: 1.05,
     gripY: 0.76,
     shape: 'lightning_bolt',
@@ -285,6 +305,7 @@ export const BASIC_ATTACK_PROFILES = {
   tinhthan: {
     group: 'staff_orb',
     mode: 'ranged_cast',
+    attackStyle: 'ranged_star_dart',
     weaponScale: 1.04,
     gripY: 0.76,
     shape: 'star_orb',
@@ -300,6 +321,7 @@ export const BASIC_ATTACK_PROFILES = {
   quycoc: {
     group: 'staff_orb',
     mode: 'ranged_cast',
+    attackStyle: 'ranged_spirit_orb',
     weaponScale: 1.04,
     gripY: 0.76,
     shape: 'ghost_flame',
@@ -315,6 +337,7 @@ export const BASIC_ATTACK_PROFILES = {
   thienco: {
     group: 'staff_orb',
     mode: 'ranged_cast',
+    attackStyle: 'ranged_spirit_orb',
     weaponScale: 1.00,
     gripY: 0.74,
     shape: 'talisman',
@@ -330,6 +353,7 @@ export const BASIC_ATTACK_PROFILES = {
   hondon: {
     group: 'staff_orb',
     mode: 'ranged_cast',
+    attackStyle: 'ranged_spirit_orb',
     weaponScale: 1.06,
     gripY: 0.76,
     shape: 'chaos_rift',
@@ -346,6 +370,7 @@ export const BASIC_ATTACK_PROFILES = {
   duocvuong: {
     group: 'staff_orb',
     mode: 'ranged_cast',
+    attackStyle: 'ranged_spirit_orb',
     weaponScale: 1.00,
     gripY: 0.74,
     shape: 'alchemy_flame',
@@ -362,4 +387,9 @@ export const BASIC_ATTACK_PROFILES = {
 
 export function getBasicAttackProfile(soulId) {
   return BASIC_ATTACK_PROFILES[soulId] || BASIC_ATTACK_PROFILES.thatsatkiem;
+}
+
+export function getBasicAttackStyle(soulId) {
+  const prof = getBasicAttackProfile(soulId);
+  return prof.attackStyle || (String(prof.mode || '').startsWith('ranged') ? 'ranged_spirit_orb' : 'melee_sword_arc');
 }

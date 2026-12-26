@@ -1,9 +1,9 @@
 import { getRootBonePenalties } from './rootBoneSystem.js';
 import { getEquippedSkill, isFactionExclusiveSkill, checkSkillWeaponRequirement, resolveSkillDef } from './skillLoadout.js';
 import { FACTION_BY_ID } from '../config/factions.js';
-import { getBasicAttackProfile } from '../config/basicAttackProfiles.js';
+import { getBasicAttackProfile, getBasicAttackStyle } from '../config/basicAttackProfiles.js';
 import { spawnFactionSkillAnimation } from '../render/skillAnimations.js';
-import { buildSkillCastEvent } from '../render/skillVfxEngine.js';
+import { buildSkillCastEvent, buildBasicAttackEvent, playBasicAttackVfx } from '../render/skillVfxEngine.js';
 import { executeMobaSkill, updateMobaMechanics } from './skillMechanicsEngine.js';
 import { castSummonSkeleton, updateSkeletonSummons, SKELETON_COOLDOWN_SEC } from './skeletonSummonSystem.js';
 import { calcSupportPower, getActiveBuffModifiers, tickSupportBuffs, applySupportPackageToAllies, applyEnemyDebuff } from './supportBuffSystem.js';
@@ -14,7 +14,7 @@ import { guardMax, playerAtk, playerSkillAtk, getDetailedStats } from '../entiti
 import { audio } from '../core/audio.js';
 import { isFlyingMounted, canLandHere } from './mounts.js';
 import { damageEquippedDurability } from './forging.js';
-import { tryDamageRemotePlayers, broadcastSkillVfx, canDealPvpDamageTo } from '../services/realtimeMultiplayer.js';
+import { tryDamageRemotePlayers, broadcastSkillVfx, broadcastBasicAttackVfx, broadcastForcePosSync, canDealPvpDamageTo } from '../services/realtimeMultiplayer.js';
 import { tryDamageSectGates, enforceOpenWorldSectBarrier, getAllOpenWorldSects } from './openWorldSect.js';
 import { checkAnySectBarrierBlock, emitBarrierBlockedFx } from './sectLivingAI.js';
 
@@ -196,10 +196,27 @@ function dismountForCombat(G) {
   return true;
 }
 
+function isPlayerSpectatingLocked(G) {
+  const P = G?.P;
+  const dg = G?.dungeon;
+  if (!P) return true;
+  if (P.isSpectating || dg?.ghostMode) return true;
+  if (dg?.isDungeon100 && (P.hp || 0) <= 0) return true;
+  return false;
+}
+
 export function playerAttack(G, aimOverride = null) {
   const { P, sp, FX } = G;
   const E = getCombatEnemies(G);
   if (!P || P.ca > 0 || P.absorbing) return;
+  if (isPlayerSpectatingLocked(G)) {
+    const nowTs = Date.now();
+    if (!P._specWarnAt || nowTs - P._specWarnAt > 2000) {
+      P._specWarnAt = nowTs;
+      G.say?.('👻 Đang ở trạng thái Tiên Hồn Quan Sát — không thể tấn công!', 2.2);
+    }
+    return;
+  }
   if (!dismountForCombat(G)) return;
 
   const step = P.comboReset > 0 ? (P.comboStep + 1) % 3 : 0;
@@ -252,30 +269,48 @@ export function playerAttack(G, aimOverride = null) {
 
   const handOx = P.x + Math.cos(a) * 20;
   const handOy = P.y + Math.sin(a) * 20;
+  const reach = isRanged ? basicRange : (basicRange + (step === 2 ? 18 : 0));
+  const atkStyle = getBasicAttackStyle(sp.id);
 
-  // Sync basic attack visual VFX via single unified SkillCastEvent contract!
-  const basicCastEvent = buildSkillCastEvent(G, {
+  // Precompute exact projectile angles (so Local & Remote fire identical fan/dual/single trajectories!)
+  const rangedAngles = [];
+  if (isRanged) {
+    if (prof.mode === 'ranged_fan' && step === 2) {
+      rangedAngles.push(a - 0.14, a, a + 0.14);
+    } else if (prof.dualOnFinisher && step === 2) {
+      rangedAngles.push(a - 0.065, a + 0.065);
+    } else {
+      rangedAngles.push(a + (step === 1 ? 0.025 : step === 2 ? -0.025 : 0));
+    }
+  }
+
+  // Build ONE immutable BasicAttackEvent with EXACT trueRange & attackStyle -> used identically by Local & Remote!
+  const basicEvent = buildBasicAttackEvent(G, {
     classId: sp.id,
-    skillId: `basic_${sp.id}`,
-    mechanicType: prof.fxKind || 'sword_slash',
+    attackStyle: atkStyle,
+    damageType: sp.primaryPowerType === 'magic' ? 'magic' : 'physical',
     element: sp.element || '',
-    mode: prof.mode || (isRanged ? 'ranged' : 'melee'),
-    shape: prof.shape || null,
-    isBasic: true,
-    weaponType: prof.group || 'sword',
-    elemColor: prof.primary || sp.c || '#80deea',
-    elemColor2: prof.secondary || '#ffffff',
+    mode: prof.mode || (isRanged ? 'ranged_slash' : 'melee_cleave'),
+    shape: prof.shape || 'sword_wave',
+    trail: prof.trail || 'spark',
+    elemColor: stAid ? (stAid.color || prof.primary || sp.c || '#80deea') : (prof.primary || sp.c || '#80deea'),
+    elemColor2: stAid ? (stAid.color2 || prof.secondary || '#ffffff') : (prof.secondary || '#ffffff'),
     originX: P.x,
     originY: P.y,
-    targetX: P.x + Math.cos(a) * Math.min(basicRange, 220),
-    targetY: P.y + Math.sin(a) * Math.min(basicRange, 220),
+    targetX: P.x + Math.cos(a) * reach,
+    targetY: P.y + Math.sin(a) * reach,
     aimAngle: a,
-    range: basicRange,
-    radius: 82,
-    durationMs: 280,
+    trueRange: reach,
+    arcAngle: prof.arc || 1.2,
+    width: sp.basicWidth || 42,
+    projectileSpeed: isRanged ? (prof.speed || 500) : 0,
+    projectileAngles: isRanged ? rangedAngles : [a],
+    isEmpowered: Boolean(stAid || forceCrit),
+    isCrit: forceCrit,
     step,
   });
-  broadcastSkillVfx(G, basicCastEvent);
+  playBasicAttackVfx(G, basicEvent, { isRemote: false });
+  broadcastBasicAttackVfx(G, basicEvent);
 
   // Real-time PK / Duel check against online players & Open-World Sect Main Gates (never in peaceful private maps)
   // Melee hits resolve immediately; ranged basic attacks also resolve when their projectile touches a remote player in `game.js` (and close-range fallback)!
@@ -300,32 +335,18 @@ export function playerAttack(G, aimOverride = null) {
 
   // Ranged basic attacks — distinct shape, color, trail & launch VFX per faction (NO shared orange fireball)
   if (isRanged) {
-    if (prof.mode === 'ranged_slash') {
-      audio.playAttack();
-      FX.push({ k: 'sword_slash', x: P.x, y: P.y, a, step, range: 64, life: 0.22, m: 0.22, c: prof.primary, c2: prof.secondary });
-    } else if (prof.mode === 'ranged_fan') {
-      audio.playAttack();
-      FX.push({ k: 'fan_sweep', x: P.x, y: P.y, a, step, range: 68, life: 0.26, m: 0.26, c: prof.primary, c2: prof.secondary });
-    } else if (prof.mode === 'ranged_cast') {
-      audio.playFireball();
-      FX.push({ k: 'cast_sigil', x: handOx, y: handOy, a, r: step === 2 ? 22 : 16, life: 0.24, m: 0.24, c: prof.primary, c2: prof.secondary });
-    } else {
-      audio.playAttack();
-    }
+    if (prof.mode === 'ranged_cast') audio.playFireball();
+    else audio.playAttack();
 
     const spd = prof.speed || 500;
-    const life = Math.max(0.38, basicRange / spd);
-    const angles = [];
+    const life = Math.max(0.38, reach / spd);
+    const angles = rangedAngles;
     let dmgMult = 1.0;
 
     if (prof.mode === 'ranged_fan' && step === 2) {
-      angles.push(a - 0.14, a, a + 0.14);
       dmgMult = 0.56;
     } else if (prof.dualOnFinisher && step === 2) {
-      angles.push(a - 0.065, a + 0.065);
       dmgMult = 0.68;
-    } else {
-      angles.push(a + (step === 1 ? 0.025 : step === 2 ? -0.025 : 0));
     }
 
     for (const ang of angles) {
@@ -366,42 +387,25 @@ export function playerAttack(G, aimOverride = null) {
     return;
   }
 
-  // Melee basic attacks — distinct weapon swings, thrusts, cleaves, palms & claws
+  // Melee basic attacks — unified True-Range VFX already rendered by `playBasicAttackVfx`, add tactile finisher extras!
   audio.playAttack();
-  const reach = basicRange + (step === 2 ? 18 : 0);
-
   if (prof.mode === 'melee_vine') {
-    FX.push({ k: 'vine_whip', x: P.x, y: P.y, a, step, range: reach, life: 0.24, m: 0.24, c: prof.primary });
     for (let k = 0; k < 5; k++) {
       const ang = a + (Math.random() - 0.5) * 0.9;
       const spd = 110 + Math.random() * 90;
       FX.push({ k: 'leaf', x: P.x + Math.cos(a) * 28, y: P.y + Math.sin(a) * 28, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, rot: Math.random() * 6, c: '#7be495', life: 0.42, m: 0.42 });
     }
-  } else if (prof.mode === 'melee_hammer') {
-    FX.push({ k: 'hammer_smash', x: P.x, y: P.y, a, step, enraged: P.buff > 0, life: 0.28, m: 0.28, c: P.buff > 0 ? '#ffab40' : prof.primary });
-    if (step === 2) {
-      const ix = P.x + Math.cos(a) * 56;
-      const iy = P.y + Math.sin(a) * 56;
-      G.shake = Math.max(G.shake || 0, prof.shake || 0.22);
-      FX.push({ k: 'fissure', x: ix, y: iy, r: 62, c: prof.primary, life: 0.65, m: 0.65 });
-      for (let k = 0; k < 7; k++) {
-        const ang = Math.random() * Math.PI * 2;
-        FX.push({ k: 'dust', x: ix, y: iy, vx: Math.cos(ang) * 70, vy: Math.sin(ang) * 70, r: 5, c: 'rgba(195,180,150,0.8)', life: 0.4, m: 0.4 });
-      }
+  } else if (prof.mode === 'melee_hammer' && step === 2) {
+    const ix = P.x + Math.cos(a) * 56;
+    const iy = P.y + Math.sin(a) * 56;
+    G.shake = Math.max(G.shake || 0, prof.shake || 0.22);
+    FX.push({ k: 'fissure', x: ix, y: iy, r: 62, c: prof.primary, life: 0.65, m: 0.65 });
+    for (let k = 0; k < 7; k++) {
+      const ang = Math.random() * Math.PI * 2;
+      FX.push({ k: 'dust', x: ix, y: iy, vx: Math.cos(ang) * 70, vy: Math.sin(ang) * 70, r: 5, c: 'rgba(195,180,150,0.8)', life: 0.4, m: 0.4 });
     }
-  } else if (prof.mode === 'melee_cleave') {
-    FX.push({ k: 'blade_cleave', x: P.x, y: P.y, a, step, range: Math.min(96, reach * 0.68), life: 0.26, m: 0.26, c: prof.primary, c2: prof.secondary });
-    if (step === 2) G.shake = Math.max(G.shake || 0, prof.shake || 0.14);
-  } else if (prof.mode === 'melee_thrust') {
-    FX.push({ k: 'spear_thrust', x: P.x, y: P.y, a, step, range: Math.min(118, reach * 0.78), life: 0.24, m: 0.24, c: prof.primary, c2: prof.secondary });
-    if (step === 2) G.shake = Math.max(G.shake || 0, prof.shake || 0.08);
-  } else if (prof.mode === 'melee_palm') {
-    FX.push({ k: 'palm_shockwave', x: P.x, y: P.y, a, step, range: Math.min(88, reach * 0.68), life: 0.24, m: 0.24, c: prof.primary, c2: prof.secondary });
-    if (step === 2) G.shake = Math.max(G.shake || 0, prof.shake || 0.12);
-  } else if (prof.mode === 'melee_claw') {
-    FX.push({ k: 'claw_slash', x: P.x, y: P.y, a, step, range: Math.min(82, reach * 0.65), life: 0.22, m: 0.22, c: prof.primary, c2: prof.secondary });
-  } else {
-    FX.push({ k: 'sword_slash', x: P.x, y: P.y, a, step, range: 66, life: 0.22, m: 0.22, c: prof.primary, c2: prof.secondary });
+  } else if (step === 2 && prof.shake) {
+    G.shake = Math.max(G.shake || 0, prof.shake);
   }
 
   for (const e of E) {
@@ -432,6 +436,14 @@ export function castSkill(G, i, aimOverride = null) {
   const { P, sp, FX } = G;
   const E = getCombatEnemies(G);
   if (!P || P.absorbing) return { ok: false, code: 'BUSY' };
+  if (isPlayerSpectatingLocked(G)) {
+    const nowTs = Date.now();
+    if (!P._specWarnAt || nowTs - P._specWarnAt > 2000) {
+      P._specWarnAt = nowTs;
+      G.say?.('👻 Đang ở trạng thái Tiên Hồn Quan Sát — không thể thi triển kỹ năng!', 2.2);
+    }
+    return { ok: false, code: 'SPECTATING' };
+  }
   if (!Array.isArray(P.cd) || P.cd.length < 7) P.cd = [0, 0, 0, 0, 0, 0, 0];
   if (!Array.isArray(P.rings) || P.rings.length < 7) {
     P.rings = [...(P.rings || []), null, null, null, null, null, null, null].slice(0, 7);
@@ -563,10 +575,19 @@ export function castSkill(G, i, aimOverride = null) {
     coneAngle: s.coneDeg || 105,
     durationMs: resolvedDurationMs,
     fanCount: s.fanCount || 5,
+    waveCount: s.waveCount || 0,
+    waveSpan: s.waveSpan || 0,
+    waveRadius: s.waveRadius || 0,
+    tauntRadius: s.tauntRadius || 0,
     step: i,
     rarity: ring ? (ring.tier || 0) : 0,
   });
-  broadcastSkillVfx(G, skillCastEvent);
+  // Broadcast single authoritative SkillCastEvent for non-dash skills right away;
+  // dash/blink skills (`blink_backstab`) broadcast right after computing final `(endX, endY)` inside `executeMobaSkill`!
+  const deferDashBroadcast = (resolvedMechanic === 'blink_backstab');
+  if (!deferDashBroadcast) {
+    broadcastSkillVfx(G, skillCastEvent);
+  }
 
   // Root Bone Injury backlash (5% Max HP damage occasionally when casting skills)
   const rbPen = getRootBonePenalties(P);
@@ -683,6 +704,10 @@ export function castSkill(G, i, aimOverride = null) {
     c, c2: (sig && sig.coreColor) || '#ffffff', glyph: (sig && sig.glyph) || '道',
     skillRange, applyHitExtras, applyLifeStealTotal, sanitizeDamage,
     castEvent: skillCastEvent,
+    onBroadcastFinalEvent: deferDashBroadcast ? (finalEv) => {
+      broadcastSkillVfx(G, finalEv);
+      broadcastForcePosSync(G, 'dash');
+    } : null,
   })) {
     return { ok: true, skill: s, castEvent: skillCastEvent };
   }
@@ -1451,6 +1476,7 @@ export function playerDash(G) {
     originY: P.y,
     angle: P.face || 0,
   });
+  broadcastForcePosSync(G, 'dash');
   if (P.absorbing) {
     P.absorbing = null;
     G.say('Đã hủy hấp thụ Hồn Hoàn!', 2);

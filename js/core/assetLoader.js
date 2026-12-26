@@ -522,6 +522,7 @@ class AssetLoader {
       flipX = false,
       moving = false,
       now = 0,
+      animTime = null,
       phase = 0,
       meditating = false,
       khinhCong = false,
@@ -547,6 +548,7 @@ class AssetLoader {
     let scaleY = 1;
     let offsetY = -extraLift;
     let rot = extraRot;
+    const tRun = Number.isFinite(animTime) ? animTime : now;
 
     if (khinhCong) {
       // Smooth wind-gliding hover in Khinh Công (no bouncing!)
@@ -556,9 +558,18 @@ class AssetLoader {
       offsetY += -6 + Math.sin(now * 3.0 + phase) * 3.2;
       scaleY = 1 + Math.sin(now * 3.0 + phase) * 0.02;
     } else if (moving) {
-      // Natural grounded stride — ZERO cartoonish paper-doll wobble/hopping!
-      const wt = now * (8.5 * Math.max(0.6, Math.min(1.6, speedScale))) + phase;
-      offsetY += -Math.abs(Math.sin(wt)) * 1.3;
+      const wt = tRun * (10.5 * Math.max(0.65, Math.min(1.7, speedScale))) + phase;
+      if (walkImg) {
+        // Natural grounded 4-frame walk-cycle stride
+        offsetY += -Math.abs(Math.sin(wt * 0.8)) * 1.4;
+      } else {
+        // Lively running gallop/stride cadence for single-frame monster/beast sprites (NEVER stiff sliding!)
+        const stride = Math.abs(Math.sin(wt));
+        offsetY += -stride * 5.2;
+        scaleY = 0.94 + stride * 0.11;
+        scaleX = 1.05 - stride * 0.08;
+        rot += (flipX ? -1 : 1) * (0.045 + Math.sin(wt) * 0.065);
+      }
     } else {
       const breath = Math.sin(now * 2.8 + phase);
       scaleY = 1 + breath * 0.018;
