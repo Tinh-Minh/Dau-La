@@ -399,8 +399,11 @@ export function openSettingsUI(G) {
         if (switchBtn) {
           switchBtn.onclick = async () => {
             audio.playUI();
-            await saveNowMilestone(G, 'switch_slot').catch(() => {});
+            if (G.P && G.activeSlot != null && !G.P._classIntegrityMismatch) {
+              await saveNowMilestone(G, 'switch_slot').catch(() => {});
+            }
             closeAllPages(G);
+            G.resetAllSlotRuntimeState?.('switch_to_character_select');
             G.openCharacterSlots?.();
           };
         }

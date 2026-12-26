@@ -34,10 +34,14 @@ import { getCharacterVisualBundle } from '../render/characterAppearanceRegistry.
 import {
   MAX_CHARACTER_SLOTS,
   clampSlotIndex,
+  clearTabActiveSlot,
+  deepCloneSlotData,
+  ensureSlotIdentity,
   extractAccountSlots,
   countUsedSlots,
   canCreateCharacter,
   firstEmptySlotIndex,
+  generateCharacterUid,
   removeSlotFromAccountSave,
   setTabActiveSlot,
 } from './characterSlots.js';
@@ -135,6 +139,8 @@ import {
   claimCloudSessionForUser,
   saveLocalSmart,
   saveNowMilestone,
+  saveExplicitAccountPayload,
+  cancelAllQueuedSavesForSlotTransition,
   scheduleDebouncedSave,
   tickSmartSave,
   flushOnLeaveSave,
@@ -779,29 +785,135 @@ function spawnInitialWorld() {
   initMapStreamer(G);
 }
 
+/**
+ * STRICT CROSS-SLOT ISOLATION (v2.14.2):
+ * Freezes and wipes 100% of character runtime state & pending auto-save timers
+ * BEFORE any slot transition: opening Character Select, creating a new character,
+ * deleting a slot, or entering game on another slot!
+ */
+function resetAllSlotRuntimeState(reason = 'slot_transition') {
+  cancelAllQueuedSavesForSlotTransition();
+  try { leaveServerDungeonRoom(); } catch { /* ignore */ }
+  try { hideDungeonHudBar(); } catch { /* ignore */ }
+  if (G.dungeon) {
+    requestLeaveDungeon100Portal(G).catch(() => {});
+  }
+  try { stopRealtimeMultiplayer(); } catch { /* ignore */ }
+  try { clearAndHidePartyChat(G); } catch { /* ignore */ }
+
+  G.activeSlot = null;
+  clearTabActiveSlot();
+
+  G.P = null;
+  G.sp = null;
+  G.soulIdx = 0;
+  G.gender = 'male';
+  G.appearanceIdx = -1;
+  G.appearance = null;
+
+  G.companions = [];
+  G.retinue = [];
+  G.skeletonSummons = [];
+  G.E = [];
+  G.B = [];
+  G.FX = [];
+  G.H = [];
+  G.groundRings = [];
+  G.groundZones = [];
+  G.traps = [];
+  G.summons = [];
+  G.wallsActive = [];
+  G.boomerangs = [];
+  G.hooks = [];
+  G.tethers = [];
+  G.laserLinks = [];
+  G.activeBeams = [];
+  G.delayedWaves = [];
+
+  G.qi = 0; G.qs = 0; G.pr = 0; G.done = 0;
+  G.spared = 0; G.hdDead = 0; G.hdn = 0; G.hdt = 0;
+  G.wanted = 0; G.wasSafe = true; G.unlockedCities = [0];
+  G.compTNUnlocked = false;
+  G.compHDUnlocked = false;
+  G.compMode = 'follow';
+  G.sideActive = [];
+  G.sideDone = [];
+  G.dungeonsCleared = {};
+  G.hiddenDungeonsCleared = {};
+  G.thunderPillarsLit = [];
+  G.portalStates = {};
+
+  G.dungeon = null;
+  G.inCelestialRealm = false;
+  G.inHomestead = false;
+  G.inSect = false;
+  G.D = null;
+  G.pause = 0;
+  G.fishing = null;
+  G.activeDuel = null;
+  G.pendingNpcInteract = null;
+  G.pkMode = 'peace';
+  G.partyId = null;
+  G.partyLeaderId = null;
+  G.partyMembers = [];
+  if (G.remotePlayers && typeof G.remotePlayers.clear === 'function') G.remotePlayers.clear();
+  try { clearClickToMoveTarget?.(); } catch { /* ignore */ }
+  try { clearLocomotionParticles?.(); } catch { /* ignore */ }
+  try { syncCompanionCommandBarUI(G); } catch { /* ignore */ }
+  try { renderPartyHud(G); } catch { /* ignore */ }
+  G._lastSlotResetReason = reason;
+}
+G.resetAllSlotRuntimeState = resetAllSlotRuntimeState;
+
 function startNewGame(soulIdx, gender, charName, targetSlot = null) {
   if (!G.user || G.user.isGuest || !G.user.id || G.user.id === 'guest_offline') {
     showAuthScreen('login', { field: 'username', error: 'Vui lòng đăng nhập tài khoản trực tuyến hợp lệ để tạo nhân vật.' });
     return false;
   }
-  const existingSlots = Array.isArray(G.accountSlots) ? G.accountSlots : [null, null, null];
+  const existingSlots = Array.isArray(G.accountSlots)
+    ? G.accountSlots.map((s) => (s && s.P ? deepCloneSlotData(s) : null))
+    : [null, null, null];
   let slotIdx = targetSlot != null ? clampSlotIndex(targetSlot) : firstEmptySlotIndex(existingSlots);
   if (slotIdx === -1) {
     // Hard guard: max 3 slots per account
     if (G.say) G.say('Đã đạt tối đa 3/3 nhân vật! Hãy xóa bớt 1 slot trước khi tạo mới.', 4);
     return false;
   }
-  G.activeSlot = setTabActiveSlot(slotIdx);
+  if (existingSlots[slotIdx] && existingSlots[slotIdx].P) {
+    // Never overwrite an occupied slot from startNewGame!
+    slotIdx = firstEmptySlotIndex(existingSlots);
+    if (slotIdx === -1) {
+      if (G.say) G.say('Ô nhân vật này đã có người! Hãy chọn Ô Trống khác.', 4);
+      return false;
+    }
+  }
+
+  // HARD ISOLATION: Wipe 100% of any previous slot's runtime state & queued auto-saves BEFORE constructing the new character!
+  resetAllSlotRuntimeState('start_new_game');
+
   G.accountSlots = [existingSlots[0] || null, existingSlots[1] || null, existingSlots[2] || null];
-  G.soulIdx = soulIdx; G.sp = SOULS[soulIdx];
-  G.gender = gender || 'male';
+  G.activeSlot = setTabActiveSlot(slotIdx);
+  const safeSoulIdx = Math.max(0, Math.min(SOULS.length - 1, Math.floor(Number(soulIdx) || 0)));
+  G.soulIdx = safeSoulIdx;
+  G.sp = SOULS[safeSoulIdx];
+  G.gender = gender === 'female' ? 'female' : 'male';
   G.appearanceIdx = -1;
   G.appearance = null;
   const _startBundle = getCharacterVisualBundle(G.sp.id, G.gender);
   assets.prefetchKeys([_startBundle.showcaseKey, _startBundle.sheetKey, _startBundle.meditateKey]);
   const finalName = sanitizeEntityName((charName || '').trim() || (G.user ? G.user.displayName : 'Tu Sĩ'), 'Tu Sĩ', 36);
+  const newCharUid = generateCharacterUid(slotIdx);
   G.P = createPlayer(finalName, G.sp.id);
-  G.P.soulIdx = soulIdx;
+  G.P.slotIndex = slotIdx;
+  G.P.characterUid = newCharUid;
+  G.P.soulIdx = safeSoulIdx;
+  G.P.classId = G.sp.id;
+  G.P.originalClassId = G.sp.id;
+  G.P.factionId = G.sp.id;
+  G.P.migratedCrossClassSkillsV1 = true;
+  G.P.sect = null;
+  G.P.family = null;
+  G.P.activeFollowingIds = [];
   G.groundZones = []; G.traps = []; G.summons = [];
   G.wallsActive = []; G.boomerangs = []; G.hooks = []; G.tethers = []; G.laserLinks = []; G.activeBeams = []; G.delayedWaves = [];
   ensureSkillLoadout(G.P, G.sp);
@@ -821,12 +933,15 @@ function startNewGame(soulIdx, gender, charName, targetSlot = null) {
   G.cam.cx = G.P.x; G.cam.cy = G.P.y;
   setTargetZoom(1.0, { skipSave: true });
   G.cam.zoom = 1.0;
-  syncCompanionCommandBarUI(G);
   G.qi = 0; G.qs = 0; G.pr = 0; G.done = 0;
   G.spared = 0; G.hdDead = 0; G.hdn = 0; G.hdt = 0;
   G.wanted = 0; G.wasSafe = true; G.unlockedCities = [0];
-  G.compTNUnlocked = false; G.compHDUnlocked = false; G.companions = [];
-  G.sideActive = []; G.sideDone = []; G.dungeonsCleared = {}; G.hiddenDungeonsCleared = {}; G.thunderPillarsLit = []; G.portalStates = {}; G.inCelestialRealm = false; G.inHomestead = false; G.inSect = false; G.retinue = [];
+  G.compTNUnlocked = false; G.compHDUnlocked = false; G.companions = []; G.retinue = []; G.skeletonSummons = [];
+  G.syncCompanions();
+  syncCompanionCommandBarUI(G);
+  syncQuickUseBar(G, true);
+  G.refreshSkillButtons?.();
+  G.sideActive = []; G.sideDone = []; G.dungeonsCleared = {}; G.hiddenDungeonsCleared = {}; G.thunderPillarsLit = []; G.portalStates = {}; G.inCelestialRealm = false; G.inHomestead = false; G.inSect = false;
   G.dungeon = null; G.D = null; G.pause = 0;
   G.tribulation = createTribulationState();
   G.stall = createStallState();
@@ -842,7 +957,7 @@ function startNewGame(soulIdx, gender, charName, targetSlot = null) {
   renderPartyHud(G);
   refreshOpenWorldSects(G, true).catch(() => {});
   ov.hidden = true;
-  ov.classList.remove('bag-mode', 'xianxia-modal');
+  ov.classList.remove('bag-mode', 'xianxia-modal', 'creator-mode');
   G.startDialog([
     ['Mở đầu', `Chào mừng ${G.P.name} thức tỉnh Võ Hồn ${G.sp.n} (${G.gender === 'female' ? 'Nữ' : 'Nam'}). Bạn có sẵn 5 Điểm Tiềm Năng (bấm C) và Túi Đồ Tiên Hiệp (bấm I)!`],
     [ML, 'Lại đây, con. Đứng gần ta rồi bấm nút Tương tác (E) để nhận nhiệm vụ đầu tiên.'],
@@ -857,29 +972,39 @@ function startNewGame(soulIdx, gender, charName, targetSlot = null) {
       return;
     }
     announceSessionClaimed(G.user.id, claim.sessionToken);
-    saveNowMilestone(G, 'new_character');
+    saveNowMilestone(G, 'new_character', { force: true });
   });
 }
 
 function applyLoadedSaveData(data, forcedSlot = null) {
   if (!data || !data.P) return;
+  // HARD ISOLATION: Wipe 100% of any prior slot's runtime state & pending saves before loading target slot!
+  resetAllSlotRuntimeState('apply_loaded_slot');
+
   const { activeSlot: envActive, slots } = extractAccountSlots(data);
   let targetSlot = forcedSlot != null ? clampSlotIndex(forcedSlot) : envActive;
   if (!slots[targetSlot]) {
     const firstValid = slots.findIndex((s) => s && s.P);
     if (firstValid >= 0) targetSlot = firstValid;
   }
-  const slotData = (slots[targetSlot] && slots[targetSlot].P) ? slots[targetSlot] : data;
-  G.accountSlots = slots;
+  const rawSlot = (slots[targetSlot] && slots[targetSlot].P) ? slots[targetSlot] : data;
+  // 100% DEEP CLONE so live mutations NEVER contaminate `G.accountSlots` or other slots!
+  const slotData = ensureSlotIdentity(deepCloneSlotData(rawSlot), targetSlot);
+  G.accountSlots = deepCloneSlotData(slots);
   G.activeSlot = setTabActiveSlot(targetSlot);
-  G.soulIdx = slotData.soulIdx ?? 0; G.sp = SOULS[G.soulIdx] || SOULS[0];
-  G.gender = slotData.gender || 'male';
+  G.soulIdx = slotData.soulIdx ?? 0;
+  G.sp = SOULS[G.soulIdx] || SOULS[0];
+  G.gender = slotData.gender === 'female' ? 'female' : 'male';
   G.appearanceIdx = slotData.appearanceIdx == null ? -1 : slotData.appearanceIdx;
   G.appearance = G.appearanceIdx >= 0 ? (APPEARANCES[G.appearanceIdx] || null) : null;
   G.P = createPlayer(sanitizeEntityName(slotData.P.name || (G.user ? G.user.displayName : 'Tu Sĩ'), 'Tu Sĩ', 36), G.sp.id);
-  Object.assign(G.P, slotData.P);
-  G.P.factionId = G.sp.id;
+  Object.assign(G.P, deepCloneSlotData(slotData.P));
+  G.P.slotIndex = targetSlot;
+  G.P.characterUid = slotData.characterUid;
   G.P.soulIdx = G.soulIdx;
+  G.P.classId = G.sp.id;
+  G.P.originalClassId = slotData.originalClassId || G.sp.id;
+  G.P.factionId = G.sp.id;
   G.groundZones = []; G.traps = []; G.summons = [];
   G.wallsActive = []; G.boomerangs = []; G.hooks = []; G.tethers = []; G.laserLinks = []; G.activeBeams = []; G.delayedWaves = [];
   const rt = (slotData.playerRuntimeState && typeof slotData.playerRuntimeState === 'object') ? slotData.playerRuntimeState : null;
@@ -1028,6 +1153,9 @@ async function continueSavedGame(slotIdx = null) {
     showAuthScreen('login');
     return;
   }
+  // Freeze & wipe any previous slot runtime state before fetching and loading the chosen slot!
+  resetAllSlotRuntimeState('continue_saved_slot');
+
   const claim = await claimCloudSessionForUser(G.user);
   if (!claim || !claim.ok) {
     showAuthScreen('login', { field: 'username', error: claim?.error || 'Không thể xác thực phiên máy chủ. Vui lòng thử lại.' });
@@ -1044,7 +1172,8 @@ async function continueSavedGame(slotIdx = null) {
     const _loadedBundle = getCharacterVisualBundle(G.sp.id, G.gender || 'male');
     assets.prefetchKeys([_loadedBundle.showcaseKey, _loadedBundle.sheetKey, _loadedBundle.meditateKey]);
   }
-  if (Number.isInteger(slotIdx) && slotIdx !== prevDbSlot) {
+  // Only persist slot_switch when class integrity is 100% verified (NEVER overwrite DB if mismatch detected!)
+  if (Number.isInteger(slotIdx) && slotIdx !== prevDbSlot && G.P && !G.P._classIntegrityMismatch) {
     saveNowMilestone(G, 'slot_switch').catch(() => {});
   }
   G.refreshSkillButtons?.();
@@ -1171,6 +1300,7 @@ async function showPostLoginScreen(forceSlotView = false) {
     showAuthScreen('login');
     return;
   }
+  resetAllSlotRuntimeState('open_character_select');
   let saved = null;
   try {
     saved = await loadGameState(G.user.id);
@@ -1178,9 +1308,10 @@ async function showPostLoginScreen(forceSlotView = false) {
     showAuthScreen('login', { field: 'username', error: 'Không thể tải dữ liệu tài khoản từ máy chủ. Vui lòng kiểm tra đường truyền mạng.' });
     return;
   }
-  const { activeSlot, slots } = extractAccountSlots(saved);
-  G.accountSlots = slots;
-  G.activeSlot = activeSlot;
+  const { slots } = extractAccountSlots(saved);
+  G.accountSlots = deepCloneSlotData(slots);
+  G.activeSlot = null;
+  clearTabActiveSlot();
   const used = countUsedSlots(slots);
   if (used > 0 || forceSlotView) {
     showCharacterSlotsScreen(saved);
@@ -1241,12 +1372,15 @@ function getFactionStatBars(s) {
 }
 
 function showCharacterSlotsScreen(accountSave) {
+  resetAllSlotRuntimeState('show_character_slots');
   ov.hidden = false;
   ov.classList.remove('bag-mode', 'xianxia-modal');
 
   const { activeSlot, slots } = extractAccountSlots(accountSave);
-  G.accountSlots = slots;
-  G.activeSlot = activeSlot;
+  G.accountSlots = deepCloneSlotData(slots);
+  // Keep activeSlot = null until user explicitly enters a specific slot!
+  G.activeSlot = null;
+  clearTabActiveSlot();
   const usedCount = countUsedSlots(slots);
   const allowCreate = canCreateCharacter(slots);
   const nextEmpty = firstEmptySlotIndex(slots);
@@ -1265,9 +1399,9 @@ function showCharacterSlotsScreen(accountSave) {
         const heroSrc = slotChar.appearanceIdx >= 0 && APPEARANCES[slotChar.appearanceIdx]?.sprite
           ? `assets/sprites/${APPEARANCES[slotChar.appearanceIdx].sprite}.png`
           : charBundle.showcasePath;
-        const tempP = createPlayer(slotChar.P.name);
-        Object.assign(tempP, slotChar.P);
-        recalcStats(tempP);
+        const tempP = createPlayer(slotChar.P.name, soul.id);
+        Object.assign(tempP, deepCloneSlotData(slotChar.P));
+        recalcStats(tempP, soul);
         const dh = computeDaoHanh(tempP);
         const isPrimaryEnter = idx === activeSlot || (!slots[activeSlot] && idx === slots.findIndex((x) => x && x.P));
         const isDeleting = pendingDeleteSlot === idx;
@@ -1348,19 +1482,28 @@ function showCharacterSlotsScreen(accountSave) {
     }
     if (b.dataset.delConfirm != null) {
       if (!G.user || G.user.isGuest) { showAuthScreen('login'); return; }
+      b.disabled = true;
+      resetAllSlotRuntimeState('delete_slot');
       const delIdx = clampSlotIndex(+b.dataset.delConfirm);
-      const updated = removeSlotFromAccountSave(accountSave, delIdx);
+      const currentEnvelope = { activeSlot, slots: deepCloneSlotData(G.accountSlots || slots) };
+      const updated = removeSlotFromAccountSave(currentEnvelope, delIdx);
       if (updated) {
-        G.accountSlots = updated.slots;
-        G.activeSlot = updated.activeSlot;
-        const claim = await claimCloudSessionForUser(G.user).catch(() => null);
-        if (claim && claim.ok && updated.P) {
-          G.P = updated.P;
-          await saveNowMilestone(G, 'delete_slot').catch(() => {});
-          G.P = null;
+        // Persist deeply-cloned remaining slots directly via saveExplicitAccountPayload
+        // — NEVER touch G.P / G.soulIdx / G.sp so Slot K can NEVER overwrite Slot M!
+        const saveRes = await saveExplicitAccountPayload(G.user, updated, 'delete_slot').catch(() => ({ ok: false }));
+        if (!saveRes || !saveRes.ok) {
+          b.disabled = false;
+          G.say?.(`⚠️ Không thể xóa nhân vật lúc này: ${saveRes?.error || 'Lỗi kết nối máy chủ'}`, 4);
+          return;
         }
+        G.accountSlots = deepCloneSlotData(updated.slots);
+        G.activeSlot = null;
+        clearTabActiveSlot();
       } else {
         await clearSave(G.user.id);
+        G.accountSlots = [null, null, null];
+        G.activeSlot = null;
+        clearTabActiveSlot();
       }
       pendingDeleteSlot = null;
       showCharacterSlotsScreen(updated);

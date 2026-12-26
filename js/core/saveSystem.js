@@ -7,7 +7,15 @@ import { sanitizeCrossFactionSkills } from '../systems/skillLoadout.js';
 import { isPointInDeepSea, isPointInWater, findNearestSafeShore, getRegionAt } from '../config/worldData.js';
 import { getActiveSectId, ensureSectIdentityAndDisciples } from '../systems/discipleMastery.js';
 import { sanitizeEntityName } from './sanitize.js';
-import { MAX_CHARACTER_SLOTS, clampSlotIndex, extractAccountSlots, mergeActiveSlotIntoPayload, stripNestedSlots } from './characterSlots.js';
+import {
+  MAX_CHARACTER_SLOTS,
+  clampSlotIndex,
+  deepCloneSlotData,
+  ensureSlotIdentity,
+  extractAccountSlots,
+  mergeActiveSlotIntoPayload,
+  stripNestedSlots,
+} from './characterSlots.js';
 import { normalizeVisibilityPrefs } from '../render/cultivationAuraSystem.js';
 
 /**
@@ -15,24 +23,29 @@ import { normalizeVisibilityPrefs } from '../render/cultivationAuraSystem.js';
  * converts every NaN / Infinity / -Infinity numeric value to 0 so invalid
  * floats can NEVER silently break JSON serialization or cloud save validation.
  */
-export function sanitizeSavePayload(value, seen = new WeakSet()) {
+export function sanitizeSavePayload(value, ancestors = new WeakSet()) {
   if (typeof value === 'number') {
     return Number.isFinite(value) ? value : 0;
   }
   if (value === null || typeof value !== 'object') {
     return value;
   }
-  if (seen.has(value)) return null;
-  seen.add(value);
-  if (Array.isArray(value)) {
-    return value.map((item) => sanitizeSavePayload(item, seen));
+  // Track ONLY active ancestor chain (true circular refs -> null; shared non-cyclic refs are cleanly cloned!)
+  if (ancestors.has(value)) return null;
+  ancestors.add(value);
+  try {
+    if (Array.isArray(value)) {
+      return value.map((item) => sanitizeSavePayload(item, ancestors));
+    }
+    const out = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (v === undefined || typeof v === 'function' || typeof v === 'symbol') continue;
+      out[k] = sanitizeSavePayload(v, ancestors);
+    }
+    return out;
+  } finally {
+    ancestors.delete(value);
   }
-  const out = {};
-  for (const [k, v] of Object.entries(value)) {
-    if (v === undefined || typeof v === 'function' || typeof v === 'symbol') continue;
-    out[k] = sanitizeSavePayload(v, seen);
-  }
-  return out;
 }
 
 /**
@@ -75,7 +88,23 @@ export function buildSavePayload(G) {
   if (G.user && G.user.isGuest) return null;
   const uid = (G.user && G.user.id) || null;
   if (!uid || uid === 'guest_offline') return null;
+  if (G.activeSlot === null) return null;
   const P = G.P;
+  if (P._classIntegrityMismatch) return null;
+  const activeSlot = clampSlotIndex(G.activeSlot ?? 0);
+  // Hard cross-slot identity check: NEVER allow Player of Slot A to serialize into Slot B!
+  if (P.slotIndex != null && clampSlotIndex(P.slotIndex) !== activeSlot) return null;
+  const existingTargetSlot = Array.isArray(G.accountSlots) ? G.accountSlots[activeSlot] : null;
+  if (existingTargetSlot && existingTargetSlot.characterUid && P.characterUid && existingTargetSlot.characterUid !== P.characterUid) {
+    return null;
+  }
+  const facObj = G.sp || getFactionByIndex(G.soulIdx || 0);
+  const canonicalClassId = (facObj && facObj.id) || P.originalClassId || P.classId || P.factionId || 'lamnganthao';
+  const expectedClassId = String(P.originalClassId || canonicalClassId).trim();
+  if (expectedClassId && canonicalClassId !== expectedClassId) return null;
+  if (existingTargetSlot && existingTargetSlot.originalClassId && existingTargetSlot.originalClassId !== expectedClassId) {
+    return null;
+  }
   if (P.sect && P.sect.founded) ensureSectIdentityAndDisciples(P);
   const saveX = (G.dungeon || G.inCelestialRealm || G.inHomestead || G.inSect) ? 460 : Math.round(Number.isFinite(P.x) ? P.x : 460);
   const saveY = (G.dungeon || G.inCelestialRealm || G.inHomestead || G.inSect) ? 460 : Math.round(Number.isFinite(P.y) ? P.y : 460);
@@ -132,12 +161,24 @@ export function buildSavePayload(G) {
     v: 20,
     ts: Date.now(),
     userId: uid,
+    slotIndex: activeSlot,
+    characterUid: P.characterUid || null,
+    classId: canonicalClassId,
+    originalClassId: expectedClassId,
+    expectedClassId,
     soulIdx: G.soulIdx,
     gender: G.gender || 'male',
     appearanceIdx: G.appearanceIdx == null ? -1 : G.appearanceIdx,
     playerRuntimeState,
     P: {
       name: sanitizeEntityName(P.name || (G.user ? G.user.displayName : 'Tu Sĩ'), 'Tu Sĩ', 36),
+      slotIndex: activeSlot,
+      characterUid: P.characterUid || null,
+      classId: canonicalClassId,
+      originalClassId: expectedClassId,
+      factionId: canonicalClassId,
+      soulIdx: G.soulIdx,
+      migratedCrossClassSkillsV1: P.migratedCrossClassSkillsV1 === true,
       x: saveX,
       y: saveY,
       hp: Math.round(Number.isFinite(P.hp) ? P.hp : (P.mhp || 100)),
@@ -224,11 +265,11 @@ export function buildSavePayload(G) {
   };
 
   if (Array.isArray(P.bag)) ensureDeterministicBagUids(P.bag);
-  const activeSlot = clampSlotIndex(G.activeSlot ?? 0);
   const merged = mergeActiveSlotIntoPayload(singlePayload, G.accountSlots, activeSlot);
+  if (!merged) return null;
   const clean = sanitizeSavePayload(merged);
-  // Keep in-memory accountSlots synchronized for smooth slot switching without reload
-  G.accountSlots = clean.slots;
+  // Keep in-memory accountSlots synchronized with deeply cloned copies (zero shared references)
+  G.accountSlots = deepCloneSlotData(clean.slots);
   G.activeSlot = clean.activeSlot;
   return clean;
 }
@@ -241,22 +282,28 @@ export function migrateLoadedData(data) {
   for (let i = 0; i < MAX_CHARACTER_SLOTS; i++) {
     const rawSlot = slotInfo.slots[i];
     if (rawSlot && rawSlot.P) {
-      normalizedSlots[i] = stripNestedSlots(migrateSingleSaveData({ ...rawSlot }));
+      normalizedSlots[i] = ensureSlotIdentity(stripNestedSlots(migrateSingleSaveData(deepCloneSlotData(rawSlot), i)), i);
     }
   }
   const activeSlot = clampSlotIndex(slotInfo.activeSlot);
-  const activeChar = normalizedSlots[activeSlot] || normalizedSlots.find(Boolean) || migrateSingleSaveData(stripNestedSlots({ ...data }));
+  const activeChar = normalizedSlots[activeSlot]
+    || normalizedSlots.find(Boolean)
+    || ensureSlotIdentity(migrateSingleSaveData(stripNestedSlots(deepCloneSlotData(data)), activeSlot), activeSlot);
   if (!activeChar) return null;
-  normalizedSlots[activeSlot] = stripNestedSlots(activeChar);
+  normalizedSlots[activeSlot] = deepCloneSlotData(activeChar);
+  const rootCopy = deepCloneSlotData(activeChar);
   return {
-    ...activeChar,
+    ...rootCopy,
     activeSlot,
-    slots: normalizedSlots,
+    slotIndex: activeSlot,
+    expectedClassId: rootCopy.originalClassId || rootCopy.classId,
+    slots: deepCloneSlotData(normalizedSlots),
   };
 }
 
-function migrateSingleSaveData(data) {
+function migrateSingleSaveData(data, slotIdx = 0) {
   if (!data || !data.P) return null;
+  ensureSlotIdentity(data, slotIdx);
   if (!Array.isArray(data.unlockedCities) || data.unlockedCities.length === 0) {
     data.unlockedCities = [0];
   }

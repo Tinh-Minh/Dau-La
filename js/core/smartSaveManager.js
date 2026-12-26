@@ -151,6 +151,97 @@ function syncStabilizePillUi() {
   pill.hidden = !shouldShow;
 }
 
+/**
+ * Cancels ALL queued debounced, pending, and backoff saves immediately during any
+ * slot transition (open character select, create new character, delete slot, enter slot)
+ * so a delayed timer from Slot A can NEVER fire and overwrite Slot B!
+ */
+export function cancelAllQueuedSavesForSlotTransition() {
+  if (state.debounceTimer) {
+    clearTimeout(state.debounceTimer);
+    state.debounceTimer = null;
+    state.debounceReason = null;
+  }
+  if (state.backoffTimer) {
+    clearTimeout(state.backoffTimer);
+    state.backoffTimer = null;
+  }
+  state.pendingSave = false;
+  state.pendingIsMilestone = false;
+  state.pendingReason = null;
+  state.pendingGameRef = null;
+  state.dirty = false;
+}
+
+/**
+ * Persists a pre-built, deeply-cloned account envelope (e.g. from `removeSlotFromAccountSave`)
+ * directly via the single-flight mutex WITHOUT reading `G.P`, `G.soulIdx`, or any runtime global!
+ */
+export async function saveExplicitAccountPayload(user, explicitPayload, reason = 'delete_slot') {
+  if (!user || user.isGuest || !user.id || user.id === 'guest_offline') {
+    return { ok: false, code: 'AUTH_REQUIRED', error: 'Chưa đăng nhập tài khoản trực tuyến.' };
+  }
+  if (!explicitPayload || typeof explicitPayload !== 'object' || !explicitPayload.P) {
+    return { ok: false, code: 'INVALID_PAYLOAD', error: 'Dữ liệu tài khoản không hợp lệ.' };
+  }
+  if (!rpcTransport || !rpcTransport.smartSave) {
+    return { ok: false, code: 'NO_TRANSPORT', error: 'Chưa kết nối máy chủ lưu trữ.' };
+  }
+  cancelAllQueuedSavesForSlotTransition();
+  if (state.inFlight && state.inFlightPromise) {
+    try { await state.inFlightPromise; } catch { /* ignore */ }
+  }
+  if (!state.sessionToken || state.userId !== user.id) {
+    const claim = await claimCloudSessionForUser(user);
+    if (!claim || !claim.ok || !state.sessionToken) {
+      return { ok: false, code: claim?.code || 'NO_SESSION', error: claim?.error || 'Không thể xác thực phiên máy chủ.' };
+    }
+  }
+
+  const sendOnce = async (retried = false) => {
+    const payload = { ...explicitPayload, saveRevision: state.saveRevision };
+    const res = await rpcTransport.smartSave({
+      sessionToken: state.sessionToken,
+      expectedRevision: state.saveRevision,
+      isMilestone: true,
+      milestoneReason: reason || 'delete_slot',
+      payload,
+      keepalive: false,
+    });
+    if (res && res.ok) {
+      state.saveRevision = Number(res.save_revision ?? (state.saveRevision + 1));
+      state.dirty = false;
+      state.retryAfterUntil = 0;
+      state.lastCloudSaveAt = Date.now();
+      state.syncStatus = 'cloud_synced';
+      recordSuccessfulCloudRpc(Date.now());
+      return { ok: true, saveRevision: state.saveRevision, activeSlot: res.active_slot };
+    }
+    const code = res?.code || res?.error || 'CLOUD_ERROR';
+    if (code === 'REVISION_CONFLICT' && !retried) {
+      const srvRev = Number(res.server_revision ?? state.saveRevision);
+      if (Number.isFinite(srvRev) && srvRev >= state.saveRevision) state.saveRevision = srvRev;
+      return sendOnce(true);
+    }
+    if (code === 'RATE_LIMITED' && !retried) {
+      const waitMs = Math.min(2400, Math.max(400, Number(res.retry_after_sec || 1) * 1000 + 120));
+      await new Promise((r) => setTimeout(r, waitMs));
+      return sendOnce(true);
+    }
+    return { ok: false, code, error: res?.error || code };
+  };
+
+  state.inFlight = true;
+  try {
+    return await sendOnce(false);
+  } catch (err) {
+    return { ok: false, code: 'NETWORK_ERROR', error: String(err?.message || err) };
+  } finally {
+    state.inFlight = false;
+    state.inFlightPromise = null;
+  }
+}
+
 export function clearDisconnectOverlays() {
   if (typeof window !== 'undefined' && _kickKeyBlocker) {
     window.removeEventListener('keydown', _kickKeyBlocker, true);
@@ -357,6 +448,16 @@ async function executeSingleCloudSave(G, { isMilestone = false, reason = 'period
   if (!state.isCloudUser || !rpcTransport || !G || !G.P || !G.user || G.user.isGuest) {
     return { ok: false, code: 'AUTH_REQUIRED', blocked: true };
   }
+  if (G.activeSlot === null) {
+    return { ok: false, code: 'NO_ACTIVE_SLOT', blocked: true };
+  }
+  if (G.P._classIntegrityMismatch) {
+    return { ok: false, code: 'CLASS_INTEGRITY_MISMATCH', blocked: true };
+  }
+  const resolvedSlot = G.activeSlot ?? 0;
+  if (G.P.slotIndex != null && Number(G.P.slotIndex) !== Number(resolvedSlot)) {
+    return { ok: false, code: 'SLOT_IDENTITY_MISMATCH', blocked: true };
+  }
   if (state.sessionLocked || state.authExpired) {
     return { ok: false, code: state.sessionLocked ? 'SESSION_REPLACED' : 'AUTH_EXPIRED', blocked: true };
   }
@@ -439,13 +540,24 @@ async function executeSingleCloudSave(G, { isMilestone = false, reason = 'period
       if (Number.isFinite(srvRev) && srvRev >= state.saveRevision) {
         state.saveRevision = srvRev;
       }
-      // If background market payout increased gold on server, silently merge the extra gold before retrying
+      // ONLY merge background market-payout gold when server payload belongs to the EXACT same slot & characterUid!
+      const srvSlot = res?.server_payload?.activeSlot;
+      const srvUid = res?.server_payload?.characterUid || res?.server_payload?.P?.characterUid || null;
+      const sameSlot = srvSlot == null || Number(srvSlot) === Number(G.activeSlot);
+      const sameChar = !srvUid || !G?.P?.characterUid || String(srvUid) === String(G.P.characterUid);
       const srvGold = Number(res?.server_payload?.P?.gold);
       const localGold = Number(G?.P?.gold);
-      if (Number.isFinite(srvGold) && Number.isFinite(localGold) && srvGold > localGold && reason !== 'market_trade') {
+      if (sameSlot && sameChar && Number.isFinite(srvGold) && Number.isFinite(localGold) && srvGold > localGold && reason !== 'market_trade') {
         G.P.gold = srvGold;
       }
       return executeSingleCloudSave(G, { isMilestone, reason, keepalive, nowMs: Date.now(), _retriedConflict: true });
+    }
+
+    if (code === 'CLASS_IMMUTABLE_VIOLATION' || code === 'SLOT_PAYLOAD_MISMATCH') {
+      state.lastError = res?.error || 'Máy chủ chặn ghi đè trái phép giữa các Slot.';
+      state.dirty = false;
+      state.syncStatus = 'cloud_synced';
+      return { ok: false, code, error: state.lastError };
     }
 
     if (code === 'RATE_LIMITED') {
@@ -489,6 +601,16 @@ async function executeSingleCloudSave(G, { isMilestone = false, reason = 'period
 async function enqueueCloudSave(G, opts = {}) {
   if (!state.isCloudUser || !rpcTransport || !G || !G.P || !G.user || G.user.isGuest) {
     return { ok: false, code: 'AUTH_REQUIRED', blocked: true };
+  }
+  if (G.activeSlot === null) {
+    return { ok: false, code: 'NO_ACTIVE_SLOT', blocked: true };
+  }
+  if (G.P._classIntegrityMismatch) {
+    return { ok: false, code: 'CLASS_INTEGRITY_MISMATCH', blocked: true };
+  }
+  const resolvedSlot = G.activeSlot ?? 0;
+  if (G.P.slotIndex != null && Number(G.P.slotIndex) !== Number(resolvedSlot)) {
+    return { ok: false, code: 'SLOT_IDENTITY_MISMATCH', blocked: true };
   }
   if (state.sessionLocked) return { ok: false, code: 'SESSION_REPLACED', blocked: true };
   if (state.disconnected) return { ok: false, code: 'DISCONNECTED', blocked: true };
