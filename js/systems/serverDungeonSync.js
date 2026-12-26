@@ -2,30 +2,29 @@
 // 100% SERVER-AUTHORITATIVE DUNGEON & WORLD SHARED ENTITY SYNC ENGINE
 // (ZERO Chrome/Client-Host Dependence — Supabase PostgreSQL = Single Source of Truth)
 //
-// Rules:
-//   1. Client NEVER spawns dungeon mobs/bosses locally or elects a Chrome host.
-//   2. On dungeon entry, client calls `rpc_dungeon_enter_and_sync` -> receives the
-//      exact PostgreSQL `instance`, `entities` (with UUID `id`), `contributions`,
-//      and `serverNowMs`.
-//   3. All hits (basic attacks, 14 MOBA skills, skeletons) are batched (~110ms) and
-//      sent as input intents to `rpc_dungeon_apply_action`. Only server-confirmed
-//      deltas mutate `e.hp`, spawn floating damage, kill mobs, update `Quái còn`,
-//      or transition to Floor X+1 (even if the first player's browser tab closes!).
-//   4. Realtime channel `dungeon_room:<instanceId>` broadcasts authoritative server
-//      deltas (<150ms) + subscribes to `postgres_changes` as a convergence safety net.
+// v2.13.6 Root-Cause Hardening:
+//   1. Strict Monotonic `state_seq` Reconciliation: NEVER jumps backwards (`19 -> 20`).
+//   2. Sequence Gap Detector + 1.5s Lightweight Auto-Reconcile (`rpc_dungeon_room_snapshot`)
+//      eliminates 43s desyncs, ghost mobs & stale `0 CH` Top Cống Hiến even on dropped WS frames!
+//   3. Real Proactive Mob & Boss Damage (`handleMobAttackOnPlayer`) with percentage mitigation
+//      and guaranteed floor so even high-Lv characters feel real combat pressure & sync `hp_sync`.
+//   4. Instant Companion State Hydration from `dungeon_player_states.companions_json`.
 // ============================================================================
 
 import { applyServerNowSample, getSyncedServerNow } from '../core/worldClock.js';
-import { addItemToBag, makeRareSkillBook } from '../config/items.js';
+import { addItemToBag, makeItem, makeMaterial, makeRareSkillBook } from '../config/items.js';
 import { pushLocalSystemMessage } from '../services/chatService.js';
 import { showToast } from '../core/uiManager.js';
 import { audio } from '../core/audio.js';
+import { saveNowMilestone } from '../core/smartSaveManager.js';
+import { playerPhysicalDef, playerMagicDef } from '../entities/player.js';
+import { getActiveBuffModifiers, recordSupportContribution } from './supportBuffSystem.js';
 
-let _transport = null; // { enterAndSync, applyAction, syncWorldZone, applyWorldHit }
-let _roomTransport = null; // { subscribeRoom, unsubscribeRoom, broadcastRoom }
+let _transport = null; // { enterAndSync, applyAction, stepDungeonAi, getRoomSnapshot, syncPlayerCompanions, syncWorldZone, applyWorldHit }
+let _roomTransport = null; // { subscribeRoom, unsubscribeRoom, broadcastRoom, broadcastAiDelta, broadcastHpSync }
 
 let _activeRoomInstanceId = null;
-let _lastAppliedInstanceVersion = 0;
+let _localStateSeq = 0;
 let _pendingHits = []; // [{ entityId, damage, damageType, isCrit, attackerX, attackerY }]
 let _pendingSupportScore = 0;
 let _batchTimer = null;
@@ -33,8 +32,12 @@ let _flushInFlight = false;
 let _pgResyncTimer = null;
 let _aiTickTimer = null;
 let _aiTickInFlight = false;
+let _reconcileTimer = null;
+let _reconcileInFlight = false;
+let _lastCompSyncAt = 0;
 const _processedMobAttackKeys = new Set();
 let _onFloorTransitionHook = null;
+let _onPlayerDownHook = null;
 
 export function setServerDungeonTransport(transport) {
   _transport = transport || null;
@@ -48,6 +51,10 @@ export function registerServerFloorTransitionHook(fn) {
   _onFloorTransitionHook = typeof fn === 'function' ? fn : null;
 }
 
+export function registerServerPlayerDownHook(fn) {
+  _onPlayerDownHook = typeof fn === 'function' ? fn : null;
+}
+
 export function hasServerDungeonTransport() {
   return Boolean(_transport && typeof _transport.enterAndSync === 'function' && typeof _transport.applyAction === 'function');
 }
@@ -56,7 +63,75 @@ export function getActiveServerRoomInstanceId() {
   return _activeRoomInstanceId;
 }
 
-export function buildServerFloorConfigFromLayout(dungeonDef, layout) {
+export function getLocalServerDungeonStateSeq() {
+  return _localStateSeq;
+}
+
+function collectSelfCompanionsForDb(G) {
+  if (!G || !G.P) return [];
+  const out = [];
+  const pushEnt = (c, role) => {
+    if (!c || c.downTimer > 0 || out.length >= 6) return;
+    const spr = String(c.spriteKey || c.sprite || (c.id === 'tn' ? 'npc_tieunguyet' : c.id === 'hd' ? 'npc_lucuyen' : 'disciple_mortal')).slice(0, 48);
+    out.push({
+      id: String(c.id || `${role}_${out.length}`),
+      name: String(c.nm || c.name || 'Đồng Hành').slice(0, 28),
+      role,
+      kind: c.kind || role,
+      spriteKey: spr,
+      sprite: spr,
+      lv: Math.max(1, Math.min(120, Number(c.lv) || 1)),
+      x: Math.round(Number(c.x ?? G.P.x) || 0),
+      y: Math.round(Number(c.y ?? G.P.y) || 0),
+      facingDir: (c.facingX || 1) < 0 ? -1 : 1,
+      dir8: Number.isInteger(c.dir8) ? c.dir8 : 0,
+      animState: c.animState || 'idle',
+      isAttacking: Boolean((c.atkAnim || 0) > 0 || (c.animTimer || 0) > 0),
+    });
+  };
+  if (Array.isArray(G.retinue)) {
+    for (let i = 0; i < G.retinue.length; i++) pushEnt(G.retinue[i], G.retinue[i]?.kind || 'disciple');
+  }
+  if (Array.isArray(G.companions)) {
+    for (let i = 0; i < G.companions.length; i++) pushEnt(G.companions[i], 'companion');
+  }
+  return out;
+}
+
+export function extractFloorObstaclesFromLayout(layout) {
+  const obstacles = [];
+  if (Array.isArray(layout?.walls)) {
+    for (const w of layout.walls) {
+      if (!w || w.w <= 0 || w.h <= 0) continue;
+      // Skip thin outer border walls (already enforced by map bounds) to keep obstacle list super fast
+      const isOuter = (w.x === 0 && w.y === 0 && (w.w >= (layout.w || 1200) - 2 || w.h >= (layout.h || 900) - 2))
+        || (w.y >= (layout.h || 900) - 60 && w.w >= (layout.w || 1200) - 2)
+        || (w.x >= (layout.w || 1200) - 60 && w.h >= (layout.h || 900) - 2);
+      if (isOuter) continue;
+      obstacles.push({
+        x: Math.round(w.x),
+        y: Math.round(w.y),
+        w: Math.round(w.w),
+        h: Math.round(w.h),
+      });
+    }
+  }
+  if (Array.isArray(layout?.pillars)) {
+    for (const p of layout.pillars) {
+      if (!p) continue;
+      const pr = Math.max(20, Math.round(Number(p.r) || 30));
+      obstacles.push({
+        x: Math.round(p.x - pr),
+        y: Math.round(p.y - pr),
+        w: pr * 2,
+        h: pr * 2,
+      });
+    }
+  }
+  return obstacles;
+}
+
+export function buildServerFloorConfigFromLayout(dungeonDef, layout, G = null) {
   const combatRooms = (layout?.rooms || []).filter((r) => !r.isStart && !r.isBoss).map((r) => ({
     x: Math.round(r.x),
     y: Math.round(r.y),
@@ -68,6 +143,9 @@ export function buildServerFloorConfigFromLayout(dungeonDef, layout) {
   const bossRoom = layout?.bossRoom
     ? { cx: Math.round(layout.bossRoom.cx), cy: Math.round(layout.bossRoom.cy) }
     : { cx: 2980, cy: 900 };
+  const entry = layout?.entry
+    ? { x: Math.round(layout.entry.x), y: Math.round(layout.entry.y) }
+    : { x: 260, y: 900 };
   return {
     dungeonName: dungeonDef.name,
     themeLabel: dungeonDef.themeLabel || 'Bí Cảnh',
@@ -76,6 +154,14 @@ export function buildServerFloorConfigFromLayout(dungeonDef, layout) {
     mobCount: dungeonDef.mobCount || 48,
     eliteCount: dungeonDef.eliteCount || 6,
     mobSprites: Array.isArray(dungeonDef.mobSprites) ? dungeonDef.mobSprites : ['mon_wolf_dark'],
+    mapW: Math.round(layout?.w || dungeonDef.mapW || 3600),
+    mapH: Math.round(layout?.h || dungeonDef.mapH || 2000),
+    entry,
+    obstacles: extractFloorObstaclesFromLayout(layout),
+    floorChests: Array.isArray(layout?.chests)
+      ? layout.chests.map((c) => ({ x: Math.round(c.x), y: Math.round(c.y), tier: Number(c.tier) || 1 }))
+      : [],
+    selfCompanions: G ? collectSelfCompanionsForDb(G) : [],
     combatRooms,
     bossRoom,
     floorBosses: Array.isArray(dungeonDef.floorBosses) ? dungeonDef.floorBosses.map((fb) => ({
@@ -110,8 +196,8 @@ export function hydrateServerEntityToRenderMob(row, dungeonDef = null) {
   const x = Number(row.x ?? hx);
   const y = Number(row.y ?? hy);
   const radius = Number(meta.r) || (isBoss ? 28 : (isElite ? 22 : 16));
-  const spd = Number(meta.sp) || (isBoss ? 92 : (isElite ? 82 : 70));
-  const atk = Number(meta.atk) || Math.max(10, Math.round(12 + lv * (isBoss ? 2.6 : 1.3)));
+  const spd = Number(meta.sp) || (isBoss ? 175 : (isElite ? 170 : 155));
+  const atk = Number(meta.atk) || Math.max(28, Math.round(26 + lv * 4.2));
 
   return {
     id: String(row.id),
@@ -129,9 +215,10 @@ export function hydrateServerEntityToRenderMob(row, dungeonDef = null) {
     homeX: hx,
     homeY: hy,
     aiState: String(row.ai_state || 'idle'),
+    facingLeft: Number(row.facing_dir) < 0,
     attackSeq: Number(row.attack_seq) || 0,
-    attackRange: Number(row.attack_range) || (isBoss ? 220 : 88),
-    aggroRadius: Number(row.aggro_radius) || (isBoss ? 500 : 400),
+    attackRange: Number(row.attack_range) || (isBoss ? 240 : (isElite ? 125 : 92)),
+    aggroRadius: Number(row.aggro_radius) || (isBoss || isElite ? 500 : 400),
     jiggleX: 0,
     jiggleY: 0,
     jiggleTimer: 0,
@@ -182,39 +269,66 @@ export function hydrateServerEntityToRenderMob(row, dungeonDef = null) {
   };
 }
 
+export function hydrateRoomPlayerStatesToRemotePlayers(G, playerStates) {
+  if (!G || !Array.isArray(playerStates) || playerStates.length === 0) return;
+  if (!G.remotePlayers) G.remotePlayers = new Map();
+  const selfUid = String(G.user?.id || '');
+  const dgId = G.dungeon ? G.dungeon.id : null;
+  for (const ps of playerStates) {
+    if (!ps || !ps.user_id || String(ps.user_id) === selfUid) continue;
+    const uid = String(ps.user_id);
+    const comps = Array.isArray(ps.companions)
+      ? ps.companions.slice(0, 6).map((c) => {
+          const cx = Number(c.x ?? ps.x) || 260;
+          const cy = Number(c.y ?? ps.y) || 900;
+          const spr = String(c.spriteKey || c.sprite || (c.id === 'tn' ? 'npc_tieunguyet' : c.id === 'hd' ? 'npc_lucuyen' : 'disciple_mortal'));
+          return {
+            ...c,
+            spriteKey: spr,
+            sprite: spr,
+            x: cx,
+            y: cy,
+            tx: cx,
+            ty: cy,
+          };
+        })
+      : [];
+    const existing = G.remotePlayers.get(uid);
+    if (existing) {
+      if (comps.length > 0 && (!Array.isArray(existing.companions) || existing.companions.length === 0)) {
+        existing.companions = comps;
+      }
+      if (dgId && !existing.inDungeon) existing.inDungeon = dgId;
+      existing.lastSeen = Date.now();
+    } else if (comps.length > 0) {
+      G.remotePlayers.set(uid, {
+        id: uid,
+        name: String(ps.character_name || 'Tu Sĩ'),
+        x: Number(ps.x) || 260,
+        y: Number(ps.y) || 900,
+        tx: Number(ps.x) || 260,
+        ty: Number(ps.y) || 900,
+        hp: Math.max(0, Number(ps.hp) || 1000),
+        mhp: Math.max(1, Number(ps.max_hp) || 1000),
+        lv: 1,
+        inDungeon: dgId,
+        companions: comps,
+        lastSeen: Date.now(),
+      });
+    }
+  }
+}
+
 /**
- * Deterministic patrol/chase motion synced purely from Server `(homeX, homeY, aggroUserId)` + `getSyncedServerNow()`.
- * Guarantees ZERO Chrome-host divergence: every client sees the same mob move cleanly in sync!
+ * Deterministic patrol/chase motion helper (kept for backwards compatibility with legacy callers).
  */
 export function computeDeterministicServerEntityPos(ent, G, nowMs = getSyncedServerNow()) {
   if (!ent || ent.dead) return null;
+  if (Number.isFinite(ent.serverX) && Number.isFinite(ent.serverY)) {
+    return { x: ent.serverX, y: ent.serverY };
+  }
   const phase = ent.animPhase || 0;
   const t = (nowMs / 1000) * 0.7 + phase;
-  // If aggro'd on a known player in the room, smoothly lean toward that player (clamped around homeX/homeY)
-  if (ent.aggroUserId && G) {
-    let targetX = null;
-    let targetY = null;
-    if (String(G.user?.id || '') === String(ent.aggroUserId) && G.P) {
-      targetX = G.P.x;
-      targetY = G.P.y;
-    } else if (G.remotePlayers instanceof Map) {
-      const rp = G.remotePlayers.get(String(ent.aggroUserId));
-      if (rp && Number.isFinite(rp.x) && Number.isFinite(rp.y)) {
-        targetX = rp.x;
-        targetY = rp.y;
-      }
-    }
-    if (targetX != null && targetY != null) {
-      const dx = targetX - ent.homeX;
-      const dy = targetY - ent.homeY;
-      const dist = Math.hypot(dx, dy);
-      const maxLeash = ent.boss ? 280 : 220;
-      if (dist > 36 && dist <= 520) {
-        const pull = Math.min(maxLeash, dist - 34) / Math.max(1, dist);
-        return { x: ent.homeX + dx * pull, y: ent.homeY + dy * pull };
-      }
-    }
-  }
   const amp = ent.boss ? 22 : 16;
   return {
     x: ent.homeX + Math.cos(t) * amp,
@@ -222,12 +336,339 @@ export function computeDeterministicServerEntityPos(ent, G, nowMs = getSyncedSer
   };
 }
 
+/**
+ * Real MOBA/ARPG Damage Calculation for Server-Authoritative Dungeon Mob/Boss Attacks.
+ * Replaces linear `Math.max(0, raw - def)` collapse so even high-Lv characters take genuine HP loss!
+ */
+export function handleMobAttackOnPlayer(G, mobAttack, attackerEnt = null) {
+  const P = G?.P;
+  const dg = G?.dungeon;
+  if (!P || !mobAttack || dg?.ghostMode) return { ok: false, damage: 0 };
+
+  const rawDamage = Math.max(12, Number(mobAttack.rawDamage ?? mobAttack.damage) || 28);
+  const dType = mobAttack.damageType === 'magic' ? 'magic' : 'physical';
+  const effectiveDef = dType === 'magic' ? playerMagicDef(P) : playerPhysicalDef(P);
+  const mitigated = rawDamage * (100 / (100 + Math.max(0, effectiveDef * 0.6)));
+  const maxHP = Math.max(100, Number(P.mhp) || 1000);
+
+  let finalDamage = Math.max(
+    Math.round(rawDamage * 0.15),
+    Math.round(maxHP * 0.005),
+    12,
+    Math.round(mitigated),
+  );
+
+  // Support damage reduction / damage sharing (never collapses below realistic minimum!)
+  const pSupMods = getActiveBuffModifiers(P);
+  if (pSupMods.dmgReductionPct > 0) {
+    finalDamage = Math.max(12, Math.round(finalDamage * Math.max(0.35, 1 - Math.min(0.65, pSupMods.dmgReductionPct))));
+  }
+  if (pSupMods.dmgSharePct > 0 && finalDamage > 12) {
+    const shared = Math.max(1, Math.round(finalDamage * pSupMods.dmgSharePct));
+    finalDamage = Math.max(12, finalDamage - shared);
+    if (pSupMods.dmgShareSourceId) {
+      recordSupportContribution(G, pSupMods.dmgShareSourceId, shared, 'shield');
+    }
+  }
+
+  // Deduct from Shield HP first, then directly from real P.hp (NEVER swallowed to 0 by passive gq!)
+  let remaining = finalDamage;
+  let shieldAbs = 0;
+  if ((P.shieldHp || 0) > 0 && (P.shieldTimer == null || P.shieldTimer > 0)) {
+    shieldAbs = Math.min(P.shieldHp, remaining);
+    P.shieldHp = Math.max(0, Math.round(P.shieldHp - shieldAbs));
+    remaining = Math.max(0, remaining - shieldAbs);
+    if (shieldAbs > 0 && P.shieldSourceId) {
+      recordSupportContribution(G, P.shieldSourceId, shieldAbs, 'shield', P.shieldSourceName);
+    }
+  }
+
+  const prevHp = Math.max(0, Math.round(Number(P.hp) || 0));
+  const isImmortal = Boolean((P.undyingTimer || 0) > 0 || pSupMods.immortal);
+  const nextHp = Math.max(isImmortal ? 1 : 0, prevHp - remaining);
+  const hpLost = Math.max(0, prevHp - nextHp);
+  P.hp = nextHp;
+  P.hurtFlash = 0.26;
+  P.gt = 3;
+  audio.playHit?.();
+
+  if (Array.isArray(G.FX)) {
+    if (hpLost > 0) {
+      G.FX.push({ k: 't', x: P.x, y: P.y - 30, txt: `-${hpLost}`, c: '#ff3d00', life: 0.9, m: 0.9 });
+    } else if (shieldAbs > 0) {
+      G.FX.push({ k: 't', x: P.x, y: P.y - 28, txt: `🛡 -${shieldAbs}`, c: '#ffe082', life: 0.75, m: 0.75 });
+    }
+  }
+
+  // Immediately broadcast `hp_sync` on dungeon_room:<instanceId> so all peers see exact HP drop!
+  _roomTransport?.broadcastHpSync?.(G);
+
+  if (P.hp <= 0 && !isImmortal) {
+    if (typeof _onPlayerDownHook === 'function') {
+      _onPlayerDownHook(G);
+    } else if (typeof G.handleDungeon100PlayerDown === 'function') {
+      G.handleDungeon100PlayerDown();
+    }
+  }
+
+  // Reflect damage if Tanker has active reflect stance
+  if (P.reflectTimer > 0 && P.reflectPct > 0 && attackerEnt && !attackerEnt.dead && finalDamage > 0) {
+    const refDmg = Math.max(1, Math.round(finalDamage * P.reflectPct));
+    queueServerDungeonHit(G, attackerEnt, { damage: refDmg, damageType: 'true', isCrit: false });
+  }
+
+  return { ok: true, finalDamage, hpLost, shieldAbs, newHp: P.hp };
+}
+
+function processMobAttacksList(G, mobAttacks, byId) {
+  const dg = G?.dungeon;
+  if (!dg || !Array.isArray(mobAttacks) || mobAttacks.length === 0) return;
+  const selfUid = String(G.user?.id || '');
+
+  for (const atk of mobAttacks) {
+    if (!atk) continue;
+    const entId = String(atk.mobId || atk.entityId || '');
+    if (!entId) continue;
+    const key = `${entId}:${atk.attackSeq || 0}`;
+    if (_processedMobAttackKeys.has(key)) continue;
+    _processedMobAttackKeys.add(key);
+    if (_processedMobAttackKeys.size > 400) {
+      const first = _processedMobAttackKeys.values().next().value;
+      if (first) _processedMobAttackKeys.delete(first);
+    }
+
+    const ent = byId.get(entId);
+    const fx = Number(atk.mobX ?? atk.fromX ?? ent?.x ?? 0);
+    const fy = Number(atk.mobY ?? atk.fromY ?? ent?.y ?? 0);
+    const tx = Number(atk.targetX ?? fx);
+    const ty = Number(atk.targetY ?? fy);
+    const ang = Math.atan2(ty - fy, tx - fx);
+
+    if (ent) {
+      ent.lungeTimer = 0.26;
+      ent.lungeAngle = ang;
+      ent.facingLeft = Math.cos(ang) < 0;
+    }
+
+    // Vivid visible mob attack lunge/slash/beam on ALL screens in the room!
+    if (Array.isArray(G.FX)) {
+      if (atk.ranged || atk.isBoss) {
+        G.FX.push({
+          k: 'pierce_beam',
+          x: fx, y: fy, x2: tx, y2: ty,
+          w: atk.isBoss ? 28 : 18,
+          c: atk.isBoss ? '#ff1744' : '#ff5252',
+          c2: '#ffe082',
+          life: 0.30, m: 0.30,
+        });
+      } else {
+        G.FX.push({
+          k: 'claw_slash',
+          x: tx, y: ty, a: ang,
+          step: (atk.attackSeq || 0) % 2,
+          range: 58,
+          c: '#ff1744', c2: '#ff8a80',
+          life: 0.28, m: 0.28,
+        });
+      }
+      for (let s = 0; s < 4; s++) {
+        const sa = ang + (s - 1.5) * 0.45;
+        G.FX.push({ k: 'p', x: tx, y: ty, vx: Math.cos(sa) * 125, vy: Math.sin(sa) * 125, c: '#ff5252', r: 3.2, life: 0.22, m: 0.22 });
+      }
+    }
+
+    // Apply real damage to targeted player + broadcast `hp_sync`!
+    if (selfUid && String(atk.targetUserId) === selfUid) {
+      handleMobAttackOnPlayer(G, atk, ent || null);
+    } else if (atk.targetUserId && G.remotePlayers instanceof Map) {
+      const rp = G.remotePlayers.get(String(atk.targetUserId));
+      if (rp) rp._hurtFlash = 0.22;
+    }
+  }
+}
+
+export function hydrateServerChestRow(row) {
+  if (!row || !row.id) return null;
+  return {
+    id: String(row.id),
+    instanceId: row.instanceId ? String(row.instanceId) : (row.instance_id ? String(row.instance_id) : null),
+    floor: Number(row.floor) || 1,
+    chestKey: String(row.chestKey || row.chest_key || row.id),
+    chestType: String(row.chestType || row.chest_type || 'floor'),
+    bossEntityId: row.bossEntityId || row.boss_entity_id || null,
+    tier: Math.max(1, Number(row.tier) || 1),
+    x: Number(row.x) || 0,
+    y: Number(row.y) || 0,
+    ownerUserId: row.ownerUserId ?? row.owner_user_id ?? null,
+    ownerName: row.ownerName ?? row.owner_name ?? null,
+    ownershipRule: String(row.ownershipRule || row.ownership_rule || 'FIRST_COME'),
+    killerUserId: row.killerUserId ?? row.killer_user_id ?? null,
+    killerName: row.killerName ?? row.killer_name ?? null,
+    status: String(row.status || 'active'),
+    opened: String(row.status || 'active') === 'claimed',
+    claimedByUserId: row.claimedByUserId ?? row.claimed_by_user_id ?? null,
+    claimedByName: row.claimedByName ?? row.claimed_by_name ?? null,
+    bossTop3: Array.isArray(row.bossTop3) ? row.bossTop3 : [],
+  };
+}
+
+export function hydrateServerChestsList(list) {
+  if (!Array.isArray(list)) return [];
+  return list.map((r) => hydrateServerChestRow(r)).filter((c) => c && c.status === 'active');
+}
+
+function ingestSpawnedServerChests(G, spawnedChests) {
+  const dg = G?.dungeon;
+  if (!dg || !Array.isArray(spawnedChests) || spawnedChests.length === 0) return;
+  if (!Array.isArray(dg.chests)) dg.chests = [];
+  if (!G._announcedBossChestIds) G._announcedBossChestIds = new Set();
+
+  for (const raw of spawnedChests) {
+    const ch = hydrateServerChestRow(raw);
+    if (!ch || ch.status !== 'active') continue;
+    const existsIdx = dg.chests.findIndex((c) => c && String(c.id) === String(ch.id));
+    if (existsIdx >= 0) dg.chests[existsIdx] = ch;
+    else dg.chests.push(ch);
+
+    if ((ch.chestType === 'boss' || ch.chestType === 'main_reward') && !G._announcedBossChestIds.has(ch.id)) {
+      G._announcedBossChestIds.add(ch.id);
+      const ownerNm = ch.ownerName || 'Tu Sĩ';
+      const killerNm = ch.killerName || 'Tu Sĩ';
+      const msg = ch.ownershipRule === 'OUTSIDE_TOP3_FALLBACK_TOP1'
+        ? `🏆 [${killerNm}] ngoài Top 3 hạ gục — Rương Boss thuộc về Top 1 [${ownerNm}]!`
+        : `🏆 Rương Boss thuộc về [${ownerNm}] (Top 3 & Trảm Thủ)!`;
+      G.say?.(msg, 5.5);
+      if (typeof document !== 'undefined') showToast(msg, 'info', 4800);
+    }
+  }
+}
+
+export function handleIncomingDungeonChestClaimed(G, payload) {
+  const dg = G?.dungeon;
+  if (!dg || !payload || !payload.chestId) return false;
+  if (payload.instanceId && dg.serverInstanceId && String(payload.instanceId) !== String(dg.serverInstanceId)) return false;
+  const cid = String(payload.chestId);
+  const seq = Number(payload.stateSeq) || 0;
+  if (seq > _localStateSeq) _localStateSeq = seq;
+  if (Array.isArray(dg.chests)) {
+    const idx = dg.chests.findIndex((c) => c && String(c.id) === cid);
+    if (idx >= 0) {
+      const removed = dg.chests[idx];
+      dg.chests.splice(idx, 1);
+      if (Array.isArray(G.FX)) {
+        G.FX.push({ k: 'r', x: removed.x, y: removed.y, r: 44, c: '#ffd54a', life: 0.42, m: 0.42 });
+      }
+      return true;
+    }
+  }
+  return false;
+}
+
+export async function claimServerDungeonChest(G, chest) {
+  const dg = G?.dungeon;
+  const P = G?.P;
+  if (!dg || !P || !chest || !chest.id) return { ok: false, error: 'INVALID_INPUT' };
+  if (chest._claiming) return { ok: false, error: 'IN_FLIGHT' };
+
+  const selfUid = String(G.user?.id || '');
+  const isBossOwned = (chest.chestType === 'boss' || chest.chestType === 'main_reward' || Boolean(chest.ownerUserId));
+  if (isBossOwned && chest.ownerUserId && String(chest.ownerUserId) !== selfUid) {
+    const lockMsg = `🔒 Rương Boss này thuộc về [${chest.ownerName || 'Chủ Rương'}]!`;
+    G.say?.(lockMsg, 3.5);
+    if (typeof document !== 'undefined') showToast(lockMsg, 'warn', 3200);
+    return { ok: false, error: 'CHEST_OWNED_BY_OTHER', ownerUserId: chest.ownerUserId, ownerName: chest.ownerName };
+  }
+
+  if (!_transport || typeof _transport.claimDungeonChest !== 'function') {
+    return { ok: false, error: 'NO_CHEST_TRANSPORT' };
+  }
+
+  chest._claiming = true;
+  try {
+    const res = await _transport.claimDungeonChest({
+      instanceId: dg.serverInstanceId,
+      chestId: chest.id,
+      characterName: P.name || 'Tu Sĩ',
+    });
+
+    if (res && res.ok) {
+      // Remove chest locally immediately & broadcast to all peers (<200ms vanish!)
+      if (Array.isArray(dg.chests)) {
+        dg.chests = dg.chests.filter((c) => c && String(c.id) !== String(chest.id));
+      }
+      const nextSeq = Number(res.stateSeq) || _localStateSeq;
+      if (nextSeq > _localStateSeq) _localStateSeq = nextSeq;
+
+      _roomTransport?.broadcastChestClaimed?.(dg.serverInstanceId, {
+        instanceId: dg.serverInstanceId,
+        chestId: chest.id,
+        claimedByUserId: res.claimedByUserId || selfUid,
+        claimedByName: res.claimedByName || P.name || 'Tu Sĩ',
+        stateSeq: nextSeq,
+      });
+
+      // Grant server-rolled rewards into Bối Bao + milestone cloud save!
+      const rw = res.rewards || {};
+      const gold = Math.max(0, Number(rw.gold) || 0);
+      const pills = Math.max(0, Number(rw.pills) || 0);
+      const stones = Math.max(0, Number(rw.stones) || 0);
+      const herbs = Math.max(0, Number(rw.herbs) || 0);
+      const itemTier = Math.max(1, Number(rw.itemTier) || chest.tier || 1);
+      P.gold = (P.gold || 0) + gold;
+      P.pot = (P.pot || 0) + pills;
+      if (stones > 0) addItemToBag(P, makeMaterial('enhance_stone', stones));
+      if (herbs > 0) addItemToBag(P, makeMaterial(chest.tier >= 4 ? 'herb_10000' : 'herb_1000', herbs));
+      if (rw.protectCharm > 0) addItemToBag(P, makeMaterial('protect_charm', Number(rw.protectCharm)));
+      const gear = makeItem(itemTier);
+      const addedGear = addItemToBag(P, gear);
+      if (rw.rareSkillDrop?.ok && rw.rareSkillDrop?.dropped && rw.rareSkillDrop?.skillId === 'summon_skeleton') {
+        const book = makeRareSkillBook('summon_skeleton');
+        if (book) addItemToBag(P, book);
+      }
+
+      if (Array.isArray(G.FX)) {
+        G.FX.push({ k: 'r', x: chest.x, y: chest.y, r: 52, c: '#ffd54a', life: 0.5, m: 0.5 });
+      }
+      const lootMsg = `🎁 Mở ${chest.chestType === 'floor' ? 'Rương Báu' : 'Rương Boss'}! +${gold} LT, ${pills} Đan, ${addedGear ? gear.n : 'Túi đầy'}${stones > 0 ? `, ${stones} Đá CH` : ''}!`;
+      G.say?.(lootMsg, 4.5);
+      if (typeof document !== 'undefined') showToast(lootMsg, 'success', 3800);
+      audio.playPickup?.();
+      G.checkQuestProgress?.('chest');
+      try { await (typeof G.flushSaveNow === 'function' ? G.flushSaveNow() : saveNowMilestone(G, 'dungeon_chest_claimed')); } catch { /* ignore */ }
+      return res;
+    }
+
+    if (res?.error === 'CHEST_ALREADY_CLAIMED') {
+      if (Array.isArray(dg.chests)) {
+        dg.chests = dg.chests.filter((c) => c && String(c.id) !== String(chest.id));
+      }
+      const msg = `Rương này đã được [${res.claimedByName || 'người khác'}] mở mất rồi!`;
+      G.say?.(msg, 3.2);
+      if (typeof document !== 'undefined') showToast(msg, 'warn', 3200);
+      return res;
+    }
+
+    if (res?.error === 'CHEST_OWNED_BY_OTHER') {
+      chest.ownerUserId = res.ownerUserId || chest.ownerUserId;
+      chest.ownerName = res.ownerName || chest.ownerName;
+      const msg = `🔒 Rương Boss này thuộc về [${chest.ownerName || 'Chủ Rương'}]!`;
+      G.say?.(msg, 3.5);
+      if (typeof document !== 'undefined') showToast(msg, 'warn', 3200);
+      return res;
+    }
+
+    return res || { ok: false, error: 'CLAIM_FAILED' };
+  } finally {
+    chest._claiming = false;
+  }
+}
+
 export async function syncServerDungeonOnEnter(G, dungeonDef, cycleKey, layout) {
   if (!G || !G.P || !dungeonDef) return { ok: false, error: 'Thiếu dữ liệu phó bản.' };
   if (!hasServerDungeonTransport()) {
     return { ok: false, code: 'NO_SERVER_TRANSPORT', error: 'Chưa kết nối máy chủ phó bản.' };
   }
-  const floorConfig = buildServerFloorConfigFromLayout(dungeonDef, layout);
+  const floorConfig = buildServerFloorConfigFromLayout(dungeonDef, layout, G);
   const t0 = Date.now();
   const res = await _transport.enterAndSync({
     dungeonSeq: dungeonDef.seq,
@@ -249,32 +690,41 @@ export async function syncServerDungeonOnEnter(G, dungeonDef, cycleKey, layout) 
     .filter(Boolean);
 
   _activeRoomInstanceId = String(res.instance.id);
-  _lastAppliedInstanceVersion = Number(res.instance.instance_version) || 1;
+  _localStateSeq = Math.max(1, Number(res.stateSeq ?? res.instance.state_seq ?? res.instance.instance_version) || 1);
   _processedMobAttackKeys.clear();
   _pendingHits = [];
   _pendingSupportScore = 0;
   if (_batchTimer) { clearTimeout(_batchTimer); _batchTimer = null; }
   _roomTransport?.subscribeRoom?.(_activeRoomInstanceId);
+  if (Array.isArray(res.playerStates)) {
+    hydrateRoomPlayerStatesToRemotePlayers(G, res.playerStates);
+  }
 
   return {
     ok: true,
     created: !!res.created,
+    stateSeq: _localStateSeq,
     instance: res.instance,
     entities,
+    deadEntityIds: Array.isArray(res.deadEntityIds) ? res.deadEntityIds : [],
+    activeChests: hydrateServerChestsList(res.activeChests),
+    claimedChestIds: Array.isArray(res.claimedChestIds) ? res.claimedChestIds : [],
     contributions: Array.isArray(res.contributions) ? res.contributions : [],
+    playerStates: Array.isArray(res.playerStates) ? res.playerStates : [],
     serverNowMs: Number(res.serverNowMs) || getSyncedServerNow(),
   };
 }
 
 export function stopServerDungeonAiLoop() {
   if (_aiTickTimer) { clearInterval(_aiTickTimer); _aiTickTimer = null; }
+  if (_reconcileTimer) { clearInterval(_reconcileTimer); _reconcileTimer = null; }
   _aiTickInFlight = false;
+  _reconcileInFlight = false;
 }
 
 export function startServerDungeonAiLoop(G) {
   stopServerDungeonAiLoop();
   if (!G || !G.dungeon?.serverInstanceId) return;
-  // Immediate initial sync so PostgreSQL knows this player's coordinates right away
   stepServerDungeonAiNow(G).catch(() => {});
   if (typeof setInterval === 'function') {
     _aiTickTimer = setInterval(() => {
@@ -285,6 +735,43 @@ export function startServerDungeonAiLoop(G) {
       if (typeof document !== 'undefined' && document.hidden) return;
       stepServerDungeonAiNow(G).catch(() => {});
     }, 350);
+
+    // 1.5s lightweight Auto-Reconcile safety net (`rpc_dungeon_room_snapshot`):
+    // Returns ~60B `{ unchanged: true }` when synchronized; heals any dropped WS packet in <= 1.5s!
+    _reconcileTimer = setInterval(() => {
+      if (!G?.dungeon?.isServerAuthoritative || !G.dungeon.serverInstanceId) {
+        stopServerDungeonAiLoop();
+        return;
+      }
+      if (typeof document !== 'undefined' && document.hidden) return;
+      reconcileServerDungeonSnapshot(G).catch(() => {});
+    }, 1500);
+  }
+}
+
+export async function reconcileServerDungeonSnapshot(G, { force = false } = {}) {
+  if (_reconcileInFlight) return { ok: true, deferred: true };
+  if (!_transport || typeof _transport.getRoomSnapshot !== 'function') return { ok: false, code: 'NO_SNAPSHOT_TRANSPORT' };
+  const dg = G?.dungeon;
+  if (!dg || !dg.isServerAuthoritative || !dg.serverInstanceId) return { ok: false, skipped: true };
+
+  _reconcileInFlight = true;
+  const t0 = Date.now();
+  try {
+    const res = await _transport.getRoomSnapshot({
+      instanceId: dg.serverInstanceId,
+      sinceSeq: force ? 0 : _localStateSeq,
+    });
+    const t1 = Date.now();
+    if (!res || !res.ok) return res || { ok: false };
+    if (Number.isFinite(Number(res.serverNowMs))) {
+      applyServerNowSample(Number(res.serverNowMs), t0, t1);
+    }
+    if (res.unchanged) return res;
+    applyServerDungeonState(G, res, { isFullSnapshot: true });
+    return res;
+  } finally {
+    _reconcileInFlight = false;
   }
 }
 
@@ -309,16 +796,23 @@ export async function stepServerDungeonAiNow(G) {
       characterName: P.name || 'Tu Sĩ',
     });
     const t1 = Date.now();
+
+    // Periodically push companion coordinates to dungeon_player_states (every 2.5s) for new joiners
+    const nowMs = Date.now();
+    if (typeof _transport.syncPlayerCompanions === 'function' && (nowMs - _lastCompSyncAt) >= 2500) {
+      const comps = collectSelfCompanionsForDb(G);
+      if (comps.length > 0) {
+        _lastCompSyncAt = nowMs;
+        _transport.syncPlayerCompanions({ instanceId: dg.serverInstanceId, companions: comps }).catch(() => {});
+      }
+    }
+
     if (res && res.ok) {
       if (Number.isFinite(Number(res.serverNowMs))) {
         applyServerNowSample(Number(res.serverNowMs), t0, t1);
       }
       if (res.staleFloor && dg.dungeonDef) {
-        // Resync floor cleanly if PostgreSQL already moved to Floor X+1
-        const synced = await syncServerDungeonOnEnter(G, dg.dungeonDef, dg.serverCycleKey || '', dg);
-        if (synced?.ok && synced.instance && Number(synced.instance.current_floor) > Number(dg.floor)) {
-          _onFloorTransitionHook?.(G, Number(synced.instance.current_floor), synced.instance, synced.entities, synced.contributions);
-        }
+        await reconcileServerDungeonSnapshot(G, { force: true });
         return res;
       }
       applyServerDungeonAiDelta(G, res, { fromBroadcast: false });
@@ -328,7 +822,8 @@ export async function stepServerDungeonAiNow(G) {
         _roomTransport?.broadcastAiDelta?.(dg.serverInstanceId, {
           instanceId: dg.serverInstanceId,
           currentFloor: res.currentFloor,
-          instanceVersion: res.instanceVersion,
+          stateSeq: res.stateSeq ?? res.instanceVersion ?? _localStateSeq,
+          instanceVersion: res.stateSeq ?? res.instanceVersion ?? _localStateSeq,
           mobsAlive: res.mobsAlive,
           bossAlive: res.bossAlive,
           changedEntities: res.changedEntities || [],
@@ -343,29 +838,240 @@ export async function stepServerDungeonAiNow(G) {
   }
 }
 
-export function applyServerDungeonAiDelta(G, delta, { fromBroadcast = false } = {}) {
-  const dg = G?.dungeon;
-  if (!dg || !dg.isDungeon100 || !delta) return false;
-  if (delta.instanceId && dg.serverInstanceId && String(delta.instanceId) !== String(dg.serverInstanceId)) return false;
-
-  const incomingVer = Number(delta.instanceVersion) || 0;
-  if (incomingVer > 0 && incomingVer < _lastAppliedInstanceVersion) {
-    // Ignore stale out-of-order instance counts, still process unseen mobAttacks below
-  } else if (incomingVer >= _lastAppliedInstanceVersion) {
-    _lastAppliedInstanceVersion = Math.max(_lastAppliedInstanceVersion, incomingVer);
-    if (dg.serverInstance) {
-      if (Number.isFinite(Number(delta.mobsAlive))) dg.serverInstance.mobs_alive = Math.max(0, Number(delta.mobsAlive));
-      if (typeof delta.bossAlive === 'boolean') dg.serverInstance.boss_alive = delta.bossAlive;
-      dg.serverInstance.instance_version = _lastAppliedInstanceVersion;
-    }
+function applyContributionsArray(dg, list) {
+  if (!dg || !Array.isArray(list)) return;
+  if (!(dg.contributions instanceof Map)) dg.contributions = new Map();
+  for (const c of list) {
+    if (!c || !c.user_id) continue;
+    dg.contributions.set(String(c.user_id), {
+      user_id: String(c.user_id),
+      player_name: String(c.player_name || c.character_name || 'Tu Sĩ'),
+      damage_dealt: Number(c.damage_dealt) || 0,
+      damage_tanked: Number(c.damage_taken ?? c.damage_tanked) || 0,
+      healing_done: Number(c.healing_shield_done ?? c.healing_done) || 0,
+      support_buff_score: Number(c.support_buff_score) || 0,
+      total_score: Number(c.total_score) || 0,
+    });
   }
+}
 
+/**
+ * Unified Monotonic State Reconciliation (`applyServerDungeonState`):
+ *   - Rejects ANY stale packet with `incomingSeq <= _localStateSeq` (ZERO `19 -> 20` backwards jump!)
+ *   - On sequence gap (`incomingSeq > _localStateSeq + 1`), triggers immediate `rpc_dungeon_room_snapshot`!
+ *   - On full snapshot, reconciles 100% of `aliveEntities` (removes all ghost mobs, adds missing mobs,
+ *     updates HP/coords/facingDir, updates `mobsAlive`, `bossAlive` & `topContributions`).
+ */
+export function applyServerDungeonState(G, payload, { fromBroadcast = false, isFullSnapshot = false } = {}) {
+  const dg = G?.dungeon;
+  if (!dg || !dg.isDungeon100 || !payload) return false;
+  const instId = payload.instanceId || payload.instance?.id;
+  if (instId && dg.serverInstanceId && String(instId) !== String(dg.serverInstanceId)) return false;
+
+  const incomingSeq = Number(payload.stateSeq ?? payload.instanceVersion ?? payload.instance?.state_seq ?? payload.instance?.instance_version) || 0;
   const byId = new Map();
   for (const e of (dg.enemies || [])) {
     if (e && e.serverEntityId) byId.set(String(e.serverEntityId), e);
   }
 
-  for (const ch of (Array.isArray(delta.changedEntities) ? delta.changedEntities : [])) {
+  // Always process unseen mobAttacks (deduped by entityId:attackSeq) even on equal/older seq
+  if (Array.isArray(payload.mobAttacks) && payload.mobAttacks.length > 0) {
+    processMobAttacksList(G, payload.mobAttacks, byId);
+  }
+
+  // Always apply irreversible kills (`deadEntityIds` + `status === 'dead'`) immediately —
+  // a mob killed on PostgreSQL can NEVER resurrect on the same floor, even if an AI tick bumped stateSeq first!
+  const earlyDeadSet = new Set((Array.isArray(payload.deadEntityIds) ? payload.deadEntityIds : []).map((id) => String(id)));
+  const earlyEntList = Array.isArray(payload.updatedEntities)
+    ? payload.updatedEntities
+    : (Array.isArray(payload.changedEntities) ? payload.changedEntities : []);
+  for (const ch of earlyEntList) {
+    if (ch && ch.id && (ch.status === 'dead' || ch.killed || (Number.isFinite(Number(ch.hp)) && Number(ch.hp) <= 0))) {
+      earlyDeadSet.add(String(ch.id));
+    }
+  }
+  if (earlyDeadSet.size > 0 && Array.isArray(dg.enemies)) {
+    let purgedAny = false;
+    for (const deadId of earlyDeadSet) {
+      const ent = byId.get(deadId);
+      if (ent && !ent.dead) {
+        ent.hp = 0;
+        ent.dead = 1;
+        purgedAny = true;
+        if (Array.isArray(G.FX)) {
+          G.FX.push({ k: 'r', x: ent.x, y: ent.y, r: ent.boss ? 56 : 26, c: ent.boss ? '#ffd54a' : '#ff8a65', life: 0.42, m: 0.42 });
+        }
+      }
+    }
+    if (purgedAny) {
+      dg.enemies = dg.enemies.filter((e) => !e.dead && !earlyDeadSet.has(String(e.serverEntityId || '')));
+      G.E = dg.enemies;
+    }
+  }
+
+  // Always ingest any spawned Boss chests & claimed chest removals immediately!
+  if (Array.isArray(payload.spawnedChests) && payload.spawnedChests.length > 0) {
+    ingestSpawnedServerChests(G, payload.spawnedChests);
+  }
+  if (Array.isArray(payload.claimedChestIds) && payload.claimedChestIds.length > 0 && Array.isArray(dg.chests)) {
+    const cSet = new Set(payload.claimedChestIds.map((id) => String(id)));
+    dg.chests = dg.chests.filter((c) => c && !cSet.has(String(c.id)));
+  }
+
+  // Always merge Top Contributions monotonically (scores only ever increase!) so an AI tick bumping stateSeq
+  // can NEVER drop a peer's damage delta contribution update!
+  if (Array.isArray(payload.topContributions) || Array.isArray(payload.contributions)) {
+    const incomingContribs = payload.topContributions || payload.contributions;
+    if (!(dg.contributions instanceof Map)) dg.contributions = new Map();
+    for (const c of incomingContribs) {
+      if (!c || !c.user_id) continue;
+      const uid = String(c.user_id);
+      const prev = dg.contributions.get(uid);
+      const nextTotal = Number(c.total_score) || 0;
+      if (!prev || nextTotal >= (Number(prev.total_score) || 0)) {
+        dg.contributions.set(uid, {
+          user_id: uid,
+          player_name: String(c.player_name || c.character_name || prev?.player_name || 'Tu Sĩ'),
+          damage_dealt: Math.max(Number(prev?.damage_dealt) || 0, Number(c.damage_dealt) || 0),
+          damage_tanked: Math.max(Number(prev?.damage_tanked) || 0, Number(c.damage_taken ?? c.damage_tanked) || 0),
+          healing_done: Math.max(Number(prev?.healing_done) || 0, Number(c.healing_shield_done ?? c.healing_done) || 0),
+          support_buff_score: Math.max(Number(prev?.support_buff_score) || 0, Number(c.support_buff_score) || 0),
+          total_score: Math.max(Number(prev?.total_score) || 0, nextTotal),
+        });
+      }
+    }
+  }
+
+  // STRICT MONOTONIC GUARD: reject stale or duplicate sequence packets for counters/positions (ZERO backwards jumps!)
+  if (incomingSeq > 0 && incomingSeq < _localStateSeq) {
+    return false;
+  }
+  if (!isFullSnapshot && fromBroadcast && incomingSeq > 0 && incomingSeq <= _localStateSeq) {
+    return false;
+  }
+
+  const prevSeq = _localStateSeq;
+  if (incomingSeq > _localStateSeq) {
+    _localStateSeq = incomingSeq;
+  }
+
+  // Floor advance check on full snapshot
+  const snapFloor = Number(payload.currentFloor ?? payload.instance?.current_floor ?? dg.floor);
+  if (isFullSnapshot && snapFloor > Number(dg.floor) && Array.isArray(payload.aliveEntities)) {
+    const hydratedNext = payload.aliveEntities
+      .map((row) => hydrateServerEntityToRenderMob(row, dg.dungeonDef))
+      .filter(Boolean);
+    if (typeof _onFloorTransitionHook === 'function') {
+      _onFloorTransitionHook(G, snapFloor, payload.instance || dg.serverInstance, hydratedNext, payload.topContributions || []);
+      return true;
+    }
+  }
+
+  // Update instance counters monotonically (on same floor, NEVER allow mobs_alive to jump upwards from stale delta!)
+  if (!dg.serverInstance) dg.serverInstance = payload.instance || {};
+  if (payload.instance) {
+    const prevMobs = Number(dg.serverInstance.mobs_alive);
+    const nextMobs = Number(payload.instance.mobs_alive);
+    const sameFloor = Number(payload.instance.current_floor || dg.floor) === Number(dg.floor);
+    dg.serverInstance = {
+      ...dg.serverInstance,
+      ...payload.instance,
+      state_seq: _localStateSeq,
+      instance_version: _localStateSeq,
+      mobs_alive: (!isFullSnapshot && sameFloor && Number.isFinite(prevMobs) && Number.isFinite(nextMobs) && nextMobs > prevMobs)
+        ? prevMobs
+        : nextMobs,
+    };
+  } else {
+    const prevMobs = Number(dg.serverInstance.mobs_alive);
+    const nextMobs = Number(payload.mobsAlive);
+    if (Number.isFinite(nextMobs)) {
+      if (isFullSnapshot || !Number.isFinite(prevMobs) || nextMobs <= prevMobs) {
+        dg.serverInstance.mobs_alive = Math.max(0, nextMobs);
+      }
+    }
+    if (typeof payload.bossAlive === 'boolean') dg.serverInstance.boss_alive = payload.bossAlive;
+    dg.serverInstance.state_seq = _localStateSeq;
+    dg.serverInstance.instance_version = _localStateSeq;
+  }
+
+  // Sync Top Contributions on EVERY machine!
+  if (Array.isArray(payload.topContributions) || Array.isArray(payload.contributions)) {
+    applyContributionsArray(dg, payload.topContributions || payload.contributions);
+  }
+
+  // Sync room playerStates (companions!)
+  if (Array.isArray(payload.playerStates)) {
+    hydrateRoomPlayerStatesToRemotePlayers(G, payload.playerStates);
+  }
+
+  // FULL SNAPSHOT RECONCILIATION: exact set equality with PostgreSQL aliveEntities!
+  if (isFullSnapshot && Array.isArray(payload.aliveEntities)) {
+    const serverAliveIds = new Set();
+    const nextEnemies = [];
+    for (const row of payload.aliveEntities) {
+      if (!row || !row.id) continue;
+      const id = String(row.id);
+      serverAliveIds.add(id);
+      const existing = byId.get(id);
+      if (existing) {
+        existing.hp = Math.max(0, Number(row.hp) || 0);
+        existing.mhp = Math.max(1, Number(row.max_hp ?? existing.mhp) || 100);
+        existing.maxHp = existing.mhp;
+        if (Number.isFinite(Number(row.x))) existing.serverX = Number(row.x);
+        if (Number.isFinite(Number(row.y))) existing.serverY = Number(row.y);
+        if (row.ai_state) existing.aiState = String(row.ai_state);
+        if (row.facing_dir != null) existing.facingLeft = Number(row.facing_dir) < 0;
+        existing.aggroUserId = row.aggro_user_id || null;
+        if (Number.isFinite(Number(row.attack_seq))) existing.attackSeq = Math.max(existing.attackSeq || 0, Number(row.attack_seq));
+        existing.stateVersion = Math.max(existing.stateVersion || 0, Number(row.state_version) || 1);
+        existing.dead = (row.status === 'dead' || existing.hp <= 0) ? 1 : 0;
+        if (!existing.dead) nextEnemies.push(existing);
+      } else {
+        const hydrated = hydrateServerEntityToRenderMob(row, dg.dungeonDef);
+        if (hydrated && !hydrated.dead) nextEnemies.push(hydrated);
+      }
+    }
+    // Spawn subtle vanish puff for any ghost mob removed by snapshot
+    for (const old of (dg.enemies || [])) {
+      if (old?.serverEntityId && !serverAliveIds.has(String(old.serverEntityId)) && Array.isArray(G.FX)) {
+        G.FX.push({ k: 'r', x: old.x, y: old.y, r: old.boss ? 48 : 22, c: '#ff8a65', life: 0.35, m: 0.35 });
+      }
+    }
+    dg.enemies = nextEnemies;
+    G.E = dg.enemies;
+    if (Array.isArray(payload.activeChests)) {
+      dg.chests = hydrateServerChestsList(payload.activeChests);
+    }
+    if (dg.serverInstance) {
+      dg.serverInstance.mobs_alive = nextEnemies.filter((e) => !e.boss && !e.dead).length;
+      dg.serverInstance.boss_alive = nextEnemies.some((e) => e.boss && !e.dead);
+    }
+    if (payload.status === 'cleared' && !dg.settled) {
+      dg.settled = true;
+    }
+    return true;
+  }
+
+  // DELTA UPDATES: remove explicit deadEntityIds IMMEDIATELY!
+  const deadSet = new Set((Array.isArray(payload.deadEntityIds) ? payload.deadEntityIds : []).map((id) => String(id)));
+  for (const deadId of deadSet) {
+    const ent = byId.get(deadId);
+    if (ent && !ent.dead) {
+      ent.hp = 0;
+      ent.dead = 1;
+      if (Array.isArray(G.FX)) {
+        G.FX.push({ k: 'r', x: ent.x, y: ent.y, r: ent.boss ? 56 : 26, c: ent.boss ? '#ffd54a' : '#ff8a65', life: 0.42, m: 0.42 });
+      }
+    }
+  }
+
+  const list = Array.isArray(payload.updatedEntities)
+    ? payload.updatedEntities
+    : (Array.isArray(payload.changedEntities) ? payload.changedEntities : []);
+
+  for (const ch of list) {
+    if (!ch || !ch.id) continue;
     const ent = byId.get(String(ch.id));
     if (!ent) continue;
     const nextVer = Number(ch.state_version) || 0;
@@ -374,83 +1080,54 @@ export function applyServerDungeonAiDelta(G, delta, { fromBroadcast = false } = 
     if (Number.isFinite(Number(ch.x))) ent.serverX = Number(ch.x);
     if (Number.isFinite(Number(ch.y))) ent.serverY = Number(ch.y);
     if (ch.ai_state) ent.aiState = String(ch.ai_state);
+    if (ch.facing_dir != null) ent.facingLeft = Number(ch.facing_dir) < 0;
     ent.aggroUserId = ch.aggro_user_id || null;
     if (Number.isFinite(Number(ch.hp))) ent.hp = Math.max(0, Number(ch.hp));
     if (ch.status === 'dead' || ent.hp <= 0) ent.dead = 1;
     if (Number.isFinite(Number(ch.attack_seq))) ent.attackSeq = Math.max(ent.attackSeq || 0, Number(ch.attack_seq));
+
+    const validDmg = Number(ch.validDamage) || 0;
+    if (validDmg > 0) {
+      ent.hit = 0.14;
+      ent.jiggleTimer = 0.09;
+      ent.jiggleX = (Math.random() - 0.5) * 8;
+      ent.jiggleY = (Math.random() - 0.5) * 6;
+      if (Array.isArray(G.FX)) {
+        const dmgType = ch.damageType || 'physical';
+        const isCrit = Boolean(ch.isCrit);
+        const dmgColor = dmgType === 'true'
+          ? '#ffffff'
+          : dmgType === 'magic'
+            ? (isCrit ? '#e040fb' : '#b388ff')
+            : (isCrit ? '#ff3d00' : '#ffb74d');
+        G.FX.push({ k: 't', x: ent.x, y: ent.y - 20, txt: isCrit ? `💥${validDmg}!` : `${validDmg}`, c: dmgColor, life: isCrit ? 0.9 : 0.7, m: isCrit ? 0.9 : 0.7 });
+      }
+    }
+    if (ch.killed && Array.isArray(G.FX)) {
+      G.FX.push({ k: 'r', x: ent.x, y: ent.y, r: ent.boss ? 56 : 28, c: ent.boss ? '#ffd54a' : '#ff8a65', life: 0.45, m: 0.45 });
+    }
   }
 
-  // Remove any dead mobs immediately so mobsAlive & rendered entities NEVER diverge!
+  // Purge dead entities immediately so mobsAlive & rendered entities NEVER diverge!
   if (Array.isArray(dg.enemies)) {
     const beforeLen = dg.enemies.length;
-    dg.enemies = dg.enemies.filter((e) => !e.dead);
+    dg.enemies = dg.enemies.filter((e) => !e.dead && !deadSet.has(String(e.serverEntityId || '')));
     if (dg.enemies.length !== beforeLen) G.E = dg.enemies;
   }
 
-  // Process Server-Authoritative Mob & Boss Attacks (visible on ALL screens + real HP loss on target!)
-  const selfUid = String(G.user?.id || '');
-  for (const atk of (Array.isArray(delta.mobAttacks) ? delta.mobAttacks : [])) {
-    if (!atk || !atk.entityId) continue;
-    const key = `${atk.entityId}:${atk.attackSeq || 0}`;
-    if (_processedMobAttackKeys.has(key)) continue;
-    _processedMobAttackKeys.add(key);
-    if (_processedMobAttackKeys.size > 300) {
-      const first = _processedMobAttackKeys.values().next().value;
-      if (first) _processedMobAttackKeys.delete(first);
-    }
-
-    const ent = byId.get(String(atk.entityId));
-    const fx = Number(atk.fromX ?? ent?.x ?? 0);
-    const fy = Number(atk.fromY ?? ent?.y ?? 0);
-    const tx = Number(atk.targetX ?? fx);
-    const ty = Number(atk.targetY ?? fy);
-    const ang = Math.atan2(ty - fy, tx - fx);
-
-    if (ent) {
-      ent.lungeTimer = 0.24;
-      ent.lungeAngle = ang;
-      ent.facingLeft = Math.cos(ang) < 0;
-    }
-
-    // Vivid attack visual visible on BOTH target screen AND onlooker screens!
-    if (Array.isArray(G.FX)) {
-      if (atk.ranged || atk.isBoss) {
-        G.FX.push({
-          k: 'pierce_beam',
-          x: fx, y: fy, x2: tx, y2: ty,
-          w: atk.isBoss ? 28 : 16,
-          c: atk.isBoss ? '#ff1744' : '#ff5252',
-          c2: '#ffe082',
-          life: 0.30, m: 0.30,
-        });
-      } else {
-        G.FX.push({
-          k: 'claw_slash',
-          x: tx, y: ty, a: ang,
-          step: (atk.attackSeq || 0) % 2,
-          range: 56,
-          c: '#ff1744', c2: '#ff8a80',
-          life: 0.28, m: 0.28,
-        });
-      }
-      for (let s = 0; s < 4; s++) {
-        const sa = ang + (s - 1.5) * 0.45;
-        G.FX.push({ k: 'p', x: tx, y: ty, vx: Math.cos(sa) * 120, vy: Math.sin(sa) * 120, c: '#ff5252', r: 3.0, life: 0.22, m: 0.22 });
-      }
-    }
-
-    // Apply real damage to the targeted player + immediately broadcast `hp_sync`!
-    if (selfUid && String(atk.targetUserId) === selfUid && G.P && !dg.ghostMode) {
-      const dmgRaw = Math.max(12, Number(atk.damage) || 24);
-      const mobLv = Math.max(1, Number(atk.entityLv ?? ent?.lv) || 1);
-      const attackerRef = ent || { isServerAuthoritative: true, lv: mobLv, nm: atk.entityName || 'Quái Bí Cảnh' };
-      G.hurtPlayer?.(dmgRaw, mobLv, true, attackerRef);
-      G.P.hurtFlash = 0.24;
-      _roomTransport?.broadcastHpSync?.(G);
-    }
+  // Sequence Gap OR Count-Mismatch Detection: reconcile immediately via lightweight snapshot!
+  const localAliveCnt = (dg.enemies || []).filter((e) => !e.boss && !e.dead).length;
+  const serverMobsCnt = Number(dg.serverInstance?.mobs_alive);
+  const countMismatch = Number.isFinite(serverMobsCnt) && localAliveCnt !== serverMobsCnt;
+  if ((fromBroadcast && prevSeq > 0 && incomingSeq > prevSeq + 1) || countMismatch) {
+    reconcileServerDungeonSnapshot(G, { force: countMismatch }).catch(() => {});
   }
 
   return true;
+}
+
+export function applyServerDungeonAiDelta(G, delta, { fromBroadcast = false } = {}) {
+  return applyServerDungeonState(G, delta, { fromBroadcast, isFullSnapshot: false });
 }
 
 export function leaveServerDungeonRoom() {
@@ -460,7 +1137,8 @@ export function leaveServerDungeonRoom() {
   _pendingHits = [];
   _pendingSupportScore = 0;
   _flushInFlight = false;
-  _lastAppliedInstanceVersion = 0;
+  _localStateSeq = 0;
+  _lastCompSyncAt = 0;
   _processedMobAttackKeys.clear();
   if (_activeRoomInstanceId) {
     try { _roomTransport?.unsubscribeRoom?.(_activeRoomInstanceId); } catch { /* ignore */ }
@@ -499,7 +1177,7 @@ function scheduleActionFlush(G) {
   _batchTimer = setTimeout(() => {
     _batchTimer = null;
     flushServerDungeonActions(G).catch(() => {});
-  }, 110);
+  }, 100);
 }
 
 export async function flushServerDungeonActions(G) {
@@ -529,15 +1207,22 @@ export async function flushServerDungeonActions(G) {
         applyServerNowSample(Number(res.serverNowMs), t0, t1);
       }
       applyServerDungeonDelta(G, res, { fromBroadcast: false });
+      const nextSeq = Number(res.stateSeq ?? res.instanceVersion ?? res.instance?.state_seq) || _localStateSeq;
       _roomTransport?.broadcastRoom?.(instId, {
         instanceId: instId,
         instance: res.instance,
-        instanceVersion: res.instanceVersion || res.instance?.instance_version || 0,
+        stateSeq: nextSeq,
+        instanceVersion: nextSeq,
+        mobsAlive: res.mobsAlive ?? res.instance?.mobs_alive,
+        bossAlive: res.bossAlive ?? res.instance?.boss_alive,
         updatedEntities: res.updatedEntities || [],
+        deadEntityIds: res.deadEntityIds || [],
+        spawnedChests: res.spawnedChests || [],
         topContributions: res.topContributions || [],
         floorAdvanced: !!res.floorAdvanced,
         newFloor: res.newFloor || null,
         newFloorEntities: res.newFloorEntities || [],
+        newFloorChests: res.newFloorChests || [],
         cleared: !!res.cleared,
         serverNowMs: res.serverNowMs || getSyncedServerNow(),
       });
@@ -551,82 +1236,11 @@ export async function flushServerDungeonActions(G) {
   }
 }
 
-function applyContributionsArray(dg, list) {
-  if (!dg || !Array.isArray(list)) return;
-  if (!(dg.contributions instanceof Map)) dg.contributions = new Map();
-  for (const c of list) {
-    if (!c || !c.user_id) continue;
-    dg.contributions.set(String(c.user_id), {
-      user_id: String(c.user_id),
-      player_name: String(c.player_name || c.character_name || 'Tu Sĩ'),
-      damage_dealt: Number(c.damage_dealt) || 0,
-      damage_tanked: Number(c.damage_taken ?? c.damage_tanked) || 0,
-      healing_done: Number(c.healing_shield_done ?? c.healing_done) || 0,
-      support_buff_score: Number(c.support_buff_score) || 0,
-      total_score: Number(c.total_score) || 0,
-    });
-  }
-}
-
 export function applyServerDungeonDelta(G, delta, { fromBroadcast = false } = {}) {
   const dg = G?.dungeon;
   if (!dg || !dg.isDungeon100 || !delta) return false;
-  const inst = delta.instance;
-  if (inst && dg.serverInstanceId && String(inst.id) !== String(dg.serverInstanceId)) return false;
-
-  const incomingVer = Number(delta.instanceVersion ?? inst?.instance_version) || 0;
-  if (inst) {
-    if (incomingVer === 0 || incomingVer >= _lastAppliedInstanceVersion) {
-      if (incomingVer > _lastAppliedInstanceVersion) _lastAppliedInstanceVersion = incomingVer;
-      dg.serverInstance = inst;
-    }
-  }
-  applyContributionsArray(dg, delta.topContributions || delta.contributions);
-
-  const byId = new Map();
-  for (const e of (dg.enemies || [])) {
-    if (e && e.serverEntityId) byId.set(String(e.serverEntityId), e);
-  }
-
-  for (const upd of (delta.updatedEntities || [])) {
-    const ent = byId.get(String(upd.id));
-    if (!ent) continue;
-    const nextVer = Number(upd.state_version) || 0;
-    if (nextVer > 0 && nextVer < (ent.stateVersion || 0)) continue;
-    ent.stateVersion = Math.max(ent.stateVersion || 0, nextVer);
-    ent.hp = Math.max(0, Number(upd.hp) || 0);
-    ent.dead = (upd.status === 'dead' || ent.hp <= 0) ? 1 : 0;
-    if (upd.aggro_user_id) ent.aggroUserId = upd.aggro_user_id;
-    if (upd.ai_state) ent.aiState = String(upd.ai_state);
-    if (Number.isFinite(Number(upd.x))) ent.serverX = Number(upd.x);
-    if (Number.isFinite(Number(upd.y))) ent.serverY = Number(upd.y);
-    ent.hit = 0.14;
-    // Crisp knock-jiggle feedback (4px) + impact sparks on hit!
-    ent.jiggleTimer = 0.09;
-    ent.jiggleX = (Math.random() - 0.5) * 8;
-    ent.jiggleY = (Math.random() - 0.5) * 6;
-
-    const validDmg = Number(upd.validDamage) || 0;
-    if (validDmg > 0 && Array.isArray(G.FX)) {
-      const dmgType = upd.damageType || 'physical';
-      const isCrit = Boolean(upd.isCrit);
-      const dmgColor = dmgType === 'true'
-        ? '#ffffff'
-        : dmgType === 'magic'
-          ? (isCrit ? '#e040fb' : '#b388ff')
-          : (isCrit ? '#ff3d00' : '#ffb74d');
-      G.FX.push({ k: 't', x: ent.x, y: ent.y - 20, txt: isCrit ? `💥${validDmg}!` : `${validDmg}`, c: dmgColor, life: isCrit ? 0.9 : 0.7, m: isCrit ? 0.9 : 0.7 });
-    }
-    if (upd.killed && Array.isArray(G.FX)) {
-      G.FX.push({ k: 'r', x: ent.x, y: ent.y, r: ent.boss ? 56 : 28, c: ent.boss ? '#ffd54a' : '#ff8a65', life: 0.45, m: 0.45 });
-    }
-  }
-
-  // Remove dead entities from live render list cleanly (keeping Boss ref if needed for death animation)
-  if (Array.isArray(dg.enemies)) {
-    dg.enemies = dg.enemies.filter((e) => !e.dead);
-    G.E = dg.enemies;
-  }
+  const applied = applyServerDungeonState(G, delta, { fromBroadcast, isFullSnapshot: false });
+  if (!applied) return false;
 
   // Credit drops/XP/gold for kills confirmed on this actor's action call
   if (!fromBroadcast && Array.isArray(delta.drops) && G.P) {
@@ -648,12 +1262,13 @@ export function applyServerDungeonDelta(G, delta, { fromBroadcast = false } = {}
   }
 
   // AUTOMATIC SERVER-DRIVEN FLOOR TRANSITION (ALL PLAYERS TRANSITION TOGETHER!)
+  const inst = delta.instance || dg.serverInstance;
   if (delta.floorAdvanced && Number(delta.newFloor) > Number(dg.floor) && Array.isArray(delta.newFloorEntities)) {
     const hydratedNext = delta.newFloorEntities
       .map((row) => hydrateServerEntityToRenderMob(row, dg.dungeonDef))
       .filter(Boolean);
     if (typeof _onFloorTransitionHook === 'function') {
-      _onFloorTransitionHook(G, Number(delta.newFloor), inst, hydratedNext, delta.topContributions || []);
+      _onFloorTransitionHook(G, Number(delta.newFloor), inst, hydratedNext, delta.topContributions || [], delta.newFloorChests || []);
     }
   } else if (delta.cleared && !dg.settled) {
     dg.settled = true;
@@ -674,22 +1289,13 @@ export function ingestServerDungeonPgChange(G, pgPayload) {
   const rowInstId = row.instance_id || row.id;
   if (rowInstId && String(rowInstId) !== String(dg.serverInstanceId)) return;
 
-  // Apply fast entity HP/status patch immediately if it's a dungeon_entities row
-  if (row.entity_kind && row.id) {
-    applyServerDungeonDelta(G, { updatedEntities: [row] }, { fromBroadcast: true });
-  }
-  // If dungeon_instances advanced floor and we missed the broadcast, resync full floor from Server!
-  if (row.current_floor && Number(row.current_floor) > Number(dg.floor) && !_pgResyncTimer) {
-    _pgResyncTimer = setTimeout(async () => {
+  // Lightweight trigger: whenever dungeon_instances bumps state_seq or floor, reconcile via snapshot!
+  const rowSeq = Number(row.state_seq ?? row.instance_version) || 0;
+  if ((rowSeq > _localStateSeq || (row.current_floor && Number(row.current_floor) > Number(dg.floor))) && !_pgResyncTimer) {
+    _pgResyncTimer = setTimeout(() => {
       _pgResyncTimer = null;
-      if (!G?.dungeon?.isDungeon100 || !G.dungeon.dungeonDef) return;
-      const synced = await syncServerDungeonOnEnter(G, G.dungeon.dungeonDef, G.dungeon.serverCycleKey || '', G.dungeon);
-      if (synced?.ok && synced.instance && Number(synced.instance.current_floor) > Number(G.dungeon.floor)) {
-        if (typeof _onFloorTransitionHook === 'function') {
-          _onFloorTransitionHook(G, Number(synced.instance.current_floor), synced.instance, synced.entities, synced.contributions);
-        }
-      }
-    }, 180);
+      reconcileServerDungeonSnapshot(G).catch(() => {});
+    }, 120);
   }
 }
 
@@ -733,4 +1339,3 @@ export async function applyWorldSharedEntityHit(G, entity, damage, { damageType 
   }
   return res;
 }
-

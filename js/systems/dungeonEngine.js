@@ -37,6 +37,9 @@ import { escapeHtml } from '../core/sanitize.js';
 import {
   computeDeterministicServerEntityPos,
   registerServerFloorTransitionHook,
+  registerServerPlayerDownHook,
+  claimServerDungeonChest,
+  hydrateServerChestsList,
 } from './serverDungeonSync.js';
 
 export const MAX_DUNGEON_REVIVES = 3;
@@ -611,7 +614,9 @@ export function buildDungeon100FloorFromServer(dungeonDef, serverState, occupanc
     nextFloorGate: { x: layout.bossRoom.cx, y: layout.bossRoom.cy, open: false },
     walls: layout.walls,
     traps: layout.traps,
-    chests: layout.chests,
+    chests: Array.isArray(serverState?.activeChests)
+      ? hydrateServerChestsList(serverState.activeChests)
+      : [],
     enemies,
     liteRaidMode: playerCount > 8,
     revivesUsed: 0,
@@ -630,12 +635,12 @@ export function buildDungeon100FloorFromServer(dungeonDef, serverState, occupanc
 
 // Register server-driven Floor X -> Floor X+1 transition hook so ALL players advance atomically
 // when PostgreSQL finishes spawning Floor X+1 (even if the first player closed their browser!).
-registerServerFloorTransitionHook((G, newFloor, serverInst, hydratedNextEntities, topContribs) => {
+registerServerFloorTransitionHook((G, newFloor, serverInst, hydratedNextEntities, topContribs, nextChests = []) => {
   const prevDg = G?.dungeon;
   if (!prevDg || !prevDg.isDungeon100 || !prevDg.dungeonDef) return;
   const nextDg = buildDungeon100FloorFromServer(
     prevDg.dungeonDef,
-    { instance: serverInst, entities: hydratedNextEntities, contributions: topContribs },
+    { instance: serverInst, entities: hydratedNextEntities, contributions: topContribs, activeChests: nextChests },
     prevDg.instance
   );
   nextDg.revivesUsed = prevDg.revivesUsed;
@@ -937,6 +942,8 @@ export function handleDungeon100PlayerDown(G) {
   return true;
 }
 
+registerServerPlayerDownHook(handleDungeon100PlayerDown);
+
 /**
  * Trigger sequential transition from Floor X -> Floor X+1 (via walking onto Gate OR pressing [E]).
  */
@@ -986,6 +993,23 @@ export async function triggerDungeonNextFloorTransition(G) {
 export function tryInteractDungeon100(G) {
   const dg = G?.dungeon;
   if (!dg || !dg.isDungeon100 || !G.P) return false;
+  // 1. Check Server-Authoritative Single-Owner Chests within 88px FIRST!
+  if (dg.isServerAuthoritative && Array.isArray(dg.chests) && dg.chests.length > 0) {
+    let bestCh = null;
+    let bestD = 88;
+    for (const ch of dg.chests) {
+      if (!ch || ch.opened || ch.status === 'claimed') continue;
+      const d = Math.hypot(G.P.x - ch.x, G.P.y - ch.y);
+      if (d <= bestD) {
+        bestD = d;
+        bestCh = ch;
+      }
+    }
+    if (bestCh) {
+      claimServerDungeonChest(G, bestCh).catch(() => {});
+      return true;
+    }
+  }
   if (dg.nextFloorGate && dg.nextFloorGate.open) {
     if (Math.hypot(G.P.x - dg.nextFloorGate.x, G.P.y - dg.nextFloorGate.y) <= 105) {
       triggerDungeonNextFloorTransition(G);
@@ -1381,27 +1405,30 @@ export function renderDungeonWorldRich(ctx, G, now, vLeft, vRight, vTop, vBottom
     ctx.restore();
   }
 
-  // 4. Ornate Treasure Chests in Side Alcoves (using actual chest sprites!)
+  // 4. Ornate Single-Owner Treasure & Boss Chests (using actual chest sprites!)
   for (const ch of (dg.chests || [])) {
+    if (!ch || ch.opened || ch.status === 'claimed') continue;
     if (ch.x < vLeft - 60 || ch.x > vRight + 60 || ch.y < vTop - 60 || ch.y > vBottom + 60) continue;
-    const cSprite = ch.tier >= 4 ? 'chest_reward_divine' : ch.tier >= 3 ? 'chest_reward_elite' : 'chest_reward_basic';
+    const isBossChest = ch.chestType === 'boss' || ch.chestType === 'main_reward' || Boolean(ch.ownerUserId);
+    const cSprite = (isBossChest || ch.tier >= 4) ? 'chest_reward_divine' : ch.tier >= 3 ? 'chest_reward_elite' : 'chest_reward_basic';
     ctx.save();
-    if (ch.opened) ctx.globalAlpha = 0.42;
-    assets.drawSprite(ctx, cSprite, ch.x, ch.y, 48, 48, false, () => {
-      ctx.fillStyle = ch.opened ? '#5d4037' : '#ffb300';
+    assets.drawSprite(ctx, cSprite, ch.x, ch.y, isBossChest ? 54 : 48, isBossChest ? 54 : 48, false, () => {
+      ctx.fillStyle = isBossChest ? '#ff8f00' : '#ffb300';
       ctx.fillRect(ch.x - 16, ch.y - 12, 32, 24);
     });
-    ctx.globalAlpha = 1;
-    if (!ch.opened) {
-      ctx.fillStyle = '#FFFBE2';
-      ctx.strokeStyle = '#8C5B16';
-      ctx.lineWidth = 1.2;
-      ctx.beginPath(); ctx.roundRect(ch.x - 36, ch.y - 42, 72, 16, 4); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#3B1E06';
-      ctx.font = '800 10px system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('🎁 Rương Báu', ch.x, ch.y - 31);
-    }
+    const isMine = !ch.ownerUserId || String(ch.ownerUserId) === String(G.user?.id || '');
+    const lbl = isBossChest
+      ? `${isMine ? '👑' : '🔒'} Rương Boss [${String(ch.ownerName || 'Chủ Rương').slice(0, 14)}]`
+      : '[E] 🎁 Rương Báu';
+    ctx.font = '800 10px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    const bw = Math.max(76, Math.ceil(ctx.measureText(lbl).width) + 12);
+    ctx.fillStyle = isBossChest ? (isMine ? '#FFF8D6' : '#FDE8E8') : '#FFFBE2';
+    ctx.strokeStyle = isBossChest ? (isMine ? '#B7791F' : '#A31616') : '#8C5B16';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath(); ctx.roundRect(ch.x - bw / 2, ch.y - 44, bw, 17, 4); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = isBossChest ? (isMine ? '#7C1D12' : '#991B1B') : '#3B1E06';
+    ctx.fillText(lbl, ch.x, ch.y - 32);
     ctx.restore();
   }
 

@@ -3,6 +3,7 @@ import { getEquippedSkill, isFactionExclusiveSkill, checkSkillWeaponRequirement,
 import { FACTION_BY_ID } from '../config/factions.js';
 import { getBasicAttackProfile } from '../config/basicAttackProfiles.js';
 import { spawnFactionSkillAnimation } from '../render/skillAnimations.js';
+import { buildSkillCastEvent } from '../render/skillVfxEngine.js';
 import { executeMobaSkill, updateMobaMechanics } from './skillMechanicsEngine.js';
 import { castSummonSkeleton, updateSkeletonSummons, SKELETON_COOLDOWN_SEC } from './skeletonSummonSystem.js';
 import { calcSupportPower, getActiveBuffModifiers, tickSupportBuffs, applySupportPackageToAllies, applyEnemyDebuff } from './supportBuffSystem.js';
@@ -252,10 +253,12 @@ export function playerAttack(G, aimOverride = null) {
   const handOx = P.x + Math.cos(a) * 20;
   const handOy = P.y + Math.sin(a) * 20;
 
-  // Sync basic attack visual VFX to all nearby online players in real time!
-  broadcastSkillVfx(G, {
+  // Sync basic attack visual VFX via single unified SkillCastEvent contract!
+  const basicCastEvent = buildSkillCastEvent(G, {
+    classId: sp.id,
     skillId: `basic_${sp.id}`,
-    kind: prof.fxKind || (isRanged ? 'sword_slash' : 'sword_slash'),
+    mechanicType: prof.fxKind || 'sword_slash',
+    element: sp.element || '',
     mode: prof.mode || (isRanged ? 'ranged' : 'melee'),
     shape: prof.shape || null,
     isBasic: true,
@@ -266,11 +269,13 @@ export function playerAttack(G, aimOverride = null) {
     originY: P.y,
     targetX: P.x + Math.cos(a) * Math.min(basicRange, 220),
     targetY: P.y + Math.sin(a) * Math.min(basicRange, 220),
-    angle: a,
+    aimAngle: a,
     range: basicRange,
     radius: 82,
+    durationMs: 280,
     step,
   });
+  broadcastSkillVfx(G, basicCastEvent);
 
   // Real-time PK / Duel check against online players & Open-World Sect Main Gates (never in peaceful private maps)
   // Melee hits resolve immediately; ranged basic attacks also resolve when their projectile touches a remote player in `game.js` (and close-range fallback)!
@@ -521,26 +526,47 @@ export function castSkill(G, i, aimOverride = null) {
   const skillName = branch.name ? `${s.n}` : s.n;
   FX.push({ k: 't', x: P.x, y: P.y - 78, txt: skillName, c, life: 1.05, m: 1.05 });
 
-  // Sync MOBA skill VFX shape broadcast to all nearby online players in real time!
-  broadcastSkillVfx(G, {
+  // Build ONE immutable SkillCastEvent in World Coordinates (used identically by Local & Remote!)
+  const resolvedMechanic = (s.stackDetonate && (s.mechanic === 'multi_wave_or_execute' || s.n === 'Dị Độc Bạo Phá'))
+    ? 'aoe_detonate_burst'
+    : (s.mechanic || s.t || s.aimType || 'cone_slash');
+  const resolvedTargetX = (resolvedMechanic === 'aoe_detonate_burst' && aimOverride == null && aim.x == null)
+    ? P.x
+    : (aim.x ?? (P.x + Math.cos(a) * Math.min(skillRange, 220)));
+  const resolvedTargetY = (resolvedMechanic === 'aoe_detonate_burst' && aimOverride == null && aim.y == null)
+    ? P.y
+    : (aim.y ?? (P.y + Math.sin(a) * Math.min(skillRange, 220)));
+  const resolvedDurationMs = resolvedMechanic === 'summon_or_trap'
+    ? Math.round((s.trapDur || s.summonDur || 14) * 1000)
+    : resolvedMechanic === 'beam_channel'
+      ? Math.round((s.beamDur || 1.25) * 1000)
+      : resolvedMechanic === 'ground_zone'
+        ? Math.round((s.dotDur || 3.8) * 1000)
+        : 650;
+  const skillCastEvent = buildSkillCastEvent(G, {
+    classId: skillFaction?.id || sp.id,
     skillId: s.id || `skill_${i}`,
-    kind: s.mechanic || s.t || s.aimType || 'cone_slash',
+    mechanicType: resolvedMechanic,
+    element: skillFaction?.element || sp.element || '',
     weaponType: s.weaponType || null,
     elemColor: c,
     elemColor2: (sig && sig.coreColor) || '#ffffff',
+    glyph: (sig && sig.glyph) || '道',
     originX: P.x,
     originY: P.y,
-    targetX: aim.x ?? (P.x + Math.cos(a) * Math.min(skillRange, 240)),
-    targetY: aim.y ?? (P.y + Math.sin(a) * Math.min(skillRange, 240)),
-    angle: a,
+    targetX: resolvedTargetX,
+    targetY: resolvedTargetY,
+    aimAngle: a,
     range: skillRange,
-    radius: s.aoeRadius || s.r || 150,
+    radius: s.aoeRadius || s.trapRadius || s.r || 150,
     width: s.width || 56,
-    coneDeg: s.coneDeg || 105,
+    coneAngle: s.coneDeg || 105,
+    durationMs: resolvedDurationMs,
     fanCount: s.fanCount || 5,
     step: i,
     rarity: ring ? (ring.tier || 0) : 0,
   });
+  broadcastSkillVfx(G, skillCastEvent);
 
   // Root Bone Injury backlash (5% Max HP damage occasionally when casting skills)
   const rbPen = getRootBonePenalties(P);
@@ -656,8 +682,9 @@ export function castSkill(G, i, aimOverride = null) {
     E, A, skillPower, pMult, supportPower,
     c, c2: (sig && sig.coreColor) || '#ffffff', glyph: (sig && sig.glyph) || '道',
     skillRange, applyHitExtras, applyLifeStealTotal, sanitizeDamage,
+    castEvent: skillCastEvent,
   })) {
-    return { ok: true, skill: s };
+    return { ok: true, skill: s, castEvent: skillCastEvent };
   }
 
   // MECHANIC 1: DASH_STRIKE & BLINK_BACKSTAB (Strictly only for the 7 agile/assassin classes!)
@@ -1285,27 +1312,29 @@ export function updateCombatEffects(G, dt) {
       }
       if (triggered) {
         FX.push({ k: 'r', x: tr.x, y: tr.y, r: tr.aoeR, c: tr.color, life: 0.55, m: 0.55 });
-        FX.push({ k: 't', x: tr.x, y: tr.y - 26, txt: `💥 Bẫy Kích Hoạt!`, c: tr.color, life: 0.9, m: 0.9 });
-        if ((tr.dmg || 0) > 0 && !G.inHomestead && !G.inSect) {
-          tryDamageRemotePlayers(G, tr.x, tr.y, tr.aoeR, tr.dmg, {
-            isSkill: true,
-            skillId: 'trap_detonate',
-            ccEffect: tr.slow ? { slow: tr.slow, root: Math.min(2.5, tr.slow * 0.7) } : null,
-          });
-        }
-        for (const e of E) {
-          if (!e.dead && Math.hypot(e.x - tr.x, e.y - tr.y) <= tr.aoeR + e.r) {
-            if ((tr.dmg || 0) > 0) G.hurtEnemy(e, tr.dmg, false, false);
-            if (tr.enemyDebuff) {
-              applyEnemyDebuff(e, tr.enemyDebuff.key || 'trap_debuff', tr.enemyDebuff);
-            }
-            if (tr.slow) {
-              e.slow = Math.max(e.slow || 0, tr.slow);
-              e.rooted = Math.max(e.rooted || 0, Math.min(3.0, tr.slow * 0.7));
-            }
-            if (tr.stackTag && tr.stackApply > 0) {
-              if (!e.skillStacks) e.skillStacks = {};
-              e.skillStacks[tr.stackTag] = Math.min(8, (e.skillStacks[tr.stackTag] || 0) + tr.stackApply);
+        if (!tr.visualOnly) {
+          FX.push({ k: 't', x: tr.x, y: tr.y - 26, txt: `💥 Bẫy Kích Hoạt!`, c: tr.color, life: 0.9, m: 0.9 });
+          if ((tr.dmg || 0) > 0 && !G.inHomestead && !G.inSect) {
+            tryDamageRemotePlayers(G, tr.x, tr.y, tr.aoeR, tr.dmg, {
+              isSkill: true,
+              skillId: 'trap_detonate',
+              ccEffect: tr.slow ? { slow: tr.slow, root: Math.min(2.5, tr.slow * 0.7) } : null,
+            });
+          }
+          for (const e of E) {
+            if (!e.dead && Math.hypot(e.x - tr.x, e.y - tr.y) <= tr.aoeR + e.r) {
+              if ((tr.dmg || 0) > 0) G.hurtEnemy(e, tr.dmg, false, false);
+              if (tr.enemyDebuff) {
+                applyEnemyDebuff(e, tr.enemyDebuff.key || 'trap_debuff', tr.enemyDebuff);
+              }
+              if (tr.slow) {
+                e.slow = Math.max(e.slow || 0, tr.slow);
+                e.rooted = Math.max(e.rooted || 0, Math.min(3.0, tr.slow * 0.7));
+              }
+              if (tr.stackTag && tr.stackApply > 0) {
+                if (!e.skillStacks) e.skillStacks = {};
+                e.skillStacks[tr.stackTag] = Math.min(8, (e.skillStacks[tr.stackTag] || 0) + tr.stackApply);
+              }
             }
           }
         }

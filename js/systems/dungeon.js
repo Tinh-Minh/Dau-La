@@ -32,7 +32,9 @@ export function updateDungeon(G, dt) {
     }
   }
 
-  // Chests — Hidden & Floor Bonus chests drop Đá Cường Hóa, Bùa Bảo Hộ, Tiên Thảo & gear!
+  // Chests — Server-authoritative dungeons claim strictly via [E] -> `rpc_dungeon_claim_chest` (NEVER local walk-over!)
+  if (dg.isServerAuthoritative) return;
+
   for (const ch of (dg.chests || [])) {
     if (ch._fullWarnCd > 0) ch._fullWarnCd = Math.max(0, ch._fullWarnCd - dt);
     if (!ch.opened && Math.hypot(P.x - ch.x, P.y - ch.y) < 48) {

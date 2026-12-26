@@ -1,19 +1,18 @@
 {
-  "version": "2.13.5",
-  "build": "202612262115",
+  "version": "2.13.7",
+  "build": "202612262357",
   "channel": "stable",
   "shellVersion": 2,
-  "shellCache": "dtdl-shell-v50",
+  "shellCache": "dtdl-shell-v52",
   "runtimeCache": "dtdl-runtime-v21",
   "minShellVersion": 2,
-  "notes": "Sửa Triệt Để 7 Lỗi Thực Chiến 2 Màn Hình: AI Quái Phó Bản Chủ Động Phía Server + VFX 3 Lớp Rõ Nét + Tối Ưu 60 FPS + Fix Hồn Hoàn Trắng & HUD 960px (v2.13.5): (1) Migration 021 (`dungeon_player_states`, `rpc_dungeon_step_ai`, `instance_version`) giúp quái & Boss phó bản chủ động phát hiện, rượt đuổi và tấn công gây tụt HP thật + đồng bộ `hp_sync` 100% giữa mọi màn hình; (2) Nâng cấp VFX đánh thường & 14 cơ chế MOBA (`Độc Vụ Phun Quạt`, `Thất Sát Kiếm`) 3 lớp rực rỡ + đồng bộ 2 chiều qua `dungeon_room:<instanceId>` và gỡ sạch chữ kỹ thuật `· Hình quạt 90°`; (3) Tối ưu hiệu năng 60 FPS (`js/render/vfxPool.js`, xóa 100% `ctx.shadowBlur` vòng nóng, viewport-culling sàn bí cảnh, Dirty-Flag `syncSkillButtons`, giới hạn DPR thông minh, bật nút `Giảm hiệu ứng`, chặn lệch `mobsAlive` bằng `instanceVersion`); (4) Sửa tận gốc lỗi bát sáng trắng che `Thiên Kiếm Đế` (thêm màu chuẩn Hồn Hoàn Bậc 4 Đỏ Thập Vạn Niên & Bậc 5 Vàng Kim, vẽ vòng đồng tâm mảnh dưới chân); (5) Preload sprite & siết tether `<= 220px` cho đồng hành `Tiểu Nguyệt`, `Lục Uyên`; (6) Căn chỉnh HUD 0px cắt/đè cho màn hình chia đôi `768px–1180px` (`960×720`) và Mobile `800×360`.",
+  "notes": "Luật Rương Bí Cảnh Độc Quyền 1 Chủ Sở Hữu & Boss Top 3 / Fallback Top 1 (100% Server-Authoritative, 0 Sửa UI/CSS) v2.13.7: (1) Migration 023 (`dungeon_boss_damage`, `dungeon_chests` bật RLS + Realtime, `rpc_dungeon_claim_chest` dùng `pg_advisory_xact_lock` + `FOR UPDATE`): toàn bộ rương tầng & rương Boss trong 100 Bí Cảnh chỉ đúng 1 người mở; (2) Rương thường ai mở trước nhận trước -> chuyển `claimed` và biến mất tức thì trên mọi màn hình (`CHEST_ALREADY_CLAIMED`); (3) Rương Boss (Boss Tầng & Boss Cuối) xếp hạng sát thương riêng lên từng con Boss (cộng cả Đệ Tử/Con/Khô Lâu cho chủ nhân): Trảm Thủ thuộc Top 3 nhận rương (`TOP3_KILLER`), Trảm Thủ ngoài Top 3 tự động chuyển quyền mở cho Top 1 (`OUTSIDE_TOP3_FALLBACK_TOP1`), người khác bị Server chặn cứng `CHEST_OWNED_BY_OTHER` kèm tên chủ rương.",
   "changelog": [
-    "Migration 021 (database/migration_021_proactive_dungeon_mob_ai.sql): Bảng `dungeon_player_states` (RLS + Realtime), mở rộng `dungeon_instances`/`dungeon_entities` (`instance_version`, `ai_state`, `aggro_radius`, `attack_seq`...) và RPC `rpc_dungeon_step_ai` (320ms dedup, delta-compressed) giúp quái & Boss chủ động truy kích, gây tụt HP thật và đồng bộ tức thì (`hp_sync`)",
-    "VFX 3 Lớp & Đồng Bộ 2 Chiều (`js/render/vfxPool.js`, `js/render/skillVfxEngine.js`, `js/render/vfx.js`, `js/services/realtimeMultiplayer.js`, `js/systems/combat.js`): Nâng cấp `cone_slash`, `sword_slash` và toàn bộ 14 kỹ năng MOBA rõ nét 2 chiều qua `dungeon_room:<instanceId>`; xóa hoàn toàn dòng chữ kỹ thuật `· Hình quạt 90°` trên đầu nhân vật",
-    "Tối Ưu 60 FPS & Khử Lệch `mobsAlive` (`js/render/*`, `js/systems/dungeonEngine.js`, `js/systems/serverDungeonSync.js`, `js/core/game.js`, `js/systems/settingsUI.js`): Xóa 100% hot-loop `ctx.shadowBlur`, Pre-baked Glow + Object Pool Zero-GC, viewport culling nền bí cảnh, Dirty-Flag DOM hotbar, smart DPR cap, gắn nút `Giảm hiệu ứng` và khóa đơn điệu `instanceVersion`",
-    "Sửa Hồn Hoàn `Thiên Kiếm Đế`, Đồng Hành & HUD Chia Đôi (`js/config/constants.js`, `js/render/cultivationAuraSystem.js`, `js/core/assetLoader.js`, `js/entities/companion.js`, `css/hud-jx2.css`, `css/style.css`): Thêm màu chuẩn `tier 4` (`#ff3355`) & `tier 5` (`#ffd700`) dạng vòng mảnh dưới chân (xóa hoàn toàn bát trắng); preload `npc_tieunguyet`/`npc_lucuyen` & siết tether `<= 220px`; căn gọn `#pcHotbar`, `#worldChat`, `#quickUseBar` và `#dungeonHudBar` không cắt/đè ở `960×720` & Mobile `800×360`"
+    "Migration 023 (database/migration_023_dungeon_single_owner_chests.sql): Bảng `dungeon_boss_damage` & `dungeon_chests` (RLS 100% + Realtime), khóa nguyên tử `pg_advisory_xact_lock` + `FOR UPDATE` trong `rpc_dungeon_claim_chest`, phân chủ sở hữu rương Boss (`TOP3_KILLER` / `OUTSIDE_TOP3_FALLBACK_TOP1`), roll phần thưởng & 0.1% Bí Kíp `Triệu Hồi Khô Lâu` phía Server",
+    "Client Đồng Bộ Rương 1 Chủ Sở Hữu (`js/systems/serverDungeonSync.js`, `js/services/supabaseCloud.js`, `js/services/realtimeMultiplayer.js`, `js/systems/dungeonEngine.js`, `js/systems/dungeon.js`): Tắt mở rương cục bộ khi vào phó bản Server-Authoritative, ấn [E] gọi `rpc_dungeon_claim_chest`, phát `dungeon_chest_claimed` xóa rương tức thì trên toàn phòng và hiển thị tên chủ rương Boss (0 chỉnh sửa CSS/HUD)",
+    "Kiểm Chứng E2E 4 Tài Khoản Thật + 2 Cửa Sổ Chrome CDP (`tests/dungeon_chest_single_owner_and_boss_top3.test.mjs`): Xác minh 100% PASS cả 4 kịch bản (đua rương thường, Top 3 hạ Boss, Hạng 4 KS bị chuyển rương về Top 1, Đệ Tử/Khô Lâu cộng sát thương cho chủ) cùng toàn bộ 5 bộ test hồi quy phó bản"
   ],
-  "updatedAt": "2026-12-26T21:15:00+07:00",
+  "updatedAt": "2026-12-26T23:57:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",

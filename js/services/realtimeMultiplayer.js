@@ -11,7 +11,7 @@ import { getPlayerOutfitSprite, getPlayerWeaponSprite } from '../core/assetLoade
 import { getCharacterVisualBundle } from '../render/characterAppearanceRegistry.js';
 import { getEquippedWeaponType } from '../config/items.js';
 import { normalizeVisibilityPrefs } from '../render/cultivationAuraSystem.js';
-import { spawnRemoteMobaVfx } from '../render/skillVfxEngine.js';
+import { playSkillVfx, buildSkillCastEvent } from '../render/skillVfxEngine.js';
 import { setSupportRealtimeHooks, handleIncomingAllyBuffSync, getActiveBuffModifiers } from '../systems/supportBuffSystem.js';
 import { isTabHidden } from '../core/tabLifecycleManager.js';
 import { openRemotePlayerMenu, openIncomingDuelPrompt, openIncomingPartyPrompt, openIncomingTradePrompt } from '../systems/playerInteractionUI.js';
@@ -65,6 +65,7 @@ import {
   setServerDungeonRoomTransport,
   applyServerDungeonDelta,
   applyServerDungeonAiDelta,
+  handleIncomingDungeonChestClaimed,
   ingestServerDungeonPgChange,
 } from '../systems/serverDungeonSync.js';
 
@@ -378,6 +379,7 @@ setServerDungeonRoomTransport({
   unsubscribeRoom: () => unsubscribeDungeonRoomChannel(),
   broadcastRoom: (instanceId, delta) => broadcastDungeonRoomDelta(instanceId, delta, 'dungeon_room_delta'),
   broadcastAiDelta: (instanceId, delta) => broadcastDungeonRoomDelta(instanceId, delta, 'dungeon_ai_delta'),
+  broadcastChestClaimed: (instanceId, payload) => broadcastDungeonRoomDelta(instanceId, payload, 'dungeon_chest_claimed'),
   broadcastHpSync: (G) => broadcastPlayerHpSync(G),
 });
 
@@ -439,17 +441,21 @@ function buildCompactCompanions(G) {
   const ownerName = G?.P?.name || 'Tu Sĩ';
   const pushEnt = (c, kindFallback) => {
     if (!c || c.downTimer > 0 || out.length >= 6) return;
+    const spr = String(c.spriteKey || c.sprite || (c.id === 'tn' ? 'npc_tieunguyet' : c.id === 'hd' ? 'npc_lucuyen' : 'disciple_mortal')).slice(0, 48);
     out.push({
       id: String(c.id || `${kindFallback}_${out.length}`),
       ownerId,
       ownerName: String(ownerName).slice(0, 24),
+      role: c.kind || kindFallback,
       kind: c.kind || kindFallback,
       templateId: c.templateId || null,
-      sprite: String(c.sprite || 'disciple_mortal').slice(0, 48),
+      spriteKey: spr,
+      sprite: spr,
       name: String(c.nm || c.name || 'Đồng Hành').slice(0, 28),
       lv: Math.max(1, Math.min(120, Number(c.lv) || 1)),
       x: Math.round(Number(c.x) || 0),
       y: Math.round(Number(c.y) || 0),
+      facingDir: (c.facingX || 1) < 0 ? -1 : 1,
       dir8: Number.isInteger(c.dir8) ? c.dir8 : 0,
       animState: c.animState || 'idle',
       isAttacking: Boolean((c.atkAnim || 0) > 0 || (c.animTimer || 0) > 0),
@@ -536,34 +542,11 @@ export function broadcastSkillVfx(G = activeG, vfx = {}) {
   const P = G?.P;
   if (!P) return false;
   const selfId = getSelfId(G);
-  const packet = {
-    fromId: selfId,
-    casterId: selfId,
-    skillId: String(vfx.skillId || 'basic').slice(0, 48),
-    kind: String(vfx.kind || 'sword_slash').slice(0, 32),
-    mode: vfx.mode ? String(vfx.mode).slice(0, 24) : null,
-    shape: vfx.shape ? String(vfx.shape).slice(0, 24) : null,
-    isBasic: Boolean(vfx.isBasic || String(vfx.skillId || '').startsWith('basic_')),
-    weaponType: vfx.weaponType ? String(vfx.weaponType).slice(0, 20) : null,
-    elemColor: String(vfx.elemColor || '#80deea').slice(0, 24),
-    elemColor2: String(vfx.elemColor2 || '#ffffff').slice(0, 24),
-    originX: Math.round(Number(vfx.originX ?? P.x) || 0),
-    originY: Math.round(Number(vfx.originY ?? P.y) || 0),
-    targetX: Math.round(Number(vfx.targetX ?? P.x) || 0),
-    targetY: Math.round(Number(vfx.targetY ?? P.y) || 0),
-    angle: Number.isFinite(Number(vfx.angle)) ? +Number(vfx.angle).toFixed(3) : +(P.face || 0).toFixed(3),
-    dir8: Number.isInteger(P.dir8) ? P.dir8 : 0,
-    range: Math.max(20, Math.min(800, Math.round(Number(vfx.range) || 110))),
-    radius: Math.max(16, Math.min(400, Math.round(Number(vfx.radius) || 90))),
-    width: Math.max(16, Math.min(260, Math.round(Number(vfx.width) || 56))),
-    coneDeg: Math.max(25, Math.min(360, Math.round(Number(vfx.coneDeg) || 105))),
-    fanCount: Math.max(1, Math.min(12, Math.round(Number(vfx.fanCount) || 5))),
-    step: Number(vfx.step) || 0,
-    rarity: Number(vfx.rarity) || 0,
-    castAt: Date.now(),
-  };
+  const packet = (vfx && vfx.castId && vfx.mechanicType && Number.isFinite(Number(vfx.aimAngle)))
+    ? { ...vfx, fromId: selfId, casterId: selfId, casterUserId: selfId }
+    : buildSkillCastEvent(G, { ...vfx, fromId: selfId, casterId: selfId, casterUserId: selfId });
   if (dungeonRoomInstanceId) {
-    broadcastDungeonRoomDelta(dungeonRoomInstanceId, packet, 'skill_vfx_broadcast');
+    broadcastDungeonRoomDelta(dungeonRoomInstanceId, packet, 'player_skill_cast');
   }
   return broadcastGameEvent('skill_vfx_broadcast', packet);
 }
@@ -601,77 +584,9 @@ function applyAppearanceToRemote(target, snap) {
 
 export function spawnRemoteSkillVfx(G, payload) {
   if (!G || !Array.isArray(G.FX) || !payload || isTabHidden()) return false;
-  // Deduplicate if both dungeon_room and overworld channels delivered the same cast packet
-  const castKey = `${payload.casterId || payload.fromId || ''}:${payload.skillId || ''}:${payload.castAt || ''}`;
-  if (castKey.length > 4) {
-    if (!G._recentRemoteVfxKeys) G._recentRemoteVfxKeys = new Map();
-    const nowTs = Date.now();
-    if (G._recentRemoteVfxKeys.has(castKey)) return false;
-    G._recentRemoteVfxKeys.set(castKey, nowTs);
-    if (G._recentRemoteVfxKeys.size > 80) {
-      for (const [k, t] of G._recentRemoteVfxKeys.entries()) {
-        if (nowTs - t > 4000) G._recentRemoteVfxKeys.delete(k);
-      }
-    }
-  }
-  G._remoteVfxCount = (G._remoteVfxCount || 0) + 1;
-  if (spawnRemoteMobaVfx(G, payload)) return true;
-
-  const ox = Number(payload.originX) || 0;
-  const oy = Number(payload.originY) || 0;
-  const tx = Number(payload.targetX ?? ox) || ox;
-  const ty = Number(payload.targetY ?? oy) || oy;
-  const ang = Number.isFinite(Number(payload.angle)) ? Number(payload.angle) : Math.atan2(ty - oy, tx - ox);
-  const c1 = String(payload.elemColor || '#80deea');
-  const c2 = String(payload.elemColor2 || '#ffffff');
-  const kind = String(payload.kind || 'sword_slash');
-  const rad = Math.max(24, Math.min(360, Number(payload.radius) || 95));
-  const range = Math.max(60, Math.min(480, Number(payload.range) || 120));
-
-  if (kind === 'aoe' || kind === 'circle' || kind === 'self_aoe') {
-    G.FX.push({ k: 'moba_vfx', mobaKind: 'ground_zone', x: tx, y: ty, r: rad, c: c1, c2, life: 0.52, m: 0.52 });
-    G.FX.push({ k: 'cast_sigil', x: tx, y: ty, r: rad * 0.45, a: ang, c: c1, c2, life: 0.42, m: 0.42 });
-  } else if (kind === 'dash') {
-    G.FX.push({ k: 'moba_vfx', mobaKind: 'blink_backstab', x: ox, y: oy, x2: tx, y2: ty, c: c1, c2, life: 0.32, m: 0.32 });
-  } else if (kind === 'heal' || kind === 'buff') {
-    G.FX.push({ k: 'r', x: ox, y: oy, r: 72, c: '#69f0ae', life: 0.55, m: 0.55 });
-  } else if (
-    kind === 'sword_slash' || kind === 'blade_cleave' || kind === 'hammer_smash' ||
-    kind === 'spear_thrust' || kind === 'palm_shockwave' || kind === 'fan_sweep' ||
-    kind === 'claw_slash' || kind === 'vine_whip'
-  ) {
-    // EXACT SAME vivid melee slash VFX as the local caster!
-    G.FX.push({ k: kind, x: ox, y: oy, a: ang, step: payload.step || 0, range: Math.min(110, Math.max(68, range * 0.72)), c: c1, c2, life: 0.28, m: 0.28 });
-    // Add crisp flying impact sparks along slash arc
-    const hitX = ox + Math.cos(ang) * Math.min(82, range * 0.55);
-    const hitY = oy + Math.sin(ang) * Math.min(82, range * 0.55);
-    for (let s = 0; s < 5; s++) {
-      const sa = ang + (s - 2) * 0.28;
-      G.FX.push({ k: 'p', x: hitX, y: hitY, vx: Math.cos(sa) * 145, vy: Math.sin(sa) * 145, c: s % 2 === 0 ? c2 : c1, r: 3.4, life: 0.24, m: 0.24 });
-    }
-  } else if (payload.shape || String(payload.mode || '').startsWith('ranged')) {
-    // Ranged basic attack: visible glowing bolt flying at high speed + cast sigil!
-    G.FX.push({ k: 'sword_slash', x: ox, y: oy, a: ang, step: payload.step || 0, range: 64, c: c1, c2, life: 0.24, m: 0.24 });
-    if (Array.isArray(G.B)) {
-      const spd = 520;
-      const dist = Math.max(120, Math.min(range, Math.hypot(tx - ox, ty - oy) || range));
-      G.B.push({
-        x: ox + Math.cos(ang) * 20, y: oy + Math.sin(ang) * 20,
-        vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
-        d: 0, own: 'p_fx', c: c1, c2, r: 9,
-        shape: payload.shape || 'sword_wave',
-        trail: 'remote_fx',
-        life: Math.max(0.28, dist / spd),
-      });
-    }
-  } else {
-    // Guaranteed crisp sword_slash crescent (NEVER nonexistent k:'slash'!)
-    G.FX.push({ k: 'sword_slash', x: ox, y: oy, a: ang, step: payload.step || 0, range: 74, c: c1, c2, life: 0.28, m: 0.28 });
-    if (Math.hypot(tx - ox, ty - oy) > 40) {
-      G.FX.push({ k: 'pierce_beam', x: ox, y: oy, x2: tx, y2: ty, w: 24, c: c1, c2, life: 0.28, m: 0.28 });
-    }
-  }
-  return true;
+  const played = playSkillVfx(G, payload, { isRemote: true });
+  if (played) G._remoteVfxCount = (G._remoteVfxCount || 0) + 1;
+  return played;
 }
 
 function buildSelfSnapshot(G) {
@@ -804,6 +719,27 @@ function handleIncomingPostgresChat(G, payload) {
 }
 
 export function processRealtimeBroadcast(G, evt, payload) {
+  if (!G || !G.P || !payload) return;
+  const selfId = getSelfId(G);
+  if (evt === 'dungeon_room_delta' || evt === 'dungeon_damage_delta') {
+    applyServerDungeonDelta(G, payload, { fromBroadcast: true });
+    return;
+  }
+  if (evt === 'dungeon_ai_delta') {
+    applyServerDungeonAiDelta(G, payload, { fromBroadcast: true });
+    return;
+  }
+  if (evt === 'dungeon_chest_claimed') {
+    handleIncomingDungeonChestClaimed(G, payload);
+    return;
+  }
+  if (evt === 'player_skill_cast') {
+    const casterId = String(payload.casterUserId || payload.casterId || payload.fromId || '');
+    if (casterId && casterId !== selfId && !isTabHidden() && !G.compactAllyFx) {
+      spawnRemoteSkillVfx(G, payload);
+    }
+    return;
+  }
   return handleIncomingBroadcast(G, evt, payload);
 }
 
@@ -872,17 +808,18 @@ function handleIncomingBroadcast(G, evt, payload) {
 
     case 'hit_spark':
     case 'ripple':
+    case 'player_skill_cast':
     case 'skill_vfx_broadcast': {
       if (isTabHidden()) return;
       const rp = G.remotePlayers.get(senderId);
       if (rp && !isSameLayer(G, rp)) return;
       if (rp) {
         rp._atkAnimTimer = 0.28;
-        rp._atkAngle = Number.isFinite(Number(payload.angle)) ? Number(payload.angle) : (rp.face || 0);
+        rp._atkAngle = Number.isFinite(Number(payload.aimAngle ?? payload.angle)) ? Number(payload.aimAngle ?? payload.angle) : (rp.face || 0);
         rp._comboStep = Number(payload.step) || 0;
         rp.lastSeen = Date.now();
       }
-      if (!G.compactAllyFx && evt === 'skill_vfx_broadcast') {
+      if (!G.compactAllyFx && (evt === 'skill_vfx_broadcast' || evt === 'player_skill_cast')) {
         spawnRemoteSkillVfx(G, payload);
       }
       break;
@@ -1771,8 +1708,7 @@ function connectSocket(G) {
         config: {
           broadcast: { ack: false, self: false },
           postgres_changes: [
-            { event: '*', schema: 'public', table: 'dungeon_entities', filter: `instance_id=eq.${dungeonRoomInstanceId}` },
-            { event: '*', schema: 'public', table: 'dungeon_instances', filter: `id=eq.${dungeonRoomInstanceId}` },
+            { event: 'UPDATE', schema: 'public', table: 'dungeon_instances', filter: `id=eq.${dungeonRoomInstanceId}` },
           ],
         },
       }, nextRef(), dungeonRoomJoinRef);
@@ -1878,14 +1814,45 @@ function connectSocket(G) {
       if (msg.event === 'broadcast' && dungeonRoomTopic && msg.topic === dungeonRoomTopic && msg.payload) {
         const roomEvt = msg.payload.event;
         const roomData = msg.payload.payload;
-        if (roomEvt === 'dungeon_room_delta' && roomData) {
-          applyServerDungeonDelta(activeG || G, roomData, { fromBroadcast: true });
+        const targetG = activeG || G;
+        const myUid = getSelfId(targetG);
+        if ((roomEvt === 'dungeon_room_delta' || roomEvt === 'dungeon_damage_delta') && roomData) {
+          applyServerDungeonDelta(targetG, roomData, { fromBroadcast: true });
         } else if (roomEvt === 'dungeon_ai_delta' && roomData) {
-          applyServerDungeonAiDelta(activeG || G, roomData, { fromBroadcast: true });
-        } else if (roomEvt === 'skill_vfx_broadcast' && roomData) {
-          handleIncomingBroadcast(activeG || G, 'skill_vfx_broadcast', roomData);
+          applyServerDungeonAiDelta(targetG, roomData, { fromBroadcast: true });
+        } else if (roomEvt === 'dungeon_chest_claimed' && roomData) {
+          handleIncomingDungeonChestClaimed(targetG, roomData);
+        } else if ((roomEvt === 'player_skill_cast' || roomEvt === 'skill_vfx_broadcast') && roomData) {
+          const casterId = String(roomData.casterUserId || roomData.casterId || roomData.fromId || '');
+          if (casterId && casterId !== myUid && !isTabHidden()) {
+            const rp = targetG?.remotePlayers?.get(casterId);
+            if (rp) {
+              rp._atkAnimTimer = 0.28;
+              rp._atkAngle = Number.isFinite(Number(roomData.aimAngle ?? roomData.angle)) ? Number(roomData.aimAngle ?? roomData.angle) : (rp.face || 0);
+              rp._comboStep = Number(roomData.step) || 0;
+              rp.lastSeen = Date.now();
+            }
+            if (!targetG?.compactAllyFx) spawnRemoteSkillVfx(targetG, roomData);
+          }
         } else if (roomEvt === 'hp_sync' && roomData) {
-          handleIncomingBroadcast(activeG || G, 'hp_sync', roomData);
+          const uid = String(roomData.targetUserId || roomData.playerId || roomData.fromId || '');
+          if (uid && uid !== myUid && targetG?.remotePlayers) {
+            const rp = targetG.remotePlayers.get(uid);
+            if (rp) {
+              const prevHp = Number.isFinite(Number(rp.hp)) ? Number(rp.hp) : Number(rp.mhp || 100);
+              const maxHp = Math.max(1, Math.round(Number(roomData.mhp ?? roomData.maxHp ?? rp.mhp) || 100));
+              const nextHp = Math.max(0, Math.min(maxHp, Math.round(Number(roomData.hp ?? roomData.newHp) || 0)));
+              rp.hp = nextHp;
+              rp.mhp = maxHp;
+              rp.shieldHp = Math.max(0, Math.round(Number(roomData.shieldHp ?? roomData.newShieldHp) || 0));
+              rp._lastHpSyncAt = Date.now();
+              rp.lastSeen = Date.now();
+              if (nextHp < prevHp && !isTabHidden() && Array.isArray(targetG.FX)) {
+                rp._hurtFlash = 0.24;
+                targetG.FX.push({ k: 't', x: rp.x, y: rp.y - 34, txt: `-${prevHp - nextHp}`, c: '#ff5252', life: 0.9, m: 0.9 });
+              }
+            }
+          }
         }
         return;
       }
@@ -2011,6 +1978,16 @@ export function updateRealtimeMultiplayer(G, dt) {
         if (!c) continue;
         if (c.tx != null) c.x += (c.tx - c.x) * lerp;
         if (c.ty != null) c.y += (c.ty - c.y) * lerp;
+        // Clamp remote companions cleanly near owner inside dungeons so they NEVER get stuck in a far corner!
+        if (G.dungeon && Number.isFinite(rp.x) && Number.isFinite(rp.y)) {
+          const cd = Math.hypot((c.x || 0) - rp.x, (c.y || 0) - rp.y);
+          if (cd > 260) {
+            c.x = rp.x + (ci % 2 === 0 ? -42 : 42);
+            c.y = rp.y + 30;
+            c.tx = c.x;
+            c.ty = c.y;
+          }
+        }
       }
     }
   }
