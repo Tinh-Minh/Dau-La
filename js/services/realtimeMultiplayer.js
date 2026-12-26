@@ -383,7 +383,9 @@ export function broadcastForcePosSync(G = activeG, reason = 'sync') {
   const selfId = getSelfId(G);
   _localForcePosSeq += 1;
   const isSpec = Boolean(P.isSpectating || G.dungeon?.ghostMode);
+  const app = buildAppearanceSnapshot(G) || {};
   const payload = {
+    ...app,
     id: selfId,
     fromId: selfId,
     playerId: selfId,
@@ -679,10 +681,11 @@ function applyIncomingForcePosSync(G, senderId, payload) {
     else if (Number.isFinite(Number(payload.hp))) rp.hp = Math.max(0, Math.round(Number(payload.hp)));
     if (Number.isFinite(Number(payload.mhp)) && Number(payload.mhp) > 0) rp.mhp = Math.round(Number(payload.mhp));
     if (payload.inDungeon !== undefined) rp.inDungeon = payload.inDungeon ? String(payload.inDungeon) : null;
+    if (payload.classId || payload.outfitKey || payload.lv) applyAppearanceToRemote(rp, payload);
     rp._lastForcePosAt = Date.now();
     rp.lastSeen = Date.now();
   } else {
-    G.remotePlayers.set(senderId, {
+    const rec = {
       id: senderId,
       name: sanitizePlayerDisplay(payload.name || 'Tu Sĩ', 28),
       x: px,
@@ -697,11 +700,14 @@ function applyIncomingForcePosSync(G, senderId, payload) {
       isSpectator: isSpec,
       _forcePosSeq: posSeq,
       _lastForcePosAt: Date.now(),
-      lv: 1,
+      lv: Math.max(1, Math.min(120, Number(payload.lv) || 1)),
+      realm: sanitizePlayerDisplay(payload.realm || 'Phàm Nhân', 32),
       inDungeon: payload.inDungeon ? String(payload.inDungeon) : null,
       companions: [],
       lastSeen: Date.now(),
-    });
+    };
+    applyAppearanceToRemote(rec, payload);
+    G.remotePlayers.set(senderId, rec);
   }
   return true;
 }

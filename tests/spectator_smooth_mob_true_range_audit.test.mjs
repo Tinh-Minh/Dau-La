@@ -564,12 +564,12 @@ async function run() {
       assert.ok(match, `Missing remote VFX on TabB for Thất Sát Kiếm skill ${sk.skillId} (${sk.name})! got=${JSON.stringify(remoteSkillsOnB)}`);
       assert.ok(Math.abs(match.aimAngle - sk.aimAngle) < 0.01, `Skill ${sk.skillId} aimAngle drift!`);
     }
-    await tabA.send('Page.bringToFront');
-    await sleep(60);
-    await tabA.shot('b3_tabA_casts_thatsatkiem_skills.png');
     await tabB.send('Page.bringToFront');
-    await sleep(60);
+    await sleep(40);
     await tabB.shot('b3_tabB_sees_thatsatkiem_skills.png');
+    await tabA.send('Page.bringToFront');
+    await sleep(40);
+    await tabA.shot('b3_tabA_casts_thatsatkiem_skills.png');
     console.log(`[PASS] Test #4B (All 6/6 Thất Sát Kiếm Skills 2-Way VFX): ${localSkillsA.map((s) => s.name).join(', ')} 100% rendered on viewer!`);
 
     // ========================================================================
@@ -671,3 +671,4 @@ run().catch((err) => {
   console.error('FIVE_FIX_AUDIT_FAILED:', err);
   process.exit(1);
 });
+
