@@ -63,6 +63,7 @@ import {
 import {
   setServerDungeonRoomTransport,
   applyServerDungeonDelta,
+  applyServerDungeonAiDelta,
   ingestServerDungeonPgChange,
 } from '../systems/serverDungeonSync.js';
 
@@ -313,9 +314,10 @@ export function subscribeDungeonRoomChannel(instanceId) {
   return sendFrame(nextTopic, 'phx_join', {
     config: {
       broadcast: { ack: false, self: false },
+      // Performance: rely on fast direct `dungeon_room_delta` & `dungeon_ai_delta` broadcasts for entities
+      // and keep ONLY lightweight `dungeon_instances` postgres_changes for floor-advance safety convergence!
       postgres_changes: [
-        { event: '*', schema: 'public', table: 'dungeon_entities', filter: `instance_id=eq.${dungeonRoomInstanceId}` },
-        { event: '*', schema: 'public', table: 'dungeon_instances', filter: `id=eq.${dungeonRoomInstanceId}` },
+        { event: 'UPDATE', schema: 'public', table: 'dungeon_instances', filter: `id=eq.${dungeonRoomInstanceId}` },
       ],
     },
   }, nextRef(), dungeonRoomJoinRef);
@@ -334,28 +336,48 @@ export function unsubscribeDungeonRoomChannel() {
   }
 }
 
-export function broadcastDungeonRoomDelta(instanceId, delta) {
+export function broadcastDungeonRoomDelta(instanceId, delta, eventName = 'dungeon_room_delta') {
   if (!instanceId || !delta) return false;
   const topic = `realtime:dungeon_room:${String(instanceId)}`;
   if (_testBroadcastInterceptor) {
-    _testBroadcastInterceptor('dungeon_room_delta', { ...delta, _topic: topic });
+    _testBroadcastInterceptor(eventName, { ...delta, _topic: topic });
     return true;
   }
   if (!ws || ws.readyState !== 1 || !dungeonRoomJoined || dungeonRoomTopic !== topic) {
-    if (_pendingDungeonRoomMsgs.length < 20) _pendingDungeonRoomMsgs.push({ topic, delta });
+    if (_pendingDungeonRoomMsgs.length < 24) _pendingDungeonRoomMsgs.push({ topic, delta, eventName });
     return false;
   }
   return sendFrame(topic, 'broadcast', {
     type: 'broadcast',
-    event: 'dungeon_room_delta',
+    event: eventName,
     payload: delta,
   });
+}
+
+export function broadcastPlayerHpSync(G = activeG) {
+  const P = G?.P;
+  if (!P) return false;
+  const selfId = getSelfId(G);
+  const payload = {
+    fromId: selfId,
+    playerId: selfId,
+    hp: Math.max(0, Math.round(P.hp || 0)),
+    mhp: Math.max(1, Math.round(P.mhp || 100)),
+    shieldHp: Math.max(0, Math.round(P.shieldHp || 0)),
+    ts: Date.now(),
+  };
+  if (dungeonRoomInstanceId) {
+    broadcastDungeonRoomDelta(dungeonRoomInstanceId, payload, 'hp_sync');
+  }
+  return broadcastGameEvent('hp_sync', payload);
 }
 
 setServerDungeonRoomTransport({
   subscribeRoom: (instanceId) => subscribeDungeonRoomChannel(instanceId),
   unsubscribeRoom: () => unsubscribeDungeonRoomChannel(),
-  broadcastRoom: (instanceId, delta) => broadcastDungeonRoomDelta(instanceId, delta),
+  broadcastRoom: (instanceId, delta) => broadcastDungeonRoomDelta(instanceId, delta, 'dungeon_room_delta'),
+  broadcastAiDelta: (instanceId, delta) => broadcastDungeonRoomDelta(instanceId, delta, 'dungeon_ai_delta'),
+  broadcastHpSync: (G) => broadcastPlayerHpSync(G),
 });
 
 export function broadcastDungeonLobbyEvent(payload) {
@@ -513,11 +535,14 @@ export function broadcastSkillVfx(G = activeG, vfx = {}) {
   const P = G?.P;
   if (!P) return false;
   const selfId = getSelfId(G);
-  return broadcastGameEvent('skill_vfx_broadcast', {
+  const packet = {
     fromId: selfId,
     casterId: selfId,
     skillId: String(vfx.skillId || 'basic').slice(0, 48),
-    kind: String(vfx.kind || 'slash').slice(0, 32),
+    kind: String(vfx.kind || 'sword_slash').slice(0, 32),
+    mode: vfx.mode ? String(vfx.mode).slice(0, 24) : null,
+    shape: vfx.shape ? String(vfx.shape).slice(0, 24) : null,
+    isBasic: Boolean(vfx.isBasic || String(vfx.skillId || '').startsWith('basic_')),
     weaponType: vfx.weaponType ? String(vfx.weaponType).slice(0, 20) : null,
     elemColor: String(vfx.elemColor || '#80deea').slice(0, 24),
     elemColor2: String(vfx.elemColor2 || '#ffffff').slice(0, 24),
@@ -529,10 +554,17 @@ export function broadcastSkillVfx(G = activeG, vfx = {}) {
     dir8: Number.isInteger(P.dir8) ? P.dir8 : 0,
     range: Math.max(20, Math.min(800, Math.round(Number(vfx.range) || 110))),
     radius: Math.max(16, Math.min(400, Math.round(Number(vfx.radius) || 90))),
+    width: Math.max(16, Math.min(260, Math.round(Number(vfx.width) || 56))),
+    coneDeg: Math.max(25, Math.min(360, Math.round(Number(vfx.coneDeg) || 105))),
+    fanCount: Math.max(1, Math.min(12, Math.round(Number(vfx.fanCount) || 5))),
     step: Number(vfx.step) || 0,
     rarity: Number(vfx.rarity) || 0,
     castAt: Date.now(),
-  });
+  };
+  if (dungeonRoomInstanceId) {
+    broadcastDungeonRoomDelta(dungeonRoomInstanceId, packet, 'skill_vfx_broadcast');
+  }
+  return broadcastGameEvent('skill_vfx_broadcast', packet);
 }
 
 function applyAppearanceToRemote(target, snap) {
@@ -566,9 +598,24 @@ function applyAppearanceToRemote(target, snap) {
   if (snap.partyLeaderId !== undefined) target.partyLeaderId = snap.partyLeaderId ? String(snap.partyLeaderId).slice(0, 64) : null;
 }
 
-function spawnRemoteSkillVfx(G, payload) {
-  if (!G || !Array.isArray(G.FX) || !payload || isTabHidden()) return;
-  if (spawnRemoteMobaVfx(G, payload)) return;
+export function spawnRemoteSkillVfx(G, payload) {
+  if (!G || !Array.isArray(G.FX) || !payload || isTabHidden()) return false;
+  // Deduplicate if both dungeon_room and overworld channels delivered the same cast packet
+  const castKey = `${payload.casterId || payload.fromId || ''}:${payload.skillId || ''}:${payload.castAt || ''}`;
+  if (castKey.length > 4) {
+    if (!G._recentRemoteVfxKeys) G._recentRemoteVfxKeys = new Map();
+    const nowTs = Date.now();
+    if (G._recentRemoteVfxKeys.has(castKey)) return false;
+    G._recentRemoteVfxKeys.set(castKey, nowTs);
+    if (G._recentRemoteVfxKeys.size > 80) {
+      for (const [k, t] of G._recentRemoteVfxKeys.entries()) {
+        if (nowTs - t > 4000) G._recentRemoteVfxKeys.delete(k);
+      }
+    }
+  }
+  G._remoteVfxCount = (G._remoteVfxCount || 0) + 1;
+  if (spawnRemoteMobaVfx(G, payload)) return true;
+
   const ox = Number(payload.originX) || 0;
   const oy = Number(payload.originY) || 0;
   const tx = Number(payload.targetX ?? ox) || ox;
@@ -576,27 +623,54 @@ function spawnRemoteSkillVfx(G, payload) {
   const ang = Number.isFinite(Number(payload.angle)) ? Number(payload.angle) : Math.atan2(ty - oy, tx - ox);
   const c1 = String(payload.elemColor || '#80deea');
   const c2 = String(payload.elemColor2 || '#ffffff');
-  const kind = String(payload.kind || 'slash');
+  const kind = String(payload.kind || 'sword_slash');
   const rad = Math.max(24, Math.min(360, Number(payload.radius) || 95));
+  const range = Math.max(60, Math.min(480, Number(payload.range) || 120));
 
   if (kind === 'aoe' || kind === 'circle' || kind === 'self_aoe') {
-    G.FX.push({ k: 'r', x: tx, y: ty, r: rad, c: c1, life: 0.48, m: 0.48 });
+    G.FX.push({ k: 'moba_vfx', mobaKind: 'ground_zone', x: tx, y: ty, r: rad, c: c1, c2, life: 0.52, m: 0.52 });
     G.FX.push({ k: 'cast_sigil', x: tx, y: ty, r: rad * 0.45, a: ang, c: c1, c2, life: 0.42, m: 0.42 });
   } else if (kind === 'dash') {
-    G.FX.push({ k: 'r', x: ox, y: oy, r: 42, c: c1, life: 0.28, m: 0.28 });
-    G.FX.push({ k: 'p', x: ox, y: oy, vx: Math.cos(ang) * 90, vy: Math.sin(ang) * 90, c: c2, r: 4, life: 0.30, m: 0.30 });
+    G.FX.push({ k: 'moba_vfx', mobaKind: 'blink_backstab', x: ox, y: oy, x2: tx, y2: ty, c: c1, c2, life: 0.32, m: 0.32 });
   } else if (kind === 'heal' || kind === 'buff') {
-    G.FX.push({ k: 'r', x: ox, y: oy, r: 70, c: '#69f0ae', life: 0.55, m: 0.55 });
-  } else if (kind === 'blade_cleave' || kind === 'hammer_smash' || kind === 'spear_thrust' || kind === 'fan_sweep' || kind === 'claw_slash' || kind === 'vine_whip') {
-    G.FX.push({ k: kind, x: ox, y: oy, a: ang, step: payload.step || 0, range: payload.range || 100, c: c1, c2, life: 0.28, m: 0.28 });
+    G.FX.push({ k: 'r', x: ox, y: oy, r: 72, c: '#69f0ae', life: 0.55, m: 0.55 });
+  } else if (
+    kind === 'sword_slash' || kind === 'blade_cleave' || kind === 'hammer_smash' ||
+    kind === 'spear_thrust' || kind === 'palm_shockwave' || kind === 'fan_sweep' ||
+    kind === 'claw_slash' || kind === 'vine_whip'
+  ) {
+    // EXACT SAME vivid melee slash VFX as the local caster!
+    G.FX.push({ k: kind, x: ox, y: oy, a: ang, step: payload.step || 0, range: Math.min(110, Math.max(68, range * 0.72)), c: c1, c2, life: 0.28, m: 0.28 });
+    // Add crisp flying impact sparks along slash arc
+    const hitX = ox + Math.cos(ang) * Math.min(82, range * 0.55);
+    const hitY = oy + Math.sin(ang) * Math.min(82, range * 0.55);
+    for (let s = 0; s < 5; s++) {
+      const sa = ang + (s - 2) * 0.28;
+      G.FX.push({ k: 'p', x: hitX, y: hitY, vx: Math.cos(sa) * 145, vy: Math.sin(sa) * 145, c: s % 2 === 0 ? c2 : c1, r: 3.4, life: 0.24, m: 0.24 });
+    }
+  } else if (payload.shape || String(payload.mode || '').startsWith('ranged')) {
+    // Ranged basic attack: visible glowing bolt flying at high speed + cast sigil!
+    G.FX.push({ k: 'sword_slash', x: ox, y: oy, a: ang, step: payload.step || 0, range: 64, c: c1, c2, life: 0.24, m: 0.24 });
+    if (Array.isArray(G.B)) {
+      const spd = 520;
+      const dist = Math.max(120, Math.min(range, Math.hypot(tx - ox, ty - oy) || range));
+      G.B.push({
+        x: ox + Math.cos(ang) * 20, y: oy + Math.sin(ang) * 20,
+        vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
+        d: 0, own: 'p_fx', c: c1, c2, r: 9,
+        shape: payload.shape || 'sword_wave',
+        trail: 'remote_fx',
+        life: Math.max(0.28, dist / spd),
+      });
+    }
   } else {
-    // Ranged projectile / sword wave burst
-    G.FX.push({ k: 'slash', x: ox, y: oy, a: ang, c: c1, life: 0.28, m: 0.28 });
-    G.FX.push({ k: 'cast_sigil', x: ox + Math.cos(ang) * 26, y: oy + Math.sin(ang) * 26, r: 20, a: ang, c: c1, c2, life: 0.30, m: 0.30 });
-    if (Math.hypot(tx - ox, ty - oy) > 36) {
-      G.FX.push({ k: 'r', x: tx, y: ty, r: Math.min(110, rad * 0.7), c: c1, life: 0.34, m: 0.34 });
+    // Guaranteed crisp sword_slash crescent (NEVER nonexistent k:'slash'!)
+    G.FX.push({ k: 'sword_slash', x: ox, y: oy, a: ang, step: payload.step || 0, range: 74, c: c1, c2, life: 0.28, m: 0.28 });
+    if (Math.hypot(tx - ox, ty - oy) > 40) {
+      G.FX.push({ k: 'pierce_beam', x: ox, y: oy, x2: tx, y2: ty, w: 24, c: c1, c2, life: 0.28, m: 0.28 });
     }
   }
+  return true;
 }
 
 function buildSelfSnapshot(G) {
@@ -1017,14 +1091,20 @@ function handleIncomingBroadcast(G, evt, payload) {
       const newShield = Math.max(0, Math.round(Number(payload.newShieldHp ?? payload.shieldHp ?? 0)));
       const hpSeq = Number(payload.hpSeq || payload.seq || 0);
       if (rp) {
+        const prevHp = Number.isFinite(Number(rp.hp)) ? Number(rp.hp) : maxHp;
+        const clampedHp = Math.min(maxHp, newHp);
         if (!rp._lastHpSyncSeq || hpSeq >= rp._lastHpSyncSeq || (Date.now() - (rp._lastHpSyncAt || 0)) > 1500) {
-          rp.hp = Math.min(maxHp, newHp);
+          rp.hp = clampedHp;
           rp.mhp = maxHp;
           rp.shieldHp = newShield;
           rp._lastHpSyncAt = Date.now();
           rp._lastHpSyncSeq = hpSeq;
         }
         rp.lastSeen = Date.now();
+        if (evt === 'hp_sync' && clampedHp < prevHp && !isTabHidden() && Array.isArray(G.FX)) {
+          rp._hurtFlash = 0.24;
+          G.FX.push({ k: 't', x: rp.x, y: rp.y - 34, txt: `-${prevHp - clampedHp}`, c: '#ff5252', life: 0.9, m: 0.9 });
+        }
         if (evt === 'pvp_damage_confirmed' && !isTabHidden() && Array.isArray(G.FX)) {
           const finalDmg = Math.max(0, Math.round(Number(payload.finalDamage) || 0));
           if (payload.dodged === 'untargetable') {
@@ -1787,7 +1867,7 @@ function connectSocket(G) {
           if (item && item.topic === dungeonRoomTopic) {
             sendFrame(item.topic, 'broadcast', {
               type: 'broadcast',
-              event: 'dungeon_room_delta',
+              event: item.eventName || 'dungeon_room_delta',
               payload: item.delta,
             });
           }
@@ -1795,8 +1875,16 @@ function connectSocket(G) {
         return;
       }
       if (msg.event === 'broadcast' && dungeonRoomTopic && msg.topic === dungeonRoomTopic && msg.payload) {
-        if (msg.payload.event === 'dungeon_room_delta' && msg.payload.payload) {
-          applyServerDungeonDelta(activeG || G, msg.payload.payload, { fromBroadcast: true });
+        const roomEvt = msg.payload.event;
+        const roomData = msg.payload.payload;
+        if (roomEvt === 'dungeon_room_delta' && roomData) {
+          applyServerDungeonDelta(activeG || G, roomData, { fromBroadcast: true });
+        } else if (roomEvt === 'dungeon_ai_delta' && roomData) {
+          applyServerDungeonAiDelta(activeG || G, roomData, { fromBroadcast: true });
+        } else if (roomEvt === 'skill_vfx_broadcast' && roomData) {
+          handleIncomingBroadcast(activeG || G, 'skill_vfx_broadcast', roomData);
+        } else if (roomEvt === 'hp_sync' && roomData) {
+          handleIncomingBroadcast(activeG || G, 'hp_sync', roomData);
         }
         return;
       }
@@ -1915,6 +2003,7 @@ export function updateRealtimeMultiplayer(G, dt) {
     if (Number.isFinite(rp.tx)) rp.x += (rp.tx - rp.x) * lerp;
     if (Number.isFinite(rp.ty)) rp.y += (rp.ty - rp.y) * lerp;
     if ((rp._atkAnimTimer || 0) > 0) rp._atkAnimTimer = Math.max(0, rp._atkAnimTimer - dt);
+    if ((rp._hurtFlash || 0) > 0) rp._hurtFlash = Math.max(0, rp._hurtFlash - dt);
     if (Array.isArray(rp.companions)) {
       for (let ci = 0; ci < rp.companions.length; ci++) {
         const c = rp.companions[ci];

@@ -57,15 +57,18 @@ export function updateCompanions(G, dt) {
     c.healCd = (c.healCd || 0) - dt;
     c.dashCd = (c.dashCd || 0) - dt;
 
-    // Target offset behind player
+    // Target offset behind player — stay closely tethered (<= 220px) and snap cleanly if > 380px!
     const offX = i === 0 ? -42 : 42;
     const offY = 30;
     const distP = Math.hypot(P.x - c.x, P.y - c.y);
 
-    // Teleport back if too far
-    if (distP > 480) {
+    if (distP > 380) {
       c.x = P.x + offX;
       c.y = P.y + offY;
+    } else if (distP > 220) {
+      const pullSpd = 230 * dt;
+      c.x += ((P.x + offX - c.x) / distP) * Math.min(distP, pullSpd);
+      c.y += ((P.y + offY - c.y) / distP) * Math.min(distP, pullSpd);
     }
 
     // Tiểu Nguyệt auto-heal when player HP < 65%
@@ -199,9 +202,14 @@ export function updateDeployedRetinue(G, dt) {
 
     const offX = (i % 2 === 0 ? -56 : 56);
     const offY = 44 + Math.floor(i / 2) * 28;
-    if (Math.hypot(P.x - f.x, P.y - f.y) > 480) {
+    const fDistP = Math.hypot(P.x - f.x, P.y - f.y);
+    if (fDistP > 380) {
       f.x = P.x + offX;
       f.y = P.y + offY;
+    } else if (fDistP > 220) {
+      const pullSpd = 230 * dt;
+      f.x += ((P.x + offX - f.x) / fDistP) * Math.min(fDistP, pullSpd);
+      f.y += ((P.y + offY - f.y) / fDistP) * Math.min(fDistP, pullSpd);
     }
 
     let target = null, bd = 320;

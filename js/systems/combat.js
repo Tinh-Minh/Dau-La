@@ -255,17 +255,20 @@ export function playerAttack(G, aimOverride = null) {
   // Sync basic attack visual VFX to all nearby online players in real time!
   broadcastSkillVfx(G, {
     skillId: `basic_${sp.id}`,
-    kind: prof.fxKind || (isRanged ? 'slash' : 'sword_slash'),
+    kind: prof.fxKind || (isRanged ? 'sword_slash' : 'sword_slash'),
+    mode: prof.mode || (isRanged ? 'ranged' : 'melee'),
+    shape: prof.shape || null,
+    isBasic: true,
     weaponType: prof.group || 'sword',
     elemColor: prof.primary || sp.c || '#80deea',
     elemColor2: prof.secondary || '#ffffff',
     originX: P.x,
     originY: P.y,
-    targetX: P.x + Math.cos(a) * Math.min(basicRange, 180),
-    targetY: P.y + Math.sin(a) * Math.min(basicRange, 180),
+    targetX: P.x + Math.cos(a) * Math.min(basicRange, 220),
+    targetY: P.y + Math.sin(a) * Math.min(basicRange, 220),
     angle: a,
     range: basicRange,
-    radius: 75,
+    radius: 82,
     step,
   });
 

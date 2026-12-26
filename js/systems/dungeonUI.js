@@ -30,6 +30,7 @@ import {
 import {
   syncServerDungeonOnEnter,
   hasServerDungeonTransport,
+  startServerDungeonAiLoop,
 } from './serverDungeonSync.js';
 import { makeItem, addItemToBag } from '../config/items.js';
 import { rollRandomWorldManual } from './manualDropPool.js';
@@ -411,6 +412,7 @@ export async function enterDungeon100Run(G, dungeonDef, instance) {
   G.P.x = dg.entry.x;
   G.P.y = dg.entry.y;
   G.syncCompanions?.();
+  startServerDungeonAiLoop(G);
   if (typeof window !== 'undefined') {
     syncDungeonHudBar(G, window.innerWidth || 1280, window.innerHeight || 720);
   }

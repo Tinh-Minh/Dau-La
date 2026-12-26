@@ -96,6 +96,7 @@ import { unlockCityAt } from '../systems/teleport.js';
 import { checkQuestProgress, interact, triggerDuelChoice, openQuestLogModal, findClickableNpcAt, interactWithClickableTarget } from '../systems/story.js';
 import { maybeDropLoot, usePotion, openBag, openShop, openAppearancePicker } from '../systems/shopBag.js';
 import { updateFX } from '../render/vfx.js';
+import { recordFrameTimingForBudget } from '../render/vfxPool.js';
 import { renderWorld } from '../render/renderer.js';
 import { syncSkillButtons, getMinimapRect, getMobileHudHitRects } from '../render/hud.js';
 import { openWorldMapModal } from '../render/worldMap.js';
@@ -162,9 +163,13 @@ const zoomLbl = $('zoomLbl');
 let VW = 360, VH = 640;
 function fit() {
   const r = wrap.getBoundingClientRect();
-  const d = devicePixelRatio || 1;
+  // Smart DPR cap for 60 FPS across weak PCs, HiDPI laptops & Mobile WebViews (<= 1.5 PC / <= 1.25 Mobile / 1.0 Low-FX)
+  const isMobCap = (typeof G !== 'undefined' && G?.controlMode === 'mobile') || (window.innerWidth <= 960);
+  const maxDpr = (typeof G !== 'undefined' && G?.reduceFx) ? 1.0 : (isMobCap ? 1.25 : 1.5);
+  const d = Math.min(maxDpr, window.devicePixelRatio || 1);
   VW = r.width; VH = r.height;
-  cv.width = VW * d; cv.height = VH * d;
+  cv.width = Math.max(1, Math.round(VW * d));
+  cv.height = Math.max(1, Math.round(VH * d));
   ctx.setTransform(d, 0, 0, d, 0, 0);
 }
 addEventListener('resize', fit);
@@ -612,6 +617,11 @@ G.hurtPlayer = (rawDmg, atkLv, ignoreTrib = false, attacker = null) => {
   }
   let d = absorbGuard(P, remDmg);
   if (!Number.isFinite(d)) d = 1;
+  // Server-authoritative Dungeon Mobs & Bosses ALWAYS bleed at least >= 1 real HP damage through passive Hộ Thể
+  // so combat feedback is unmistakable even when high-level players face lower-level packs!
+  if (d <= 0 && attacker?.isServerAuthoritative) {
+    d = Math.max(1, Math.round(remDmg * 0.25));
+  }
   if (d <= 0) {
     // Fully absorbed by Hộ Thể Linh Khí — show clean shield block text, NEVER "-0"!
     if (!ignoreTrib) P.inv = 0.16;
@@ -2118,13 +2128,8 @@ function update(dt) {
     const s = e.rooted > 0 ? 0 : e.sp * (e.slow > 0 ? 0.38 : 1);
     e.cd -= dt; e.cm -= dt; e.slow -= dt; e.hit -= dt;
 
-    // Server-Authoritative Dungeon Entities: movement is driven deterministically by Server state in updateDungeon100;
-    // still evaluate close-range counter-attacks against local player cleanly.
+    // Server-Authoritative Dungeon Entities: movement, aggro & attacks are driven 100% by PostgreSQL `rpc_dungeon_step_ai`!
     if (e.isServerAuthoritative) {
-      if (!safe && !dg?.ghostMode && d < (e.r || 18) + 24 && e.cd <= 0) {
-        G.hurtPlayer(Math.max(8, Math.round(7 + (e.lv || 1) * (e.boss ? 1.6 : 1.0))), e.lv || 1, false, e);
-        e.cd = e.boss ? 1.45 : 1.2;
-      }
       continue;
     }
 
@@ -2355,6 +2360,8 @@ function update(dt) {
   G.E = G.E.filter((e) => !e.dead);
   ensureGuardedGameArrays(G);
   enforceProjectileHardCap(G.B);
+  if (G.P && (G.P.hurtFlash || 0) > 0) G.P.hurtFlash = Math.max(0, G.P.hurtFlash - dt);
+  recordFrameTimingForBudget(dt, !!G.reduceFx);
   updateFX(G.FX, dt);
   syncQuickUseBar(G);
   G.mt -= dt;

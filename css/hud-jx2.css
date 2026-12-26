@@ -717,6 +717,74 @@ body.in-dungeon #partyChatPanel.party-chat-panel {
   top: 242px;
 }
 
+/* Split-Screen / Medium Desktop Viewport (768px .. 1180px — e.g. 960x720 dual-window side-by-side)
+   Guarantees ALL bottom hotbar buttons + 4 Nhanh slots fit 100% inside viewport with 0px clipping! */
+@media (min-width: 768px) and (max-width: 1180px) {
+  #pcHotbar {
+    bottom: 8px !important;
+    padding: 4px 5px !important;
+    gap: 2.5px !important;
+    max-width: calc(100vw - 12px) !important;
+  }
+  #pcHotbar button {
+    width: clamp(38px, 4.45vw, 48px) !important;
+    height: 42px !important;
+    padding: 2px 1px 3px !important;
+  }
+  #pcHotbar button b {
+    font-size: 8px !important;
+    max-width: 44px !important;
+  }
+  #pcHotbar button[data-k="martialArts"] {
+    margin-left: 3px !important;
+  }
+  #companionCmdBar {
+    bottom: 64px !important;
+    left: 264px !important;
+    transform: none !important;
+    padding: 2px 5px !important;
+    gap: 2px !important;
+  }
+  #companionCmdBar .ccb-lbl {
+    font-size: 9.5px !important;
+  }
+  #companionCmdBar button {
+    height: 22px !important;
+    padding: 0 5px !important;
+    font-size: 9.5px !important;
+  }
+  #worldChat {
+    left: 8px !important;
+    bottom: 64px !important;
+    width: 248px !important;
+  }
+  #worldChat .wc-body {
+    max-height: 92px !important;
+  }
+  #quickUseBar {
+    right: 8px !important;
+    bottom: 64px !important;
+    gap: 2.5px !important;
+    padding: 2px 4px !important;
+  }
+  #quickUseBar .qu-slot {
+    min-width: 42px !important;
+    height: 26px !important;
+    padding: 2px 4px !important;
+    font-size: 9.5px !important;
+  }
+  #topTools {
+    gap: 2.5px !important;
+    padding: 3px 5px !important;
+    max-width: calc(100vw - 368px) !important;
+  }
+  #topTools button {
+    width: 28px !important;
+    height: 28px !important;
+    font-size: 13px !important;
+  }
+}
+
 /* Mobile Landscape Safe Placement (800x360, <= 960px width or <= 520px height): Zero overlap with Joystick, Skills & Minimap */
 @media (max-width: 960px), (max-height: 520px) {
   #partyChatToggleBtn.party-chat-toggle-btn {

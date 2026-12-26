@@ -82,15 +82,15 @@ canvas {
 /* Top Multi-Floor Dungeon Status Bar (DOM, WCAG AAA Cream-Gold, Zero-Overlap Safe Zone on Mobile, Tablet & PC) */
 #dungeonHudBar {
   position: fixed;
-  top: 52px;
-  left: var(--mob-hud-left-w, 358px);
-  right: var(--mob-hud-right-w, 208px);
+  top: 56px;
+  left: 368px;
+  right: 218px;
   transform: none;
   width: auto;
-  max-width: min(500px, calc(100vw - var(--mob-hud-left-w, 358px) - var(--mob-hud-right-w, 208px)));
+  max-width: min(460px, calc(100vw - 586px));
   margin-inline: auto;
   box-sizing: border-box;
-  padding: 6px 10px 6px;
+  padding: 5px 10px 5px;
   border-radius: 9px;
   background: linear-gradient(180deg, #FFFCE0 0%, #F6E7A8 100%);
   border: 2px solid #8C5B16;
@@ -102,6 +102,15 @@ canvas {
   display: flex;
   flex-direction: column;
   gap: 3px;
+}
+@media (min-width: 768px) and (max-width: 1180px) {
+  #dungeonHudBar {
+    top: 48px;
+    left: 368px;
+    right: 176px;
+    max-width: min(400px, calc(100vw - 544px));
+    padding: 4px 8px;
+  }
 }
 
 /* Party HUD Box (#partyHudBox — Safe Top-Right below Zoom / Minimap, never overlaps Quest/Joystick/Skills) */

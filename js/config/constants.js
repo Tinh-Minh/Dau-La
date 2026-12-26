@@ -30,9 +30,9 @@ export const REALMS = [
 ];
 export const MAX_LV = 108; // 12 Đại Cảnh Giới × 9 tầng
 
-export const TIER_COLORS = ['#f4f4f4', '#ffd54a', '#b66dff', '#2d1b4e'];
-export const TIER_STROKE = ['#dcdcdc', '#ffe066', '#d8a6ff', '#ff4d6d'];
-export const TIER_NAMES = ['Trắng (10–99 năm)', 'Vàng (100–999 năm)', 'Tím (1.000–9.999 năm)', 'Đen (Vạn năm+)'];
+export const TIER_COLORS = ['#f4f4f4', '#ffd54a', '#b66dff', '#2d1b4e', '#ff3355', '#ffd700'];
+export const TIER_STROKE = ['#dcdcdc', '#ffe066', '#d8a6ff', '#ff4d6d', '#ff8fa3', '#fff4b8'];
+export const TIER_NAMES = ['Trắng (10–99 năm)', 'Vàng (100–999 năm)', 'Tím (1.000–9.999 năm)', 'Đen (Vạn năm+)', 'Đỏ (Thập Vạn Niên)', 'Vàng Kim (Bách Vạn Niên)'];
 export const SAFE_TIER_LIMIT = [1, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3];
 
 export const SAVE_KEY = 'dau_tu_dai_luc_save_v2'; // Backward-compatible key with auto-migration

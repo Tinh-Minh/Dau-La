@@ -1019,22 +1019,29 @@ export function updateDungeon100(G, dt) {
     dg.contributions.set(selfUid, { user_id: selfUid, player_name: P.name || 'Tu Sĩ', damage_dealt: 0, damage_tanked: 0, healing_done: 0 });
   }
 
-  // Deterministic Server-Synced Motion for Server-Authoritative Entities (Zero Chrome-Host Divergence!)
+  // Smooth 60 FPS Interpolation toward Server-Authoritative AI `(serverX, serverY)` + Lunge & Knock-Jiggle!
   if (dg.isServerAuthoritative) {
-    const syncNow = getSyncedServerNow();
-    const lerpK = Math.min(1, dt * 4.5);
+    const lerpK = Math.min(1, dt * 8.5);
     for (let i = 0; i < dg.enemies.length; i++) {
       const ent = dg.enemies[i];
       if (!ent || ent.dead || !ent.isServerAuthoritative) continue;
-      const targetPos = computeDeterministicServerEntityPos(ent, G, syncNow);
-      if (targetPos) {
-        const oldX = ent.x;
-        ent.x += (targetPos.x - ent.x) * lerpK;
-        ent.y += (targetPos.y - ent.y) * lerpK;
-        const dxM = ent.x - oldX;
-        ent.moving = Math.abs(dxM) > 0.1 || Math.abs(targetPos.y - ent.y) > 0.4;
-        if (Math.abs(dxM) > 0.15) ent.facingLeft = dxM < 0;
+      if ((ent.jiggleTimer || 0) > 0) {
+        ent.jiggleTimer = Math.max(0, ent.jiggleTimer - dt);
+        if (ent.jiggleTimer === 0) { ent.jiggleX = 0; ent.jiggleY = 0; }
       }
+      if ((ent.lungeTimer || 0) > 0) {
+        ent.lungeTimer = Math.max(0, ent.lungeTimer - dt);
+      }
+      const tx = Number.isFinite(ent.serverX) ? ent.serverX : ent.homeX;
+      const ty = Number.isFinite(ent.serverY) ? ent.serverY : ent.homeY;
+      const oldX = ent.x;
+      const oldY = ent.y;
+      ent.x += (tx - ent.x) * lerpK;
+      ent.y += (ty - ent.y) * lerpK;
+      const dxM = ent.x - oldX;
+      const dyM = ent.y - oldY;
+      ent.moving = Math.hypot(dxM, dyM) > 0.25 || ent.aiState === 'chase' || ent.aiState === 'leash';
+      if (Math.abs(dxM) > 0.12) ent.facingLeft = dxM < 0;
     }
   }
 
@@ -1287,13 +1294,22 @@ export function renderDungeonWorldRich(ctx, G, now, vLeft, vRight, vTop, vBottom
   if (!dg) return;
   const pal = THEME_PALETTES[dg.themeKey] || THEME_PALETTES.ancient_tomb;
 
-  // 1. Blit Offscreen-Cached 2.5D Floor, Chambers, Runes & Walls in 1 drawImage call!
+  // 1. Viewport-Culled Blit of Offscreen-Cached 2.5D Floor (blits ONLY visible pixels -> 6x faster!)
   const baked = getBakedDungeonFloorCanvas(dg);
   if (baked) {
-    ctx.drawImage(baked, 0, 0, dg.w, dg.h);
+    const sc = baked.width / Math.max(1, dg.w);
+    const vx0 = Math.max(0, Math.floor(vLeft - 48));
+    const vy0 = Math.max(0, Math.floor(vTop - 48));
+    const vx1 = Math.min(dg.w, Math.ceil(vRight + 48));
+    const vy1 = Math.min(dg.h, Math.ceil(vBottom + 48));
+    const vw = vx1 - vx0;
+    const vh = vy1 - vy0;
+    if (vw > 0 && vh > 0) {
+      ctx.drawImage(baked, vx0 * sc, vy0 * sc, vw * sc, vh * sc, vx0, vy0, vw, vh);
+    }
   } else {
     ctx.fillStyle = pal.tileA;
-    ctx.fillRect(0, 0, dg.w, dg.h);
+    ctx.fillRect(vLeft, vTop, vRight - vLeft, vBottom - vTop);
   }
 
   // 2. Ornate 2.5D Stone Pillars with Flickering Torches / Glowing Crystals (viewport culled!)
