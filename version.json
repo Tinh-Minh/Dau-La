@@ -1,18 +1,18 @@
 {
-  "version": "2.13.6",
-  "build": "202612262340",
+  "version": "2.13.7",
+  "build": "202612262357",
   "channel": "stable",
   "shellVersion": 2,
-  "shellCache": "dtdl-shell-v51",
+  "shellCache": "dtdl-shell-v52",
   "runtimeCache": "dtdl-runtime-v21",
   "minShellVersion": 2,
-  "notes": "Fix Tận Gốc 5 Lỗi Lõi Phó Bản (0 Sửa UI/CSS) v2.13.6: (1) Migration 022 (`state_seq` đơn điệu, `obstacles_json`, `recent_attacks_json`, `companions_json`, `fn_move_entity_with_obstacles`, `rpc_dungeon_room_snapshot`) khóa cứng thứ tự đồng bộ — triệt tiêu 100% lệch quái 43s, nhảy ngược `19 → 20`, quái ma & lệch `Top Cống Hiến`; (2) Sửa tận gốc công thức sát thương quái/Boss theo tỉ lệ giảm thương chuẩn ARPG + sàn sát thương thực tế (`>= 0.5% maxHP` / `15% raw`), chấm dứt cảnh mất 0 HP suốt 77s & đồng bộ `hp_sync` tức thì; (3) Va chạm tường & cột băng thật trong PostgreSQL (Axis-Separated Sliding + Wall-Slide + LOS) — `0` lần quái xuyên tường; (4) Hợp nhất 1 hợp đồng `SkillCastEvent` & `playSkillVfx` duy nhất cho Local & Remote (`Dị Độc Bạo Phá` dùng `aoe_detonate_burst`, `Thiên Cổ Phục Bẫy` đặt bẫy đúng `(targetX, targetY)`, `Vạn Độc Triều Tôn` khớp góc `< 0.01 rad`); (5) Đồng bộ `companions_json` qua `dungeon_player_states` & siết tether `<= 160px` (dịch chuyển `> 260px`) để `Lục Uyên` & `Tiểu Nguyệt` luôn đủ sprite sát chủ ở cả 2 màn hình.",
+  "notes": "Luật Rương Bí Cảnh Độc Quyền 1 Chủ Sở Hữu & Boss Top 3 / Fallback Top 1 (100% Server-Authoritative, 0 Sửa UI/CSS) v2.13.7: (1) Migration 023 (`dungeon_boss_damage`, `dungeon_chests` bật RLS + Realtime, `rpc_dungeon_claim_chest` dùng `pg_advisory_xact_lock` + `FOR UPDATE`): toàn bộ rương tầng & rương Boss trong 100 Bí Cảnh chỉ đúng 1 người mở; (2) Rương thường ai mở trước nhận trước -> chuyển `claimed` và biến mất tức thì trên mọi màn hình (`CHEST_ALREADY_CLAIMED`); (3) Rương Boss (Boss Tầng & Boss Cuối) xếp hạng sát thương riêng lên từng con Boss (cộng cả Đệ Tử/Con/Khô Lâu cho chủ nhân): Trảm Thủ thuộc Top 3 nhận rương (`TOP3_KILLER`), Trảm Thủ ngoài Top 3 tự động chuyển quyền mở cho Top 1 (`OUTSIDE_TOP3_FALLBACK_TOP1`), người khác bị Server chặn cứng `CHEST_OWNED_BY_OTHER` kèm tên chủ rương.",
   "changelog": [
-    "Migration 022 (database/migration_022_dungeon_monotonic_sync_walls_and_damage.sql): Thêm `state_seq`, `obstacles_json`, `map_w/h`, `recent_attacks_json`, `companions_json`, hàm va chạm tường `fn_move_entity_with_obstacles` + `fn_segment_blocked_by_obstacles` và RPC `rpc_dungeon_room_snapshot` đối soát 1.5s cực nhẹ (`{ unchanged: true }`)",
-    "Đồng Bộ Đơn Điệu & Sát Thương Quái Thật (`js/systems/serverDungeonSync.js`, `js/services/supabaseCloud.js`, `js/systems/dungeonEngine.js`): Khóa `_localStateSeq` đơn điệu, áp dụng ngay `deadEntityIds` + `topContributions`, phát hiện hổng sequence/lệch số quái tự đối soát; thêm `handleMobAttackOnPlayer` giảm thương theo tỉ lệ + sàn sát thương thực tế + phát `hp_sync` trực tiếp",
-    "Hợp Đồng `SkillCastEvent` Duy Nhất & Đồng Hành (`js/render/skillVfxEngine.js`, `js/systems/skillMechanicsEngine.js`, `js/systems/combat.js`, `js/services/realtimeMultiplayer.js`, `js/entities/companion.js`, `js/render/renderer.js`): Hợp nhất `playSkillVfx` cho cả Local & Remote, sửa `dungeon_room` không đánh rơi gói VFX/HP, siết tether đồng hành `<= 160px / > 260px` và nạp `companions_json` ngay khi vào phòng (0 chỉnh sửa CSS/HUD)"
+    "Migration 023 (database/migration_023_dungeon_single_owner_chests.sql): Bảng `dungeon_boss_damage` & `dungeon_chests` (RLS 100% + Realtime), khóa nguyên tử `pg_advisory_xact_lock` + `FOR UPDATE` trong `rpc_dungeon_claim_chest`, phân chủ sở hữu rương Boss (`TOP3_KILLER` / `OUTSIDE_TOP3_FALLBACK_TOP1`), roll phần thưởng & 0.1% Bí Kíp `Triệu Hồi Khô Lâu` phía Server",
+    "Client Đồng Bộ Rương 1 Chủ Sở Hữu (`js/systems/serverDungeonSync.js`, `js/services/supabaseCloud.js`, `js/services/realtimeMultiplayer.js`, `js/systems/dungeonEngine.js`, `js/systems/dungeon.js`): Tắt mở rương cục bộ khi vào phó bản Server-Authoritative, ấn [E] gọi `rpc_dungeon_claim_chest`, phát `dungeon_chest_claimed` xóa rương tức thì trên toàn phòng và hiển thị tên chủ rương Boss (0 chỉnh sửa CSS/HUD)",
+    "Kiểm Chứng E2E 4 Tài Khoản Thật + 2 Cửa Sổ Chrome CDP (`tests/dungeon_chest_single_owner_and_boss_top3.test.mjs`): Xác minh 100% PASS cả 4 kịch bản (đua rương thường, Top 3 hạ Boss, Hạng 4 KS bị chuyển rương về Top 1, Đệ Tử/Khô Lâu cộng sát thương cho chủ) cùng toàn bộ 5 bộ test hồi quy phó bản"
   ],
-  "updatedAt": "2026-12-26T23:40:00+07:00",
+  "updatedAt": "2026-12-26T23:57:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",
