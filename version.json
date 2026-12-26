@@ -1,18 +1,18 @@
 {
-  "version": "2.13.7",
-  "build": "202612262357",
+  "version": "2.14.0",
+  "build": "202612270014",
   "channel": "stable",
   "shellVersion": 2,
-  "shellCache": "dtdl-shell-v52",
-  "runtimeCache": "dtdl-runtime-v21",
+  "shellCache": "dtdl-shell-v53",
+  "runtimeCache": "dtdl-runtime-v22",
   "minShellVersion": 2,
-  "notes": "Luật Rương Bí Cảnh Độc Quyền 1 Chủ Sở Hữu & Boss Top 3 / Fallback Top 1 (100% Server-Authoritative, 0 Sửa UI/CSS) v2.13.7: (1) Migration 023 (`dungeon_boss_damage`, `dungeon_chests` bật RLS + Realtime, `rpc_dungeon_claim_chest` dùng `pg_advisory_xact_lock` + `FOR UPDATE`): toàn bộ rương tầng & rương Boss trong 100 Bí Cảnh chỉ đúng 1 người mở; (2) Rương thường ai mở trước nhận trước -> chuyển `claimed` và biến mất tức thì trên mọi màn hình (`CHEST_ALREADY_CLAIMED`); (3) Rương Boss (Boss Tầng & Boss Cuối) xếp hạng sát thương riêng lên từng con Boss (cộng cả Đệ Tử/Con/Khô Lâu cho chủ nhân): Trảm Thủ thuộc Top 3 nhận rương (`TOP3_KILLER`), Trảm Thủ ngoài Top 3 tự động chuyển quyền mở cho Top 1 (`OUTSIDE_TOP3_FALLBACK_TOP1`), người khác bị Server chặn cứng `CHEST_OWNED_BY_OTHER` kèm tên chủ rương.",
+  "notes": "Bộ 46 Tạo Hình Nhân Vật Độc Bản (23 Môn Phái × Nam & Nữ) & Đồng Bộ Nhất Quán 100% Đủ 9 Vị Trí (v2.14.0): (1) Hoàn thiện trọn vẹn 46 bộ sprite độc bản Nano Banana (138 PNG nền trong suốt 4/4 góc alpha=0, 100% SHA-256 duy nhất, khác biệt pixel nhóm phái >= 86.9%, Nam/Nữ >= 66.5%), cầm vũ khí bản môn tự nhiên trên tay — xóa bỏ hoàn toàn tình trạng dùng chung thân và dán chồng sprite vũ khí giả (`ah-wpn`, `xx-wpn-img`, `drawGrippedWeapon` trên bộ 46 nhân vật); (2) Mỗi cặp (Class × Giới tính) có đủ 3 file riêng: `showcase.png`, `sheet.png` (4 khung Đứng/Bước A/Bước B/Đánh), và `meditate.png` (ngồi thiền kiết già riêng không bị bẹp ảnh đứng); (3) Đồng bộ 100% qua nguồn sự thật duy nhất `characterAppearanceRegistry.js` ở đủ 9 vị trí: Tạo Nhân Vật (đổi Nam/Nữ tức thì cả 23 thẻ & mẫu giữa), Chọn Nhân Vật, Avatar HUD góc trái (PC & Mobile), Bối Bao Paper-Doll & Hồ Sơ, Đại Lục & 100 Bí Cảnh (Đứng/Đi 8 hướng/Đánh), Thiền Định, Khinh Công, Cưỡi Thú và Multiplayer + Popup Tương Tác Người Chơi.",
   "changelog": [
-    "Migration 023 (database/migration_023_dungeon_single_owner_chests.sql): Bảng `dungeon_boss_damage` & `dungeon_chests` (RLS 100% + Realtime), khóa nguyên tử `pg_advisory_xact_lock` + `FOR UPDATE` trong `rpc_dungeon_claim_chest`, phân chủ sở hữu rương Boss (`TOP3_KILLER` / `OUTSIDE_TOP3_FALLBACK_TOP1`), roll phần thưởng & 0.1% Bí Kíp `Triệu Hồi Khô Lâu` phía Server",
-    "Client Đồng Bộ Rương 1 Chủ Sở Hữu (`js/systems/serverDungeonSync.js`, `js/services/supabaseCloud.js`, `js/services/realtimeMultiplayer.js`, `js/systems/dungeonEngine.js`, `js/systems/dungeon.js`): Tắt mở rương cục bộ khi vào phó bản Server-Authoritative, ấn [E] gọi `rpc_dungeon_claim_chest`, phát `dungeon_chest_claimed` xóa rương tức thì trên toàn phòng và hiển thị tên chủ rương Boss (0 chỉnh sửa CSS/HUD)",
-    "Kiểm Chứng E2E 4 Tài Khoản Thật + 2 Cửa Sổ Chrome CDP (`tests/dungeon_chest_single_owner_and_boss_top3.test.mjs`): Xác minh 100% PASS cả 4 kịch bản (đua rương thường, Top 3 hạ Boss, Hạng 4 KS bị chuyển rương về Top 1, Đệ Tử/Khô Lâu cộng sát thương cho chủ) cùng toàn bộ 5 bộ test hồi quy phó bản"
+    "46/46 Tạo Hình Độc Bản (assets/sprites/characters/<classId>/{male,female}_{showcase,sheet,meditate}.png — 138 PNG): 23 Môn Phái × 2 Giới tính Nam/Nữ thiết kế riêng theo đúng trang phục, tông màu và vũ khí bản môn, 4/4 góc trong suốt alpha=0, 0 trùng lặp SHA-256",
+    "Đồng Bộ Đủ 9 Vị Trí & Xóa Dán Vũ Khí Đè (js/render/characterAppearanceRegistry.js, js/core/assetLoader.js, js/core/game.js, js/render/hud.js, js/systems/inventoryUI.js, js/systems/profileUI.js, js/render/hero8DirRenderer.js, js/render/unifiedCharacterRenderer.js, js/render/renderer.js, js/services/realtimeMultiplayer.js, js/systems/playerInteractionUI.js): Thống nhất 100% ngoại hình Nam/Nữ từ Tạo Nhân Vật -> Chọn Nhân Vật -> HUD -> Bối Bao -> Hồ Sơ -> Đại Lục/Bí Cảnh -> Thiền Định -> Khinh Công -> Cưỡi Thú -> Multiplayer & Popup Tương Tác",
+    "Kiểm Chứng Toàn Diện (tests/unique_46_characters_audit.test.mjs & tests/browser_unique_46_characters.test.mjs): 138/138 PNG PASS, Anti-Clone Pixel Diff >= 86.9% (nhóm phái) & >= 66.5% (Nam/Nữ), Chrome CDP E2E PC 1280×720 & Mobile 800×360 PASS 100% (0 lỗi console, 0 lỗi 404)"
   ],
-  "updatedAt": "2026-12-26T23:57:00+07:00",
+  "updatedAt": "2026-12-27T00:14:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",

@@ -1183,7 +1183,7 @@ async function showPostLoginScreen(forceSlotView = false) {
   }
 }
 
-G.openCharacterSlots = () => showPostLoginScreen(true);
+G.openCharacterSlots = (accountSave = null) => (accountSave ? showCharacterSlotsScreen(accountSave) : showPostLoginScreen(true));
 
 const SKILL_ROLE_LABELS = {
   cone_slash: 'Quét hình quạt',
