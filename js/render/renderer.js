@@ -59,6 +59,7 @@ import { renderLocomotionEffects } from '../systems/locomotion8Dir.js';
 import { drawHero8Dir } from './hero8DirRenderer.js';
 import { drawCultivationAuraBack } from './cultivationAuraSystem.js';
 import { drawCharacterUnified, formatCharacterOverheadLabel } from './unifiedCharacterRenderer.js';
+import { getCharacterVisualBundle } from './characterAppearanceRegistry.js';
 import { SOULS } from '../config/souls.js';
 
 const CHUNK_SIZE = 512;
@@ -1683,7 +1684,9 @@ export function renderWorld(ctx, G, VW, VH, now) {
       const rMoving = Math.abs(rdx) > 0.35 || Math.abs(rp.y - (rp._py ?? rp.y)) > 0.35;
       rp._px = rp.x; rp._py = rp.y;
       const rpSoul = SOULS[rp.soulIdx || 0] || SOULS[0];
-      const rpOutfit = rp.outfitKey || getPlayerOutfitSprite({ wp: 0, ar: 0, eq: {} }, rp.gender || 'male', null);
+      const rpOutfit = (rp.outfitKey && rp.outfitKey.startsWith('characters/'))
+        ? rp.outfitKey
+        : getCharacterVisualBundle(rp.classId || rpSoul?.id || 'lamnganthao', rp.gender || 'male').showcaseKey;
       const isDuelTarget = G.activeDuel && G.activeDuel.targetId === rp.id;
       const isRedPk = rp.pkMode === 'pk';
       const rpAtkActive = (rp._atkAnimTimer || 0) > 0;
@@ -1913,7 +1916,7 @@ export function renderWorld(ctx, G, VW, VH, now) {
     // STRICT CONSISTENCY: Always uses the player's EXACT equipped `baseOutfitSprite` across Walk, Khinh Công & Meditation!
     const kcActive = !!P.khinhCongActive;
     const kcAlt = P.khinhCongAlt || 0;
-    const baseOutfitSprite = getPlayerOutfitSprite(P, G.gender, G.appearance);
+    const baseOutfitSprite = G.appearance?.sprite || getCharacterVisualBundle(sp.id, G.gender).showcaseKey;
     const pSprite = baseOutfitSprite;
     const activeMount = getActiveMount(P);
     const isFlying = !!(activeMount && (activeMount.canFly || activeMount.type === 'flying')) || kcActive;

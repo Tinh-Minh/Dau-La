@@ -1,6 +1,9 @@
 // Registers every single pixel-art sprite, seamless ground tile, class x gender hero, weapon & walk sheet
+import { ALL_CHARACTER_SPRITE_KEYS, getCharacterVisualBundle } from '../render/characterAppearanceRegistry.js';
 
 const SPRITE_KEYS = [
+  // 46 Unique Class × Gender Characters (v2.14.0 — 138 PNGs: 23 Factions × Male/Female × showcase/sheet/meditate)
+  ...ALL_CHARACTER_SPRITE_KEYS,
   // 6 Class x Gender Hero Sprites + 3 Handheld Class Weapons (v6)
   'hero_lnt_male', 'hero_lnt_female',
   'hero_htc_male', 'hero_htc_female',
@@ -232,34 +235,7 @@ export const WALK_SHEET_MAP = {
 };
 
 export function getClassHeroSprite(soulId, gender = 'male') {
-  const g = gender === 'female' ? 'female' : 'male';
-  const map = {
-    lamnganthao: g === 'female' ? 'hero_lnt_female' : 'hero_lnt_male',
-    haothienchuy: g === 'female' ? 'hero_htc_female' : 'hero_htc_male',
-    hoaphuonghoang: g === 'female' ? 'hero_hph_female' : 'hero_hph_male',
-    thatsatkiem: g === 'female' ? 'hero_linh_dao' : 'hero_thanh_van',
-    uminhlinhmieu: g === 'female' ? 'hero_u_lan' : 'hero_huyen_anh',
-    cuubaoluulythap: g === 'female' ? 'hero_bang_tuyet' : 'hero_co_phong',
-    cuubaoluuly: g === 'female' ? 'hero_bang_tuyet' : 'hero_co_phong',
-    thaicuc: g === 'female' ? 'hero_linh_dao' : 'hero_co_phong',
-    hanbang: g === 'female' ? 'hero_bang_tuyet' : 'hero_thanh_van',
-    cuutieuloi: g === 'female' ? 'hero_phuong_vu' : 'hero_xich_diem',
-    vandoc: g === 'female' ? 'hero_u_lan' : 'hero_huyen_anh',
-    huyetsat: g === 'female' ? 'hero_u_lan' : 'hero_xich_diem',
-    thanhphong: g === 'female' ? 'hero_linh_dao' : 'hero_thanh_van',
-    kimcuong: g === 'female' ? 'hero_htc_female' : 'hero_htc_male',
-    tinhthan: g === 'female' ? 'hero_bang_tuyet' : 'hero_co_phong',
-    khoiloi: g === 'female' ? 'hero_u_lan' : 'hero_huyen_anh',
-    nguthu: g === 'female' ? 'hero_lnt_female' : 'hero_lnt_male',
-    amluat: g === 'female' ? 'hero_linh_dao' : 'hero_co_phong',
-    quycoc: g === 'female' ? 'hero_u_lan' : 'hero_huyen_anh',
-    longtoc: g === 'female' ? 'hero_hph_female' : 'hero_xich_diem',
-    duocvuong: g === 'female' ? 'hero_lnt_female' : 'hero_co_phong',
-    cothuvien: g === 'female' ? 'hero_bang_tuyet' : 'hero_thanh_van',
-    hondon: g === 'female' ? 'hero_hph_female' : 'hero_hph_male',
-    thienco: g === 'female' ? 'hero_phuong_vu' : 'hero_co_phong',
-  };
-  return map[soulId] || (g === 'female' ? 'hero_lnt_female' : 'hero_lnt_male');
+  return getCharacterVisualBundle(soulId, gender).showcaseKey;
 }
 
 const FACTION_WEAPON_MAP = {
@@ -641,6 +617,7 @@ export function getSpriteDefaultFacing(spriteKey) {
   if (!spriteKey) return 1;
   if (spriteKey in SPRITE_DEFAULT_FACING) return SPRITE_DEFAULT_FACING[spriteKey];
   if (
+    spriteKey.startsWith('characters/') ||
     spriteKey.startsWith('outfit_') ||
     spriteKey.startsWith('hero_') ||
     spriteKey.startsWith('walk_hero_') ||
@@ -660,9 +637,13 @@ export function shouldFlipSprite(spriteKey, desiredFacingX) {
   return want !== getSpriteDefaultFacing(spriteKey);
 }
 
-// v9: Full-body seamless outfit swap (NO floating shirt/pants overlays!)
-export function getPlayerOutfitSprite(P, gender = 'male', appearance = null) {
+// v2.14: Canonical bespoke Class × Gender sprite (46 unique packs); legacy outfit fallback only when classId absent
+export function getPlayerOutfitSprite(P, gender = 'male', appearance = null, soulIdOverride = null) {
   if (appearance && appearance.sprite) return appearance.sprite;
+  const classId = soulIdOverride || P?.factionId || P?.classId || null;
+  if (classId) {
+    return getCharacterVisualBundle(classId, gender).showcaseKey;
+  }
   const g = gender === 'female' ? 'female' : 'male';
   const armor = P && P.eq ? P.eq.armor : null;
   if (!armor) return `outfit_${g}_tier0`;

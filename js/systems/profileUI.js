@@ -1,6 +1,7 @@
 import { realmLabel, xpNeed, TIER_NAMES, TIER_COLORS } from '../config/constants.js';
 import { getDetailedStats, recalcStats, unequipInvalidGear } from '../entities/player.js';
 import { getPlayerOutfitSprite, getPlayerWeaponSprite } from '../core/assetLoader.js';
+import { getLocalPlayerVisualBundle } from '../render/characterAppearanceRegistry.js';
 import { ITEM_COLORS, EQUIP_SLOTS, SLOTS, SLOT_ICONS, MAX_BAG } from '../config/items.js';
 import { FURNACES_32_BY_ID } from '../config/furnaces.js';
 import { hasRootBoneInjury, getRootBonePenalties } from './rootBoneSystem.js';
@@ -55,8 +56,7 @@ export function openProfile(G, pendingAlloc = null) {
   const initCalc = computePreviewStats(P, draft);
   const { draftSum, availPts, st } = initCalc;
 
-  const heroSprite = getPlayerOutfitSprite(P, G.gender, G.appearance);
-  const wpnSprite = getPlayerWeaponSprite(P, sp.id);
+  const heroSprite = G.appearance?.sprite || getLocalPlayerVisualBundle(G).showcaseKey;
   const pantsCol = P.eq && P.eq.pants ? (P.eq.pants.auraColor || ITEM_COLORS[P.eq.pants.t] || '#69f0ae') : null;
   const outfitNames = [];
   if (P.eq && P.eq.armor) outfitNames.push(P.eq.armor.n);
@@ -205,7 +205,6 @@ export function openProfile(G, pendingAlloc = null) {
             <div class="xx-paperdoll">
               ${pantsCol ? `<div class="xx-pants-aura" style="--pcol:${pantsCol}"></div>` : ''}
               <img class="xx-hero-img" src="assets/sprites/${heroSprite}.png" alt="Nhân vật">
-              <img class="xx-wpn-img ${getWeaponAuraProfile(P.eq && P.eq.weapon ? P.eq.weapon.enh : 0).cssClass}" src="assets/sprites/${wpnSprite}.png" alt="Vũ khí">
             </div>
             <div class="xx-outfit-lbl" title="${outfitLabel}">Trang phục: <b>${outfitLabel}</b></div>
           </div>

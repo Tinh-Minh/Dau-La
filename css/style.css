@@ -2223,7 +2223,7 @@ body.mode-pc #c { cursor: crosshair; }
   position: relative;
   z-index: 2;
   object-fit: contain;
-  image-rendering: pixelated;
+  image-rendering: auto;
   filter: drop-shadow(0 3px 4px rgba(59, 30, 6, 0.38));
 }
 .armed-hero-stage .ah-wpn {
@@ -2505,7 +2505,7 @@ body.mode-pc #c { cursor: crosshair; }
   width: 56px;
   height: 52px;
 }
-.armed-hero-mini .ah-body { width: 46px; height: 46px; }
+.armed-hero-mini .ah-body { width: 50px; height: 50px; }
 .armed-hero-mini .ah-wpn { width: 24px; height: 30px; right: 2px; top: 12px; }
 
 .creator-hero-col {
@@ -2526,7 +2526,7 @@ body.mode-pc #c { cursor: crosshair; }
   height: 144px;
   flex-shrink: 0;
 }
-.armed-hero-showcase .ah-body { width: 120px; height: 120px; }
+.armed-hero-showcase .ah-body { width: 136px; height: 136px; }
 .armed-hero-showcase .ah-wpn { width: 58px; height: 70px; right: 6px; top: 30px; }
 .creator-class-title {
   font-family: "Times New Roman", Georgia, serif;

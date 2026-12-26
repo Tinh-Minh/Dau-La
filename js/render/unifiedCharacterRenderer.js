@@ -9,6 +9,7 @@
 // ============================================================================
 
 import { assets, getPlayerOutfitSprite, shouldFlipSprite } from '../core/assetLoader.js';
+import { getCharacterVisualBundle } from './characterAppearanceRegistry.js';
 import { ITEM_COLORS } from '../config/items.js';
 import { realmLabel } from '../config/constants.js';
 import { getMountById } from '../systems/mounts.js';
@@ -54,8 +55,16 @@ export function formatCharacterOverheadLabel({
  * NEVER swaps the player's equipped outfit/appearance to an unrelated generic sprite!
  */
 export function resolveUnifiedHeroSpriteKey(entity) {
-  if (!entity) return 'outfit_male_tier0';
+  if (!entity) return 'characters/lamnganthao/male_showcase';
   const gender = entity.gender === 'female' ? 'female' : 'male';
+  if (entity.appearance && entity.appearance.sprite) return entity.appearance.sprite;
+  if (typeof entity.outfitKey === 'string' && entity.outfitKey.startsWith('characters/')) {
+    return entity.outfitKey;
+  }
+  const classId = entity.classId || entity.factionId || null;
+  if (classId) {
+    return getCharacterVisualBundle(classId, gender).showcaseKey;
+  }
   return entity.outfitKey || getPlayerOutfitSprite(entity, gender, entity.appearance || null);
 }
 
@@ -267,32 +276,36 @@ export function drawCharacterUnified(ctx, entity, {
     activeSkillIdx: entity.activeSkillIdx || 0,
     now,
   };
-  const gripPreview = resolveWeaponGripTransform(gripArgs);
+  const isBespokeChar = typeof outfitKey === 'string' && outfitKey.startsWith('characters/');
+  const gripPreview = isBespokeChar ? { zOrder: 'none' } : resolveWeaponGripTransform(gripArgs);
 
-  // Layer 4: Back-facing Weapon (Z-Order behind torso when facing North)
-  if (gripPreview.zOrder === 'behind') {
+  // Layer 4: Back-facing Weapon (legacy outfits only — bespoke 46-char packs naturally hold their signature weapon in hand!)
+  if (!isBespokeChar && gripPreview.zOrder === 'behind') {
     drawGrippedWeapon(ctx, gripArgs);
   }
 
-  // Layer 5: Authentic Original Illustrated Hero Body — 100% SAME HERO across Idle, Walk, Mounted, Khinh Công & Meditation!
+  // Layer 5: Bespoke Class × Gender Character Body — 100% SAME HERO across Idle, Walk, Attack, Mounted, Khinh Công & Meditation!
   ctx.save();
   ctx.globalAlpha = alpha;
   const heroMoving = !activeMount && !kcActive && !med && (animState === 'run' || !!entity.moving);
-  const resolvedPosture = activeMount ? 'mounted' : (kcActive ? 'fly' : (med ? 'meditate' : (heroMoving ? 'run' : 'idle')));
+  const resolvedPosture = activeMount ? 'mounted' : (kcActive ? 'fly' : (med ? 'meditate' : (entity.attacking || entity.casting ? 'attack' : (heroMoving ? 'run' : 'idle'))));
   const drewHero = drawHero8Dir(ctx, {
     x: heroX + lungeX * 0.6,
     feetY: heroFeetY + lungeY * 0.45 - extraLift,
     outfitKey,
+    classId,
     gender,
     dir8,
     facingX,
     animState: resolvedPosture,
     animPhase,
+    attacking: !!entity.attacking,
+    casting: !!entity.casting,
     mounted: !!activeMount,
     meditating: med,
     khinhCong: kcActive,
     inShallowWater: !kcActive && !!entity.inShallowWater,
-    weaponItem: null, // Weapon aura handled cleanly by weaponGripSystem
+    weaponItem: isBespokeChar ? (entity.weaponItem || entity.eq?.weapon || null) : null,
     worldScale: activeMount ? worldScale * 0.92 : worldScale,
     extraRot: extraRot + riderTilt,
     hitFlash: !!entity.hitFlash,
@@ -318,8 +331,8 @@ export function drawCharacterUnified(ctx, entity, {
   }
   ctx.restore();
 
-  // Layer 6: Front-facing Weapon + Hand-Over-Hilt Grip Overlay
-  if (gripPreview.zOrder !== 'behind') {
+  // Layer 6: Front-facing Weapon + Hand-Over-Hilt Grip Overlay (legacy outfits only — ZERO weapon-sticker pasting on bespoke 46-char packs!)
+  if (!isBespokeChar && gripPreview.zOrder !== 'behind') {
     drawGrippedWeapon(ctx, gripArgs);
   }
 

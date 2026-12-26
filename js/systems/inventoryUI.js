@@ -30,7 +30,7 @@ import {
 } from '../config/items.js';
 import { realmLabel } from '../config/constants.js';
 import { recalcStats, computeDaoHanh, getDetailedStats } from '../entities/player.js';
-import { getHeroShowcaseSpriteKey } from './locomotion8Dir.js';
+import { getLocalPlayerVisualBundle } from '../render/characterAppearanceRegistry.js';
 import { normalizeVisibilityPrefs, getCultivationAuraProfile } from '../render/cultivationAuraSystem.js';
 import { findDivineFurnaceHolder, findAnyFurnaceHolder, detachFurnaceOwnership } from './companionAlchemy.js';
 import { learnPillRecipe } from '../config/pillRecipes100.js';
@@ -575,7 +575,7 @@ export function renderVisualInventory(G) {
   if (!Array.isArray(P.warehouse)) P.warehouse = [];
   if (!P.eq) P.eq = {};
 
-  const showcaseKey = getHeroShowcaseSpriteKey(sp?.id || 'lamnganthao');
+  const showcaseKey = G.appearance?.sprite || getLocalPlayerVisualBundle(G).showcaseKey;
   const combatPower = computeCombatPower(P);
   const flashCls = _equipFlash ? ' flash' : '';
   _equipFlash = false;

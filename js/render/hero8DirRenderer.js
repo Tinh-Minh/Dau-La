@@ -15,6 +15,7 @@
 // ============================================================================
 
 import { assets, WALK_SHEET_MAP } from '../core/assetLoader.js';
+import { getCharacterVisualBundle } from './characterAppearanceRegistry.js';
 import { ITEM_COLORS } from '../config/items.js';
 import {
   DIR8_ANGLES,
@@ -124,8 +125,24 @@ export function drawHeroWeaponRarityAura(ctx, x, feetY, dir8, weaponItem, animSt
 }
 
 /**
- * Draw the authentic original pixel-art/illustrated hero with TRUE multi-frame walk animation!
- * - Strictly draws from authentic illustrated PNGs (`walk_outfit_*` / `walk_hero_*` / static `outfit_*`)
+ * Resolve bespoke 46-character bundle when `outfitKey` is `characters/<classId>/<gender>_*`.
+ */
+export function resolveBespokeCharacterBundle(outfitKey, classId = null, gender = 'male') {
+  if (typeof outfitKey === 'string' && outfitKey.startsWith('characters/')) {
+    const parts = outfitKey.split('/');
+    const cid = parts[1] || classId || 'lamnganthao';
+    const file = parts[2] || '';
+    const gen = file.startsWith('female') ? 'female' : (file.startsWith('male') ? 'male' : gender);
+    return getCharacterVisualBundle(cid, gen);
+  }
+  return null;
+}
+
+const BESPOKE_WALK_SEQ = [0, 1, 0, 2]; // 0=Idle, 1=WalkA, 0=Idle, 2=WalkB (Frame 3 reserved strictly for Attack/Cast!)
+
+/**
+ * Draw the authentic illustrated hero with TRUE multi-frame walk, attack & dedicated lotus meditation!
+ * - Uses 46 bespoke Class × Gender packs (`characters/<classId>/<gender>_{showcase,sheet,meditate}.png`)
  * - ZERO Canvas stick-figure drawing
  * - ZERO leg-slicing / cut-half-rotate hacks
  */
@@ -133,11 +150,14 @@ export function drawHero8Dir(ctx, {
   x,
   feetY,
   outfitKey = 'outfit_male_tier0',
+  classId = null,
   gender = 'male',
   dir8 = 0,
   facingX = 1,
   animState = 'idle',
   animPhase = 0,
+  attacking = false,
+  casting = false,
   mounted = false,
   meditating = false,
   khinhCong = false,
@@ -149,6 +169,81 @@ export function drawHero8Dir(ctx, {
   alpha = 1.0,
   now = 0,
 } = {}) {
+  const bespoke = resolveBespokeCharacterBundle(outfitKey, classId, gender);
+
+  if (bespoke) {
+    const medImg = meditating ? assets.getImage(bespoke.meditateKey) : null;
+    const sheetImg = assets.getImage(bespoke.sheetKey);
+    const showcaseImg = assets.getImage(bespoke.showcaseKey);
+    if (!medImg && !sheetImg && !showcaseImg) return false;
+
+    const drawSize = Math.round(70 * worldScale);
+    const isAtkPose = !meditating && !mounted && (attacking || casting || animState === 'attack');
+    const isMoving = !isAtkPose && animState === 'run' && !mounted && !meditating && !khinhCong;
+    const d8 = ((Math.round(dir8 || 0) % 8) + 8) % 8;
+
+    let flipX = false;
+    if (d8 === 5 || d8 === 6 || d8 === 7) flipX = true;
+    else if (d8 === 1 || d8 === 2 || d8 === 3) flipX = false;
+    else flipX = facingX < 0;
+
+    let scaleX = 1;
+    let scaleY = 1;
+    let bobY = 0;
+    if (meditating) {
+      // Dedicated lotus meditation sprite — serene hover with gentle breathing (NO vertical squishing!)
+      bobY = -2 + Math.sin(now * 2.8) * 1.6;
+      scaleY = 1 + Math.sin(now * 2.8) * 0.012;
+    } else if (khinhCong) {
+      bobY = Math.sin(now * 5.0) * 1.6;
+      scaleY = 1.02;
+    } else if (mounted) {
+      bobY = Math.sin(animPhase * Math.PI * 0.5) * 1.4;
+    } else if (isMoving) {
+      bobY = -Math.abs(Math.sin(animPhase * Math.PI * 0.5)) * 1.8;
+    } else if (!isAtkPose) {
+      const breath = Math.sin(now * 2.7);
+      scaleY = 1 + breath * 0.015;
+      scaleX = 1 - breath * 0.009;
+    }
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(x, feetY + bobY);
+    if (extraRot) ctx.rotate(extraRot);
+
+    if (inShallowWater && !mounted && !khinhCong) {
+      ctx.beginPath();
+      ctx.rect(-drawSize, -drawSize * 1.25, drawSize * 2, drawSize * 1.25 - 5);
+      ctx.clip();
+    }
+
+    ctx.scale(flipX ? -scaleX : scaleX, scaleY);
+    if (hitFlash) ctx.filter = 'brightness(2.05)';
+
+    if (meditating && medImg) {
+      ctx.drawImage(medImg, -drawSize / 2, -drawSize, drawSize, drawSize);
+    } else if (sheetImg && sheetImg.naturalWidth >= 4 && sheetImg.naturalHeight > 0) {
+      let col = 0;
+      if (isAtkPose) {
+        col = 3;
+      } else if (isMoving) {
+        const seqIdx = ((Math.floor(Math.max(0, Number(animPhase) || 0)) % BESPOKE_WALK_SEQ.length) + BESPOKE_WALK_SEQ.length) % BESPOKE_WALK_SEQ.length;
+        col = BESPOKE_WALK_SEQ[seqIdx];
+      }
+      const fw = Math.floor(sheetImg.naturalWidth / 4);
+      const fh = sheetImg.naturalHeight;
+      ctx.drawImage(sheetImg, col * fw, 0, fw, fh, -drawSize / 2, -drawSize, drawSize, drawSize);
+    } else if (showcaseImg) {
+      ctx.drawImage(showcaseImg, -drawSize / 2, -drawSize, drawSize, drawSize);
+    }
+
+    ctx.restore();
+
+    drawHeroWeaponRarityAura(ctx, x, feetY + bobY, d8, weaponItem, isAtkPose ? 'attack' : animState, animPhase, now);
+    return true;
+  }
+
   const walkKey = resolveOriginalHeroWalkKey(outfitKey, gender);
   const walkImg = assets.getImage(walkKey);
   const staticImg = assets.getImage(outfitKey) || assets.getImage(gender === 'female' ? 'outfit_female_tier0' : 'outfit_male_tier0');
