@@ -707,6 +707,16 @@ body.ui-page-open #partyChatPanel {
   flex-shrink: 0;
 }
 
+/* Inside Dungeon: Top Cống Hiến panel sits at right:12px..248px (w=236px) -> shift Party Chat & Party HUD cleanly left with 8px gap (0px overlap!) */
+body.in-dungeon #partyChatToggleBtn.party-chat-toggle-btn {
+  right: 256px;
+  top: 206px;
+}
+body.in-dungeon #partyChatPanel.party-chat-panel {
+  right: 256px;
+  top: 242px;
+}
+
 /* Mobile Landscape Safe Placement (800x360, <= 960px width or <= 520px height): Zero overlap with Joystick, Skills & Minimap */
 @media (max-width: 960px), (max-height: 520px) {
   #partyChatToggleBtn.party-chat-toggle-btn {
@@ -716,6 +726,10 @@ body.ui-page-open #partyChatPanel {
     height: 26px;
     padding: 0 8px;
     font-size: 10.5px;
+  }
+  body.in-dungeon #partyChatToggleBtn.party-chat-toggle-btn {
+    right: 204px;
+    top: 92px;
   }
   #partyChatPanel.party-chat-panel {
     left: 50%;

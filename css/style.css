@@ -114,6 +114,10 @@ canvas {
   overflow-y: auto !important;
   box-sizing: border-box !important;
 }
+body.in-dungeon #partyHudBox {
+  right: 256px !important;
+  top: 242px !important;
+}
 body.ui-page-open #partyHudBox {
   display: none !important;
 }
@@ -127,6 +131,11 @@ html.is-mobile #partyHudBox {
   font-size: 10px !important;
   max-height: calc(100dvh - var(--mm-size, 76px) - var(--sk-size, 36px) * 3.1 - 76px) !important;
   overflow-y: auto !important;
+}
+body.mode-mobile.in-dungeon #partyHudBox,
+html.is-mobile body.in-dungeon #partyHudBox {
+  right: 204px !important;
+  top: 124px !important;
 }
 #dungeonHudBar[hidden],
 body.ui-page-open #dungeonHudBar {

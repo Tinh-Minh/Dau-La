@@ -12,7 +12,14 @@ import {
   requestLeaveDungeon100Portal,
   syncDungeonLobbySnapshot,
 } from '../systems/dungeonPortalScheduler.js';
-import { recordDungeonContribution, handleDungeon100PlayerDown } from '../systems/dungeonEngine.js';
+import { recordDungeonContribution, handleDungeon100PlayerDown, hideDungeonHudBar } from '../systems/dungeonEngine.js';
+import {
+  queueServerDungeonHit,
+  queueServerDungeonSupportScore,
+  leaveServerDungeonRoom,
+  applyWorldSharedEntityHit,
+  syncWorldZoneSharedEntities,
+} from '../systems/serverDungeonSync.js';
 import { chatService, resetPublicChatSession } from '../services/chatService.js';
 import { privateChatService } from '../services/privateChatService.js';
 import { ensureSkillLoadout, getEquippedSkill, openMartialArtsModal } from '../systems/skillLoadout.js';
@@ -73,7 +80,8 @@ import { openFamilyModal } from '../systems/familySystem.js';
 import { spawnSpiritRingDrop } from '../entities/spiritRing.js';
 import { absorbGuard, mitigate, regenGuard, playerAttack, castSkill, playerDash, updateCombatEffects } from '../systems/combat.js';
 import { interceptBulletByPlayerWalls } from '../systems/skillMechanicsEngine.js';
-import { getActiveBuffModifiers, getEnemyDebuffModifiers, recordSupportContribution } from '../systems/supportBuffSystem.js';
+import { getActiveBuffModifiers, getEnemyDebuffModifiers, recordSupportContribution, setSupportRealtimeHooks } from '../systems/supportBuffSystem.js';
+setSupportRealtimeHooks({ onDungeonSupportScore: queueServerDungeonSupportScore });
 import { attemptBreakthrough, updateRingAbsorption, openBreakthroughHub } from '../systems/cultivation.js';
 import { createTribulationState, updateTribulation } from '../systems/tribulation.js';
 import { createWorldClockState, updateWorldClock } from '../systems/worldClock.js';
@@ -299,6 +307,8 @@ G.openSect = () => openSectModal(G);
 G.openFamily = () => openFamilyModal(G);
 G.addMaterial = (kind, qty = 1) => addItemToBag(G.P, makeMaterial(kind, qty));
 G.forceReturnToLogin = async () => {
+  leaveServerDungeonRoom();
+  hideDungeonHudBar();
   await requestLeaveDungeon100Portal(G).catch(() => {});
   stopRealtimeMultiplayer();
   clearAndHidePartyChat(G);
@@ -517,6 +527,15 @@ G.hurtEnemy = (e, rawDmg, fromComp = false, isCrit = false, damageType = null) =
     const extraBuffDmg = Math.round(d * (pMods.atkPct / (1 + pMods.atkPct)));
     if (extraBuffDmg > 0) recordSupportContribution(G, pMods.primaryBuffSourceId, Math.max(1, Math.round(extraBuffDmg * 0.25)), 'buff_assist', pMods.primaryBuffSourceName);
   }
+  // HARD ARCHITECTURAL LAW: Server-Authoritative Dungeon & World Shared Entities NEVER deduct fake local HP!
+  if (e.isServerAuthoritative && e.serverEntityId) {
+    queueServerDungeonHit(G, e, { damage: d, damageType: resolvedDmgType, isCrit });
+    return d;
+  }
+  if (e.worldSharedId) {
+    applyWorldSharedEntityHit(G, e, d, { damageType: resolvedDmgType, isCrit }).catch(() => {});
+    return d;
+  }
   const nextHp = e.hp - d;
   e.hp = Number.isFinite(nextHp) ? Math.max(0, nextHp) : 0;
   e.hit = 0.14;
@@ -669,7 +688,11 @@ G.exitDungeon = (toCity = false) => {
   const cleared = Array.isArray(G.dungeon.enemies) && G.dungeon.enemies.some((e) => e.boss && e.dead);
   const cache = G.overworldCache;
   if (wasDungeon100) {
+    leaveServerDungeonRoom();
+    hideDungeonHudBar();
     requestLeaveDungeon100Portal(G).catch(() => {});
+  } else {
+    hideDungeonHudBar();
   }
   G.dungeon = null;
   G.overworldCache = null;
@@ -707,7 +730,26 @@ function spawnInitialWorld() {
   G.wildVeins = initWildVeins();
   for (let k = 0; k < 36; k++) G.E.push(spawnWanderingNPC(k < 10));
   G.E.push(...spawnGuards());
-  G.E.push(spawnBossHacY());
+  const bossHacY = spawnBossHacY();
+  G.E.push(bossHacY);
+  syncWorldZoneSharedEntities(G, 'overworld', [{
+    spawnKey: 'boss_hacy_overworld',
+    entityKind: 'world_boss',
+    name: bossHacY.nm,
+    level: bossHacY.lv,
+    maxHp: bossHacY.mhp,
+    x: Math.round(bossHacY.x),
+    y: Math.round(bossHacY.y),
+    respawnSec: 180,
+  }]).then((res) => {
+    const row = res?.entities?.find((x) => x.spawn_key === 'boss_hacy_overworld');
+    if (row && bossHacY) {
+      bossHacY.worldSharedId = String(row.id);
+      bossHacY.hp = Math.max(0, Number(row.hp) || 0);
+      bossHacY.mhp = Math.max(1, Number(row.max_hp) || bossHacY.mhp);
+      bossHacY.dead = row.status === 'dead' || bossHacY.hp <= 0 ? 1 : 0;
+    }
+  }).catch(() => {});
   for (let k = 0; k < 22; k++) {
     const r = k < 12 ? REGIONS[0] : REGIONS[1];
     const prefX = k < 12 ? (1800 + ((k * 379) % 2400)) : (r.safeCenterX - 1800 + ((k * 431) % 3600));
@@ -2075,6 +2117,16 @@ function update(dt) {
     const d = Math.hypot(dxP, dyP) || 1;
     const s = e.rooted > 0 ? 0 : e.sp * (e.slow > 0 ? 0.38 : 1);
     e.cd -= dt; e.cm -= dt; e.slow -= dt; e.hit -= dt;
+
+    // Server-Authoritative Dungeon Entities: movement is driven deterministically by Server state in updateDungeon100;
+    // still evaluate close-range counter-attacks against local player cleanly.
+    if (e.isServerAuthoritative) {
+      if (!safe && !dg?.ghostMode && d < (e.r || 18) + 24 && e.cd <= 0) {
+        G.hurtPlayer(Math.max(8, Math.round(7 + (e.lv || 1) * (e.boss ? 1.6 : 1.0))), e.lv || 1, false, e);
+        e.cd = e.boss ? 1.45 : 1.2;
+      }
+      continue;
+    }
 
     if (e.t === 'guard') {
       if (G.wanted > 0 && safe && d < 700) {

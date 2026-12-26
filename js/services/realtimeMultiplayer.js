@@ -60,6 +60,11 @@ import {
   handleIncomingDungeonOccupancyEvent,
   ingestRealtimeDungeonOccupancyRow,
 } from '../systems/dungeonPortalScheduler.js';
+import {
+  setServerDungeonRoomTransport,
+  applyServerDungeonDelta,
+  ingestServerDungeonPgChange,
+} from '../systems/serverDungeonSync.js';
 
 function getRealtimeWsUrl() {
   return `${SUPABASE_URL.replace(/^https:/, 'wss:').replace(/^http:/, 'ws:')}/realtime/v1/websocket?apikey=${encodeURIComponent(SUPABASE_PUBLISHABLE_KEY)}&vsn=1.0.0`;
@@ -85,8 +90,13 @@ let partyChatJoined = false;
 let partyChatJoinRef = 0;
 let dungeonLobbyJoined = false;
 let dungeonLobbyJoinRef = 0;
+let dungeonRoomTopic = null;
+let dungeonRoomInstanceId = null;
+let dungeonRoomJoined = false;
+let dungeonRoomJoinRef = 0;
 const _pendingPartyChatMsgs = [];
 const _pendingDungeonLobbyMsgs = [];
+const _pendingDungeonRoomMsgs = [];
 let _testBroadcastInterceptor = null;
 const _seenPvpHitIds = new Set();
 let _localHpSyncSeq = 0;
@@ -287,6 +297,66 @@ export function broadcastPartyChatMessage(partyId, msg) {
     payload: msg,
   });
 }
+
+export function subscribeDungeonRoomChannel(instanceId) {
+  if (!instanceId) return false;
+  const nextTopic = `realtime:dungeon_room:${String(instanceId)}`;
+  if (dungeonRoomTopic === nextTopic && dungeonRoomJoined) return true;
+  if (dungeonRoomTopic && dungeonRoomTopic !== nextTopic) {
+    unsubscribeDungeonRoomChannel();
+  }
+  dungeonRoomTopic = nextTopic;
+  dungeonRoomInstanceId = String(instanceId);
+  dungeonRoomJoined = false;
+  if (!ws || ws.readyState !== 1) return false;
+  dungeonRoomJoinRef = ++joinRef;
+  return sendFrame(nextTopic, 'phx_join', {
+    config: {
+      broadcast: { ack: false, self: false },
+      postgres_changes: [
+        { event: '*', schema: 'public', table: 'dungeon_entities', filter: `instance_id=eq.${dungeonRoomInstanceId}` },
+        { event: '*', schema: 'public', table: 'dungeon_instances', filter: `id=eq.${dungeonRoomInstanceId}` },
+      ],
+    },
+  }, nextRef(), dungeonRoomJoinRef);
+}
+
+export function unsubscribeDungeonRoomChannel() {
+  const prevTopic = dungeonRoomTopic;
+  const prevJoinRef = dungeonRoomJoinRef;
+  dungeonRoomTopic = null;
+  dungeonRoomInstanceId = null;
+  dungeonRoomJoined = false;
+  dungeonRoomJoinRef = 0;
+  _pendingDungeonRoomMsgs.length = 0;
+  if (prevTopic && ws && ws.readyState === 1) {
+    sendFrame(prevTopic, 'phx_leave', {}, nextRef(), prevJoinRef);
+  }
+}
+
+export function broadcastDungeonRoomDelta(instanceId, delta) {
+  if (!instanceId || !delta) return false;
+  const topic = `realtime:dungeon_room:${String(instanceId)}`;
+  if (_testBroadcastInterceptor) {
+    _testBroadcastInterceptor('dungeon_room_delta', { ...delta, _topic: topic });
+    return true;
+  }
+  if (!ws || ws.readyState !== 1 || !dungeonRoomJoined || dungeonRoomTopic !== topic) {
+    if (_pendingDungeonRoomMsgs.length < 20) _pendingDungeonRoomMsgs.push({ topic, delta });
+    return false;
+  }
+  return sendFrame(topic, 'broadcast', {
+    type: 'broadcast',
+    event: 'dungeon_room_delta',
+    payload: delta,
+  });
+}
+
+setServerDungeonRoomTransport({
+  subscribeRoom: (instanceId) => subscribeDungeonRoomChannel(instanceId),
+  unsubscribeRoom: () => unsubscribeDungeonRoomChannel(),
+  broadcastRoom: (instanceId, delta) => broadcastDungeonRoomDelta(instanceId, delta),
+});
 
 export function broadcastDungeonLobbyEvent(payload) {
   if (!payload || typeof payload !== 'object') return false;
@@ -706,6 +776,11 @@ function handleIncomingBroadcast(G, evt, payload) {
 
     case 'dungeon_occupancy_event': {
       handleIncomingDungeonOccupancyEvent(G, payload);
+      break;
+    }
+
+    case 'dungeon_room_delta': {
+      applyServerDungeonDelta(G, payload, { fromBroadcast: true });
       break;
     }
 
@@ -1607,6 +1682,21 @@ function connectSocket(G) {
     if (lockUid) {
       joinSessionLockChannel(lockUid);
     }
+    // Re-join active server-authoritative Dungeon Room channel if currently inside a dungeon
+    if (dungeonRoomTopic && dungeonRoomInstanceId) {
+      dungeonRoomJoined = false;
+      dungeonRoomJoinRef = ++joinRef;
+      sendFrame(dungeonRoomTopic, 'phx_join', {
+        config: {
+          broadcast: { ack: false, self: false },
+          postgres_changes: [
+            { event: '*', schema: 'public', table: 'dungeon_entities', filter: `instance_id=eq.${dungeonRoomInstanceId}` },
+            { event: '*', schema: 'public', table: 'dungeon_instances', filter: `id=eq.${dungeonRoomInstanceId}` },
+          ],
+        },
+      }, nextRef(), dungeonRoomJoinRef);
+    }
+
     // Re-join ephemeral Party Chat channel if currently in a party
     if (partyChatTopic) {
       partyChatJoined = false;
@@ -1690,13 +1780,36 @@ function connectSocket(G) {
         }
         return;
       }
+      if (msg.event === 'phx_reply' && dungeonRoomTopic && msg.topic === dungeonRoomTopic && msg.payload?.status === 'ok') {
+        dungeonRoomJoined = true;
+        while (_pendingDungeonRoomMsgs.length > 0) {
+          const item = _pendingDungeonRoomMsgs.shift();
+          if (item && item.topic === dungeonRoomTopic) {
+            sendFrame(item.topic, 'broadcast', {
+              type: 'broadcast',
+              event: 'dungeon_room_delta',
+              payload: item.delta,
+            });
+          }
+        }
+        return;
+      }
+      if (msg.event === 'broadcast' && dungeonRoomTopic && msg.topic === dungeonRoomTopic && msg.payload) {
+        if (msg.payload.event === 'dungeon_room_delta' && msg.payload.payload) {
+          applyServerDungeonDelta(activeG || G, msg.payload.payload, { fromBroadcast: true });
+        }
+        return;
+      }
       if (msg.event === 'postgres_changes' && msg.payload) {
         const tbl = msg.payload?.data?.table || msg.payload?.table || '';
         if (tbl === 'open_world_sects') {
           ingestRealtimeSectChange(activeG || G, msg.payload);
         } else if (tbl === 'dungeon_portal_occupancy') {
           ingestRealtimeDungeonOccupancyRow(activeG || G, msg.payload);
+        } else if (tbl === 'dungeon_entities') {
+          ingestServerDungeonPgChange(activeG || G, msg.payload);
         } else if (tbl === 'dungeon_instances') {
+          ingestServerDungeonPgChange(activeG || G, msg.payload);
           ingestRealtimeDungeonInstanceChange(activeG || G, msg.payload);
         } else {
           handleIncomingPostgresChat(activeG || G, msg.payload);
@@ -1719,6 +1832,7 @@ function connectSocket(G) {
     realtimeState.connected = false;
     realtimeState.joined = false;
     dungeonLobbyJoined = false;
+    dungeonRoomJoined = false;
     realtimeState.sessionLockJoined = false;
     joined = false;
     sessionLockJoined = false;

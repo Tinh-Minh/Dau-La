@@ -15,12 +15,22 @@ import { DUNGEONS_100, DUNGEON_TIER_SPECS } from '../data/dungeons100.js';
 import {
   getPortalStatusForDungeon,
   requestEnterDungeon100Portal,
+  requestLeaveDungeon100Portal,
+  getDungeonCycleKey,
   formatCountdownMMSS,
   syncDungeonLobbySnapshot,
   registerDungeonLobbyUiRefresh,
   getSyncedServerNow,
 } from './dungeonPortalScheduler.js';
-import { buildDungeon100Floor, syncDungeonHudBar } from './dungeonEngine.js';
+import {
+  buildDungeon100FloorLayout,
+  buildDungeon100FloorFromServer,
+  syncDungeonHudBar,
+} from './dungeonEngine.js';
+import {
+  syncServerDungeonOnEnter,
+  hasServerDungeonTransport,
+} from './serverDungeonSync.js';
 import { makeItem, addItemToBag } from '../config/items.js';
 import { rollRandomWorldManual } from './manualDropPool.js';
 import { audio } from '../core/audio.js';
@@ -360,7 +370,7 @@ export function openDungeon100Lobby(G, initialFilter = null, focusDungeonId = nu
               return;
             }
             closeAllPages(G);
-            enterDungeon100Run(G, res.dungeonDef, res.instance);
+            await enterDungeon100Run(G, res.dungeonDef, res.instance);
           });
         });
       },
@@ -370,11 +380,28 @@ export function openDungeon100Lobby(G, initialFilter = null, focusDungeonId = nu
   render();
 }
 
-export function enterDungeon100Run(G, dungeonDef, instance) {
+export async function enterDungeon100Run(G, dungeonDef, instance) {
   if (!G || !G.P || !dungeonDef || G.dungeon) return false;
+  const nowMs = getSyncedServerNow();
+  const cycleKey = String(instance?.cycleKey || getDungeonCycleKey(dungeonDef, nowMs));
+  const layout = buildDungeon100FloorLayout(dungeonDef, 1);
+
+  // HARD ARCHITECTURAL LAW (ZERO CHROME/CLIENT-HOST DEPENDENCE):
+  // NEVER spawn fake local mobs/bosses — ALWAYS sync authoritative entities from PostgreSQL!
+  if (!hasServerDungeonTransport()) {
+    showToast('⚠️ Chưa kết nối máy chủ phó bản — không thể vào Bí Cảnh.', 'warn');
+    return false;
+  }
+  const serverState = await syncServerDungeonOnEnter(G, dungeonDef, cycleKey, layout);
+  if (!serverState || !serverState.ok || !serverState.instance) {
+    showToast(`⚠️ Không đồng bộ được Bí Cảnh từ máy chủ: ${serverState?.error || 'Lỗi mạng'}`, 'warn');
+    requestLeaveDungeon100Portal(G).catch(() => {});
+    return false;
+  }
+
   G.clearCrimeAndAggro?.();
   G.overworldCache = { x: G.P.x, y: G.P.y, E: G.E, B: G.B, rings: G.groundRings };
-  const dg = buildDungeon100Floor(dungeonDef, 1, instance);
+  const dg = buildDungeon100FloorFromServer(dungeonDef, serverState, instance);
   G.dungeon = dg;
   G.E = dg.enemies;
   G.B = [];
@@ -387,7 +414,7 @@ export function enterDungeon100Run(G, dungeonDef, instance) {
   if (typeof window !== 'undefined') {
     syncDungeonHudBar(G, window.innerWidth || 1280, window.innerHeight || 720);
   }
-  G.say(`🌀 Đã vào [${dungeonDef.name}] (Bậc ${dungeonDef.tier} · ${dungeonDef.floors} tầng · Tối đa ${dungeonDef.maxPlayers} người)! Hạ Boss Tầng để mở cổng tầng tiếp theo!`, 4.5);
+  G.say(`🌀 Đã vào [${dungeonDef.name}] (Tầng ${dg.floor}/${dg.maxFloors} · Đồng bộ Server · Tối đa ${dungeonDef.maxPlayers} người)!`, 4.5);
   audio.playSkill?.();
   return true;
 }

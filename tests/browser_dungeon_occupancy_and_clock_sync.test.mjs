@@ -264,7 +264,7 @@ async function run() {
       const { enterDungeon100Run } = await import('/js/systems/dungeonUI.js');
       const res = await requestEnterDungeon100Portal(window.G, ${JSON.stringify(target.id)});
       if (!res || !res.ok) throw new Error('TabA join failed: ' + JSON.stringify(res));
-      enterDungeon100Run(window.G, res.dungeonDef, res.instance);
+      await enterDungeon100Run(window.G, res.dungeonDef, res.instance);
       return { activeCount: res.activeCount, maxPlayers: res.dungeonDef.maxPlayers };
     })()`);
     assert.equal(enterA.activeCount, 1);
@@ -316,7 +316,7 @@ async function run() {
       const res = await requestEnterDungeon100Portal(window.G, ${JSON.stringify(target.id)});
       if (!res || !res.ok) throw new Error('TabB join failed: ' + JSON.stringify(res));
       closeAllPages(window.G);
-      enterDungeon100Run(window.G, res.dungeonDef, res.instance);
+      await enterDungeon100Run(window.G, res.dungeonDef, res.instance);
       return { activeCount: res.activeCount };
     })()`);
     assert.equal(enterB.activeCount, 2);
