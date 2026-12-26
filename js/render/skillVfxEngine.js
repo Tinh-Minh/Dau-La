@@ -1103,6 +1103,19 @@ export function playBasicAttackVfx(G, rawEvent, { isRemote = false } = {}) {
       m: 0.24,
       _pooled: true,
     }));
+    G.FX.push(acquireFxObject({
+      k: 'sword_slash',
+      x: ox,
+      y: oy,
+      a: ang,
+      step: ev.step || 0,
+      range: Math.min(92, Math.max(66, trueRange * 0.36)),
+      c: c1,
+      c2,
+      life: 0.24,
+      m: 0.24,
+      _pooled: true,
+    }));
   } else if (ev.mode === 'ranged_fan') {
     G.FX.push(acquireFxObject({ k: 'fan_sweep', x: ox, y: oy, a: ang, step: ev.step || 0, range: 72, c: c1, c2, life: 0.24, m: 0.24, _pooled: true }));
   } else if (ev.mode === 'ranged_cast') {

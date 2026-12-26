@@ -649,7 +649,10 @@ export function spawnRemoteSkillVfx(G, payload) {
 export function spawnRemoteBasicAttackVfx(G, payload) {
   if (!G || !Array.isArray(G.FX) || !payload || isTabHidden()) return false;
   const played = playBasicAttackVfx(G, payload, { isRemote: true });
-  if (played) G._remoteBasicAttackCount = (G._remoteBasicAttackCount || 0) + 1;
+  if (played) {
+    G._remoteBasicAttackCount = (G._remoteBasicAttackCount || 0) + 1;
+    G._remoteVfxCount = (G._remoteVfxCount || 0) + 1;
+  }
   return played;
 }
 

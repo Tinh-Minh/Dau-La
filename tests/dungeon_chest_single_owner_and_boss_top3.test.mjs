@@ -343,6 +343,7 @@ async function run() {
       G.soulIdx = idx; G.sp = SOULS[idx]; G.gender = 'male';
       G.P = createPlayer(G.sp); G.P.name = ${JSON.stringify(charName)}; G.P.lv = 90;
       recalcStats(G.P, G.sp);
+      G.P.hp = G.P.mhp; G.P.mp = G.P.mmp;
       for (const ovId of ['ov', 'cloudAuthOverlay', 'loginScreen', 'charSelectModal', 'titleScreen']) {
         const el = document.getElementById(ovId); if (el) { el.hidden = true; el.style.display = 'none'; }
       }
