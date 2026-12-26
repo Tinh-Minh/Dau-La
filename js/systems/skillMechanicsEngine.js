@@ -14,6 +14,7 @@ import { guardMax } from '../entities/player.js';
 import { audio } from '../core/audio.js';
 import { tryDamageRemotePlayers, tryDamageRemotePlayersOnSegment, canDealPvpDamageTo, dispatchPvpDamage } from '../services/realtimeMultiplayer.js';
 import { tryDamageSectGates, enforceOpenWorldSectBarrier } from './openWorldSect.js';
+import { playSkillVfx } from '../render/skillVfxEngine.js';
 import {
   applySupportPackageToAllies,
   applyEnemyDebuff,
@@ -207,7 +208,11 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
     const rad = s.aoeRadius || s.range || 165;
     const coneDeg = s.coneDeg || 115;
     const halfAng = (coneDeg * Math.PI / 180) * 0.5;
-    FX.push({ k: 'moba_vfx', mobaKind: 'cone_slash', x: P.x, y: P.y, angle: a, r: rad, coneDeg, c, c2, life: 0.36, m: 0.36 });
+    if (ctx.castEvent) {
+      playSkillVfx(G, ctx.castEvent, { isRemote: false });
+    } else {
+      FX.push({ k: 'moba_vfx', mobaKind: 'cone_slash', x: P.x, y: P.y, angle: a, r: rad, coneDeg, c, c2, life: 0.44, m: 0.44 });
+    }
     safePvpCheck(P.x + Math.cos(a) * rad * 0.5, P.y + Math.sin(a) * rad * 0.5, rad * 0.75, baseDmg);
 
     let totalDealt = 0;
@@ -254,7 +259,11 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
     const halfW = Math.max(22, (s.width || 56) * 0.5);
     const endX = P.x + Math.cos(a) * len;
     const endY = P.y + Math.sin(a) * len;
-    FX.push({ k: 'moba_vfx', mobaKind: mech, x: P.x, y: P.y, x2: endX, y2: endY, angle: a, w: halfW * 2, range: len, c, c2, life: mech === 'beam_channel' ? 0.65 : 0.4, m: mech === 'beam_channel' ? 0.65 : 0.4 });
+    if (ctx.castEvent) {
+      playSkillVfx(G, ctx.castEvent, { isRemote: false });
+    } else {
+      FX.push({ k: 'moba_vfx', mobaKind: mech, x: P.x, y: P.y, x2: endX, y2: endY, angle: a, w: halfW * 2, range: len, c, c2, life: mech === 'beam_channel' ? 0.65 : 0.4, m: mech === 'beam_channel' ? 0.65 : 0.4 });
+    }
     safePvpSegment(P.x, P.y, endX, endY, halfW, mech === 'beam_channel' ? baseDmg * 0.42 : baseDmg);
 
     if (mech === 'beam_channel') {
@@ -797,10 +806,11 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
 
     // Hidden Trap
     if (!Array.isArray(G.traps)) G.traps = [];
-    const tx = Math.max(48, Math.min(maxW - 48, aim.x ?? (P.x + Math.cos(a) * 160)));
-    const ty = Math.max(48, Math.min(maxH - 48, aim.y ?? (P.y + Math.sin(a) * 160)));
+    const tx = Math.round(Math.max(48, Math.min(maxW - 48, aim.x ?? (P.x + Math.cos(a) * 160))));
+    const ty = Math.round(Math.max(48, Math.min(maxH - 48, aim.y ?? (P.y + Math.sin(a) * 160))));
     if (G.traps.length >= 5) G.traps.shift();
     G.traps.push({
+      castId: ctx.castEvent?.castId || null,
       x: tx, y: ty, triggerR: s.trapRadius || 85, aoeR: s.aoeRadius || 135,
       dmg: isZeroDmgSupport ? 0 : sanitizeDamage(baseDmg, 1), slow: s.s || 2.0, armDelay: 0.15,
       life: s.trapDur || 14, maxLife: s.trapDur || 14,
@@ -808,14 +818,17 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
       stackTag: s.stackTag || null, stackApply: s.stackApply || 0,
       enemyDebuff: s.enemyDebuff || null,
     });
+    if (ctx.castEvent) {
+      playSkillVfx(G, { ...ctx.castEvent, targetX: tx, targetY: ty }, { isRemote: false });
+    }
     return true;
   }
 
-  // 14. MULTI_WAVE_OR_EXECUTE — Sequential meteor/sword lanes OR vertical sky-cleave execute (+% missing HP)!
+  // 14. MULTI_WAVE_OR_EXECUTE — Sequential meteor/sword lanes OR vertical sky-cleave execute OR circular detonation (`aoe_detonate_burst`)!
   if (mech === 'multi_wave_or_execute') {
     audio.playSkill();
-    const cx = aim.x ?? (P.x + Math.cos(a) * Math.min(skillRange, 220));
-    const cy = aim.y ?? (P.y + Math.sin(a) * Math.min(skillRange, 220));
+    const cx = Math.round(aim.x ?? (P.x + Math.cos(a) * Math.min(skillRange, 220)));
+    const cy = Math.round(aim.y ?? (P.y + Math.sin(a) * Math.min(skillRange, 220)));
     if (s.waveCount > 1) {
       if (!Array.isArray(G.delayedWaves)) G.delayedWaves = [];
       const count = s.waveCount;
@@ -837,9 +850,15 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
       return true;
     }
 
-    // Single dramatic sky-cleave / execution slam / poison detonation!
+    // Single dramatic sky-cleave / execution slam OR circular poison detonation (`Dị Độc Bạo Phá` -> `aoe_detonate_burst`)!
     const rad = s.aoeRadius || 185;
-    FX.push({ k: 'moba_vfx', mobaKind: 'multi_wave_or_execute', x: P.x, y: P.y, x2: cx, y2: cy, r: rad, w: 72, c, c2, glyph, life: 0.65, m: 0.65 });
+    if (ctx.castEvent) {
+      playSkillVfx(G, { ...ctx.castEvent, targetX: cx, targetY: cy, radius: rad }, { isRemote: false });
+    } else if (s.stackDetonate) {
+      FX.push({ k: 'moba_vfx', mobaKind: 'aoe_detonate_burst', x: cx, y: cy, x2: cx, y2: cy, r: rad, c, c2, glyph, life: 0.65, m: 0.65 });
+    } else {
+      FX.push({ k: 'moba_vfx', mobaKind: 'multi_wave_or_execute', x: P.x, y: P.y, x2: cx, y2: cy, r: rad, w: 72, c, c2, glyph, life: 0.65, m: 0.65 });
+    }
     G.shake = Math.max(G.shake || 0, 0.35);
     safePvpCheck(cx, cy, rad, baseDmg);
 
@@ -1185,6 +1204,10 @@ export function updateMobaMechanics(G, dt) {
     for (let i = G.activeBeams.length - 1; i >= 0; i--) {
       const bm = G.activeBeams[i];
       bm.life -= safeDt;
+      if (bm.visualOnly) {
+        if (bm.life <= 0) G.activeBeams.splice(i, 1);
+        continue;
+      }
       bm.tickTimer -= safeDt;
       if (bm.tickTimer <= 0) {
         bm.tickTimer = bm.tickInterval || 0.32;

@@ -57,16 +57,18 @@ export function updateCompanions(G, dt) {
     c.healCd = (c.healCd || 0) - dt;
     c.dashCd = (c.dashCd || 0) - dt;
 
-    // Target offset behind player — stay closely tethered (<= 220px) and snap cleanly if > 380px!
+    // Target offset behind player — strict dungeon tether (<= 160px, snap > 260px) so companions NEVER get stuck off-screen!
     const offX = i === 0 ? -42 : 42;
     const offY = 30;
     const distP = Math.hypot(P.x - c.x, P.y - c.y);
+    const maxSnapDist = G.dungeon ? 260 : 380;
+    const maxTetherDist = G.dungeon ? 160 : 220;
 
-    if (distP > 380) {
+    if (distP > maxSnapDist) {
       c.x = P.x + offX;
       c.y = P.y + offY;
-    } else if (distP > 220) {
-      const pullSpd = 230 * dt;
+    } else if (distP > maxTetherDist) {
+      const pullSpd = (G.dungeon ? 290 : 230) * dt;
       c.x += ((P.x + offX - c.x) / distP) * Math.min(distP, pullSpd);
       c.y += ((P.y + offY - c.y) / distP) * Math.min(distP, pullSpd);
     }
@@ -203,11 +205,13 @@ export function updateDeployedRetinue(G, dt) {
     const offX = (i % 2 === 0 ? -56 : 56);
     const offY = 44 + Math.floor(i / 2) * 28;
     const fDistP = Math.hypot(P.x - f.x, P.y - f.y);
-    if (fDistP > 380) {
+    const rSnapDist = G.dungeon ? 260 : 380;
+    const rTetherDist = G.dungeon ? 160 : 220;
+    if (fDistP > rSnapDist) {
       f.x = P.x + offX;
       f.y = P.y + offY;
-    } else if (fDistP > 220) {
-      const pullSpd = 230 * dt;
+    } else if (fDistP > rTetherDist) {
+      const pullSpd = (G.dungeon ? 290 : 230) * dt;
       f.x += ((P.x + offX - f.x) / fDistP) * Math.min(fDistP, pullSpd);
       f.y += ((P.y + offY - f.y) / fDistP) * Math.min(fDistP, pullSpd);
     }
