@@ -273,8 +273,6 @@ function startForgeCanvasLoop(canvas, item) {
       ctx.rotate(now * (1.2 + aura.tier * 0.45));
       ctx.strokeStyle = aura.color1;
       ctx.lineWidth = 2 + aura.tier * 0.6;
-      ctx.shadowColor = aura.color2 || aura.color1;
-      ctx.shadowBlur = aura.blur * 0.55;
       ctx.setLineDash(aura.tier >= 4 ? [14, 5, 4, 5] : [10, 8]);
       ctx.beginPath();
       ctx.arc(0, 0, 44 + aura.tier * 3, 0, Math.PI * 2);

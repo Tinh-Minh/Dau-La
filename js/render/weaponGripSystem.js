@@ -369,25 +369,21 @@ export function drawGrippedWeapon(ctx, {
   ctx.translate(tr.hx, tr.hy);
   ctx.rotate(tr.angle);
 
-  // Subtle slash arc during attack (NO dashed yellow circles!)
+  // Subtle slash arc during attack (ZERO shadowBlur — 60 FPS crisp!)
   if (swinging && aura.tier >= 3) {
     ctx.save();
     ctx.strokeStyle = aura.tier >= 5 ? '#FDE047' : aura.color1;
     ctx.globalAlpha = aura.tier >= 5 ? 0.72 : 0.55;
     ctx.lineWidth = aura.tier >= 5 ? 7 : 5;
-    ctx.shadowColor = aura.color2 || aura.color1;
-    ctx.shadowBlur = 12;
     ctx.beginPath();
     ctx.arc(0, -tr.drawH * 0.34, tr.drawH * 0.48, -Math.PI * 0.72, -Math.PI * 0.18);
     ctx.stroke();
     ctx.restore();
   }
 
-  // Weapon sprite locked with hiltPivot exactly at (0, 0) = handSocket
+  // Weapon sprite locked with hiltPivot exactly at (0, 0) = handSocket (ZERO shadowBlur!)
   ctx.save();
   if (tr.flipSpriteX) ctx.scale(-1, 1);
-  ctx.shadowColor = glowColor;
-  ctx.shadowBlur = glowBlur;
   ctx.drawImage(img, offX, offY, tr.drawW, tr.drawH);
   ctx.restore();
 

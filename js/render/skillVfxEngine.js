@@ -1,6 +1,8 @@
 // MOBA Skill VFX Engine (14+ Distinct Visual Silhouettes — ZERO Plain Hollow Circles!)
 // Every mechanic renders an unmistakable geometric silhouette tailored to the faction palette.
 
+import { drawFastGlowPath, stampFastGlow, acquireFxObject } from './vfxPool.js';
+
 export const MOBA_MECHANIC_TYPES = [
   'cone_slash',
   'line_pierce',
@@ -23,24 +25,7 @@ export const MOBA_MECHANIC_TYPES = [
 ];
 
 function drawGlowPath(ctx, color, coreColor, wOuter, wInner, pathFn) {
-  ctx.save();
-  ctx.shadowColor = color;
-  ctx.shadowBlur = 16;
-  ctx.strokeStyle = color;
-  ctx.lineWidth = wOuter;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  ctx.beginPath();
-  pathFn();
-  ctx.stroke();
-
-  ctx.shadowBlur = 6;
-  ctx.strokeStyle = coreColor || '#ffffff';
-  ctx.lineWidth = wInner;
-  ctx.beginPath();
-  pathFn();
-  ctx.stroke();
-  ctx.restore();
+  drawFastGlowPath(ctx, color, coreColor, wOuter, wInner, pathFn);
 }
 
 /**
@@ -55,17 +40,18 @@ export function drawMobaSkillFx(ctx, f, prog, a) {
   ctx.globalAlpha = Math.max(0, Math.min(1, a));
 
   if (kind === 'cone_slash') {
-    const rad = (f.r || 170) * (0.72 + prog * 0.34);
+    const rad = (f.r || 180) * (0.76 + prog * 0.28);
     const halfAng = ((f.coneDeg || 110) * Math.PI / 180) * 0.5;
     const sweep = f.angle || 0;
     ctx.translate(f.x, f.y);
     ctx.rotate(sweep);
-    // Layered translucent gradient fan fill
-    const grad = ctx.createRadialGradient(0, 0, rad * 0.12, 0, 0, rad);
-    grad.addColorStop(0, 'rgba(255,255,255,0)');
-    grad.addColorStop(0.55, `${c1}44`);
-    grad.addColorStop(0.92, `${c1}bb`);
-    grad.addColorStop(1, `${c2}dd`);
+
+    // LAYER 1: Rich 3-stop radial gradient fan fill (clearly visible 0.34 -> 0.58 alpha, NEVER faint wireframe!)
+    const grad = ctx.createRadialGradient(0, 0, rad * 0.08, 0, 0, rad);
+    grad.addColorStop(0, `${c2}55`);
+    grad.addColorStop(0.42, `${c1}7a`);
+    grad.addColorStop(0.84, `${c1}cc`);
+    grad.addColorStop(1, `${c2}ee`);
     ctx.fillStyle = grad;
     ctx.beginPath();
     ctx.moveTo(0, 0);
@@ -73,21 +59,52 @@ export function drawMobaSkillFx(ctx, f, prog, a) {
     ctx.closePath();
     ctx.fill();
 
-    // Razor-sharp glowing outer slash crescent sweeping across the fan
-    const leadA = -halfAng + halfAng * 2 * Math.min(1, prog * 1.45);
-    const trailA = Math.max(-halfAng, leadA - halfAng * 1.45);
-    drawGlowPath(ctx, c1, c2, 12 * a, 4.5 * a, () => {
-      ctx.arc(0, 0, rad * 0.96, trailA, leadA);
-    });
-    // Inner air-rip streaks
+    // Inner mid-wave shock arc expanding forward across the fan
+    const waveR = rad * Math.min(0.98, 0.25 + prog * 0.85);
     ctx.strokeStyle = c2;
-    ctx.lineWidth = 2 * a;
+    ctx.globalAlpha = a * 0.72;
+    ctx.lineWidth = 3.2 * a;
+    ctx.beginPath();
+    ctx.arc(0, 0, waveR, -halfAng * 0.94, halfAng * 0.94);
+    ctx.stroke();
+
+    // LAYER 2: Crisp glowing cone border + sweeping razor outer crescent (ZERO shadowBlur!)
+    ctx.globalAlpha = a;
+    ctx.strokeStyle = c1;
+    ctx.lineWidth = 3.0 * a;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, rad, -halfAng, halfAng);
+    ctx.closePath();
+    ctx.stroke();
+
+    const leadA = -halfAng + halfAng * 2 * Math.min(1, prog * 1.45);
+    const trailA = Math.max(-halfAng, leadA - halfAng * 1.55);
+    drawGlowPath(ctx, c1, c2, 11 * a, 4.2 * a, () => {
+      ctx.arc(0, 0, rad * 0.97, trailA, leadA);
+    });
+
+    // LAYER 3: Dynamic mist/energy droplets & air-rip streaks bursting inside the cone!
+    ctx.strokeStyle = c2;
+    ctx.lineWidth = 2.2 * a;
     for (let k = -2; k <= 2; k++) {
-      const sa = (k / 2.5) * halfAng;
+      const sa = (k / 2.4) * halfAng;
       ctx.beginPath();
-      ctx.moveTo(Math.cos(sa) * rad * 0.35, Math.sin(sa) * rad * 0.35);
-      ctx.lineTo(Math.cos(sa) * rad * (0.85 + prog * 0.14), Math.sin(sa) * rad * (0.85 + prog * 0.14));
+      ctx.moveTo(Math.cos(sa) * rad * 0.28, Math.sin(sa) * rad * 0.28);
+      ctx.lineTo(Math.cos(sa) * rad * (0.86 + prog * 0.12), Math.sin(sa) * rad * (0.86 + prog * 0.12));
       ctx.stroke();
+    }
+    for (let p = 0; p < 10; p++) {
+      const pf = ((p * 0.37 + prog * 0.75) % 1);
+      const pa = -halfAng * 0.88 + ((p * 19 + 7) % 100) / 100 * (halfAng * 1.76);
+      const pr = rad * (0.24 + pf * 0.72);
+      const px = Math.cos(pa) * pr;
+      const py = Math.sin(pa) * pr;
+      ctx.fillStyle = p % 2 === 0 ? c2 : c1;
+      ctx.globalAlpha = a * (0.55 + (1 - pf) * 0.35);
+      ctx.beginPath();
+      ctx.arc(px, py, 3.2 + (p % 3) * 1.4, 0, Math.PI * 2);
+      ctx.fill();
     }
   } else if (kind === 'line_pierce' || kind === 'beam_channel') {
     const x1 = f.x, y1 = f.y;
@@ -96,20 +113,25 @@ export function drawMobaSkillFx(ctx, f, prog, a) {
     const dx = x2 - x1, dy = y2 - y1;
     const len = Math.hypot(dx, dy) || 1;
     const ang = Math.atan2(dy, dx);
-    const halfW = Math.max(12, (f.w || 54) * 0.5) * (kind === 'beam_channel' ? (0.85 + Math.sin(prog * 22) * 0.15) : (1.15 - prog * 0.35));
+    const halfW = Math.max(14, (f.w || 58) * 0.5) * (kind === 'beam_channel' ? (0.88 + Math.sin(prog * 22) * 0.14) : (1.15 - prog * 0.32));
 
     ctx.translate(x1, y1);
     ctx.rotate(ang);
-    // Directional energy corridor rectangle
+    // Outer soft additive bloom corridor (replaces shadowBlur!)
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = a * 0.32;
+    ctx.fillStyle = c1;
+    ctx.fillRect(8, -halfW * 1.45, Math.max(20, len - 8), halfW * 2.9);
+    ctx.restore();
+
     const lg = ctx.createLinearGradient(0, -halfW, 0, halfW);
     lg.addColorStop(0, 'rgba(0,0,0,0)');
-    lg.addColorStop(0.22, `${c1}cc`);
+    lg.addColorStop(0.20, `${c1}dd`);
     lg.addColorStop(0.5, c2);
-    lg.addColorStop(0.78, `${c1}cc`);
+    lg.addColorStop(0.80, `${c1}dd`);
     lg.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = lg;
-    ctx.shadowColor = c1;
-    ctx.shadowBlur = 18;
     ctx.fillRect(10, -halfW, Math.max(20, len - 10), halfW * 2);
 
     // Side airflow chevrons rushing forward
@@ -155,14 +177,12 @@ export function drawMobaSkillFx(ctx, f, prog, a) {
     // Dashed glowing chain links + claw head at tip
     ctx.save();
     ctx.strokeStyle = c1;
-    ctx.shadowColor = c1;
-    ctx.shadowBlur = 12;
     ctx.lineWidth = 6 * a;
     ctx.setLineDash([12, 7]);
     ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
     ctx.setLineDash([]);
     ctx.strokeStyle = c2;
-    ctx.lineWidth = 2.2 * a;
+    ctx.lineWidth = 2.4 * a;
     ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
     // Hook claw head
     ctx.translate(x2, y2);
@@ -290,9 +310,8 @@ export function drawMobaSkillFx(ctx, f, prog, a) {
     vg.addColorStop(0.72, `${c1}cc`);
     vg.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = vg;
-    ctx.shadowColor = c1;
-    ctx.shadowBlur = 22;
     ctx.fillRect(tx - bladeW, dropY - 220, bladeW * 2, 230);
+    stampFastGlow(ctx, tx, ty, bladeW * 1.6, c1, 0.55 * a);
     // Ground impact cracks (starburst polygon, NOT hollow circle!)
     if (prog > 0.32) {
       const cr = (f.r || 130) * Math.min(1, (prog - 0.32) * 1.8);
@@ -405,8 +424,6 @@ export function drawActiveMobaEntities(ctx, G, vLeft, vRight, vTop, vBottom, now
       grad.addColorStop(0.75, `${w.color || '#ffd54f'}bb`);
       grad.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = grad;
-      ctx.shadowColor = w.color || '#ffd54f';
-      ctx.shadowBlur = 16;
       ctx.fillRect(-halfL, -thick * 0.55, halfL * 2, thick * 1.1);
       ctx.strokeStyle = w.color2 || '#fff';
       ctx.lineWidth = 2.4;
@@ -441,9 +458,8 @@ export function drawActiveMobaEntities(ctx, G, vLeft, vRight, vTop, vBottom, now
         ctx.save();
         ctx.translate(sx, sy);
         ctx.rotate(now * 4);
+        stampFastGlow(ctx, 0, 0, 22, ll.color || '#7986cb', 0.6);
         ctx.fillStyle = ll.color2 || '#fff59d';
-        ctx.shadowColor = ll.color || '#7986cb';
-        ctx.shadowBlur = 14;
         ctx.beginPath();
         for (let k = 0; k < 8; k++) {
           const a = (k / 8) * Math.PI * 2;
@@ -496,8 +512,7 @@ export function drawActiveMobaEntities(ctx, G, vLeft, vRight, vTop, vBottom, now
       }
       ctx.translate(bm.x, bm.y);
       ctx.rotate(now * 18);
-      ctx.shadowColor = bm.color || '#80deea';
-      ctx.shadowBlur = 16;
+      stampFastGlow(ctx, 0, 0, 26, bm.color || '#80deea', 0.55);
       ctx.strokeStyle = bm.color || '#80deea';
       ctx.lineWidth = 6;
       ctx.beginPath(); ctx.arc(0, 0, 18, -1.3, 1.3); ctx.stroke();
@@ -536,9 +551,8 @@ export function drawActiveMobaEntities(ctx, G, vLeft, vRight, vTop, vBottom, now
       const ox = P.x + dx * orbT;
       const oy = P.y - 6 + dy * orbT;
       ctx.save();
+      stampFastGlow(ctx, ox, oy, 14, te.color || '#ffd54f', 0.72);
       ctx.fillStyle = te.color2 || '#fff';
-      ctx.shadowColor = te.color || '#ffd54f';
-      ctx.shadowBlur = 12;
       ctx.beginPath(); ctx.arc(ox, oy, 6, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
     }
@@ -571,8 +585,7 @@ export function drawActiveMobaEntities(ctx, G, vLeft, vRight, vTop, vBottom, now
         ctx.beginPath(); ctx.arc(0, 0, sm.auraR || 190, 0, Math.PI * 2); ctx.stroke();
         ctx.setLineDash([]);
       }
-      ctx.shadowColor = sm.color || '#ffd54f';
-      ctx.shadowBlur = 16;
+      stampFastGlow(ctx, 0, 0, (sm.r || 18) * 1.7, sm.color || '#ffd54f', 0.55);
       // Distinct silhouette: diamond spire for Pagoda, armored hex for Puppet, sharp beast crest for Wolf
       ctx.fillStyle = sm.color || '#ffd54f';
       ctx.strokeStyle = sm.color2 || '#ffffff';
@@ -597,7 +610,6 @@ export function drawActiveMobaEntities(ctx, G, vLeft, vRight, vTop, vBottom, now
       ctx.textBaseline = 'middle';
       ctx.fillText(sm.glyph || '靈', 0, 1);
       const pct = Math.max(0, Math.min(1, sm.life / Math.max(1, sm.maxLife)));
-      ctx.shadowBlur = 0;
       ctx.fillStyle = 'rgba(0,0,0,0.68)';
       ctx.fillRect(-22, -rr - 14, 44, 4);
       ctx.fillStyle = sm.color2 || '#ffe082';
@@ -632,10 +644,9 @@ export function drawActiveMobaEntities(ctx, G, vLeft, vRight, vTop, vBottom, now
         const ang = now * 5.2 + (k / P.orbitCount) * Math.PI * 2;
         const ox = P.x + Math.cos(ang) * (P.orbitR || 58);
         const oy = P.y - 4 + Math.sin(ang) * (P.orbitR || 58) * 0.78;
+        stampFastGlow(ctx, ox, oy, 16, P.orbitColor || '#80deea', 0.65);
         ctx.fillStyle = P.orbitColor || '#80deea';
-        ctx.shadowColor = P.orbitColor || '#80deea';
-        ctx.shadowBlur = 12;
-        ctx.beginPath(); ctx.arc(ox, oy, 8, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(ox, oy, 7.5, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = '#ffffff';
         ctx.beginPath(); ctx.arc(ox, oy, 3.5, 0, Math.PI * 2); ctx.fill();
       }
@@ -645,9 +656,7 @@ export function drawActiveMobaEntities(ctx, G, vLeft, vRight, vTop, vBottom, now
       ctx.save();
       ctx.translate(P.x, P.y - 8);
       ctx.strokeStyle = P.aaSteroid.color || '#80deea';
-      ctx.shadowColor = P.aaSteroid.color || '#80deea';
-      ctx.shadowBlur = 12;
-      ctx.lineWidth = 2.5;
+      ctx.lineWidth = 2.6;
       for (let k = 0; k < 3; k++) {
         const ang = now * 4.5 + (k * Math.PI * 2) / 3;
         const rx = Math.cos(ang) * 26;
@@ -676,24 +685,42 @@ export function spawnRemoteMobaVfx(G, payload) {
   if (!G || !Array.isArray(G.FX) || !payload) return false;
   const kind = String(payload.kind || '');
   if (!MOBA_MECHANIC_TYPES.includes(kind)) return false;
-  G.FX.push({
+  const ox = Number(payload.originX) || 0;
+  const oy = Number(payload.originY) || 0;
+  const ang = Number(payload.angle) || 0;
+  const rad = Number(payload.radius) || 170;
+  const c1 = payload.elemColor || '#80deea';
+  const c2 = payload.elemColor2 || '#ffffff';
+  G.FX.push(acquireFxObject({
     k: 'moba_vfx',
     mobaKind: kind,
-    x: Number(payload.originX) || 0,
-    y: Number(payload.originY) || 0,
+    x: ox,
+    y: oy,
     x2: Number(payload.targetX) || 0,
     y2: Number(payload.targetY) || 0,
-    angle: Number(payload.angle) || 0,
-    r: Number(payload.radius) || 150,
+    angle: ang,
+    r: rad,
     range: Number(payload.range) || 320,
-    w: Number(payload.width) || 56,
+    w: Number(payload.width) || 58,
     coneDeg: Number(payload.coneDeg) || 105,
     fanCount: Number(payload.fanCount) || 5,
-    c: payload.elemColor || '#80deea',
-    c2: payload.elemColor2 || '#ffffff',
+    c: c1,
+    c2,
     life: 0.48,
     m: 0.48,
-  });
+    _pooled: true,
+  }));
+  // Add pooled directional elemental sparks/mist matching caster screen 100%
+  const coneRad = ((Number(payload.coneDeg) || 95) * Math.PI) / 180;
+  for (let i = 0; i < 6; i++) {
+    const a = ang + ((i / 5) - 0.5) * coneRad;
+    const spd = 130 + (i % 3) * 55;
+    G.FX.push(acquireFxObject({
+      k: 'p', x: ox + Math.cos(a) * 24, y: oy + Math.sin(a) * 24,
+      vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
+      c: i % 2 === 0 ? c1 : c2, r: 3.8, life: 0.36, m: 0.36, _pooled: true,
+    }));
+  }
   return true;
 }
 

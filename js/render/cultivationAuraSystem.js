@@ -330,13 +330,15 @@ export function drawCultivationAuraFront(ctx, x, feetY, lv, now = 0, opts = {}) 
 // ============================================================================
 // CENTERED 2.5D ISOMETRIC SPIRIT RINGS (BACK-ARC BEFORE HERO / FRONT-ARC AFTER)
 // ============================================================================
-export const SPIRIT_RING_PERSPECTIVE_RATIO = 0.34;
+export const SPIRIT_RING_PERSPECTIVE_RATIO = 0.28;
 
 export function computeSpiritRingGeometry(screenX, footY, ringIndex, now = 0, scale = 1.0) {
-  const rx = (23 + ringIndex * 3.2) * scale;
+  // Grounded concentric rings around the feet/ankles (max heightOff ~14px even at 7 rings!)
+  // NEVER stacks up over the hero's chest/face and NEVER merges into a bright white bowl!
+  const rx = (20 + ringIndex * 3.1) * scale;
   const ry = +(rx * SPIRIT_RING_PERSPECTIVE_RATIO).toFixed(2);
-  const floatOff = Math.sin(now * 2.1 + ringIndex * 1.15) * 1.4 * scale;
-  const heightOff = (4 + ringIndex * 6.5) * scale;
+  const floatOff = Math.sin(now * 2.1 + ringIndex * 1.15) * 0.9 * scale;
+  const heightOff = (1.5 + ringIndex * 2.1) * scale;
   return {
     cx: screenX, // Strictly locked to entity horizontal center (offsetX === 0!)
     cy: footY - heightOff + floatOff,
@@ -355,26 +357,24 @@ function drawSpiritRingHalf(ctx, rings, screenX, footY, now, isFront, scale = 1.
     const r = rings[i];
     if (!r) continue;
     drawn += 1;
-    const tier = Math.max(0, Number(r.tier) || 0);
-    const col = TIER_COLORS[tier] || '#FFFFFF';
+    const tier = Math.max(0, Math.min(TIER_COLORS.length - 1, Number(r.tier) || 0));
+    const col = TIER_COLORS[tier] || '#ff3355';
     const str = TIER_STROKE[tier] || col;
     const g = computeSpiritRingGeometry(screenX, footY, i, now, scale);
 
     ctx.save();
-    // Soft luminous outer halo stroke
-    ctx.strokeStyle = col;
-    ctx.globalAlpha = isFront ? 0.34 : 0.24;
-    ctx.lineWidth = (tier >= 3 ? 6.5 : 5.0) * scale;
+    // Delicate translucent outer rim (ZERO shadowBlur — crystal clear at 60 FPS!)
+    ctx.strokeStyle = str;
+    ctx.globalAlpha = isFront ? 0.16 : 0.14;
+    ctx.lineWidth = 3.0 * scale;
     ctx.beginPath();
     ctx.ellipse(g.cx, g.cy, g.rx, g.ry, 0, startA, endA);
     ctx.stroke();
 
-    // Crisp inner luminous ring
+    // Razor-crisp thin inner luminous ring (front arc subtle so hero body stays 100% clear!)
     ctx.strokeStyle = col;
-    ctx.globalAlpha = isFront ? 0.92 : 0.70;
-    ctx.lineWidth = (tier >= 3 ? 2.8 : 2.2) * scale;
-    ctx.shadowColor = str;
-    ctx.shadowBlur = tier >= 2 ? 10 : 5;
+    ctx.globalAlpha = isFront ? 0.52 : 0.62;
+    ctx.lineWidth = (tier >= 4 ? 1.8 : 1.5) * scale;
     ctx.beginPath();
     ctx.ellipse(g.cx, g.cy, g.rx, g.ry, 0, startA, endA);
     ctx.stroke();
@@ -384,10 +384,9 @@ function drawSpiritRingHalf(ctx, rings, screenX, footY, now, isFront, scale = 1.
     const orbInFront = ang >= 0 && ang <= Math.PI;
     if (orbInFront === isFront) {
       ctx.fillStyle = '#FFFFFF';
-      ctx.shadowColor = col;
-      ctx.shadowBlur = 8;
+      ctx.globalAlpha = 0.88;
       ctx.beginPath();
-      ctx.arc(g.cx + Math.cos(ang) * g.rx, g.cy + Math.sin(ang) * g.ry, 2.3 * scale, 0, Math.PI * 2);
+      ctx.arc(g.cx + Math.cos(ang) * g.rx, g.cy + Math.sin(ang) * g.ry, 1.9 * scale, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();

@@ -110,7 +110,7 @@ export function openSettingsUI(G) {
         <section class="ui-panel">
           <div class="ui-panel-title">Cài Đặt</div>
           <div class="ui-scroll" style="display:flex;flex-direction:column;gap:7px">
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px">
+            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px">
               <div class="ui-city-item" style="padding:6px 9px;margin:0">
                 <div class="ui-city-info"><div class="ui-city-name">Âm thanh</div></div>
                 <button type="button" class="ui-btn ui-btn-sec ui-btn-xs" id="setToggleMute">${isMuted ? 'Tắt' : 'Bật'}</button>
@@ -118,6 +118,10 @@ export function openSettingsUI(G) {
               <div class="ui-city-item" style="padding:6px 9px;margin:0">
                 <div class="ui-city-info"><div class="ui-city-name">Điều khiển</div></div>
                 <button type="button" class="ui-btn ui-btn-gold ui-btn-xs" id="setToggleCtrl">${G.controlMode === 'pc' ? 'PC' : 'Mobile'}</button>
+              </div>
+              <div class="ui-city-item" style="padding:6px 9px;margin:0">
+                <div class="ui-city-info"><div class="ui-city-name">Giảm hiệu ứng</div></div>
+                <button type="button" class="ui-btn ${G.reduceFx ? 'ui-btn-gold' : 'ui-btn-sec'} ui-btn-xs" id="setReduceFxBtn">${G.reduceFx ? 'Bật' : 'Tắt'}</button>
               </div>
             </div>
 
@@ -245,6 +249,18 @@ export function openSettingsUI(G) {
           ctrlBtn.onclick = () => {
             audio.playUI();
             G.toggleControlMode?.();
+            render();
+          };
+        }
+
+        const reduceFxBtn = pageEl.querySelector('#setReduceFxBtn');
+        if (reduceFxBtn) {
+          reduceFxBtn.onclick = () => {
+            audio.playUI();
+            G.reduceFx = !G.reduceFx;
+            if (typeof window !== 'undefined') window.dispatchEvent(new Event('resize'));
+            G.scheduleDebouncedSave?.('reduce_fx', 800);
+            if (msgEl) msgEl.textContent = G.reduceFx ? 'Đã bật Giảm hiệu ứng (ưu tiên 60 FPS).' : 'Đã tắt Giảm hiệu ứng (đồ họa đầy đủ).';
             render();
           };
         }

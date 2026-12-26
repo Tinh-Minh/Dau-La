@@ -1,5 +1,6 @@
 import { drawFactionSkillFX, drawSignatureParticle } from './skillAnimations.js';
 import { drawMobaSkillFx } from './skillVfxEngine.js';
+import { drawFastGlowPath, stampFastGlow, releaseFxObject } from './vfxPool.js';
 import { TIER_COLORS, TIER_STROKE } from '../config/constants.js';
 import { isTabHidden, enforceFxHardCaps } from '../core/tabLifecycleManager.js';
 
@@ -25,7 +26,10 @@ export function updateFX(FX, dt) {
       f.y += (f.vy || 0) * safeDt;
       if (f.k === 'leaf' || f.k === 'sig_particle') f.rot = (f.rot || 0) + safeDt * 7;
     }
-    if (f.life <= 0) FX.splice(i, 1);
+    if (f.life <= 0) {
+      FX.splice(i, 1);
+      if (f._pooled) releaseFxObject(f);
+    }
   }
   enforceFxHardCaps(FX);
 }
@@ -88,38 +92,22 @@ export function drawFX(ctx, FX, cam, VW, VH, zoom = 1) {
     } else if (f.k === 'chain_arc') {
       const x1 = f.x, y1 = f.y, x2 = f.x2 ?? f.x, y2 = f.y2 ?? f.y;
       const segs = 6;
-      ctx.strokeStyle = f.c || '#b388ff';
-      ctx.shadowColor = f.c || '#b388ff';
-      ctx.shadowBlur = 16;
-      ctx.lineWidth = 4.2 * a;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      for (let s = 1; s < segs; s++) {
-        const t = s / segs;
-        const jx = (Math.sin(t * 17 + prog * 28) * 14);
-        const jy = (Math.cos(t * 23 + prog * 31) * 14);
-        ctx.lineTo(x1 + (x2 - x1) * t + jx, y1 + (y2 - y1) * t + jy);
-      }
-      ctx.lineTo(x2, y2);
-      ctx.stroke();
-      ctx.strokeStyle = f.c2 || '#ffffff';
-      ctx.lineWidth = 1.8 * a;
-      ctx.stroke();
+      drawFastGlowPath(ctx, f.c || '#b388ff', f.c2 || '#ffffff', 4.6 * a, 2.0 * a, () => {
+        ctx.moveTo(x1, y1);
+        for (let s = 1; s < segs; s++) {
+          const t = s / segs;
+          const jx = (Math.sin(t * 17 + prog * 28) * 14);
+          const jy = (Math.cos(t * 23 + prog * 31) * 14);
+          ctx.lineTo(x1 + (x2 - x1) * t + jx, y1 + (y2 - y1) * t + jy);
+        }
+        ctx.lineTo(x2, y2);
+      });
     } else if (f.k === 'pierce_beam') {
       const x1 = f.x, y1 = f.y, x2 = f.x2 ?? f.x, y2 = f.y2 ?? f.y;
-      ctx.strokeStyle = f.c || '#80deea';
-      ctx.shadowColor = f.c || '#80deea';
-      ctx.shadowBlur = 18;
-      ctx.lineCap = 'round';
-      ctx.lineWidth = Math.max(5, (f.w || 28) * 0.48 * a);
-      ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x2, y2);
-      ctx.stroke();
-      ctx.strokeStyle = f.c2 || '#ffffff';
-      ctx.lineWidth = Math.max(2, (f.w || 28) * 0.18 * a);
-      ctx.stroke();
+      drawFastGlowPath(ctx, f.c || '#80deea', f.c2 || '#ffffff', Math.max(6, (f.w || 28) * 0.52 * a), Math.max(2.4, (f.w || 28) * 0.22 * a), () => {
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+      });
     } else if (f.k === 'wind_ring') {
       ctx.save();
       ctx.translate(f.x, f.y);
@@ -151,56 +139,30 @@ export function drawFX(ctx, FX, cam, VW, VH, zoom = 1) {
       ctx.fill();
     } else if (f.k === 'sword_slash') {
       const dir = f.step === 1 ? -1 : 1;
-      const rad = (f.range || 64) * (0.78 + prog * 0.32);
-      const span = f.step === 2 ? 1.45 : 1.05;
+      const rad = (f.range || 68) * (0.78 + prog * 0.34);
+      const span = f.step === 2 ? 1.55 : 1.15;
       ctx.translate(f.x, f.y);
       ctx.rotate(f.a);
-      ctx.strokeStyle = f.c || '#80deea';
-      ctx.shadowColor = f.c || '#80deea';
-      ctx.shadowBlur = 14;
-      ctx.lineWidth = (f.step === 2 ? 9 : 6.5) * a;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.arc(6, 0, rad, -span * 0.55 * dir, span * 0.55 * dir, dir < 0);
-      ctx.stroke();
-      ctx.strokeStyle = f.c2 || '#ffffff';
-      ctx.lineWidth = 2.6 * a;
-      ctx.beginPath();
-      ctx.arc(9, 0, rad * 0.94, -span * 0.45 * dir, span * 0.45 * dir, dir < 0);
-      ctx.stroke();
+      drawFastGlowPath(ctx, f.c || '#80deea', f.c2 || '#ffffff', (f.step === 2 ? 11 : 8) * a, 3.2 * a, () => {
+        ctx.arc(6, 0, rad, -span * 0.56 * dir, span * 0.56 * dir, dir < 0);
+      });
     } else if (f.k === 'blade_cleave') {
       const dir = f.step === 1 ? -1 : 1;
-      const rad = (f.range || 86) * (0.72 + prog * 0.36);
+      const rad = (f.range || 88) * (0.72 + prog * 0.36);
       const span = f.step === 2 ? 1.85 : 1.4;
       ctx.translate(f.x, f.y);
       ctx.rotate(f.a);
-      ctx.strokeStyle = f.c || '#ff1744';
-      ctx.shadowColor = f.c || '#ff1744';
-      ctx.shadowBlur = 18;
-      ctx.lineWidth = (f.step === 2 ? 18 : 13) * a;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.arc(4, 0, rad, -span * 0.55 * dir, span * 0.55 * dir, dir < 0);
-      ctx.stroke();
-      ctx.strokeStyle = f.c2 || '#ff8a80';
-      ctx.lineWidth = 4.5 * a;
-      ctx.beginPath();
-      ctx.arc(8, 0, rad * 0.88, -span * 0.46 * dir, span * 0.46 * dir, dir < 0);
-      ctx.stroke();
+      drawFastGlowPath(ctx, f.c || '#ff1744', f.c2 || '#ff8a80', (f.step === 2 ? 18 : 13) * a, 4.8 * a, () => {
+        ctx.arc(4, 0, rad, -span * 0.55 * dir, span * 0.55 * dir, dir < 0);
+      });
     } else if (f.k === 'spear_thrust') {
       const len = (f.range || 105) * Math.min(1, 0.35 + prog * 0.95);
       ctx.translate(f.x, f.y);
       ctx.rotate(f.a);
-      ctx.strokeStyle = f.c || '#ff9100';
-      ctx.shadowColor = f.c || '#ff9100';
-      ctx.shadowBlur = 16;
-      ctx.lineWidth = (f.step === 2 ? 7 : 5) * a;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(14, 0);
-      ctx.lineTo(len, 0);
-      ctx.stroke();
-      // Piercing arrowhead shock cone
+      drawFastGlowPath(ctx, f.c || '#ff9100', f.c2 || '#ffe082', (f.step === 2 ? 8 : 5.5) * a, 2.4 * a, () => {
+        ctx.moveTo(14, 0);
+        ctx.lineTo(len, 0);
+      });
       ctx.fillStyle = f.c2 || '#ffe082';
       ctx.beginPath();
       ctx.moveTo(len + 16, 0);
@@ -209,7 +171,6 @@ export function drawFX(ctx, FX, cam, VW, VH, zoom = 1) {
       ctx.lineTo(len - 18, 11 * a);
       ctx.closePath();
       ctx.fill();
-      // Shockwave rings along thrust axis
       ctx.strokeStyle = f.c2 || '#ffe082';
       ctx.lineWidth = 2.2 * a;
       ctx.beginPath();
@@ -220,13 +181,9 @@ export function drawFX(ctx, FX, cam, VW, VH, zoom = 1) {
       const sideOff = (f.step % 2 === 1 ? -1 : 1) * 7;
       ctx.translate(f.x, f.y);
       ctx.rotate(f.a);
-      ctx.strokeStyle = f.c || '#ffca28';
-      ctx.shadowColor = f.c || '#ffca28';
-      ctx.shadowBlur = 16;
-      ctx.lineWidth = (f.step === 2 ? 7 : 5) * a;
-      ctx.beginPath();
-      ctx.arc(dist, sideOff, 14 + prog * 18, -1.05, 1.05);
-      ctx.stroke();
+      drawFastGlowPath(ctx, f.c || '#ffca28', f.c2 || '#fff9c4', (f.step === 2 ? 7.5 : 5.5) * a, 2.5 * a, () => {
+        ctx.arc(dist, sideOff, 14 + prog * 18, -1.05, 1.05);
+      });
       ctx.fillStyle = f.c2 || '#fff9c4';
       ctx.globalAlpha = a * 0.55;
       ctx.beginPath();
@@ -237,29 +194,19 @@ export function drawFX(ctx, FX, cam, VW, VH, zoom = 1) {
       const rad = (f.range || 72) * (0.75 + prog * 0.3);
       ctx.translate(f.x, f.y);
       ctx.rotate(f.a);
-      ctx.shadowColor = f.c || '#ba68c8';
-      ctx.shadowBlur = 12;
-      ctx.lineCap = 'round';
       for (let k = -1; k <= 1; k++) {
-        ctx.strokeStyle = k === 0 ? (f.c2 || '#ea80fc') : (f.c || '#ba68c8');
-        ctx.lineWidth = (k === 0 ? 4.2 : 2.8) * a;
-        ctx.beginPath();
-        ctx.arc(4, k * 8 * dir, rad - Math.abs(k) * 6, -0.75 * dir, 0.75 * dir, dir < 0);
-        ctx.stroke();
+        drawFastGlowPath(ctx, k === 0 ? (f.c2 || '#ea80fc') : (f.c || '#ba68c8'), '#ffffff', (k === 0 ? 4.6 : 3.0) * a, 1.4 * a, () => {
+          ctx.arc(4, k * 8 * dir, rad - Math.abs(k) * 6, -0.75 * dir, 0.75 * dir, dir < 0);
+        });
       }
     } else if (f.k === 'fan_sweep') {
       const dir = f.step === 1 ? -1 : 1;
       const rad = (f.range || 68) * (0.7 + prog * 0.45);
       ctx.translate(f.x, f.y);
       ctx.rotate(f.a);
-      ctx.strokeStyle = f.c || '#64ffda';
-      ctx.shadowColor = f.c || '#64ffda';
-      ctx.shadowBlur = 14;
-      ctx.lineWidth = 4.5 * a;
-      ctx.beginPath();
-      ctx.arc(8, 0, rad, -0.95 * dir, 0.95 * dir, dir < 0);
-      ctx.stroke();
-      // Drifting petals / notes along fan arc
+      drawFastGlowPath(ctx, f.c || '#64ffda', f.c2 || '#ffffff', 5.2 * a, 2.0 * a, () => {
+        ctx.arc(8, 0, rad, -0.95 * dir, 0.95 * dir, dir < 0);
+      });
       ctx.fillStyle = f.c2 || '#ffffff';
       for (let k = -2; k <= 2; k++) {
         const pa = k * 0.34;
@@ -273,10 +220,9 @@ export function drawFX(ctx, FX, cam, VW, VH, zoom = 1) {
       const r = (f.r || 18) * (0.65 + prog * 0.6);
       ctx.translate(f.x, f.y);
       ctx.rotate(f.a + prog * 2.4);
+      stampFastGlow(ctx, 0, 0, r * 1.4, f.c || '#4dd0e1', 0.48 * a);
       ctx.strokeStyle = f.c || '#4dd0e1';
-      ctx.shadowColor = f.c || '#4dd0e1';
-      ctx.shadowBlur = 12;
-      ctx.lineWidth = 2.2 * a;
+      ctx.lineWidth = 2.4 * a;
       ctx.beginPath();
       ctx.arc(0, 0, r, 0, Math.PI * 2);
       ctx.stroke();
@@ -284,39 +230,25 @@ export function drawFX(ctx, FX, cam, VW, VH, zoom = 1) {
       ctx.lineWidth = 1.4 * a;
       ctx.strokeRect(-r * 0.55, -r * 0.55, r * 1.1, r * 1.1);
     } else if (f.k === 'vine_whip') {
-      // Lam Ngân Thảo 3-hit vine whip lash
       ctx.translate(f.x, f.y);
       ctx.rotate(f.a);
-      ctx.strokeStyle = '#69f0ae';
-      ctx.shadowColor = '#00e676';
-      ctx.shadowBlur = 10;
-      ctx.lineWidth = 5 * a;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      if (f.step === 2) {
-        // Straight spear thrust
-        const len = 88 * Math.min(1, prog * 2.4);
-        ctx.moveTo(14, 0);
-        ctx.quadraticCurveTo(len * 0.5, Math.sin(prog * 18) * 9, len, 0);
-      } else {
-        // Curving left/right lash
-        const dir = f.step === 0 ? 1 : -1;
-        ctx.moveTo(10, -28 * dir);
-        ctx.bezierCurveTo(65, -24 * dir, 78, 12 * dir, 28, 42 * dir);
-      }
-      ctx.stroke();
+      drawFastGlowPath(ctx, '#00e676', '#b9f6ca', 5.5 * a, 2.2 * a, () => {
+        if (f.step === 2) {
+          const len = 88 * Math.min(1, prog * 2.4);
+          ctx.moveTo(14, 0);
+          ctx.quadraticCurveTo(len * 0.5, Math.sin(prog * 18) * 9, len, 0);
+        } else {
+          const dir = f.step === 0 ? 1 : -1;
+          ctx.moveTo(10, -28 * dir);
+          ctx.bezierCurveTo(65, -24 * dir, 78, 12 * dir, 28, 42 * dir);
+        }
+      });
     } else if (f.k === 'hammer_smash') {
-      // Hạo Thiên Chùy heavy smash arc
       const sweep = f.enraged ? 1.5 : 1.2;
       const rad = (f.enraged ? 78 : 62) + prog * 12;
-      ctx.strokeStyle = f.c || '#ffd54a';
-      ctx.shadowColor = f.enraged ? '#ff5722' : '#ffab40';
-      ctx.shadowBlur = 14;
-      ctx.lineWidth = (f.step === 2 ? 14 : 10) * a;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.arc(f.x, f.y, rad, f.a - sweep, f.a + sweep);
-      ctx.stroke();
+      drawFastGlowPath(ctx, f.c || '#ffd54a', '#ffffff', (f.step === 2 ? 14 : 10) * a, 3.8 * a, () => {
+        ctx.arc(f.x, f.y, rad, f.a - sweep, f.a + sweep);
+      });
     } else if (f.k === 'fissure') {
       // Cracked ground fissure lines
       ctx.strokeStyle = '#3e2723';
@@ -513,19 +445,9 @@ export function drawFX(ctx, FX, cam, VW, VH, zoom = 1) {
     } else {
       const sweep = 1.25;
       const rOuter = 54 + prog * 10;
-      ctx.strokeStyle = f.c || '#e0f7fa';
-      ctx.shadowColor = f.c || '#80deea';
-      ctx.shadowBlur = 10;
-      ctx.lineWidth = 8 * a;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.arc(f.x, f.y, rOuter, f.a - sweep, f.a + sweep);
-      ctx.stroke();
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 3 * a;
-      ctx.beginPath();
-      ctx.arc(f.x, f.y, rOuter - 3, f.a - sweep * 0.8, f.a + sweep * 0.8);
-      ctx.stroke();
+      drawFastGlowPath(ctx, f.c || '#80deea', '#ffffff', 8.5 * a, 3.0 * a, () => {
+        ctx.arc(f.x, f.y, rOuter, f.a - sweep, f.a + sweep);
+      });
     }
 
     ctx.restore();
@@ -536,23 +458,23 @@ export function drawPlayerSpiritRings(ctx, P, now) {
   for (let i = 0; i < 4; i++) {
     const r = P.rings[i];
     if (r == null) continue;
-    const col = TIER_COLORS[r.tier] || '#fff';
+    const col = TIER_COLORS[r.tier] || '#FF3355';
     const str = TIER_STROKE[r.tier] || col;
-    const rx = 24 + i * 3;
-    const ry = 9 + i * 1.5;
-    const py = P.y + 16 - i * 8;
+    const rx = 22 + i * 3.2;
+    const ry = rx * 0.30;
+    const py = P.y + 20 - i * 2.4;
     ctx.save();
     ctx.strokeStyle = col;
-    ctx.lineWidth = r.tier === 3 ? 4 : 3;
-    ctx.shadowColor = str;
-    ctx.shadowBlur = r.tier >= 2 ? 12 : 6;
+    ctx.globalAlpha = 0.58;
+    ctx.lineWidth = 2.0;
     ctx.beginPath();
     ctx.ellipse(P.x, py, rx, ry, 0, 0, Math.PI * 2);
     ctx.stroke();
     const ang = now * (1.8 + i * 0.45) + i * 1.5;
     ctx.fillStyle = str;
+    ctx.globalAlpha = 0.9;
     ctx.beginPath();
-    ctx.arc(P.x + Math.cos(ang) * rx, py + Math.sin(ang) * ry, 2.5, 0, Math.PI * 2);
+    ctx.arc(P.x + Math.cos(ang) * rx, py + Math.sin(ang) * ry, 2.2, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
@@ -560,13 +482,12 @@ export function drawPlayerSpiritRings(ctx, P, now) {
 
 export function drawGroundRing(ctx, r, now) {
   const pulse = Math.sin(now * 5 + r.x) * 3;
-  const col = TIER_COLORS[r.tier] || '#fff';
+  const col = TIER_COLORS[r.tier] || '#FF3355';
   const str = TIER_STROKE[r.tier] || col;
   ctx.save();
-  ctx.shadowColor = str;
-  ctx.shadowBlur = 18;
+  stampFastGlow(ctx, r.x, r.y, 28 + pulse, str, 0.52);
   ctx.strokeStyle = col;
-  ctx.lineWidth = 4;
+  ctx.lineWidth = 3.5;
   ctx.beginPath();
   ctx.arc(r.x, r.y, 18 + pulse, 0, Math.PI * 2);
   ctx.stroke();

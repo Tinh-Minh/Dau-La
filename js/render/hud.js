@@ -854,9 +854,10 @@ function drawMobileHUD(ctx, G, VW, VH, now) {
       ctx.save();
       ctx.font = '700 10.5px system-ui, sans-serif';
       ctx.textAlign = 'center';
+      ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+      ctx.lineWidth = 2.6;
+      ctx.strokeText(`${Math.floor(d / 10)}m`, ex - Math.cos(a) * 24, ey - Math.sin(a) * 24 + 4);
       ctx.fillStyle = '#F4F8FF';
-      ctx.shadowColor = 'rgba(0,0,0,0.9)';
-      ctx.shadowBlur = 3;
       ctx.fillText(`${Math.floor(d / 10)}m`, ex - Math.cos(a) * 24, ey - Math.sin(a) * 24 + 4);
       ctx.restore();
     }
@@ -1616,9 +1617,23 @@ export function drawHUD(ctx, G, VW, VH, now) {
   }
 }
 
-export function syncSkillButtons(G) {
+let _lastSyncSkillSig = '';
+
+export function syncSkillButtons(G, force = false) {
   const { P, sp, ui } = G;
   if (!P || !ui) return;
+  // Dirty-Flag DOM Guard: skips ~600 querySelectorAll + style writes/sec when nothing changed!
+  const cdSig = [0, 1, 2, 3, 4, 5, 6].map((i) => {
+    const sk = getEquippedSkill(P, sp, i);
+    const cd = Math.ceil((P.cd && P.cd[i]) || 0);
+    const noMp = sk && P.mp < (sk.c || 0) ? 1 : 0;
+    return `${sk ? sk.id : '_'}:${cd}:${noMp}`;
+  }).join(',');
+  const wpnSig = P.eq?.weapon?.id || P.eq?.weapon?.weaponType || '';
+  const stateSig = `${cdSig}|${wpnSig}|${P.xp >= xpNeed(P.lv) && P.lv < MAX_LV ? 1 : 0}|${P.mounted ? 1 : 0}|${P.khinhCongActive ? 1 : 0}|${P.med ? 1 : 0}|${P.pot || 0}|${audio.muted ? 1 : 0}|${P.statPts || 0}|${G.controlMode}|${G.companions?.length || 0}|${G.compMode}`;
+  if (!force && stateSig === _lastSyncSkillSig) return;
+  _lastSyncSkillSig = stateSig;
+
   for (let i = 0; i < 7; i++) {
     const sk = getEquippedSkill(P, sp, i);
     const cdVal = (P.cd && P.cd[i]) || 0;

@@ -1211,6 +1211,25 @@ export function initSupabaseCloud() {
         timeoutMs: 7000,
       });
     },
+    async stepDungeonAi({ instanceId, floor, playerX, playerY, playerHp, playerMaxHp, isAlive, characterName }) {
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'NO_TOKEN' };
+      return sbFetch('/rest/v1/rpc/rpc_dungeon_step_ai', {
+        method: 'POST',
+        body: {
+          p_instance_id: String(instanceId),
+          p_floor: Number(floor) || 1,
+          p_player_x: Math.round(Number(playerX) || 0),
+          p_player_y: Math.round(Number(playerY) || 0),
+          p_player_hp: Math.max(0, Math.round(Number(playerHp) || 0)),
+          p_player_max_hp: Math.max(1, Math.round(Number(playerMaxHp) || 100)),
+          p_is_alive: isAlive !== false,
+          p_character_name: String(characterName || 'Tu Sĩ'),
+          p_token: token,
+        },
+        timeoutMs: 5500,
+      });
+    },
     async syncWorldZone(zoneId, zoneSpawns = []) {
       return sbFetch('/rest/v1/rpc/rpc_world_sync_zone', {
         method: 'POST',
