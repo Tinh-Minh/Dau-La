@@ -1,17 +1,17 @@
 {
-  "version": "2.16.1",
-  "build": "202612272340",
+  "version": "2.16.2",
+  "build": "202612280018",
   "channel": "stable",
   "shellVersion": 2,
-  "shellCache": "dtdl-shell-v62",
+  "shellCache": "dtdl-shell-v63",
   "runtimeCache": "dtdl-runtime-v22",
   "minShellVersion": 2,
-  "notes": "Lô 1 — Làm Mới Đồng Bộ 36 Chiêu Gốc (S1 → S6) Cho 6 Phái Gốc (Lam Ngân Thảo, Hạo Thiên Chùy, Hỏa Phượng Hoàng, Thất Sát Kiếm, U Minh Linh Miêu, Cửu Bảo Lưu Ly Tháp) (v2.16.1): (1) Tạo 7 ảnh PNG VFX vẽ tay nền trong suốt (<= 384px, 0 halo, 0 đọng nền trong khe) trong assets/sprites/vfx/lot1/ gồm Cổ Thụ Lam Ngân, Trọng Chùy Hạo Thiên, Hỏa Phượng Hoàng, Cánh Phượng Lửa, Tiểu Kiếm Bạc, U Minh Linh Miêu, Cửu Bảo Lưu Ly Tháp; tự cache lỗi 404, preload sớm theo phái và tự lật trục ngang khi bắn sang trái; (2) Xây dựng 36/36 công thức vfxRecipeId độc bản 4 nhịp (anticipation → body → impact → afterglow) trong skillVfxLot1.js với 0 cặp trùng chữ ký, 0 ctx.shadowBlur, xóa sạch gậy nâu ở Phượng Dực Hỏa Tường (thành 7 cột lửa sống bốc lên trời), xóa tam giác đỏ ở Hỏa Phượng Xuyên Vân (thành 3 đợt Phượng Hoàng PNG bay chữ V) và xóa khung chữ Hán; (3) Nâng cấp cơ chế vai trò lai cho 36 chiêu giữ nguyên 100% ID chiêu cũ, ảnh nhân vật, chỉ số gốc và đường ống sát thương thích ứng v2.15–v2.16.",
+  "notes": "Lô 2 — Làm Mới Đồng Bộ 36 Chiêu Gốc (S1 → S6) Cho 6 Phái Tiếp Theo (Thái Cực Đạo Môn, Hàn Băng Tuyết Cung, Cửu Tiêu Lôi Điện, Vạn Độc Giáo, Huyết Sát Ma Tông, Thanh Phong Tiêu Dao Phái) (v2.16.2): (1) Tạo 7 ảnh PNG VFX nền trong suốt (<= 384px, 4/4 góc alpha === 0, 0 halo) trong assets/sprites/vfx/lot2/ gồm Cặp Cá Âm Dương, Thương Băng Pha Lê, Cụm Mây Giông, Rắn Độc Xà Ảnh, Thiên Cổ Độc Trùng, Trăng Khuyết Huyết Đỏ và Quạt Lá Trúc Gió; tự quản lý cache lỗi 404, preload theo phái và tự lật trục ngang (ctx.scale(1, -1)) khi bắn sang trái cho 4 ảnh hướng phải; (2) Xây dựng 36/36 công thức vfxRecipeId độc bản 4 nhịp trong skillVfxLot2.js với tổng 72/72 chữ ký geometry|motionCurve|impactType không trùng với Lô 1, 0 shadowBlur, xóa sạch 100% khung chữ nhật/hình thoi chữ 毒 của Vạn Độc Giáo; (3) Nâng cấp cơ chế vai trò lai cho 36 chiêu (Huyết Sát S4 khóa an toàn HP >= 15%, Thanh Phong S6 phá/thổi lệch đạn địch, Vạn Độc S6 kích nổ cộng dồn Độc + vùng DoT 3 hố đầm lầy, Thái Cực S6 phản sát thương) giữ nguyên 100% ID chiêu cũ, ảnh nhân vật, chỉ số gốc và toàn bộ 17 phái còn lại.",
   "changelog": [
-    "7 Ảnh PNG VFX Vẽ Sẵn & 36 Công Thức vfxRecipeId Độc Bản (`assets/sprites/vfx/lot1/*.png`, `js/render/skillVfxLot1.js`, `js/render/skillVfxEngine.js`, `js/render/vfxPool.js`): Tách nền trong suốt sạch viền 7 PNG <= 384px; 36/36 công thức 4 nhịp 0 trùng lặp, 0 shadowBlur, tự lật ngang khi bắn trái cho Phượng/Kiếm/Mèo, đồng bộ vfxRecipeId multiplayer có dedupe castId và làm sạch vfxPool",
-    "Đồng Bộ 36 Chiêu Gốc Vai Trò Lai Cho 6 Phái Lô 1 (`js/config/factions.js`, `js/systems/combat.js`, `js/systems/skillMechanicsEngine.js`): Làm mới S1 → S6 của Lam Ngân Thảo, Hạo Thiên Chùy, Hỏa Phượng Hoàng, Thất Sát Kiếm, U Minh Linh Miêu và Cửu Bảo Lưu Ly Tháp (giữ chuẩn Pure Support d <= 0.65 ở S1/S4, d = 0 + đẩy lùi ở S6), áp dụng tenacity cho trói/choáng, dọn sạch orbitTimer/decoy khi đổi map hoặc chết; cách ly tuyệt đối 0 thay đổi ảnh nhân vật, 17 phái còn lại và toàn bộ hệ thống lõi"
+    "7 Ảnh PNG VFX & 36 Công Thức vfxRecipeId Độc Bản Lô 2 (`assets/sprites/vfx/lot2/*.png`, `js/render/skillVfxLot2.js`, `js/render/skillVfxEngine.js`): 7 PNG RGBA <= 384px nền trong suốt sạch viền; 36/36 công thức 4 nhịp (tổng 72/72 không trùng Lô 1 + Lô 2), 0 shadowBlur, 0 khung/hình thoi chữ 毒, tự lật ngang khi bắn trái cho Thương Băng / Rắn Độc / Thiên Cổ / Quạt Lá Trúc",
+    "Đồng Bộ 36 Chiêu Gốc Vai Trò Lai Cho 6 Phái Lô 2 (`js/config/factions.js`, `js/systems/combat.js`, `js/systems/skillMechanicsEngine.js`): Làm mới S1 → S6 của Thái Cực Đạo Môn, Hàn Băng Tuyết Cung, Cửu Tiêu Lôi Điện, Vạn Độc Giáo, Huyết Sát Ma Tông và Thanh Phong Tiêu Dao Phái; khóa sàn HP >= 15% cho Huyết Sát S4, phá đạn địch cho Thanh Phong S6, kích nổ Độc + vùng DoT 3 hố cho Vạn Độc S6, cách ly tuyệt đối 0 sửa đổi ảnh nhân vật, Lô 1 và 11 phái Lô 3–4"
   ],
-  "updatedAt": "2026-12-27T23:40:00+07:00",
+  "updatedAt": "2026-12-28T00:18:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",

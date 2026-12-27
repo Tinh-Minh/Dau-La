@@ -11,6 +11,13 @@ import {
   drawLot1PersistentEntity,
   preloadLot1VfxForClass,
 } from './skillVfxLot1.js';
+import {
+  isLot2VfxRecipe,
+  spawnLot2SkillVfx,
+  drawLot2SkillFx,
+  drawLot2PersistentEntity,
+  preloadLot2VfxForClass,
+} from './skillVfxLot2.js';
 
 export const MOBA_MECHANIC_TYPES = [
   'cone_slash',
@@ -185,6 +192,9 @@ function drawGlowPath(ctx, color, coreColor, wOuter, wInner, pathFn) {
 export function drawMobaSkillFx(ctx, f, prog, a) {
   if (f && f.vfxRecipeId && isLot1VfxRecipe(f.vfxRecipeId)) {
     return drawLot1SkillFx(ctx, f, prog, a);
+  }
+  if (f && f.vfxRecipeId && isLot2VfxRecipe(f.vfxRecipeId)) {
+    return drawLot2SkillFx(ctx, f, prog, a);
   }
   const c1 = f.c || '#ffd54f';
   const c2 = f.c2 || '#ffffff';
@@ -680,7 +690,9 @@ export function drawMobaSkillFx(ctx, f, prog, a) {
 export function drawActiveMobaEntities(ctx, G, vLeft, vRight, vTop, vBottom, now) {
   const { P } = G;
   if (P && (P.factionId || G?.sp?.id)) {
-    preloadLot1VfxForClass(P.factionId || G.sp.id);
+    const cid = P.factionId || G.sp.id;
+    preloadLot1VfxForClass(cid);
+    preloadLot2VfxForClass(cid);
   }
 
   // 1. Stylized Ground Domains (max 1 per faction — rich layered runes/petals, never plain circle)
@@ -688,6 +700,7 @@ export function drawActiveMobaEntities(ctx, G, vLeft, vRight, vTop, vBottom, now
     for (const z of G.groundZones) {
       if (z.x + z.r < vLeft || z.x - z.r > vRight || z.y + z.r < vTop || z.y - z.r > vBottom) continue;
       if (z.vfxRecipeId && drawLot1PersistentEntity(ctx, z, 'zone', now)) continue;
+      if (z.vfxRecipeId && drawLot2PersistentEntity(ctx, z, 'zone', now)) continue;
       const fade = Math.min(1, z.life / Math.min(1, z.maxLife || 1));
       ctx.save();
       ctx.translate(z.x, z.y);
@@ -802,6 +815,7 @@ export function drawActiveMobaEntities(ctx, G, vLeft, vRight, vTop, vBottom, now
     for (const tr of G.traps) {
       if (tr.x < vLeft - 140 || tr.x > vRight + 140 || tr.y < vTop - 140 || tr.y > vBottom + 140) continue;
       if (tr.vfxRecipeId && drawLot1PersistentEntity(ctx, tr, 'trap', now)) continue;
+      if (tr.vfxRecipeId && drawLot2PersistentEntity(ctx, tr, 'trap', now)) continue;
       const pulse = 0.88 + Math.sin(now * 7) * 0.12;
       const rad = Math.min(48, (tr.triggerR || 75) * 0.58) * pulse;
       ctx.save();
@@ -826,6 +840,8 @@ export function drawActiveMobaEntities(ctx, G, vLeft, vRight, vTop, vBottom, now
   // 5. Spinning Boomerangs
   if (Array.isArray(G.boomerangs)) {
     for (const bm of G.boomerangs) {
+      if (bm.skipVisual) continue;
+      if (bm.vfxRecipeId && drawLot2PersistentEntity(ctx, bm, 'boomerang', now)) continue;
       ctx.save();
       // Motion ribbon tail
       if (Array.isArray(bm.trail) && bm.trail.length >= 2) {
@@ -857,6 +873,7 @@ export function drawActiveMobaEntities(ctx, G, vLeft, vRight, vTop, vBottom, now
   // 7. Live Undulating Energy Tethers (Ally Buff / Enemy Soul Drain)
   if (Array.isArray(G.tethers) && P) {
     for (const te of G.tethers) {
+      if (te.vfxRecipeId && drawLot2PersistentEntity(ctx, { ...te, originX: P.x, originY: P.y }, 'tether', now)) continue;
       const tx = te.target ? te.target.x : te.tx;
       const ty = te.target ? te.target.y : te.ty;
       const dx = tx - P.x, dy = ty - P.y;
@@ -963,7 +980,8 @@ export function drawActiveMobaEntities(ctx, G, vLeft, vRight, vTop, vBottom, now
       ctx.restore();
     }
     if (P.orbitTimer > 0 && P.orbitCount > 0) {
-      if (!(P.orbitVfxRecipeId && drawLot1PersistentEntity(ctx, { x: P.x, y: P.y, r: P.orbitR || 62, vfxRecipeId: P.orbitVfxRecipeId }, 'orbit', now))) {
+      const orbitEnt = { x: P.x, y: P.y, r: P.orbitR || 62, vfxRecipeId: P.orbitVfxRecipeId };
+      if (!(P.orbitVfxRecipeId && (drawLot1PersistentEntity(ctx, orbitEnt, 'orbit', now) || drawLot2PersistentEntity(ctx, orbitEnt, 'orbit', now)))) {
         ctx.save();
         for (let k = 0; k < P.orbitCount; k++) {
           const ang = now * 5.2 + (k / P.orbitCount) * Math.PI * 2;
@@ -1280,9 +1298,12 @@ export function playSkillVfx(G, rawEvent, { isRemote = false } = {}) {
   const c2 = ev.elemColor2 || '#ffffff';
   const glyph = ev.glyph || '道';
 
-  // LOT 1 BESPOKE 36-RECIPE DISPATCH (identical on Local & Remote, ZERO shadowBlur / Hanzi boxes!)
+  // LOT 1 & LOT 2 BESPOKE 36-RECIPE DISPATCH (identical on Local & Remote, ZERO shadowBlur / Hanzi boxes!)
   if (ev.vfxRecipeId && isLot1VfxRecipe(ev.vfxRecipeId)) {
     return spawnLot1SkillVfx(G, ev, { isRemote });
+  }
+  if (ev.vfxRecipeId && isLot2VfxRecipe(ev.vfxRecipeId)) {
+    return spawnLot2SkillVfx(G, ev, { isRemote });
   }
 
   // 1. AOE DETONATION BURST (e.g., `Dị Độc Bạo Phá`): circular shockwave centered strictly at (targetX, targetY)!

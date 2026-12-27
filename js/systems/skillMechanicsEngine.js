@@ -429,6 +429,10 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
   if (mech === 'boomerang') {
     audio.playSkill();
     if (!Array.isArray(G.boomerangs)) G.boomerangs = [];
+    const hasCustomVfx = Boolean(s.vfxRecipeId && ctx.castEvent);
+    if (hasCustomVfx) {
+      playSkillVfx(G, ctx.castEvent, { isRemote: false });
+    }
     G.boomerangs.push({
       x: P.x + Math.cos(a) * 18,
       y: P.y + Math.sin(a) * 18,
@@ -439,14 +443,17 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
       distTraveled: 0,
       returning: false,
       speed: 580,
-      r: 26,
+      r: 28,
       dmgOut: sanitizeDamage(baseDmg * 0.65, 1),
       dmgBack: sanitizeDamage(baseDmg * 0.85, 1),
       hitOut: new Set(),
       hitBack: new Set(),
       color: c,
       color2: c2,
+      vfxRecipeId: s.vfxRecipeId || null,
+      skipVisual: hasCustomVfx,
       slow: s.s || 2.0,
+      knockbackOut: s.knockback || 0,
       lifesteal: s.lifesteal || 0,
       healOnReturn: s.healOnReturn || 0,
       shieldOnReturn: s.shieldOnReturn || 0,
@@ -547,10 +554,25 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
       }
       G.shake = Math.max(G.shake || 0, 0.35);
       safePvpCheck(cx, cy, rad, baseDmg);
+      // Deflect / destroy enemy bullets caught inside whirlwind tornadoes (e.g. Thanh Phong S6)
+      if (s.deflectBullets && Array.isArray(G.B)) {
+        for (let bi = G.B.length - 1; bi >= 0; bi--) {
+          const b = G.B[bi];
+          if (!b || b.own === 'p' || b.own === 'p_fx') continue;
+          if (Math.hypot((b.x || 0) - cx, (b.y || 0) - cy) <= rad + (b.r || 8)) {
+            G.B.splice(bi, 1);
+          }
+        }
+      }
       let totalDealt = 0;
       for (const e of E) {
         if (!e.dead && Math.hypot(e.x - cx, e.y - cy) <= rad + e.r) {
           totalDealt += applyHitExtras(e, baseDmg);
+          if (s.stunDur > 0) {
+            const stSec = applyCcTenacity(e, s.stunDur);
+            e.stunned = Math.max(e.stunned || 0, stSec);
+            e.slow = Math.max(e.slow || 0, stSec);
+          }
         }
       }
       if (s.cleanse) { P.shockTimer = 0; if (P.pillBuffs?.poison) P.pillBuffs.poison = 0; }
@@ -641,8 +663,12 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
   if (mech === 'aa_steroid') {
     audio.playSkill();
     if (s.hpSacrificePct > 0) {
-      const sac = Math.max(5, Math.round(P.hp * s.hpSacrificePct));
-      if (P.hp > sac + 10) P.hp -= sac;
+      const mhp = Math.max(100, num(P.mhp, 100));
+      const minFloor = Math.ceil(mhp * 0.15);
+      const sac = Math.max(1, Math.round(num(P.hp, mhp) * s.hpSacrificePct));
+      if (P.hp > minFloor) {
+        P.hp = Math.max(minFloor, P.hp - sac);
+      }
     }
     const dur = s.steroidDur || 5.0;
     P.aaSteroid = {
@@ -711,7 +737,11 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
     }
     if (pts.length === 1) pts.push({ x: aim.x, y: aim.y });
     safePvpCheck(aim.x ?? P.x, aim.y ?? P.y, Math.max(180, skillRange * 0.65), baseDmg);
-    FX.push({ k: 'moba_vfx', mobaKind: 'chain_bounce', x: P.x, y: P.y, points: pts, c, c2, life: 0.45, m: 0.45 });
+    if (ctx.castEvent && ctx.castEvent.vfxRecipeId) {
+      playSkillVfx(G, { ...ctx.castEvent, chainPoints: pts }, { isRemote: false });
+    } else {
+      FX.push({ k: 'moba_vfx', mobaKind: 'chain_bounce', x: P.x, y: P.y, points: pts, c, c2, life: 0.45, m: 0.45 });
+    }
     if (s.healAlliesPct) {
       const h = Math.round(P.mhp * s.healAlliesPct);
       P.hp = Math.min(P.mhp, P.hp + h);
@@ -793,6 +823,7 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
       dps: (isOffensive && !isZeroDmgSupport) ? sanitizeDamage(baseDmg * 0.42, 1) : 0,
       stunAtEnd: !!s.stunAtEnd,
       healRatio: s.lifesteal || 0.45,
+      mpRefundPerTick: s.mpRefundPerHit || 0,
       color: c,
       color2: c2,
     });
@@ -971,6 +1002,7 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
           r: s.waveRadius || 105,
           dmg: sanitizeDamage(baseDmg / Math.max(1.8, count * 0.55), 1),
           color: c, color2: c2, glyph,
+          vfxRecipeId: s.vfxRecipeId || null,
           slow: s.s || 1.2,
           armorBreakDur: s.armorBreakDur || 0,
         });
@@ -992,13 +1024,22 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
 
     let totalDealt = 0;
     let killedAny = false;
+    let hitCount = 0;
     for (const e of E) {
       if (e.dead) continue;
       if (Math.hypot(e.x - cx, e.y - cy) <= rad + e.r) {
+        hitCount++;
         const missingHp = Math.max(0, (e.mhp || e.maxHp || 100) - (e.hp || 0));
         const execBonus = s.executeMissingPct ? missingHp * s.executeMissingPct : 0;
         const wasAlive = !e.dead;
         totalDealt += applyHitExtras(e, baseDmg + execBonus);
+        tagEnemyDebuff(e);
+        if (s.pullDir === 'in') {
+          const pa = Math.atan2(cy - e.y, cx - e.x);
+          const pullD = Math.min(85, Math.hypot(cx - e.x, cy - e.y) * 0.55);
+          const pos = clampPos(e.x + Math.cos(pa) * pullD, e.y + Math.sin(pa) * pullD, maxW, maxH);
+          e.x = pos.x; e.y = pos.y;
+        }
         if (s.rootDur > 0) e.rooted = Math.max(e.rooted || 0, applyCcTenacity(e, s.rootDur));
         if (s.stunDur > 0) {
           const stSec = applyCcTenacity(e, s.stunDur);
@@ -1007,6 +1048,26 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
         }
         if (wasAlive && e.dead) killedAny = true;
       }
+    }
+    if (s.missingHpHealPerHit > 0 && hitCount > 0) {
+      const hAmt = Math.max(5, Math.round((P.mhp - P.hp) * s.missingHpHealPerHit * Math.min(4, hitCount)));
+      P.hp = Math.min(P.mhp, P.hp + hAmt);
+      FX.push({ k: 't', x: P.x, y: P.y - 26, txt: `+${hAmt}`, c: '#69f0ae', life: 0.75, m: 0.75 });
+    }
+    if (s.spawnZoneDur > 0) {
+      if (!Array.isArray(G.groundZones)) G.groundZones = [];
+      if (G.groundZones.length >= 3) G.groundZones.shift();
+      G.groundZones.push({
+        x: cx, y: cy, r: rad,
+        color: c, color2: c2, glyph,
+        vfxRecipeId: s.vfxRecipeId || null,
+        dmgPerTick: sanitizeDamage(baseDmg * 0.22, 1),
+        tickInterval: 0.55, tickTimer: 0.45,
+        life: s.spawnZoneDur, maxLife: s.spawnZoneDur,
+        slow: s.s || 1.8,
+        stackTag: s.stackTag || null,
+        stackApply: 1,
+      });
     }
     if (killedAny && s.resetCdOnKillSlot != null) {
       const slot = s.resetCdOnKillSlot;
@@ -1029,6 +1090,10 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
     const cx = aim.x ?? P.x;
     const cy = aim.y ?? P.y;
     const dur = s.dotDur || 3.8;
+    if (s.reflectPct > 0) {
+      P.reflectPct = Math.max(P.reflectPct || 0, s.reflectPct);
+      P.reflectTimer = Math.max(P.reflectTimer || 0, dur);
+    }
     if (G.groundZones.length >= 3) G.groundZones.shift();
     G.groundZones.push({
       x: cx, y: cy, r: rad,
@@ -1039,6 +1104,8 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
       life: dur, maxLife: dur,
       slow: s.s || 2.5,
       pullDir: s.pullDir || null,
+      stackTag: s.stackTag || null,
+      stackApply: s.stackApply || 0,
       silenceDur: s.silenceDur || 0,
       allyHealPerTick: s.zoneAllyHealMult ? Math.round(s.zoneAllyHealMult * supportPower) : 0,
       allyCleanse: !!s.zoneAllyCleanse,
@@ -1083,6 +1150,10 @@ export function updateMobaMechanics(G, dt) {
     P.stealthVfxRecipeId = null;
     if (Array.isArray(G.traps)) G.traps.length = 0;
     if (Array.isArray(G.wallsActive)) G.wallsActive.length = 0;
+    if (Array.isArray(G.groundZones)) G.groundZones.length = 0;
+    if (Array.isArray(G.tethers)) G.tethers.length = 0;
+    if (Array.isArray(G.boomerangs)) G.boomerangs.length = 0;
+    if (Array.isArray(G.activeBeams)) G.activeBeams.length = 0;
   }
   P._lastMobaMapSig = mapSig;
   if ((P.hp || 0) <= 0 || P.isSpectating) {
@@ -1155,6 +1226,11 @@ export function updateMobaMechanics(G, dt) {
             bm.hitOut.add(e);
             const d = G.hurtEnemy(e, bm.dmgOut, false, false);
             if (bm.slow) e.slow = Math.max(e.slow || 0, bm.slow);
+            if (bm.knockbackOut > 0) {
+              const ka = Math.atan2(e.y - P.y, e.x - P.x);
+              const pos = clampPos(e.x + Math.cos(ka) * bm.knockbackOut, e.y + Math.sin(ka) * bm.knockbackOut, maxW, maxH);
+              e.x = pos.x; e.y = pos.y;
+            }
             if (bm.lifesteal > 0 && d > 0) P.hp = Math.min(P.mhp, P.hp + Math.round(d * bm.lifesteal));
           }
         }
@@ -1342,6 +1418,7 @@ export function updateMobaMechanics(G, dt) {
           } else {
             const d = G.hurtEnemy(te.target, te.dps, false, false);
             if (te.healRatio > 0 && d > 0) P.hp = Math.min(P.mhp, P.hp + Math.max(1, Math.round(d * te.healRatio)));
+            if (te.mpRefundPerTick > 0 && d > 0) P.mp = Math.min(P.mmp || 120, (P.mp || 0) + te.mpRefundPerTick);
           }
         }
         if (te.life <= 0 && te.stunAtEnd) {
@@ -1388,7 +1465,9 @@ export function updateMobaMechanics(G, dt) {
       const wv = G.delayedWaves[i];
       wv.delay -= safeDt;
       if (wv.delay <= 0) {
-        FX.push({ k: 'moba_vfx', mobaKind: 'multi_wave_or_execute', x: wv.x, y: wv.y, x2: wv.x, y2: wv.y, r: wv.r, w: 54, c: wv.color, c2: wv.color2, glyph: wv.glyph, life: 0.45, m: 0.45 });
+        if (!wv.vfxRecipeId) {
+          FX.push({ k: 'moba_vfx', mobaKind: 'multi_wave_or_execute', x: wv.x, y: wv.y, x2: wv.x, y2: wv.y, r: wv.r, w: 54, c: wv.color, c2: wv.color2, glyph: wv.glyph, life: 0.45, m: 0.45 });
+        }
         tryDamageRemotePlayers(G, wv.x, wv.y, wv.r, wv.dmg, { isSkill: true, skillId: 'multi_wave', ccEffect: wv.slow ? { slow: wv.slow } : null });
         for (const e of E) {
           if (!e.dead && Math.hypot(e.x - wv.x, e.y - wv.y) <= wv.r + e.r) {
