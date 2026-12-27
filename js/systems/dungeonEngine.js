@@ -47,8 +47,15 @@ import {
 export const MAX_DUNGEON_REVIVES = 3;
 
 let _lastDungeonHudSig = '';
+let _dungeonHudTickTimer = null;
+let _dungeonHudBoundG = null;
 
 export function hideDungeonHudBar() {
+  if (_dungeonHudTickTimer) {
+    clearInterval(_dungeonHudTickTimer);
+    _dungeonHudTickTimer = null;
+  }
+  _dungeonHudBoundG = null;
   if (typeof document === 'undefined') return;
   document.body?.classList?.remove('in-dungeon');
   clearGameNotifications();
@@ -67,11 +74,31 @@ export function syncDungeonHudBar(G, VW, VH) {
   document.body?.classList?.toggle('in-dungeon', inDg);
   if (!el) return null;
   if (!inDg) {
+    if (_dungeonHudTickTimer) {
+      clearInterval(_dungeonHudTickTimer);
+      _dungeonHudTickTimer = null;
+    }
+    _dungeonHudBoundG = null;
     if (!el.hidden) {
       el.hidden = true;
       _lastDungeonHudSig = '';
     }
     return null;
+  }
+  // Ensure authoritative 250ms countdown refresh ticker is running (never freezes when rAF throttles!)
+  _dungeonHudBoundG = G;
+  if (!_dungeonHudTickTimer && typeof setInterval === 'function') {
+    _dungeonHudTickTimer = setInterval(() => {
+      if (!_dungeonHudBoundG?.dungeon?.isDungeon100) {
+        hideDungeonHudBar();
+        return;
+      }
+      syncDungeonHudBar(
+        _dungeonHudBoundG,
+        typeof window !== 'undefined' ? (window.innerWidth || 1280) : 1280,
+        typeof window !== 'undefined' ? (window.innerHeight || 720) : 720
+      );
+    }, 250);
   }
 
   const safe = getMobileHudSafeZone(VW, VH, G);
