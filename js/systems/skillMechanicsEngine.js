@@ -947,33 +947,48 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
         type: s.summonType,
         name: s.summonName || s.n,
         x: sx, y: sy,
+        aimAngle: a,
+        vfxRecipeId: s.vfxRecipeId || null,
         atk: isZeroDmgSupport ? 0 : Math.max(10, Math.round(A * (s.summonPower || 0.9))),
         life: s.summonDur || 10, maxLife: s.summonDur || 10,
         atkTimer: 0.45,
+        slow: s.s || 0,
         color: c, color2: c2, glyph,
-        isPagoda: s.summonType === 'pagoda' || s.summonType === 'banner' || s.summonType === 'seal_totem',
+        isPagoda: s.summonType === 'pagoda' || s.summonType === 'banner' || s.summonType === 'seal_totem' || s.summonType === 'turret' || s.summonType === 'astrolabe',
         auraR: s.aoeRadius || 240,
         auraBuff: s.summonAuraBuff || null,
         r: s.ultimate ? 22 : 18,
       });
-      FX.push({ k: 'moba_vfx', mobaKind: 'multi_wave_or_execute', x: sx, y: sy, x2: sx, y2: sy, r: 90, w: 40, c, c2, glyph, life: 0.45, m: 0.45 });
+      if (ctx.castEvent && ctx.castEvent.vfxRecipeId) {
+        playSkillVfx(G, { ...ctx.castEvent, targetX: Math.round(sx), targetY: Math.round(sy) }, { isRemote: false });
+      } else {
+        FX.push({ k: 'moba_vfx', mobaKind: 'multi_wave_or_execute', x: sx, y: sy, x2: sx, y2: sy, r: 90, w: 40, c, c2, glyph, life: 0.45, m: 0.45 });
+      }
       return true;
     }
 
-    // Hidden Trap
+    // Hidden Trap (or autonomous crawling gear-mines!)
     if (!Array.isArray(G.traps)) G.traps = [];
     const tx = Math.round(Math.max(48, Math.min(maxW - 48, aim.x ?? (P.x + Math.cos(a) * 160))));
     const ty = Math.round(Math.max(48, Math.min(maxH - 48, aim.y ?? (P.y + Math.sin(a) * 160))));
-    if (G.traps.length >= 5) G.traps.shift();
-    G.traps.push({
-      castId: ctx.castEvent?.castId || null,
-      x: tx, y: ty, triggerR: s.trapRadius || 85, aoeR: s.aoeRadius || 135,
-      dmg: isZeroDmgSupport ? 0 : sanitizeDamage(baseDmg, 1), slow: s.s || 2.0, armDelay: 0.15,
-      life: s.trapDur || 14, maxLife: s.trapDur || 14,
-      color: c, color2: c2, glyph,
-      stackTag: s.stackTag || null, stackApply: s.stackApply || 0,
-      enemyDebuff: s.enemyDebuff || null,
-    });
+    const trapCnt = Math.max(1, Math.min(3, s.trapCount || 1));
+    for (let ti = 0; ti < trapCnt; ti++) {
+      if (G.traps.length >= 6) G.traps.shift();
+      const spreadOff = trapCnt > 1 ? ((ti === 0 ? -1 : 1) * 28) : 0;
+      G.traps.push({
+        castId: ctx.castEvent?.castId || null,
+        x: Math.round(tx - Math.sin(a) * spreadOff),
+        y: Math.round(ty + Math.cos(a) * spreadOff),
+        vfxRecipeId: s.vfxRecipeId || null,
+        chaseEnemy: !!s.chaseEnemy,
+        triggerR: s.trapRadius || 85, aoeR: s.aoeRadius || 135,
+        dmg: isZeroDmgSupport ? 0 : sanitizeDamage(baseDmg / trapCnt, 1), slow: s.s || 2.0, armDelay: 0.15,
+        life: s.trapDur || 14, maxLife: s.trapDur || 14,
+        color: c, color2: c2, glyph,
+        stackTag: s.stackTag || null, stackApply: s.stackApply || 0,
+        enemyDebuff: s.enemyDebuff || null,
+      });
+    }
     if (ctx.castEvent) {
       playSkillVfx(G, { ...ctx.castEvent, targetX: tx, targetY: ty }, { isRemote: false });
     }
@@ -1054,6 +1069,10 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
       P.hp = Math.min(P.mhp, P.hp + hAmt);
       FX.push({ k: 't', x: P.x, y: P.y - 26, txt: `+${hAmt}`, c: '#69f0ae', life: 0.75, m: 0.75 });
     }
+    if (s.mpRefundPerHit > 0 && hitCount > 0) {
+      const mAmt = Math.round(s.mpRefundPerHit * Math.min(5, hitCount));
+      P.mp = Math.min(P.mmp || 120, (P.mp || 0) + mAmt);
+    }
     if (s.spawnZoneDur > 0) {
       if (!Array.isArray(G.groundZones)) G.groundZones = [];
       if (G.groundZones.length >= 3) G.groundZones.shift();
@@ -1096,7 +1115,7 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
     }
     if (G.groundZones.length >= 3) G.groundZones.shift();
     G.groundZones.push({
-      x: cx, y: cy, r: rad,
+      x: cx, y: cy, originX: P.x, originY: P.y, angle: a, r: rad,
       color: c, color2: c2, glyph,
       vfxRecipeId: s.vfxRecipeId || null,
       dmgPerTick: isZeroDmgSupport ? 0 : sanitizeDamage(baseDmg * 0.28, 1),
@@ -1154,11 +1173,31 @@ export function updateMobaMechanics(G, dt) {
     if (Array.isArray(G.tethers)) G.tethers.length = 0;
     if (Array.isArray(G.boomerangs)) G.boomerangs.length = 0;
     if (Array.isArray(G.activeBeams)) G.activeBeams.length = 0;
+    if (Array.isArray(G.summons)) G.summons.length = 0;
   }
   P._lastMobaMapSig = mapSig;
   if ((P.hp || 0) <= 0 || P.isSpectating) {
     P.orbitTimer = 0; P.orbitCount = 0; P.orbitVfxRecipeId = null;
     P.stealthTimer = 0; P.stealthVfxRecipeId = null;
+    if (Array.isArray(G.summons)) G.summons.length = 0;
+  }
+  // Autonomous clockwork crawler mines skittering gently toward nearest live enemy!
+  if (Array.isArray(G.traps) && E.length > 0) {
+    for (const tr of G.traps) {
+      if (!tr || !tr.chaseEnemy || tr.visualOnly) continue;
+      let nearest = null, bd = 320;
+      for (const e of E) {
+        if (e.dead) continue;
+        const d = Math.hypot(e.x - tr.x, e.y - tr.y);
+        if (d < bd) { bd = d; nearest = e; }
+      }
+      if (nearest && bd > 12) {
+        const step = 95 * safeDt;
+        const ca = Math.atan2(nearest.y - tr.y, nearest.x - tr.x);
+        const pos = clampPos(tr.x + Math.cos(ca) * step, tr.y + Math.sin(ca) * step, maxW, maxH);
+        tr.x = pos.x; tr.y = pos.y;
+      }
+    }
   }
 
   if (P.stealthTimer > 0) {

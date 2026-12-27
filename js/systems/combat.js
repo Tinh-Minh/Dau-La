@@ -1466,6 +1466,10 @@ export function updateCombatEffects(G, dt) {
     for (let i = G.summons.length - 1; i >= 0; i--) {
       const sm = G.summons[i];
       sm.life -= safeDt;
+      if (sm.visualOnly) {
+        if (sm.life <= 0) G.summons.splice(i, 1);
+        continue;
+      }
       sm.atkTimer -= safeDt;
       if (sm.auraBuff) {
         sm.auraTimer = (sm.auraTimer ?? 0.1) - safeDt;
@@ -1503,8 +1507,10 @@ export function updateCombatEffects(G, dt) {
               }
             }
             if (nearest) {
+              sm.aimAngle = Math.atan2(nearest.y - sm.y, nearest.x - sm.x);
               FX.push({ k: 'chain_arc', x: sm.x, y: sm.y - 16, x2: nearest.x, y2: nearest.y, c: sm.color, c2: '#ffffff', life: 0.28, m: 0.28 });
               G.hurtEnemy(nearest, sm.atk, true, false);
+              if (sm.slow > 0) nearest.slow = Math.max(nearest.slow || 0, sm.slow);
             }
           }
         }
