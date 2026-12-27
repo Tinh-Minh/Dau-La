@@ -638,6 +638,7 @@ export function castSkill(G, i, aimOverride = null) {
   const skillCastEvent = buildSkillCastEvent(G, {
     classId: skillFaction?.id || sp.id,
     skillId: s.id || `skill_${i}`,
+    vfxRecipeId: s.vfxRecipeId || null,
     mechanicType: resolvedMechanic,
     element: skillFaction?.element || sp.element || '',
     weaponType: s.weaponType || null,
@@ -1417,6 +1418,9 @@ export function updateCombatEffects(G, dt) {
             break;
           }
         }
+      }
+      if (!triggered && tr.explodeOnExpire && tr.life <= 0) {
+        triggered = true;
       }
       if (triggered) {
         FX.push({ k: 'r', x: tr.x, y: tr.y, r: tr.aoeR, c: tr.color, life: 0.55, m: 0.55 });

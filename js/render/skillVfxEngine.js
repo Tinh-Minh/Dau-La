@@ -4,6 +4,13 @@
 import { drawFastGlowPath, stampFastGlow, acquireFxObject } from './vfxPool.js';
 import { getSyncedServerNow } from '../core/worldClock.js';
 import { getBasicAttackProfile, getBasicAttackStyle } from '../config/basicAttackProfiles.js';
+import {
+  isLot1VfxRecipe,
+  spawnLot1SkillVfx,
+  drawLot1SkillFx,
+  drawLot1PersistentEntity,
+  preloadLot1VfxForClass,
+} from './skillVfxLot1.js';
 
 export const MOBA_MECHANIC_TYPES = [
   'cone_slash',
@@ -65,6 +72,7 @@ export function buildSkillCastEvent(G, params = {}) {
     fromId: casterUserId,
     classId: String(params.classId || G?.sp?.id || 'lamnganthao').slice(0, 32),
     skillId: String(params.skillId || 'basic').slice(0, 48),
+    vfxRecipeId: params.vfxRecipeId ? String(params.vfxRecipeId).slice(0, 48) : null,
     mechanicType,
     kind: mechanicType,
     element: String(params.element || G?.sp?.element || '').slice(0, 24),
@@ -175,6 +183,9 @@ function drawGlowPath(ctx, color, coreColor, wOuter, wInner, pathFn) {
  * Draw any `k === 'moba_vfx'` entry inside `drawFX` (`js/render/vfx.js`).
  */
 export function drawMobaSkillFx(ctx, f, prog, a) {
+  if (f && f.vfxRecipeId && isLot1VfxRecipe(f.vfxRecipeId)) {
+    return drawLot1SkillFx(ctx, f, prog, a);
+  }
   const c1 = f.c || '#ffd54f';
   const c2 = f.c2 || '#ffffff';
   const kind = f.mobaKind || 'cone_slash';
@@ -668,11 +679,15 @@ export function drawMobaSkillFx(ctx, f, prog, a) {
  */
 export function drawActiveMobaEntities(ctx, G, vLeft, vRight, vTop, vBottom, now) {
   const { P } = G;
+  if (P && (P.factionId || G?.sp?.id)) {
+    preloadLot1VfxForClass(P.factionId || G.sp.id);
+  }
 
   // 1. Stylized Ground Domains (max 1 per faction — rich layered runes/petals, never plain circle)
   if (Array.isArray(G.groundZones)) {
     for (const z of G.groundZones) {
       if (z.x + z.r < vLeft || z.x - z.r > vRight || z.y + z.r < vTop || z.y - z.r > vBottom) continue;
+      if (z.vfxRecipeId && drawLot1PersistentEntity(ctx, z, 'zone', now)) continue;
       const fade = Math.min(1, z.life / Math.min(1, z.maxLife || 1));
       ctx.save();
       ctx.translate(z.x, z.y);
@@ -717,6 +732,7 @@ export function drawActiveMobaEntities(ctx, G, vLeft, vRight, vTop, vBottom, now
   // 2. Energy Wall Barriers (perpendicular solid shields blocking enemies & bullets!)
   if (Array.isArray(G.wallsActive)) {
     for (const w of G.wallsActive) {
+      if (w.vfxRecipeId && drawLot1PersistentEntity(ctx, w, 'wall', now)) continue;
       const halfL = (w.length || 220) * 0.5;
       const thick = w.thickness || 24;
       const fade = Math.min(1, w.life / 0.5);
@@ -785,6 +801,7 @@ export function drawActiveMobaEntities(ctx, G, vLeft, vRight, vTop, vBottom, now
   if (Array.isArray(G.traps)) {
     for (const tr of G.traps) {
       if (tr.x < vLeft - 140 || tr.x > vRight + 140 || tr.y < vTop - 140 || tr.y > vBottom + 140) continue;
+      if (tr.vfxRecipeId && drawLot1PersistentEntity(ctx, tr, 'trap', now)) continue;
       const pulse = 0.88 + Math.sin(now * 7) * 0.12;
       const rad = Math.min(48, (tr.triggerR || 75) * 0.58) * pulse;
       ctx.save();
@@ -946,18 +963,20 @@ export function drawActiveMobaEntities(ctx, G, vLeft, vRight, vTop, vBottom, now
       ctx.restore();
     }
     if (P.orbitTimer > 0 && P.orbitCount > 0) {
-      ctx.save();
-      for (let k = 0; k < P.orbitCount; k++) {
-        const ang = now * 5.2 + (k / P.orbitCount) * Math.PI * 2;
-        const ox = P.x + Math.cos(ang) * (P.orbitR || 58);
-        const oy = P.y - 4 + Math.sin(ang) * (P.orbitR || 58) * 0.78;
-        stampFastGlow(ctx, ox, oy, 16, P.orbitColor || '#80deea', 0.65);
-        ctx.fillStyle = P.orbitColor || '#80deea';
-        ctx.beginPath(); ctx.arc(ox, oy, 7.5, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath(); ctx.arc(ox, oy, 3.5, 0, Math.PI * 2); ctx.fill();
+      if (!(P.orbitVfxRecipeId && drawLot1PersistentEntity(ctx, { x: P.x, y: P.y, r: P.orbitR || 62, vfxRecipeId: P.orbitVfxRecipeId }, 'orbit', now))) {
+        ctx.save();
+        for (let k = 0; k < P.orbitCount; k++) {
+          const ang = now * 5.2 + (k / P.orbitCount) * Math.PI * 2;
+          const ox = P.x + Math.cos(ang) * (P.orbitR || 58);
+          const oy = P.y - 4 + Math.sin(ang) * (P.orbitR || 58) * 0.78;
+          stampFastGlow(ctx, ox, oy, 16, P.orbitColor || '#80deea', 0.65);
+          ctx.fillStyle = P.orbitColor || '#80deea';
+          ctx.beginPath(); ctx.arc(ox, oy, 7.5, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath(); ctx.arc(ox, oy, 3.5, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
       }
-      ctx.restore();
     }
     if (P.aaSteroid && P.aaSteroid.timer > 0) {
       ctx.save();
@@ -973,14 +992,16 @@ export function drawActiveMobaEntities(ctx, G, vLeft, vRight, vTop, vBottom, now
       ctx.restore();
     }
     if (P.stealthTimer > 0) {
-      ctx.save();
-      ctx.translate(P.x, P.y - 6);
-      ctx.strokeStyle = 'rgba(186, 104, 200, 0.7)';
-      ctx.lineWidth = 2;
-      ctx.setLineDash([6, 6]);
-      ctx.beginPath(); ctx.ellipse(0, 4, 22, 12, 0, 0, Math.PI * 2); ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.restore();
+      if (!(P.stealthVfxRecipeId && drawLot1PersistentEntity(ctx, { x: P.x, y: P.y, life: P.stealthTimer, maxLife: 0.5, vfxRecipeId: P.stealthVfxRecipeId }, 'stealth_shroud', now))) {
+        ctx.save();
+        ctx.translate(P.x, P.y - 6);
+        ctx.strokeStyle = 'rgba(186, 104, 200, 0.7)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath(); ctx.ellipse(0, 4, 22, 12, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
     }
   }
 }
@@ -1217,6 +1238,7 @@ export function playSkillVfx(G, rawEvent, { isRemote = false } = {}) {
     castId: ev.castId,
     casterUserId: ev.casterUserId,
     skillId: ev.skillId,
+    vfxRecipeId: ev.vfxRecipeId || null,
     mechanicType: ev.mechanicType,
     originX: Number(ev.originX) || 0,
     originY: Number(ev.originY) || 0,
@@ -1257,6 +1279,11 @@ export function playSkillVfx(G, rawEvent, { isRemote = false } = {}) {
   const c1 = ev.elemColor || '#80deea';
   const c2 = ev.elemColor2 || '#ffffff';
   const glyph = ev.glyph || '道';
+
+  // LOT 1 BESPOKE 36-RECIPE DISPATCH (identical on Local & Remote, ZERO shadowBlur / Hanzi boxes!)
+  if (ev.vfxRecipeId && isLot1VfxRecipe(ev.vfxRecipeId)) {
+    return spawnLot1SkillVfx(G, ev, { isRemote });
+  }
 
   // 1. AOE DETONATION BURST (e.g., `Dị Độc Bạo Phá`): circular shockwave centered strictly at (targetX, targetY)!
   if (kind === 'aoe_detonate_burst') {
