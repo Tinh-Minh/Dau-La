@@ -73,6 +73,8 @@ export function acquireFxObject(props) {
  */
 export function releaseFxObject(obj) {
   if (!obj || typeof obj !== 'object') return;
+  obj.vfxRecipeId = null;
+  obj.mobaKind = null;
   if (_fxPool.length < MAX_POOL_SIZE) {
     _fxPool.push(obj);
   }

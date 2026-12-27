@@ -28,6 +28,13 @@ function num(v, fb = 0) {
   return Number.isFinite(n) ? n : fb;
 }
 
+function applyCcTenacity(target, rawSec) {
+  const sec = Math.max(0, num(rawSec, 0));
+  if (sec <= 0) return 0;
+  const tenacity = Math.max(0, Math.min(50, num(target?.tenacity ?? target?.stats?.tenacity, 0)));
+  return Math.max(0.05, +(sec * (1 - tenacity / 100)).toFixed(3));
+}
+
 function pointToSegDist(px, py, x1, y1, x2, y2) {
   const vx = x2 - x1, vy = y2 - y1;
   const len2 = vx * vx + vy * vy || 1;
@@ -229,6 +236,13 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
             totalDealt += applyHitExtras(e, baseDmg / hits);
           }
           tagEnemyDebuff(e);
+          if (s.healReduceDur > 0) e.healReduceTimer = Math.max(e.healReduceTimer || 0, s.healReduceDur);
+          if (s.rootDur > 0) e.rooted = Math.max(e.rooted || 0, applyCcTenacity(e, s.rootDur));
+          if (s.stunDur > 0) {
+            const stSec = applyCcTenacity(e, s.stunDur);
+            e.stunned = Math.max(e.stunned || 0, stSec);
+            e.slow = Math.max(e.slow || 0, stSec);
+          }
           if (s.fearDur) {
             const fa = Math.atan2(e.y - P.y, e.x - P.x);
             const pos = clampPos(e.x + Math.cos(fa) * 90, e.y + Math.sin(fa) * 90, maxW, maxH);
@@ -287,23 +301,56 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
 
     let totalDealt = 0;
     let hitAny = false;
+    if (s.reflectPct > 0) {
+      P.reflectPct = Math.max(P.reflectPct || 0, s.reflectPct);
+      P.reflectTimer = Math.max(P.reflectTimer || 0, s.shieldDur || 3.5);
+    }
     if (!isZeroDmgSupport) {
-      for (const e of E) {
-        if (e.dead) continue;
-        if (pointToSegDist(e.x, e.y, P.x, P.y, endX, endY) <= halfW + e.r) {
-          hitAny = true;
-          const distScale = s.snipeScale ? (1 + Math.min(0.5, Math.hypot(e.x - P.x, e.y - P.y) / len * 0.5)) : 1.0;
-          totalDealt += applyHitExtras(e, (mech === 'beam_channel' ? baseDmg * 0.42 : baseDmg) * distScale);
-          tagEnemyDebuff(e);
-          if (s.charmDur) {
-            const pullA = Math.atan2(P.y - e.y, P.x - e.x);
-            const pos = clampPos(e.x + Math.cos(pullA) * 75, e.y + Math.sin(pullA) * 75, maxW, maxH);
-            e.x = pos.x; e.y = pos.y;
-            e.slow = Math.max(e.slow || 0, s.charmDur);
+      if (s.splitRefract2) {
+        // Cửu Bảo S4: Mirror splits beam into 2 angled rays hitting up to 2 targets!
+        const mx = P.x + Math.cos(a) * 95;
+        const my = P.y + Math.sin(a) * 95;
+        const remLen = Math.max(140, len - 95);
+        const rays = [a - 0.42, a + 0.42].map((ra) => ({ x2: mx + Math.cos(ra) * remLen, y2: my + Math.sin(ra) * remLen }));
+        let splitHits = 0;
+        for (const e of E) {
+          if (e.dead || splitHits >= 2) continue;
+          const hitMain = pointToSegDist(e.x, e.y, P.x, P.y, mx, my) <= halfW + e.r;
+          const hitFork = rays.some((r) => pointToSegDist(e.x, e.y, mx, my, r.x2, r.y2) <= halfW + e.r);
+          if (hitMain || hitFork) {
+            hitAny = true;
+            splitHits++;
+            totalDealt += applyHitExtras(e, baseDmg);
+            tagEnemyDebuff(e);
           }
-          if (s.silenceDur) {
-            e.silenced = Math.max(e.silenced || 0, s.silenceDur);
-            FX.push({ k: 't', x: e.x, y: e.y - 34, txt: '🔇 Câm Lặng', c: '#ffd54f', life: 0.85, m: 0.85 });
+        }
+      } else {
+        for (const e of E) {
+          if (e.dead) continue;
+          if (pointToSegDist(e.x, e.y, P.x, P.y, endX, endY) <= halfW + e.r) {
+            hitAny = true;
+            const distScale = s.snipeScale ? (1 + Math.min(0.5, Math.hypot(e.x - P.x, e.y - P.y) / len * 0.5)) : 1.0;
+            totalDealt += applyHitExtras(e, (mech === 'beam_channel' ? baseDmg * 0.42 : baseDmg) * distScale);
+            tagEnemyDebuff(e);
+            if (s.rootDur > 0) {
+              e.rooted = Math.max(e.rooted || 0, applyCcTenacity(e, s.rootDur));
+              FX.push({ k: 't', x: e.x, y: e.y - 34, txt: '🌿 Trói Chân', c: '#22c55e', life: 0.85, m: 0.85 });
+            }
+            if (s.stunDur > 0) {
+              const stSec = applyCcTenacity(e, s.stunDur);
+              e.stunned = Math.max(e.stunned || 0, stSec);
+              e.slow = Math.max(e.slow || 0, stSec);
+            }
+            if (s.charmDur) {
+              const pullA = Math.atan2(P.y - e.y, P.x - e.x);
+              const pos = clampPos(e.x + Math.cos(pullA) * 75, e.y + Math.sin(pullA) * 75, maxW, maxH);
+              e.x = pos.x; e.y = pos.y;
+              e.slow = Math.max(e.slow || 0, s.charmDur);
+            }
+            if (s.silenceDur) {
+              e.silenced = Math.max(e.silenced || 0, s.silenceDur);
+              FX.push({ k: 't', x: e.x, y: e.y - 34, txt: '🔇 Câm Lặng', c: '#ffd54f', life: 0.85, m: 0.85 });
+            }
           }
         }
       }
@@ -346,7 +393,11 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
       return true;
     }
 
-    FX.push({ k: 'moba_vfx', mobaKind: 'volley_fan', x: P.x, y: P.y, angle: a, range: skillRange * 0.45, fanCount: cnt, coneDeg, c, c2, life: 0.28, m: 0.28 });
+    if (ctx.castEvent && ctx.castEvent.vfxRecipeId) {
+      playSkillVfx(G, ctx.castEvent, { isRemote: false });
+    } else {
+      FX.push({ k: 'moba_vfx', mobaKind: 'volley_fan', x: P.x, y: P.y, angle: a, range: skillRange * 0.45, fanCount: cnt, coneDeg, c, c2, life: 0.28, m: 0.28 });
+    }
     if (isZeroDmgSupport) {
       return true;
     }
@@ -455,11 +506,15 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
       life: s.wallDur || 4.0,
       maxLife: s.wallDur || 4.0,
       color: c, color2: c2, glyph,
+      vfxRecipeId: s.vfxRecipeId || null,
       reflectBullets: !!s.reflectBullets,
       reflectDmg: isZeroDmgSupport ? 0 : sanitizeDamage(baseDmg, 1),
       touchDmg: isZeroDmgSupport ? 0 : sanitizeDamage(baseDmg * 0.45, 1),
       tickTimer: 0.2,
     });
+    if (ctx.castEvent && ctx.castEvent.vfxRecipeId) {
+      playSkillVfx(G, { ...ctx.castEvent, targetX: Math.round(wx), targetY: Math.round(wy) }, { isRemote: false });
+    }
     if (!isZeroDmgSupport && s.knockback > 0) {
       safePvpCheck(wx, wy, 160, baseDmg * 0.55);
       for (const e of E) {
@@ -499,6 +554,10 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
         }
       }
       if (s.cleanse) { P.shockTimer = 0; if (P.pillBuffs?.poison) P.pillBuffs.poison = 0; }
+      if (s.stealthBriefSec > 0) {
+        P.stealthTimer = Math.max(P.stealthTimer || 0, s.stealthBriefSec);
+        P.stealthVfxRecipeId = s.vfxRecipeId || null;
+      }
       applyLifeStealTotal(totalDealt);
       return true;
     }
@@ -566,9 +625,15 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
     P.stealthTimer = dur;
     P.stealthSpeedBonus = 0.35;
     P.stealthEmpowerMult = s.empowerMult || 2.2;
+    P.stealthVfxRecipeId = s.vfxRecipeId || null;
+    if (s.dodgeBonusPct > 0) P.inv = Math.max(P.inv || 0, 0.45);
     if (s.phaseInvuln) P.inv = Math.max(P.inv || 0, dur);
-    FX.push({ k: 'moba_vfx', mobaKind: 'stealth_empower', x: P.x, y: P.y, c, c2, life: 0.55, m: 0.55 });
-    FX.push({ k: 't', x: P.x, y: P.y - 78, txt: '👁 Ẩn Thân', c: c2, life: 1.0, m: 1.0 });
+    if (ctx.castEvent && ctx.castEvent.vfxRecipeId) {
+      playSkillVfx(G, ctx.castEvent, { isRemote: false });
+    } else {
+      FX.push({ k: 'moba_vfx', mobaKind: 'stealth_empower', x: P.x, y: P.y, c, c2, life: 0.55, m: 0.55 });
+    }
+    FX.push({ k: 't', x: P.x, y: P.y - 78, txt: s.dodgeBonusPct > 0 ? '🐾 Mị Ảnh Dạ Hành' : '👁 Ẩn Thân', c: c2, life: 1.0, m: 1.0 });
     return true;
   }
 
@@ -687,6 +752,20 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
       if (Array.isArray(G.summons) && G.summons.length > 0) target = G.summons[0];
       else if (Array.isArray(G.retinue) && G.retinue.length > 0) target = G.retinue[0];
       else if (Array.isArray(G.companions) && G.companions.length > 0) target = G.companions[0];
+      // Cửu Bảo S1 solo fallback: when playing solo with no ally target, fire weak prism ray at nearest enemy!
+      if (!target && s.soloFallbackDmg > 0) {
+        let bestE = null, bestD = skillRange + 40;
+        for (const e of E) {
+          if (e.dead) continue;
+          const d = Math.hypot(e.x - P.x, e.y - P.y);
+          if (d < bestD) { bestD = d; bestE = e; }
+        }
+        if (bestE) {
+          target = bestE;
+          const soloDealt = applyHitExtras(bestE, A * s.soloFallbackDmg * pMult);
+          applyLifeStealTotal(soloDealt);
+        }
+      }
       if (!s.supportPkg && s.partyBuffPct) { P.partyBuffPct = Math.max(P.partyBuffPct || 0, s.partyBuffPct); P.partyBuffTimer = Math.max(P.partyBuffTimer || 0, s.tetherDur || 5.5); }
       if (!s.supportPkg && s.grantShieldPct) { const sh = Math.round(P.mhp * s.grantShieldPct); P.shieldHp = Math.max(P.shieldHp || 0, sh); P.shieldTimer = Math.max(P.shieldTimer || 0, s.tetherDur || 5.0); }
       if (!s.supportPkg && s.undyingDur) { P.undyingTimer = Math.max(P.undyingTimer || 0, s.undyingDur); }
@@ -696,10 +775,16 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
         FX.push({ k: 't', x: P.x, y: P.y - 26, txt: `+${h}`, c: '#69f0ae', life: 0.9, m: 0.9 });
       }
     }
+    const tetherTx = target ? target.x : (aim.x ?? P.x + Math.cos(a) * 180);
+    const tetherTy = target ? target.y : (aim.y ?? P.y + Math.sin(a) * 180);
+    if (ctx.castEvent && ctx.castEvent.vfxRecipeId) {
+      playSkillVfx(G, { ...ctx.castEvent, targetX: Math.round(tetherTx), targetY: Math.round(tetherTy) }, { isRemote: false });
+    }
     G.tethers.push({
       target,
-      tx: target ? target.x : (aim.x ?? P.x + Math.cos(a) * 180),
-      ty: target ? target.y : (aim.y ?? P.y + Math.sin(a) * 180),
+      tx: tetherTx,
+      ty: tetherTy,
+      vfxRecipeId: s.vfxRecipeId || null,
       isEnemy: isOffensive,
       maxRange: skillRange + 60,
       life: s.tetherDur || 3.5,
@@ -734,16 +819,29 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
     if (s.orbitCount > 0) {
       P.orbitTimer = dur;
       P.orbitCount = s.orbitCount;
-      P.orbitR = s.aoeRadius || 135;
+      P.orbitR = s.orbitVfxRecipeId ? 66 : (s.aoeRadius || 135);
       P.orbitDmg = sanitizeDamage(baseDmg * 0.45, 1);
       P.orbitTick = 0.45;
       P.orbitColor = c;
+      P.orbitVfxRecipeId = s.orbitVfxRecipeId || s.vfxRecipeId || null;
       P.orbitLifesteal = s.lifesteal || 0;
     }
     if (ctx.castEvent) {
       playSkillVfx(G, ctx.castEvent, { isRemote: false });
     } else {
       FX.push({ k: 'moba_vfx', mobaKind: 'shield_taunt_reflect', x: P.x, y: P.y, tauntR: s.tauntRadius || 0, c, c2, life: 0.65, m: 0.65 });
+    }
+    // Lock #4: Zero-damage pure support ultimates (e.g. Cửu Bảo S6) STILL push back nearby enemies when s.knockback > 0!
+    if (isZeroDmgSupport && s.knockback > 0) {
+      const kbRad = s.aoeRadius || 240;
+      for (const e of E) {
+        if (!e.dead && Math.hypot(e.x - P.x, e.y - P.y) <= kbRad + e.r) {
+          const ka = Math.atan2(e.y - P.y, e.x - P.x);
+          const pos = clampPos(e.x + Math.cos(ka) * s.knockback, e.y + Math.sin(ka) * s.knockback, maxW, maxH);
+          e.x = pos.x; e.y = pos.y;
+          e.slow = Math.max(e.slow || 0, 1.2);
+        }
+      }
     }
     if (!isZeroDmgSupport && (s.tauntRadius > 0 || s.novaDmg)) {
       const rad = s.tauntRadius || s.aoeRadius || 170;
@@ -777,11 +875,18 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
       enforceOpenWorldSectBarrier(G, dropX, dropY);
       if (!Array.isArray(G.traps)) G.traps = [];
       G.traps.push({
-        x: dropX, y: dropY, triggerR: s.trapRadius || 85, aoeR: 120,
-        dmg: sanitizeDamage(baseDmg, 1), slow: s.s || 2.0, armDelay: 0.12,
-        life: 10, maxLife: 10, color: c, color2: c2, glyph,
+        x: dropX, y: dropY, angle: a, triggerR: s.trapRadius || 85, aoeR: s.aoeRadius || 125,
+        dmg: sanitizeDamage(baseDmg, 1), slow: s.s || 2.0, armDelay: s.decoyPounce ? 0.55 : 0.12,
+        life: s.trapDur || (s.decoyPounce ? 0.65 : 10), maxLife: s.trapDur || (s.decoyPounce ? 0.65 : 10),
+        explodeOnExpire: !!s.decoyPounce,
+        vfxRecipeId: s.vfxRecipeId || null,
+        color: c, color2: c2, glyph,
       });
-      FX.push({ k: 'moba_vfx', mobaKind: 'blink_backstab', x: dropX, y: dropY, x2: P.x, y2: P.y, c, c2, life: 0.35, m: 0.35 });
+      if (ctx.castEvent && ctx.castEvent.vfxRecipeId) {
+        playSkillVfx(G, { ...ctx.castEvent, originX: Math.round(dropX), originY: Math.round(dropY), targetX: Math.round(P.x), targetY: Math.round(P.y) }, { isRemote: false });
+      } else {
+        FX.push({ k: 'moba_vfx', mobaKind: 'blink_backstab', x: dropX, y: dropY, x2: P.x, y2: P.y, c, c2, life: 0.35, m: 0.35 });
+      }
       return true;
     }
 
@@ -894,6 +999,12 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
         const execBonus = s.executeMissingPct ? missingHp * s.executeMissingPct : 0;
         const wasAlive = !e.dead;
         totalDealt += applyHitExtras(e, baseDmg + execBonus);
+        if (s.rootDur > 0) e.rooted = Math.max(e.rooted || 0, applyCcTenacity(e, s.rootDur));
+        if (s.stunDur > 0) {
+          const stSec = applyCcTenacity(e, s.stunDur);
+          e.stunned = Math.max(e.stunned || 0, stSec);
+          e.slow = Math.max(e.slow || 0, stSec);
+        }
         if (wasAlive && e.dead) killedAny = true;
       }
     }
@@ -922,6 +1033,7 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
     G.groundZones.push({
       x: cx, y: cy, r: rad,
       color: c, color2: c2, glyph,
+      vfxRecipeId: s.vfxRecipeId || null,
       dmgPerTick: isZeroDmgSupport ? 0 : sanitizeDamage(baseDmg * 0.28, 1),
       tickInterval: 0.55, tickTimer: 0.45,
       life: dur, maxLife: dur,
@@ -931,6 +1043,9 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
       allyHealPerTick: s.zoneAllyHealMult ? Math.round(s.zoneAllyHealMult * supportPower) : 0,
       allyCleanse: !!s.zoneAllyCleanse,
     });
+    if (ctx.castEvent && ctx.castEvent.vfxRecipeId) {
+      playSkillVfx(G, { ...ctx.castEvent, targetX: Math.round(cx), targetY: Math.round(cy), radius: rad }, { isRemote: false });
+    }
     if (!isZeroDmgSupport) {
       safePvpCheck(cx, cy, rad, baseDmg);
       let totalDealt = 0;
@@ -961,7 +1076,24 @@ export function updateMobaMechanics(G, dt) {
   const E = (G.inHomestead || G.inSect || !Array.isArray(G.E)) ? [] : G.E;
   const { maxW, maxH } = mapBounds(G);
 
-  if (P.stealthTimer > 0) P.stealthTimer = Math.max(0, P.stealthTimer - safeDt);
+  // Lock #5 Runtime Hygiene: clear persistent orbitTimer/decoys cleanly on death or map change!
+  const mapSig = `${G.dungeon ? G.dungeon.id : 'ow'}|${G.inCelestialRealm ? 1 : 0}|${G.inHomestead ? 1 : 0}|${G.inSect ? 1 : 0}`;
+  if (P._lastMobaMapSig && P._lastMobaMapSig !== mapSig) {
+    P.orbitTimer = 0; P.orbitCount = 0; P.orbitVfxRecipeId = null;
+    P.stealthVfxRecipeId = null;
+    if (Array.isArray(G.traps)) G.traps.length = 0;
+    if (Array.isArray(G.wallsActive)) G.wallsActive.length = 0;
+  }
+  P._lastMobaMapSig = mapSig;
+  if ((P.hp || 0) <= 0 || P.isSpectating) {
+    P.orbitTimer = 0; P.orbitCount = 0; P.orbitVfxRecipeId = null;
+    P.stealthTimer = 0; P.stealthVfxRecipeId = null;
+  }
+
+  if (P.stealthTimer > 0) {
+    P.stealthTimer = Math.max(0, P.stealthTimer - safeDt);
+    if (P.stealthTimer <= 0) P.stealthVfxRecipeId = null;
+  }
   if (P.untargetableTimer > 0) P.untargetableTimer = Math.max(0, P.untargetableTimer - safeDt);
   if (P.undyingTimer > 0) P.undyingTimer = Math.max(0, P.undyingTimer - safeDt);
   if (P.aaSteroid && P.aaSteroid.timer > 0) {
