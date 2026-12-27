@@ -156,6 +156,7 @@ async function runDeterministicUnitTests() {
 
   let nowPerf = 1000;
   let srvSeq = 10;
+  let roomSeq = 20;
   let srvX = 400;
   let maxFrameJumpPx = 0;
   let rollbackCount = 0;
@@ -170,10 +171,11 @@ async function runDeterministicUnitTests() {
     // Every 12 frames (~200ms), Server steps mob forward ~33px with monotonic entitySeq
     if (f % 12 === 0 && f > 0) {
       srvSeq += 1;
+      roomSeq += 1;
       srvX += 33;
       applyServerDungeonState(fakeG, {
         instanceId: 'inst_unit_1',
-        stateSeq: 10 + srvSeq,
+        stateSeq: roomSeq,
         changedEntities: [{
           id: mobId,
           x: srvX,
@@ -194,9 +196,10 @@ async function runDeterministicUnitTests() {
     // At frame 45: inject a STALE damage_delta carrying OLD coordinates & OLD entitySeq -> MUST NOT rollback serverX!
     if (f === 45) {
       const beforeSrvX = mob.serverX;
+      roomSeq += 1;
       applyServerDungeonState(fakeG, {
         instanceId: 'inst_unit_1',
-        stateSeq: 10 + srvSeq + 1,
+        stateSeq: roomSeq,
         updatedEntities: [{
           id: mobId,
           x: 410,
@@ -214,9 +217,10 @@ async function runDeterministicUnitTests() {
     // At frame 90: inject a STALE room_snapshot with OLD entitySeq -> MUST NOT rollback serverX!
     if (f === 90) {
       const beforeSrvX = mob.serverX;
+      roomSeq += 1;
       applyServerDungeonState(fakeG, {
         instanceId: 'inst_unit_1',
-        stateSeq: 10 + srvSeq + 2,
+        stateSeq: roomSeq,
         aliveEntities: [{
           id: mobId,
           x: 420,

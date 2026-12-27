@@ -1083,13 +1083,15 @@ export function stepSmoothServerMobInterpolation(ent, dt = 0.016, nowPerfMs = (t
   } else {
     const ageSec = Math.max(0, (nowPerfMs - (ent.lastServerRecvMs || nowPerfMs)) / 1000);
     const activeMotion = ent.aiState === 'chase' || ent.aiState === 'return';
+    const svx = Number(ent.serverVx) || 0;
+    const svy = Number(ent.serverVy) || 0;
     let goalX = srvX;
     let goalY = srvY;
-    if (activeMotion && ageSec <= 0.45) {
-      // Smoothly saturating lead (`0 -> 0.28s * 0.6`) with zero discontinuous snap-back at 0.28s!
+    if (activeMotion) {
+      // Smoothly saturating lead (`0 -> 0.28s * 0.6`) so mob brakes smoothly instead of moonwalking backwards on brief lag!
       const leadSec = Math.min(ageSec, 0.28) * 0.6;
-      goalX = srvX + (Number(ent.serverVx) || 0) * leadSec;
-      goalY = srvY + (Number(ent.serverVy) || 0) * leadSec;
+      goalX = srvX + svx * leadSec;
+      goalY = srvY + svy * leadSec;
     }
     dx = goalX - ent.x;
     dy = goalY - ent.y;
