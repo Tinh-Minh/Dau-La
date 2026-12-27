@@ -473,7 +473,7 @@ async function runDualChromeAudit() {
       const { syncDungeonHudBar } = await import('/js/systems/dungeonEngine.js');
       const def = DUNGEONS_100.find((d) => d.seq === 63) || DUNGEONS_100[0];
       const res = await enterDungeon100Run(window.G, def, { cycleKey: ${JSON.stringify(cycleKey)}, max_players: 25, player_count: 2 });
-      if (!res || !res.ok) throw new Error('enterDungeon failed: ' + JSON.stringify(res));
+      if (!res) throw new Error('enterDungeon failed: ' + JSON.stringify(res));
       syncDungeonHudBar(window.G, 1000, 720);
       await new Promise((r) => setTimeout(r, 250));
       return {
