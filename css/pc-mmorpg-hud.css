@@ -1,0 +1,644 @@
+/* ==========================================================================
+   PC MMORPG CLASSIC HUD LAYOUT (css/pc-mmorpg-hud.css — v2.14.5)
+   STRICTLY SCOPED TO PC DESKTOP WIDE SCREENS (`body.mode-pc` @ min-width: 1024px).
+   - 100% ZERO changes to Top-Left Character Status / Blood Bar!
+   - 100% ZERO impact on Mobile (`800x360`, `390x844`) or `< 1024px` split-screen!
+   - Cohesive Black-Lacquer & Xianxia Gold palette (`rgba(18,15,12,0.84)`, `#c9a35a`).
+   ========================================================================== */
+
+/* Hide PC MMORPG dock nodes cleanly on Mobile & narrow viewports (< 1024px) */
+#pcMinimapRail,
+#pcRightActivityBar,
+#pcRightDock,
+#pcBottomRightSys,
+#pcChatChannelSelect,
+#chatSizeBtn,
+#chatAlphaBtn {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  /* ========================================================================
+     1. TOP-RIGHT CLASSIC MMORPG CLUSTER (Replaces old top-center 13-icon bar)
+     ======================================================================== */
+  body.mode-pc:not(.mode-mobile) #topTools,
+  body.mode-pc:not(.mode-mobile) #zoomTools {
+    display: none !important;
+  }
+
+  /* 1A. Vertical Utility Rail hugging LEFT edge of Minimap (exact 156px height matching Minimap!) */
+  body.mode-pc:not(.mode-mobile):not(.ui-page-open) #pcMinimapRail {
+    position: fixed;
+    top: 10px;
+    right: 210px;
+    z-index: 26;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    height: 156px;
+    box-sizing: border-box;
+    gap: 2px;
+    padding: 3px;
+    background: rgba(18, 15, 12, 0.84);
+    border: 1px solid #c9a35a;
+    border-radius: 7px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.58);
+  }
+
+  body.mode-pc:not(.mode-mobile) #pcMinimapRail button {
+    width: 26px !important;
+    height: 19px !important;
+    min-width: 26px !important;
+    padding: 0 !important;
+    border-radius: 4px !important;
+    border: 1px solid rgba(201, 163, 90, 0.45) !important;
+    background: linear-gradient(180deg, rgba(44, 34, 24, 0.92), rgba(20, 15, 11, 0.96)) !important;
+    color: #ffe8b3 !important;
+    font-size: 11px !important;
+    font-weight: 800;
+    line-height: 1;
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: none !important;
+  }
+
+  body.mode-pc:not(.mode-mobile) #pcMinimapRail button#pcRailZoomLbl {
+    height: 17px !important;
+    font-size: 9px !important;
+    color: #ffd269 !important;
+    background: rgba(14, 11, 8, 0.92) !important;
+  }
+
+  body.mode-pc:not(.mode-mobile) #pcMinimapRail button:hover {
+    border-color: #ffe39c !important;
+    background: rgba(88, 64, 34, 0.92) !important;
+  }
+
+  /* 1B. Compact Activity Icon Row directly beneath Minimap (y = 172..204, right: 10px) */
+  body.mode-pc:not(.mode-mobile):not(.ui-page-open) #pcRightActivityBar {
+    position: fixed;
+    top: 172px;
+    right: 10px;
+    z-index: 26;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 5px;
+    background: rgba(18, 15, 12, 0.84);
+    border: 1px solid #c9a35a;
+    border-radius: 7px;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+  }
+
+  body.mode-pc:not(.mode-mobile) #pcRightActivityBar .pc-act-items {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  body.mode-pc:not(.mode-mobile) #pcRightActivityBar.is-collapsed .pc-act-items {
+    display: none;
+  }
+
+  body.mode-pc:not(.mode-mobile) #pcRightActivityBar button {
+    position: relative;
+    height: 26px !important;
+    width: auto !important;
+    padding: 0 6px !important;
+    border-radius: 5px !important;
+    border: 1px solid rgba(201, 163, 90, 0.42) !important;
+    background: linear-gradient(180deg, rgba(44, 33, 23, 0.92), rgba(20, 15, 11, 0.96)) !important;
+    color: #fff3d6 !important;
+    font-size: 11px !important;
+    font-weight: 700;
+    display: inline-flex !important;
+    align-items: center;
+    gap: 3px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  body.mode-pc:not(.mode-mobile) #pcRightActivityBar button:hover {
+    border-color: #ffe39c !important;
+    background: rgba(96, 68, 34, 0.9) !important;
+  }
+
+  body.mode-pc:not(.mode-mobile) #pcRightActivityBar button.pc-act-toggle {
+    width: 22px !important;
+    min-width: 22px !important;
+    padding: 0 !important;
+    justify-content: center;
+    color: #ffd269 !important;
+  }
+
+  body.mode-pc:not(.mode-mobile) #pcRightActivityBar .pc-act-dot {
+    position: absolute;
+    top: -2px;
+    right: -2px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #ef4444;
+    border: 1px solid #120f0c;
+  }
+
+  /* ========================================================================
+     2. MID-RIGHT COLLAPSIBLE DOCK: Theo dõi N.Vụ | Hoạt Động
+     ======================================================================== */
+  body.mode-pc:not(.mode-mobile):not(.ui-page-open) #pcRightDock {
+    position: fixed;
+    top: 212px;
+    right: 10px;
+    z-index: 24;
+    width: 256px;
+    max-height: calc(100vh - 382px);
+    display: flex;
+    flex-direction: column;
+    background: rgba(14, 12, 10, 0.56);
+    border: 1px solid rgba(201, 163, 90, 0.62);
+    border-radius: 8px;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+    color: #f6eedc;
+    font-family: system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif;
+    overflow: hidden;
+    transition: background-color 0.14s ease, border-color 0.14s ease;
+  }
+
+  body.mode-pc:not(.mode-mobile) #pcRightDock:hover,
+  body.mode-pc:not(.mode-mobile) #pcRightDock.is-solid {
+    background: rgba(16, 13, 10, 0.84);
+    border-color: #c9a35a;
+  }
+
+  body.mode-pc:not(.mode-mobile) #pcRightDock.is-ghost {
+    background: rgba(14, 12, 10, 0.30);
+    border-color: rgba(201, 163, 90, 0.34);
+  }
+
+  body.mode-pc:not(.mode-mobile) #pcRightDock.is-collapsed {
+    width: auto;
+    max-height: none;
+    background: rgba(18, 15, 12, 0.86);
+    border-color: #c9a35a;
+  }
+
+  body.mode-pc:not(.mode-mobile) #pcRightDock.is-collapsed .prd-tabs,
+  body.mode-pc:not(.mode-mobile) #pcRightDock.is-collapsed .prd-body,
+  body.mode-pc:not(.mode-mobile) #pcRightDock.is-collapsed #pcDockAlphaBtn {
+    display: none !important;
+  }
+
+  body.mode-pc:not(.mode-mobile) #pcRightDock .prd-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    padding: 4px 6px;
+    background: rgba(28, 22, 16, 0.82);
+    border-bottom: 1px solid rgba(201, 163, 90, 0.35);
+    flex-shrink: 0;
+  }
+
+  body.mode-pc:not(.mode-mobile) #pcRightDock.is-collapsed .prd-head {
+    border-bottom: none;
+    padding: 3px 5px;
+  }
+
+  body.mode-pc:not(.mode-mobile) #pcRightDock .prd-tabs {
+    display: flex;
+    gap: 3px;
+    min-width: 0;
+  }
+
+  body.mode-pc:not(.mode-mobile) #pcRightDock .prd-tabs button {
+    height: 22px !important;
+    width: auto !important;
+    padding: 0 7px !important;
+    border-radius: 5px !important;
+    border: 1px solid transparent !important;
+    background: transparent !important;
+    color: #d6c5a3 !important;
+    font-size: 11px !important;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  body.mode-pc:not(.mode-mobile) #pcRightDock .prd-tabs button.active {
+    background: rgba(201, 163, 90, 0.24) !important;
+    border-color: #c9a35a !important;
+    color: #ffe8a8 !important;
+  }
+
+  body.mode-pc:not(.mode-mobile) #pcRightDock .prd-ctrl {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    flex-shrink: 0;
+  }
+
+  body.mode-pc:not(.mode-mobile) #pcRightDock .prd-ctrl button {
+    height: 22px !important;
+    min-width: 22px !important;
+    width: auto !important;
+    padding: 0 5px !important;
+    border-radius: 4px !important;
+    border: 1px solid rgba(201, 163, 90, 0.45) !important;
+    background: rgba(34, 26, 18, 0.88) !important;
+    color: #ffe39c !important;
+    font-size: 11px !important;
+    font-weight: 800;
+    cursor: pointer;
+  }
+
+  body.mode-pc:not(.mode-mobile) #pcRightDock .prd-body {
+    padding: 7px 8px;
+    overflow-y: auto;
+    font-size: 11.5px;
+    line-height: 1.42;
+    color: #faf3e0;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.92);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  body.mode-pc:not(.mode-mobile) #pcRightDock .prd-card {
+    padding: 6px 7px;
+    border-radius: 6px;
+    background: rgba(24, 19, 14, 0.62);
+    border-left: 2.5px solid #c9a35a;
+    cursor: pointer;
+  }
+
+  body.mode-pc:not(.mode-mobile) #pcRightDock .prd-card:hover {
+    background: rgba(46, 35, 22, 0.80);
+  }
+
+  body.mode-pc:not(.mode-mobile) #pcRightDock .prd-title {
+    font-size: 11.5px;
+    font-weight: 800;
+    color: #ffd97d;
+    display: flex;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  body.mode-pc:not(.mode-mobile) #pcRightDock .prd-sub {
+    font-size: 11px;
+    color: #f4ead4;
+    margin-top: 2px;
+  }
+
+  body.mode-pc:not(.mode-mobile) #pcRightDock .prd-meta {
+    font-size: 10.5px;
+    color: #d6c5a3;
+    margin-top: 2px;
+  }
+
+  body.mode-pc:not(.mode-mobile) #pcRightDock .prd-badge-ok {
+    color: #86efac;
+    font-weight: 800;
+  }
+
+  body.mode-pc:not(.mode-mobile) #pcRightDock .prd-badge-warn {
+    color: #fca5a5;
+    font-weight: 800;
+  }
+
+  /* ========================================================================
+     3. BOTTOM-RIGHT COMPACT QUICK-USE + SYSTEM STRIP (Aligned cleanly above hotbar)
+     ======================================================================== */
+  body.mode-pc:not(.mode-mobile):not(.ui-page-open) #quickUseBar {
+    right: 10px !important;
+    bottom: 116px !important;
+    padding: 3px 6px !important;
+    gap: 4px !important;
+    background: rgba(18, 15, 12, 0.84) !important;
+    border: 1px solid #c9a35a !important;
+    border-radius: 7px !important;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55) !important;
+  }
+
+  body.mode-pc:not(.mode-mobile) #quickUseBar .qub-lbl {
+    color: #ffd269 !important;
+    font-size: 10px !important;
+  }
+
+  body.mode-pc:not(.mode-mobile) #quickUseBar button[data-qslot] {
+    width: 50px !important;
+    height: 30px !important;
+    border: 1px solid rgba(201, 163, 90, 0.45) !important;
+    background: linear-gradient(180deg, rgba(40, 31, 22, 0.92), rgba(18, 14, 10, 0.96)) !important;
+    color: #f6eedc !important;
+  }
+
+  body.mode-pc:not(.mode-mobile):not(.ui-page-open) #pcBottomRightSys {
+    position: fixed;
+    right: 10px;
+    bottom: 80px;
+    z-index: 25;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 5px;
+    background: rgba(18, 15, 12, 0.84);
+    border: 1px solid #c9a35a;
+    border-radius: 7px;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+  }
+
+  body.mode-pc:not(.mode-mobile) #pcBottomRightSys .pbrs-items {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  body.mode-pc:not(.mode-mobile) #pcBottomRightSys.is-collapsed .pbrs-items {
+    display: none;
+  }
+
+  body.mode-pc:not(.mode-mobile) #pcBottomRightSys button {
+    width: 26px !important;
+    height: 24px !important;
+    min-width: 26px !important;
+    padding: 0 !important;
+    border-radius: 5px !important;
+    border: 1px solid rgba(201, 163, 90, 0.42) !important;
+    background: linear-gradient(180deg, rgba(44, 33, 23, 0.92), rgba(18, 14, 10, 0.96)) !important;
+    color: #ffe8b3 !important;
+    font-size: 12.5px !important;
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    position: relative;
+  }
+
+  body.mode-pc:not(.mode-mobile) #pcBottomRightSys button:hover {
+    border-color: #ffe39c !important;
+    background: rgba(96, 68, 34, 0.9) !important;
+  }
+
+  body.mode-pc:not(.mode-mobile) #pcBottomRightSys button .pbrs-badge {
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    padding: 0 3px;
+    border-radius: 6px;
+    background: #b91c1c;
+    color: #fff8e1;
+    font-size: 8.5px;
+    font-weight: 800;
+    line-height: 1.3;
+  }
+
+  /* ========================================================================
+     4. FLOATING TRANSPARENT PC MMORPG CHAT (Bottom-Left above #pcHotbar)
+     ======================================================================== */
+  body.mode-pc:not(.mode-mobile):not(.ui-page-open) #worldChat {
+    left: 10px !important;
+    bottom: 84px !important;
+    right: auto !important;
+    width: 368px !important;
+    max-width: calc(50vw - 190px) !important;
+    display: flex !important;
+    flex-direction: column;
+    background: rgba(10, 9, 8, 0.24) !important;
+    border: 1px solid rgba(201, 163, 90, 0.16) !important;
+    border-radius: 8px !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    transition: background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+    overflow: hidden;
+  }
+
+  body.mode-pc:not(.mode-mobile) #worldChat:hover,
+  body.mode-pc:not(.mode-mobile) #worldChat:focus-within,
+  body.mode-pc:not(.mode-mobile) #worldChat.pc-chat-solid {
+    background: rgba(14, 12, 10, 0.80) !important;
+    border-color: #c9a35a !important;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55) !important;
+  }
+
+  body.mode-pc:not(.mode-mobile) #worldChat.pc-chat-ghost:not(:hover):not(:focus-within) {
+    background: rgba(10, 9, 8, 0.08) !important;
+    border-color: transparent !important;
+  }
+
+  /* Compact sleek top channel bar — unobtrusive at rest, clear on hover */
+  body.mode-pc:not(.mode-mobile) #worldChat .wc-head {
+    background: rgba(18, 15, 12, 0.42) !important;
+    border-bottom: 1px solid rgba(201, 163, 90, 0.18) !important;
+    padding: 3px 6px !important;
+    min-height: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+  }
+
+  body.mode-pc:not(.mode-mobile) #worldChat:hover .wc-head,
+  body.mode-pc:not(.mode-mobile) #worldChat:focus-within .wc-head,
+  body.mode-pc:not(.mode-mobile) #worldChat.pc-chat-solid .wc-head {
+    background: rgba(24, 18, 13, 0.88) !important;
+    border-bottom-color: rgba(201, 163, 90, 0.42) !important;
+  }
+
+  body.mode-pc:not(.mode-mobile) #worldChat .wc-tabs {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 2px;
+    overflow: hidden;
+  }
+
+  body.mode-pc:not(.mode-mobile) #worldChat .wc-tabs button {
+    height: 20px !important;
+    padding: 0 4.5px !important;
+    font-size: 10px !important;
+    font-weight: 700;
+    color: #e4d4b4 !important;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95);
+    white-space: nowrap;
+  }
+
+  body.mode-pc:not(.mode-mobile) #worldChat .wc-tabs button.active {
+    background: rgba(201, 163, 90, 0.28) !important;
+    border-color: #c9a35a !important;
+    color: #ffe8a8 !important;
+  }
+
+  /* Message Feed with LEFT-EDGE slim scrollbar & 3 height presets (130 / 190 / 280px total) */
+  body.mode-pc:not(.mode-mobile) #worldChat #chatMessages {
+    height: 126px;
+    max-height: 126px;
+    overflow-y: auto;
+    direction: rtl;
+    padding: 4px 8px 4px 6px;
+    font-size: 12px;
+    line-height: 1.4;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(201, 163, 90, 0.55) rgba(0, 0, 0, 0.12);
+  }
+
+  body.mode-pc:not(.mode-mobile) #worldChat.pc-chat-h-sm #chatMessages {
+    height: 68px;
+    max-height: 68px;
+  }
+
+  body.mode-pc:not(.mode-mobile) #worldChat.pc-chat-h-lg #chatMessages {
+    height: 214px;
+    max-height: 214px;
+  }
+
+  body.mode-pc:not(.mode-mobile) #worldChat #chatMessages::-webkit-scrollbar {
+    width: 5px;
+  }
+
+  body.mode-pc:not(.mode-mobile) #worldChat #chatMessages::-webkit-scrollbar-track {
+    background: rgba(0, 0, 0, 0.14);
+  }
+
+  body.mode-pc:not(.mode-mobile) #worldChat #chatMessages::-webkit-scrollbar-thumb {
+    background: rgba(201, 163, 90, 0.58);
+    border-radius: 3px;
+  }
+
+  body.mode-pc:not(.mode-mobile) #worldChat #chatMessages > * {
+    direction: ltr;
+    text-align: left;
+  }
+
+  body.mode-pc:not(.mode-mobile) #worldChat .chat-line {
+    color: #f6efe2;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.96), 0 0 4px rgba(0, 0, 0, 0.72);
+    margin: 2px 0;
+    word-break: break-word;
+  }
+
+  body.mode-pc:not(.mode-mobile) #worldChat .chat-tag {
+    font-weight: 800;
+    margin-right: 3px;
+  }
+  body.mode-pc:not(.mode-mobile) #worldChat .chat-tag.ch-world { color: #ffd269; }
+  body.mode-pc:not(.mode-mobile) #worldChat .chat-tag.ch-party { color: #58e6ff; }
+  body.mode-pc:not(.mode-mobile) #worldChat .chat-tag.ch-sect { color: #b794ff; }
+  body.mode-pc:not(.mode-mobile) #worldChat .chat-tag.ch-nearby { color: #f4efe6; }
+  body.mode-pc:not(.mode-mobile) #worldChat .chat-tag.ch-system { color: #ff9c6e; }
+  body.mode-pc:not(.mode-mobile) #worldChat .chat-tag.ch-trade { color: #86efac; }
+  body.mode-pc:not(.mode-mobile) #worldChat .chat-tag.ch-private { color: #f9a8d4; }
+
+  /* Bottom Channel Selector + Integrated Input + 3 Control Buttons (↕ 👁 —) */
+  body.mode-pc:not(.mode-mobile) #worldChat .wc-foot {
+    display: flex !important;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 6px !important;
+    background: rgba(14, 11, 9, 0.56) !important;
+    border-top: 1px solid rgba(201, 163, 90, 0.24) !important;
+  }
+
+  body.mode-pc:not(.mode-mobile) #worldChat:hover .wc-foot,
+  body.mode-pc:not(.mode-mobile) #worldChat:focus-within .wc-foot,
+  body.mode-pc:not(.mode-mobile) #worldChat.pc-chat-solid .wc-foot {
+    background: rgba(18, 14, 11, 0.92) !important;
+    border-top-color: rgba(201, 163, 90, 0.45) !important;
+  }
+
+  body.mode-pc:not(.mode-mobile) #worldChat #pcChatChannelSelect {
+    display: inline-block;
+    height: 24px;
+    max-width: 78px;
+    padding: 0 3px;
+    border-radius: 5px;
+    border: 1px solid rgba(201, 163, 90, 0.48);
+    background: rgba(26, 20, 14, 0.92);
+    color: #ffd269;
+    font-size: 10.5px;
+    font-weight: 800;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  body.mode-pc:not(.mode-mobile) #worldChat #chatAttachBtn {
+    height: 24px !important;
+    padding: 0 5px !important;
+    font-size: 10px !important;
+    flex-shrink: 0;
+  }
+
+  body.mode-pc:not(.mode-mobile) #worldChat #chatInput {
+    flex: 1;
+    min-width: 0;
+    height: 24px !important;
+    padding: 0 7px !important;
+    font-size: 11.5px !important;
+    background: rgba(10, 8, 6, 0.68) !important;
+    border: 1px solid rgba(201, 163, 90, 0.35) !important;
+    color: #fff8e7 !important;
+  }
+
+  body.mode-pc:not(.mode-mobile) #worldChat #chatSendBtn {
+    height: 24px !important;
+    padding: 0 7px !important;
+    font-size: 10.5px !important;
+    flex-shrink: 0;
+  }
+
+  body.mode-pc:not(.mode-mobile) #worldChat #chatSizeBtn,
+  body.mode-pc:not(.mode-mobile) #worldChat #chatAlphaBtn {
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    width: 22px !important;
+    height: 22px !important;
+    padding: 0 !important;
+    border-radius: 5px !important;
+    border: 1px solid rgba(201, 163, 90, 0.38) !important;
+    background: rgba(34, 24, 17, 0.85) !important;
+    color: #ffe39c !important;
+    font-size: 11px !important;
+    cursor: pointer;
+  }
+
+  /* Collapsed 1-line floating pill on PC */
+  body.mode-pc:not(.mode-mobile) #worldChat.collapsed {
+    width: auto !important;
+    min-width: 210px;
+    background: rgba(18, 15, 12, 0.84) !important;
+    border-color: #c9a35a !important;
+  }
+
+  body.mode-pc:not(.mode-mobile) #worldChat.collapsed #chatMessages,
+  body.mode-pc:not(.mode-mobile) #worldChat.collapsed .wc-foot,
+  body.mode-pc:not(.mode-mobile) #worldChat.collapsed #chatAttachBox,
+  body.mode-pc:not(.mode-mobile) #worldChat.collapsed .wc-tabs {
+    display: none !important;
+  }
+
+  /* Keep Dungeon Top-Center Bar cleanly centered in the newly opened top sky! */
+  body.mode-pc:not(.mode-mobile) #dungeonHudBar {
+    top: 10px !important;
+  }
+
+  /* Move Party HUD & Party Chat pill cleanly to Left Side under Top-Left Climate Pill (classic MMORPG Party Frame — 0px overlap with Right Dock!) */
+  body.mode-pc:not(.mode-mobile):not(.ui-page-open) #partyHudBox {
+    left: 10px !important;
+    right: auto !important;
+    top: 164px !important;
+    width: 214px !important;
+    background: rgba(18, 15, 12, 0.84) !important;
+    border: 1px solid #c9a35a !important;
+  }
+
+  body.mode-pc:not(.mode-mobile):not(.ui-page-open) #partyChatToggleBtn {
+    left: 230px !important;
+    right: auto !important;
+    top: 164px !important;
+    background: rgba(18, 15, 12, 0.86) !important;
+    border: 1px solid #c9a35a !important;
+  }
+}

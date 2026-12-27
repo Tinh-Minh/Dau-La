@@ -20,6 +20,7 @@
 <link rel="stylesheet" href="css/mobile-popups.css?v=294">
 <link rel="stylesheet" href="css/inventory-visual.css?v=294">
 <link rel="stylesheet" href="css/personal-hub-unified.css?v=294">
+<link rel="stylesheet" href="css/pc-mmorpg-hud.css?v=2145">
 </head>
 <body>
 <div id="rotateLandscapeOverlay" role="alert" aria-live="polite">
@@ -187,6 +188,56 @@
       <button data-k="zoomIn" title="Phóng to (+)">+</button>
     </div>
 
+    <!-- PC MMORPG Classic Right-Side HUD (strictly visible on PC >= 1024px; 0 impact on Mobile!) -->
+    <div id="pcMinimapRail" class="pc-only" aria-label="Tiện ích Bản đồ nhỏ">
+      <button type="button" data-k="zoomIn" title="Phóng to bản đồ (+)">+</button>
+      <button type="button" data-k="zoomReset" id="pcRailZoomLbl" title="Đặt lại 1.0× (0)">1.0×</button>
+      <button type="button" data-k="zoomOut" title="Thu nhỏ bản đồ (-)">−</button>
+      <button type="button" data-k="wmap" title="Bản Đồ Lớn (M / Tab)">🗺️</button>
+      <button type="button" data-k="mute" id="pcRailMuteBtn" title="Bật / Tắt Âm Thanh">🔊</button>
+      <button type="button" data-k="settings" title="Cài Đặt &amp; Phím Tắt">⚙️</button>
+      <button type="button" data-k="ctrlMode" id="pcRailCtrlModeBtn" title="Chuyển chế độ PC / Mobile">🖥</button>
+    </div>
+
+    <div id="pcRightActivityBar" class="pc-only" aria-label="Hoạt động nhanh">
+      <div class="pc-act-items">
+        <button type="button" data-k="dungeons100" title="Sảnh 100 Bí Cảnh — Cổng Mở 15 Phút">🌀<span>Bí Cảnh</span></button>
+        <button type="button" data-k="sect" title="Sơn Môn &amp; Đệ Tử">⛩️<span>Sơn Môn</span></button>
+        <button type="button" data-k="market" title="Chợ Liên Tài Khoản &amp; Giao Dịch">⚖️<span>Chợ</span></button>
+        <button type="button" data-k="arena" title="Lôi Đài Tỉ Thí &amp; BXH">⚔️<span>BXH</span></button>
+        <button type="button" data-k="qlog" title="Nhiệm Vụ, Quà &amp; Thành Tựu (L)">📜<span>Quà</span></button>
+      </div>
+      <button type="button" id="pcActToggleBtn" class="pc-act-toggle" title="Thu gọn / Mở rộng hàng hoạt động">▶</button>
+    </div>
+
+    <aside id="pcRightDock" class="pc-only" aria-label="Theo dõi Nhiệm Vụ &amp; Hoạt Động">
+      <div class="prd-head">
+        <div class="prd-tabs">
+          <button type="button" data-prd-tab="quest" class="active">Theo dõi N.Vụ</button>
+          <button type="button" data-prd-tab="activity">Hoạt Động</button>
+        </div>
+        <div class="prd-ctrl">
+          <button type="button" id="pcDockAlphaBtn" title="Chỉnh độ mờ nền">◐</button>
+          <button type="button" id="pcDockCollapseBtn" title="Thu gọn bảng theo dõi">—</button>
+        </div>
+      </div>
+      <div id="pcDockBody" class="prd-body"></div>
+    </aside>
+
+    <div id="pcBottomRightSys" class="pc-only" aria-label="Tiện ích hệ thống góc dưới phải">
+      <div class="pbrs-items">
+        <button type="button" data-k="profile" title="Hồ Sơ &amp; Thuộc Tính (C)">👤<span id="pcSysProfBadge" class="pbrs-badge" hidden></span></button>
+        <button type="button" data-k="martialArts" title="Võ Học 23 Phái (K)">🥋</button>
+        <button type="button" data-k="mountsUI" title="Kho Thú Cưỡi">🐎</button>
+        <button type="button" data-k="stall" title="Bày Sạp Chợ Trời">🏪</button>
+        <button type="button" data-k="homestead" title="Gia Viên &amp; Nông Trại">🏡</button>
+        <button type="button" data-k="fish" title="Câu Cá">🎣</button>
+        <button type="button" data-k="family" title="Đạo Lữ &amp; Gia Đình">💖</button>
+        <button type="button" data-k="comp" id="pcSysCompBtn" title="Chế Độ Đồng Đội" hidden>🤝</button>
+      </div>
+      <button type="button" id="pcSysToggleBtn" title="Thu gọn / Mở rộng thanh hệ thống">»</button>
+    </div>
+
     <!-- Mobile Touch Clusters (hidden automatically in PC Mode) -->
     <div id="mobileJoystickZone" class="mobile-only" role="application" aria-label="Cần điều khiển di chuyển">
       <div id="mobileJoystickBase">
@@ -283,19 +334,36 @@
     <div id="worldChat">
       <div class="wc-head">
         <div class="wc-tabs">
+          <button data-ch="all" class="pc-only">Tất Cả</button>
           <button data-ch="world" class="active">Thế Giới</button>
+          <button data-ch="party" class="pc-only">Nhóm</button>
+          <button data-ch="sect" class="pc-only">Sơn Môn</button>
           <button data-ch="trade">Mua Bán</button>
           <button data-ch="system">Hệ Thống<span id="chatSysDot" style="display:none;margin-left:3px;width:7px;height:7px;border-radius:50%;background:#ef4444;vertical-align:middle"></span></button>
           <button data-ch="private">Riêng<span id="chatDmDot" style="display:none;margin-left:3px;width:7px;height:7px;border-radius:50%;background:#ef4444;vertical-align:middle"></span></button>
         </div>
-        <div style="display:flex;gap:4px"><button id="chatExpandBtn" title="Mở Kênh Chat Toàn Trang">⤢</button><button id="chatToggleBtn" title="Thu gọn / Hiện khung mini">—</button></div>
+        <div style="display:flex;gap:3px;align-items:center;flex-shrink:0">
+          <button type="button" id="chatExpandBtn" title="Mở Kênh Chat Toàn Trang">⤢</button>
+          <button type="button" id="chatToggleBtn" title="Thu gọn / Hiện khung mini">—</button>
+        </div>
       </div>
       <div id="chatMessages"></div>
       <div id="chatAttachBox" hidden></div>
       <div class="wc-foot">
+        <select id="pcChatChannelSelect" aria-label="Chọn kênh chat" title="Chọn kênh gửi tin">
+          <option value="world">Thế Giới</option>
+          <option value="party">Nhóm</option>
+          <option value="sect">Sơn Môn</option>
+          <option value="nearby">Lân Cận</option>
+          <option value="trade">Mua Bán</option>
+          <option value="system">Hệ Thống</option>
+          <option value="private">Riêng</option>
+        </select>
         <button id="chatAttachBtn" title="Đính kèm vật phẩm từ Túi để rao bán">+ Đồ</button>
-        <input id="chatInput" placeholder="Chat hoặc rao bán..." maxlength="180">
+        <input id="chatInput" placeholder="Nhấn Enter để chat..." maxlength="180">
         <button id="chatSendBtn">Gửi</button>
+        <button type="button" id="chatSizeBtn" title="Đổi chiều cao khung chat (Nhỏ / Vừa / Cao)">↕</button>
+        <button type="button" id="chatAlphaBtn" title="Chế độ siêu trong suốt / nền rõ">👁</button>
       </div>
     </div>
   </div>

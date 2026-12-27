@@ -1715,6 +1715,11 @@ export function renderDungeon100Overlay(ctx, G, VW, VH, now) {
   }
 
   // C. COMPACT COLLAPSIBLE LIVE TOP-10 CONTRIBUTION HUD (Strictly below Minimap & above Mobile Skill Cluster!)
+  // On PC wide (>= 1024px), Top Cống Hiến is integrated inside the right-side #pcRightDock -> zero duplicate box overlap!
+  if (!isMob && VW >= 1024) {
+    G._dungeonLbToggleRect = null;
+    return;
+  }
   ctx.save();
   const compactMob = isMob && (VH <= 380 || VW <= 700);
   const mmSizeEst = isMob
