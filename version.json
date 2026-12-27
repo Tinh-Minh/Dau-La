@@ -1,17 +1,17 @@
 {
-  "version": "2.16.3",
-  "build": "202612280032",
+  "version": "2.16.4",
+  "build": "202612280052",
   "channel": "stable",
   "shellVersion": 2,
-  "shellCache": "dtdl-shell-v64",
+  "shellCache": "dtdl-shell-v65",
   "runtimeCache": "dtdl-runtime-v22",
   "minShellVersion": 2,
-  "notes": "Lô 3 — Làm Mới Đồng Bộ 36 Chiêu Gốc (S1 → S6) Cho 6 Phái Tiếp Theo (Kim Cương Tự, Tinh Thần Các, Khôi Lỗi Môn, Ngự Thú Tông, Âm Luật Cung, U Minh Quỷ Cốc) (v2.16.3): (1) Tạo 8 ảnh PNG VFX nền trong suốt (<= 384px, 4/4 góc alpha === 0, 0 halo) trong assets/sprites/vfx/lot3/ gồm Tượng Phật Vàng, Đĩa Thiên Văn Nguyệt Kính, Ụ Pháo Hơi Nước 2 Nòng, Thần Cơ Cự Nhân, Bóng Mãnh Hổ, Bóng Linh Lang, Cổ Cầm Ngọc và Cửa Đá Âm Phủ; tự cache lỗi 404, preload theo phái và tự lật trục ngang (ctx.scale(1, -1)) khi bắn/xoay sang trái cho 3 ảnh hướng phải; (2) Xây dựng 36/36 công thức vfxRecipeId độc bản 4 nhịp trong skillVfxLot3.js với tổng 108/108 chữ ký geometry|motionCurve|impactType không trùng trên cả Lô 1 + Lô 2 + Lô 3, 0 shadowBlur, 0 fillText; (3) Nâng cấp cơ chế vai trò lai cho 36 chiêu (Kim Cương S5 chuyển thương cả solo & đội, Khôi Lỗi S4 ụ pháo xoay bắn & S5 2 mìn bọ máy đuổi địch tự hủy khi đổi map/chết không đụng companion*.js, Ngự Thú S4/S6 bầy thú, U Minh Quỷ Cốc S6 kích nổ nguyền & hồi HP/MP) giữ nguyên 100% ID chiêu cũ, ảnh nhân vật, chỉ số gốc và toàn bộ 17 phái còn lại.",
+  "notes": "Lô 4 (Chặng Cuối — Hoàn Tất 23/23 Phái · 138/138 Chiêu Độc Bản Toàn Game) (v2.16.4): (1) Tạo 7 ảnh PNG VFX nền trong suốt (<= 384px, 4/4 góc alpha === 0, 0 halo) trong assets/sprites/vfx/lot4/ gồm Chân Long phương Đông, Đĩa La Bàn Thiên Cơ, Bàn Cờ Thiên Cơ, Cuộn Sách Tre Cổ, Đồng Hồ Cát Không Gian, Hồ Lô Ngọc Trắng Sứ và Lò Luyện Đan Ba Chân; tự cache lỗi 404, preload sớm theo phái và tự lật trục dọc (ctx.scale(1, -1)) khi bắn/ngắm sang trái cho 3 ảnh hướng phải; (2) Xây dựng 30/30 công thức vfxRecipeId độc bản 4 nhịp trong skillVfxLot4.js nâng tổng toàn game lên 138/138 chữ ký geometry|motionCurve|impactType duy nhất (0 trùng lặp), 29/29 PNG RGBA sạch alpha, 0 ctx.shadowBlur và 0 fillText trên cả 4 lô; (3) Nâng cấp cơ chế vai trò lai cho 5 phái cuối (Long Tộc, Thiên Cơ, Cổ Thư Viện, Hỗn Độn, Dược Vương), bảo toàn 100% đường ống Adaptive 1 kênh sát thương, MP chuẩn v2.15–v2.16, tenacity, 35% gánh ST & hồi HP/MP cho Dược Vương cả solo lẫn tổ đội, cách ly tuyệt đối 0 đụng ảnh nhân vật và 18 phái Lô 1–3.",
   "changelog": [
-    "8 Ảnh PNG VFX & 36 Công Thức vfxRecipeId Độc Bản Lô 3 (`assets/sprites/vfx/lot3/*.png`, `js/render/skillVfxLot3.js`, `js/render/skillVfxEngine.js`): 8 PNG RGBA <= 384px nền trong suốt sạch viền; 36/36 công thức 4 nhịp (tổng 108/108 không trùng Lô 1 + Lô 2 + Lô 3), 0 shadowBlur, tự lật ngang khi hướng trái cho Ụ Pháo / Mãnh Hổ / Linh Lang",
-    "Đồng Bộ 36 Chiêu Gốc Vai Trò Lai Cho 6 Phái Lô 3 (`js/config/factions.js`, `js/systems/combat.js`, `js/systems/skillMechanicsEngine.js`): Làm mới S1 → S6 của Kim Cương Tự, Tinh Thần Các, Khôi Lỗi Môn, Ngự Thú Tông, Âm Luật Cung và U Minh Quỷ Cốc; dọn sạch thực thể triệu hồi tạm khi đổi map/chết, độc lập 100% với companion*.js, cách ly tuyệt đối 0 sửa đổi ảnh nhân vật, 12 phái Lô 1–2 và 5 phái Lô 4"
+    "7 Ảnh PNG VFX & 30 Công Thức vfxRecipeId Độc Bản Lô 4 (`assets/sprites/vfx/lot4/*.png`, `js/render/skillVfxLot4.js`, `js/render/skillVfxEngine.js`): 7 PNG RGBA <= 384px nền trong suốt sạch viền; 30/30 công thức 4 nhịp hoàn tất trọn bộ 138/138 chiêu độc bản toàn game (23/23 phái · 29/29 PNG), 0 ctx.shadowBlur, tự lật khi ngắm trái cho Chân Long / La Bàn / Hồ Lô",
+    "Đồng Bộ 30 Chiêu Gốc Vai Trò Lai Cho 5 Phái Cuối & Tổng Kiểm Toán 138/138 (`js/config/factions.js`, `js/systems/skillMechanicsEngine.js`, `js/systems/combat.js`): Làm mới S1 → S6 của Long Tộc Huyết Mạch, Thiên Cơ Các, Cổ Thư Viện, Hỗn Độn Cổ Phái và Dược Vương Cốc; hỗ trợ hồi MP/s trong vùng ground_zone (Đan Lư / Thư Pháp) và Câm Lặng chịu tenacity trên multi_wave_or_execute, giữ nguyên 100% ID chiêu cũ, ảnh nhân vật và 18 phái Lô 1–3"
   ],
-  "updatedAt": "2026-12-28T00:32:00+07:00",
+  "updatedAt": "2026-12-28T00:52:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",
