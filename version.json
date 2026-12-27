@@ -1,17 +1,18 @@
 {
-  "version": "2.16.4",
-  "build": "202612280052",
+  "version": "2.16.5",
+  "build": "202612280125",
   "channel": "stable",
   "shellVersion": 2,
-  "shellCache": "dtdl-shell-v65",
+  "shellCache": "dtdl-shell-v66",
   "runtimeCache": "dtdl-runtime-v22",
   "minShellVersion": 2,
-  "notes": "Lô 4 (Chặng Cuối — Hoàn Tất 23/23 Phái · 138/138 Chiêu Độc Bản Toàn Game) (v2.16.4): (1) Tạo 7 ảnh PNG VFX nền trong suốt (<= 384px, 4/4 góc alpha === 0, 0 halo) trong assets/sprites/vfx/lot4/ gồm Chân Long phương Đông, Đĩa La Bàn Thiên Cơ, Bàn Cờ Thiên Cơ, Cuộn Sách Tre Cổ, Đồng Hồ Cát Không Gian, Hồ Lô Ngọc Trắng Sứ và Lò Luyện Đan Ba Chân; tự cache lỗi 404, preload sớm theo phái và tự lật trục dọc (ctx.scale(1, -1)) khi bắn/ngắm sang trái cho 3 ảnh hướng phải; (2) Xây dựng 30/30 công thức vfxRecipeId độc bản 4 nhịp trong skillVfxLot4.js nâng tổng toàn game lên 138/138 chữ ký geometry|motionCurve|impactType duy nhất (0 trùng lặp), 29/29 PNG RGBA sạch alpha, 0 ctx.shadowBlur và 0 fillText trên cả 4 lô; (3) Nâng cấp cơ chế vai trò lai cho 5 phái cuối (Long Tộc, Thiên Cơ, Cổ Thư Viện, Hỗn Độn, Dược Vương), bảo toàn 100% đường ống Adaptive 1 kênh sát thương, MP chuẩn v2.15–v2.16, tenacity, 35% gánh ST & hồi HP/MP cho Dược Vương cả solo lẫn tổ đội, cách ly tuyệt đối 0 đụng ảnh nhân vật và 18 phái Lô 1–3.",
+  "notes": "Siết Chặt Linh Thạch Bí Cảnh + Khóa Tỷ Lệ Rơi Đồ Quái 20% + Triệt Tiêu Nhảy Cuộn & Nháy Popup Toàn Game (v2.16.5): (1) Áp dụng migration_030 & migration_030b lên Supabase Live khóa cứng Linh Thạch Hạ Phẩm trong Bí Cảnh (Quái thường 30% -> 1 Hạ, Tinh Anh 2–5 Hạ, Rương Tầng 3..15 Hạ / 0 KC đọc tier gốc từ dungeon_instances, Rương Boss B1:15–35 → B5:300–600 Hạ giữ nguyên 20% Kim Cương & 0.1% Triệu Hồi Khô Lâu), cắt 100% thưởng vàng ngầm cuối Bí Cảnh (400..3500) và khóa tuyệt đối Client double-drop trong G.dungeon; (2) Khóa tỷ lệ rơi đồ quái thường chuẩn 20% toàn game qua rollMobItemDrop (80% không rơi; trong 20% có 90% nguyên liệu thô hạ phẩm stack max 999 và 10% trang bị/vũ khí/công pháp cấp thấp t<=1, 0 đan thành phẩm, 0 đồ bộ, 0 đồ tím/cam/đỏ), gom stack trước khi tạo ô mới và lưu ngầm debounce; (3) Triệt tiêu 100% lỗi bấm vật phẩm nhảy lên đầu trang và nháy chớp popup nhờ selectInventoryItemInPlace (không dựng lại lưới #jxBagGrid5), bodyHtml dirty-check và captureScrollPositions/restoreScrollPositions đồng bộ trên uiManager.js & personalHubShell.js.",
   "changelog": [
-    "7 Ảnh PNG VFX & 30 Công Thức vfxRecipeId Độc Bản Lô 4 (`assets/sprites/vfx/lot4/*.png`, `js/render/skillVfxLot4.js`, `js/render/skillVfxEngine.js`): 7 PNG RGBA <= 384px nền trong suốt sạch viền; 30/30 công thức 4 nhịp hoàn tất trọn bộ 138/138 chiêu độc bản toàn game (23/23 phái · 29/29 PNG), 0 ctx.shadowBlur, tự lật khi ngắm trái cho Chân Long / La Bàn / Hồ Lô",
-    "Đồng Bộ 30 Chiêu Gốc Vai Trò Lai Cho 5 Phái Cuối & Tổng Kiểm Toán 138/138 (`js/config/factions.js`, `js/systems/skillMechanicsEngine.js`, `js/systems/combat.js`): Làm mới S1 → S6 của Long Tộc Huyết Mạch, Thiên Cơ Các, Cổ Thư Viện, Hỗn Độn Cổ Phái và Dược Vương Cốc; hỗ trợ hồi MP/s trong vùng ground_zone (Đan Lư / Thư Pháp) và Câm Lặng chịu tenacity trên multi_wave_or_execute, giữ nguyên 100% ID chiêu cũ, ảnh nhân vật và 18 phái Lô 1–3"
+    "Siết Chặt Linh Thạch Bí Cảnh 100% Server-Authoritative (`database/migration_030_cap_dungeon_stones_and_20pct_mob_loot.sql`, `js/core/game.js`, `js/systems/dungeonPortalScheduler.js`, `js/systems/dungeonUI.js`, `js/systems/serverDungeonSync.js`): Quái thường 30% -> 1 Hạ Phẩm, Tinh Anh 2–5 Hạ, Rương Tầng B1:3–5 → B5:11–15 Hạ (0 KC, khóa tier theo dungeon_instances), Rương Boss B1:15–35 → B5:300–600 Hạ (giữ 20% KC & 0.1% B4–B5 Triệu Hồi Khô Lâu); bỏ hoàn toàn thưởng vàng ngầm cuối Bí Cảnh và chặn 100% Client rơi tiền/đồ trùng trong phó bản",
+    "Khóa Tỷ Lệ Rơi Đồ Quái Thường Đúng 20% Toàn Game (`js/config/items.js`, `js/systems/shopBag.js`, `js/systems/serverDungeonSync.js`): 80% không rơi, 20% gồm 90% 7 loại nguyên liệu thô hạ phẩm xếp chồng max 999 (3–7 Hạ Phẩm) và 10% trang bị/vũ khí/công pháp cấp thấp (t<=1, không rơi đan thành phẩm, không rơi đồ bộ, vũ khí phép 100% physicalPower = 0); xếp chồng trước & tự lưu ngầm debounce",
+    "Triệt Tiêu Nhảy Cuộn Đầu Trang & Nháy Chớp Toàn Bộ Popup (`js/core/uiManager.js`, `js/core/personalHubShell.js`, `js/systems/inventoryUI.js`): Chọn vật phẩm trong Bối Bao/Kho Đồ chỉ cập nhật lớp .selected & overlay chi tiết (0 lần vẽ lại #jxBagGrid5, 0px lệch scrollTop), kèm dirty-check bodyHtml và bảo toàn scrollTop đồng bộ cho Lò Rèn, Cửa Hàng, Luyện Đan, Chợ, Bí Cảnh và toàn bộ popup dùng openPage"
   ],
-  "updatedAt": "2026-12-28T00:52:00+07:00",
+  "updatedAt": "2026-12-28T01:25:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",

@@ -317,7 +317,8 @@ async function createSession(exe) {
     })()`);
     console.log('5) Boss kill -> Boss Chest claim:', JSON.stringify(chestCheck));
     assert.equal(chestCheck.claimOk, true, 'Boss Chest claim must succeed HTTP 200');
-    assert.ok((chestCheck.rewards?.haPham ?? chestCheck.rewards?.gold ?? 0) >= 50, 'Boss Chest must award rebalanced Ha Pham');
+    const bossHaPham = chestCheck.rewards?.haPham ?? chestCheck.rewards?.gold ?? 0;
+    assert.ok(bossHaPham >= 15 && bossHaPham <= 35, `B1 Boss Chest must award tightened Ha Pham [15..35], got ${bossHaPham}`);
 
     // 6. Exit dungeon cleanly & verify adjacent UI flows (Inventory, Profile, WorldMap)
     const exitCheck = await cdp.evalJs(`(async () => {

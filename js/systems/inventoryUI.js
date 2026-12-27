@@ -42,7 +42,7 @@ import { getTotalSeedCount } from './farming.js';
 import { isItemQuickAssignable, pinBagItemToQuickSlot, syncQuickUseBar } from './quickUse.js';
 import { openSectClaimPreview } from './openWorldSect.js';
 import { audio } from '../core/audio.js';
-import { openPage, closeAllPages, showToast, isMobilePopupViewport } from '../core/uiManager.js';
+import { openPage, closeAllPages, showToast, isMobilePopupViewport, replaceChildrenAtomic } from '../core/uiManager.js';
 import { openPersonalHubPage } from '../core/personalHubShell.js';
 import { getSetDefinition, computeEquippedSetBonuses } from '../data/equipmentSets40.js';
 import { addCanonicalGold, formatSpiritStones } from './currencyStore.js';
@@ -541,6 +541,23 @@ function handleBagUseAction(G, idx) {
     return;
   }
 
+  if (it.kind === 'manual' || it.s === 'manual') {
+    const mid = it.manualId || it.id;
+    if (!Array.isArray(P.ownedManuals)) P.ownedManuals = [];
+    if (mid && P.ownedManuals.includes(mid)) {
+      showToast('Bạn đã lĩnh ngộ công pháp sơ cấp này rồi! Có thể bán hoặc cất kho.', 'info');
+      return;
+    }
+    if (mid) P.ownedManuals.push(mid);
+    it.stack = (it.stack || 1) - 1;
+    if (it.stack <= 0) { P.bag.splice(idx, 1); _selected = null; }
+    G.say?.(`📜 Đã lĩnh ngộ [${it.n}]! Mở Võ Học (K) để xem.`, 3.5);
+    audio.playLevelUp?.();
+    saveInventoryChange(G, 'learn_low_manual');
+    renderVisualInventory(G);
+    return;
+  }
+
   if (it.s === 'consumable' || it.isCraftedPill || it.kind === 'crafted_pill') {
     if (it.isCraftedPill || it.kind === 'crafted_pill') {
       const ok = useCraftedPill(G, it);
@@ -591,6 +608,31 @@ function handleBagUseAction(G, idx) {
     if (it.stack <= 0) { P.bag.splice(idx, 1); _selected = null; }
     saveInventoryChange(G, 'use_consumable');
     renderVisualInventory(G);
+  }
+}
+
+function selectInventoryItemInPlace(G, pageEl, nextSelected) {
+  _selected = nextSelected;
+  const root = pageEl || (typeof document !== 'undefined' ? document.querySelector('#uiPageBackdrop .ui-page') : null);
+  if (!root) {
+    renderVisualInventory(G);
+    return;
+  }
+  root.querySelectorAll('.jx-bag-cell.selected, .jx-eq-slot.selected').forEach((n) => n.classList.remove('selected'));
+  if (_selected) {
+    const selAttr = _selected.source === 'eq'
+      ? `[data-eqslot="${_selected.key}"]`
+      : _selected.source === 'warehouse'
+        ? `[data-whidx="${_selected.key}"]`
+        : `[data-bagidx="${_selected.key}"]`;
+    const activeBtn = root.querySelector(selAttr);
+    if (activeBtn) activeBtn.classList.add('selected');
+  }
+  const overlaySlot = root.querySelector('.jx-hub-overlay-slot');
+  if (overlaySlot) {
+    const nextOverlayHtml = renderFloatingPopover(G);
+    replaceChildrenAtomic(overlaySlot, nextOverlayHtml);
+    overlaySlot._lastOverlayHtml = nextOverlayHtml;
   }
 }
 
@@ -750,7 +792,7 @@ export function renderVisualInventory(G) {
     },
     reopen: () => renderVisualInventory(G),
     onEsc: () => {
-      if (_selected) { _selected = null; renderVisualInventory(G); return true; }
+      if (_selected) { selectInventoryItemInPlace(G, null, null); return true; }
       if (_showQuickStats) { _showQuickStats = false; renderVisualInventory(G); return true; }
       if (_confirmSalvage) { _confirmSalvage = false; renderVisualInventory(G); return true; }
       return false;
@@ -789,21 +831,18 @@ export function renderVisualInventory(G) {
         if (el.dataset.eqslot) {
           const slot = el.dataset.eqslot;
           if (P.eq && P.eq[slot]) {
-            _selected = { source: 'eq', key: slot, side: 'left' };
-            renderVisualInventory(G);
+            selectInventoryItemInPlace(G, pageEl, { source: 'eq', key: slot, side: 'left' });
           } else {
             showToast(`Ô ${SLOTS[slot]} đang trống — chọn trang bị bên túi để mặc.`);
           }
           return;
         }
         if (el.dataset.bagidx != null) {
-          _selected = { source: 'bag', key: +el.dataset.bagidx, side: 'right' };
-          renderVisualInventory(G);
+          selectInventoryItemInPlace(G, pageEl, { source: 'bag', key: +el.dataset.bagidx, side: 'right' });
           return;
         }
         if (el.dataset.whidx != null) {
-          _selected = { source: 'warehouse', key: +el.dataset.whidx, side: 'right' };
-          renderVisualInventory(G);
+          selectInventoryItemInPlace(G, pageEl, { source: 'warehouse', key: +el.dataset.whidx, side: 'right' });
           return;
         }
 
@@ -811,7 +850,7 @@ export function renderVisualInventory(G) {
         if (act === 'mob_prev') { _mobPage = Math.max(0, _mobPage - 1); _selected = null; renderVisualInventory(G); return; }
         if (act === 'mob_next') { _mobPage += 1; _selected = null; renderVisualInventory(G); return; }
         if (act === 'close_inv') { closeAllPages(G); return; }
-        if (act === 'close_pop') { _selected = null; renderVisualInventory(G); return; }
+        if (act === 'close_pop') { selectInventoryItemInPlace(G, pageEl, null); return; }
         if (act === 'toggle_qs') { _showQuickStats = !_showQuickStats; _selected = null; renderVisualInventory(G); return; }
         if (act === 'close_qs') { _showQuickStats = false; renderVisualInventory(G); return; }
         if (act === 'open_forge') { G.openForge?.(); return; }

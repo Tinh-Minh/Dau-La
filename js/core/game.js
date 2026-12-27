@@ -593,9 +593,10 @@ G.onEnemyKilled = (e) => {
   e.dead = 1;
   G.gainXP(e.xp || 20);
   sharePartyKillReward(G, e.xp || 20, e.t);
-  // ANTI-DOUBLE-DROP LOCK (#4): In 100 Dungeons, Spirit Stones are credited STRICTLY
-  // from Server `rpc_dungeon_apply_action` drops — NEVER double-credited on Client!
-  if (!G.dungeon?.isDungeon100) {
+  // ANTI-DOUBLE-DROP LOCK: Inside ANY Dungeon, ALL Spirit Stones & item drops come STRICTLY
+  // from Server PostgreSQL (`rpc_dungeon_apply_action` & `rpc_dungeon_claim_chest`) — ZERO Client double-drop!
+  const isInDungeon = Boolean(G.dungeon);
+  if (!isInDungeon) {
     let haPhamDrop = 0;
     if (e.boss) {
       haPhamDrop = rollWorldBossLinhThachHaPham(e.lv || 15);
@@ -612,14 +613,17 @@ G.onEnemyKilled = (e) => {
         G.FX.push({ k: 't', x: e.x, y: e.y - 34, txt: `+${formatSpiritStones(haPhamDrop, { short: true })}`, c: '#ffd54f', life: 0.9, m: 0.9 });
       }
     }
+    maybeDropLoot(G, e);
+    const actLabel = e.boss ? 'Hạ Boss' : 'Đánh Quái';
+    // Normal mobs strictly obey the 20% low-grade gate in maybeDropLoot; high-tier discoveries only from Boss/Elite!
+    if (e.boss || e.elite) {
+      rollDivineManualDrop(G, actLabel);
+      grantRandomWorldManualDrop(G, actLabel, e.boss ? 0.55 : 0.28);
+      rollPillRecipeDrop(G, actLabel);
+      rollDivineFurnaceDiscovery(G, actLabel);
+    }
   }
-  maybeDropLoot(G, e);
   notifyHiddenQuestEnemyKilled(G, e);
-  const actLabel = e.boss ? 'Hạ Boss' : 'Đánh Quái';
-  rollDivineManualDrop(G, actLabel);
-  grantRandomWorldManualDrop(G, actLabel, e.boss ? 0.55 : e.elite ? 0.28 : 0.05);
-  rollPillRecipeDrop(G, actLabel);
-  rollDivineFurnaceDiscovery(G, actLabel);
 
   if (e.t === 'wolf' && (e.elite || Math.random() < 0.75)) {
     G.groundRings.push(spawnSpiritRingDrop(e.x, e.y, e.age || 30, e.nm));

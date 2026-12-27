@@ -299,7 +299,8 @@ test('Anti-KS (<3%), Anti-Double-Chest (Top 1 + Last Hit = 1 chest), Anti-AFK (<
   assert.equal(rTop1.rank, 1);
   assert.equal(rTop1.reward_tier, 'main_chest');
   assert.equal(rTop1.chest_count, 1, 'Top 1 + Last Hit MUST receive strictly 1 Main Chest (anti-double-chest)');
-  assert.ok(rTop1.killer_bonus_gold > 0, 'Top 1 + Last Hit receives Trảm Thủ bonus gold');
+  assert.equal(rTop1.gold, 0, 'Settlement gold must be 0 (Spirit Stones strictly via authoritative Boss Chests)');
+  assert.equal(rTop1.killer_bonus_gold, 0, 'Settlement killer_bonus_gold must be 0 (no hidden bonus gold leak)');
 
   assert.equal(rAfk.reward_tier, 'afk_zero', 'Contribution < 1% MUST be marked afk_zero');
   assert.equal(rAfk.gold, 0);

@@ -443,7 +443,7 @@ export function openDungeon100RewardModal(G, settlement, dungeonDef) {
   let grantedItemName = '';
   if (mine && !mine._appliedToPlayer && mine.reward_tier !== 'afk_zero' && mine.reward_tier !== 'cheat_revoked') {
     mine._appliedToPlayer = true;
-    P.gold = (P.gold || 0) + (mine.gold || 0);
+    // STRICT SPIRIT STONE CAP: No hidden settlement gold bonus; all Dungeon Spirit Stones come strictly from Server mob drops & Boss Chests!
     P.pot = (P.pot || 0) + (mine.pills || 0);
     if (mine.item_rarity && mine.item_rarity !== 'none') {
       const itTier = RARITY_TO_ITEM_TIER[mine.item_rarity] || 1;

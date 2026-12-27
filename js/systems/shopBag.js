@@ -4,7 +4,7 @@ import { FURNACES_32_BY_ID } from '../config/furnaces.js';
 import {
   MAX_BAG, addItemToBag, canAddItemToBag,
   EQUIP_SLOTS, SLOTS, SLOT_ICONS, ITEM_COLORS, RARITY_NAMES, WEAPON_TYPES, WEAPON_TYPE_META,
-  getCampItems, makeItem, makeConsumable, makeMaterial, checkItemRequirements,
+  getCampItems, makeItem, makeConsumable, makeMaterial, rollMobItemDrop, checkItemRequirements,
   itemPowerScore, formatItemStats,
 } from '../config/items.js';
 import { getWeaponAuraProfile } from './forging.js';
@@ -39,33 +39,53 @@ let subModal = null; // null | 'stronger'
 let equipFlashFlag = false;
 
 export function maybeDropLoot(G, enemy) {
-  const rate = enemy.boss ? 0.95 : enemy.elite ? 0.58 : 0.28;
+  if (!G || !G.P || !enemy) return null;
+  // STRICT ANTI-DOUBLE-DROP LAW: Inside ANY Dungeon, loot is rolled 100% on PostgreSQL Server!
+  if (G.dungeon) return null;
+
   // STRICT DIAMOND LAW: 0% free Kim Cương from overworld mobs/elites/bosses!
-  // Diamonds drop EXCLUSIVELY from 100 Dungeon Floor/Final Boss Chests (20% server-authoritative) or Top-Up.
-  if (Math.random() < (enemy.boss ? 0.95 : enemy.elite ? 0.65 : 0.35)) {
-    const stQty = enemy.boss ? 3 : enemy.elite ? 2 : 1;
-    addItemToBag(G.P, makeMaterial('enhance_stone', stQty));
+  // NORMAL MOBS: STRICT 20% TOTAL DROP GATE (90% stackable low-grade raw materials / 10% low-grade gear, weapon, or beginner manual; ZERO finished pills!)
+  if (!enemy.boss && !enemy.elite) {
+    const dropped = rollMobItemDrop(enemy.lv || G.P?.lv || 1);
+    if (!dropped) return null;
+    if (addItemToBag(G.P, dropped)) {
+      if (dropped.dropCategory !== 'raw_material') {
+        G.say(`Nhặt được ${dropped.n} (${RARITY_NAMES[dropped.t] || 'Phàm Phẩm'}) — Bấm Túi (I) để xem.`, 3.5);
+        audio.playPickup();
+      }
+      // Batched dirty mark only — NEVER trigger per-kill DB RPC!
+      if (typeof G.scheduleDebouncedSave === 'function') {
+        G.scheduleDebouncedSave('mob_loot', 4000);
+      }
+    }
+    return dropped;
   }
-  if ((enemy.boss && Math.random() < 0.45) || (enemy.elite && Math.random() < 0.12)) {
+
+  // WORLD BOSS & ELITE MOBS (Outside Dungeon — distinct high-value sources for alchemy/forging & set gear):
+  if (Math.random() < (enemy.boss ? 0.90 : 0.45)) {
+    addItemToBag(G.P, makeMaterial('enhance_stone', enemy.boss ? 3 : 1));
+  }
+  if ((enemy.boss && Math.random() < 0.40) || (enemy.elite && Math.random() < 0.10)) {
     addItemToBag(G.P, makeMaterial('protect_charm', 1));
   }
-  if (Math.random() < (enemy.boss ? 0.90 : 0.40)) {
+  if (Math.random() < (enemy.boss ? 0.85 : 0.35)) {
     const lv = enemy.lv || 1;
     const herbKind = lv >= 22 && Math.random() < 0.25 ? 'herb_10000' : lv >= 10 && Math.random() < 0.45 ? 'herb_1000' : 'herb_100';
     addItemToBag(G.P, makeMaterial(herbKind, enemy.boss ? 2 : 1));
   }
-  if ((enemy.t === 'wolf' || enemy.t === 'b') && Math.random() < (enemy.boss ? 0.90 : enemy.elite ? 0.55 : 0.28)) {
+  if ((enemy.t === 'wolf' || enemy.t === 'b') && Math.random() < (enemy.boss ? 0.85 : 0.35)) {
     addItemToBag(G.P, makeMaterial('beast_core', 1));
   }
+  const rate = enemy.boss ? 0.90 : 0.32;
   if (Math.random() < rate && G.P.bag.length < MAX_BAG) {
-    const tier = Math.min(5, Math.floor((enemy.lv || 1) / 6) + (enemy.boss ? 1 : 0));
-    const it = Math.random() < 0.14
-      ? makeConsumable(Math.random() < 0.5 ? 'hp_pill' : 'mp_pill', 1)
-      : makeItem(tier, null, null, { lv: enemy.lv || G.P?.lv || 10, setChance: enemy.boss ? 0.68 : 0.42 });
+    const tier = Math.min(5, Math.floor((enemy.lv || 1) / 18) + (enemy.boss ? 1 : 0));
+    const it = makeItem(tier, null, null, { lv: enemy.lv || G.P?.lv || 10, setChance: enemy.boss ? 0.65 : 0.20 });
     addItemToBag(G.P, it);
     G.say(`Nhặt được ${it.n}${it.setName ? ` [${it.setName}]` : ''} (${RARITY_NAMES[it.t]}) — Bấm Túi (I) để xem.`, 4);
     audio.playPickup();
+    return it;
   }
+  return null;
 }
 
 export function usePotion(G) {
