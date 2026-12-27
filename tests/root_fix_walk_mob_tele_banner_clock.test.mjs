@@ -441,6 +441,7 @@ async function runDualChromeAudit() {
         G.cam.targetZoom = 2.4;
         G.P.facingX = 1;
         G.P.animTimer = 0;
+        if (!G.P.locomotion) G.P.locomotion = { dir8: 2, animState: 'run', animPhase: 0.1 };
         G.P.locomotion.animState = 'run';
         G.P.locomotion.animPhase = 0.1;
       })()`);
