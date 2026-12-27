@@ -29,7 +29,8 @@ import {
   getAuthoritativeDungeonCount,
   getSyncedServerNow,
 } from './dungeonPortalScheduler.js';
-import { getSyncedWorldNowMs, WORLD_SEED } from '../core/worldClock.js';
+import { getSyncedWorldNowMs, getSyncedServerNow, computeAuthoritativeRemainingSec, WORLD_SEED } from '../core/worldClock.js';
+import { publishGameNotification, clearGameNotifications } from './notificationBus.js';
 import { assets } from '../core/assetLoader.js';
 import { audio } from '../core/audio.js';
 import { getMobileHudSafeZone } from '../render/hud.js';
@@ -50,6 +51,7 @@ let _lastDungeonHudSig = '';
 export function hideDungeonHudBar() {
   if (typeof document === 'undefined') return;
   document.body?.classList?.remove('in-dungeon');
+  clearGameNotifications();
   const el = document.getElementById('dungeonHudBar');
   if (el && !el.hidden) {
     el.hidden = true;
@@ -82,8 +84,11 @@ export function syncDungeonHudBar(G, VW, VH) {
   const bossDead = (dg.isServerAuthoritative && dg.serverInstance && typeof dg.serverInstance.boss_alive === 'boolean')
     ? !dg.serverInstance.boss_alive
     : (!boss || boss.dead);
-  const elapsedMs = Math.max(0, getSyncedWorldNowMs() - (dg.startedAtMs || getSyncedWorldNowMs()));
-  const mmss = formatCountdownMMSS(elapsedMs);
+  // SINGLE-SOURCE SERVER COUNTDOWN (ZERO local elapsed/remaining-- drift!)
+  const expMs = Number(dg.expiresAtMs || (dg.serverInstance?.expires_at ? Date.parse(dg.serverInstance.expires_at) : 0)) || (getSyncedServerNow() + 45 * 60 * 1000);
+  if (!dg.expiresAtMs) dg.expiresAtMs = expMs;
+  const remainingSec = computeAuthoritativeRemainingSec(expMs);
+  const mmss = formatCountdownMMSS(remainingSec * 1000);
   const revLeft = Math.max(0, MAX_DUNGEON_REVIVES - (dg.revivesUsed || 0));
   const tier = dg.dungeonDef?.tier || 1;
   const rawName = String(dg.baseName || dg.name || 'Bí Cảnh');
@@ -116,8 +121,8 @@ export function syncDungeonHudBar(G, VW, VH) {
     const floorLabel = isMob ? `T${dg.floor}/${dg.maxFloors}` : `Tầng ${dg.floor} / ${dg.maxFloors}`;
     const tierLabel = isMob ? `(B${tier})` : `· Bậc ${tier}`;
     const metaLabel = isMob
-      ? `👥${curP}/${maxP} · ❤️${revLeft}/${MAX_DUNGEON_REVIVES} · ${mmss}`
-      : `👥 ${curP}/${maxP} người · ❤️ ${revLeft}/${MAX_DUNGEON_REVIVES} · ⏱ ${mmss}`;
+      ? `👥${curP}/${maxP} · ❤️${revLeft}/${MAX_DUNGEON_REVIVES} · Còn ${mmss}`
+      : `👥 ${curP}/${maxP} người · ❤️ ${revLeft}/${MAX_DUNGEON_REVIVES} · ⏱ Còn ${mmss}`;
     const mobsLabel = isMob ? `Quái: ${aliveMobs}` : `👹 Quái còn: ${aliveMobs}`;
     const bossLabel = bossDead
       ? (dg.isFinalFloor
@@ -631,7 +636,11 @@ export function buildDungeon100FloorFromServer(dungeonDef, serverState, occupanc
     revivesUsed: MAX_DUNGEON_REVIVES - revLeft,
     ghostMode: isSpec,
     leaderboardCollapsed: false,
-    startedAtMs: srvInst.created_at ? Date.parse(srvInst.created_at) || getSyncedWorldNowMs() : getSyncedWorldNowMs(),
+    expiresAtMs: Number(
+      serverState?.expiresAtMs
+      ?? (srvInst.expires_at ? Date.parse(srvInst.expires_at) : 0)
+    ) || (getSyncedServerNow() + 45 * 60 * 1000),
+    startedAtMs: srvInst.floor_started_at ? Date.parse(srvInst.floor_started_at) || getSyncedServerNow() : getSyncedServerNow(),
     floorClearBanner: null,
     transitionFlash: 0.45,
     telegraphs: [],
@@ -654,12 +663,10 @@ registerServerFloorTransitionHook((G, newFloor, serverInst, hydratedNextEntities
   );
   nextDg.revivesUsed = prevDg.revivesUsed;
   nextDg.ghostMode = prevDg.ghostMode;
+  nextDg.expiresAtMs = nextDg.expiresAtMs || prevDg.expiresAtMs;
   nextDg.startedAtMs = prevDg.startedAtMs;
   nextDg.transitionFlash = 0.65;
-  nextDg.floorClearBanner = {
-    text: `🌀 Toàn đội đã tiến lên Tầng ${newFloor} / ${nextDg.maxFloors}!`,
-    timer: 4.5,
-  };
+  nextDg.floorClearBanner = null;
   G.dungeon = nextDg;
   G.E = nextDg.enemies;
   G.B = [];
@@ -677,7 +684,12 @@ registerServerFloorTransitionHook((G, newFloor, serverInst, hydratedNextEntities
     syncDungeonHudBar(G, window.innerWidth || 1280, window.innerHeight || 720);
   }
   audio.playSkill?.();
-  G.say?.(`🌀 Toàn đội đã tiến lên Tầng ${newFloor}/${nextDg.maxFloors} — [${nextDg.baseName}]!`, 4.5);
+  publishGameNotification(G, {
+    eventKey: `dg_floor_advance:${nextDg.serverInstanceId || nextDg.id}:${newFloor}`,
+    text: `🌀 Toàn đội đã tiến lên Tầng ${newFloor}/${nextDg.maxFloors} — [${nextDg.baseName}]!`,
+    kind: 'info',
+    durationMs: 4500,
+  });
 });
 
 /**
@@ -946,14 +958,24 @@ export function handleDungeon100PlayerDown(G) {
     G.P.mp = G.P.mmp;
     G.P.inv = 3.0;
     G.P.isSpectating = false;
-    G.say(`✨ Đã hồi sinh tại đầu Tầng ${dg.floor}/${dg.maxFloors}! (Còn ${MAX_DUNGEON_REVIVES - dg.revivesUsed}/${MAX_DUNGEON_REVIVES} lượt)`, 3.5);
+    publishGameNotification(G, {
+      eventKey: `dg_respawn:${dg.id}:${dg.floor}:${MAX_DUNGEON_REVIVES - dg.revivesUsed}`,
+      text: `✨ Đã hồi sinh tại đầu Tầng ${dg.floor}/${dg.maxFloors}! (Còn ${MAX_DUNGEON_REVIVES - dg.revivesUsed}/${MAX_DUNGEON_REVIVES} lượt)`,
+      kind: 'info',
+      durationMs: 3600,
+    });
     return true;
   }
   dg.ghostMode = true;
   G.P.isSpectating = true;
   G.P.hp = 0;
   G.P.inv = 9999;
-  G.say('👻 Bạn đã hết 3 lượt hồi sinh — chuyển sang Tiên Hồn Quan Sát (khóa tấn công, giữ nguyên Cống Hiến!).', 5);
+  publishGameNotification(G, {
+    eventKey: `dg_spectator:${dg.id}`,
+    text: '👻 Bạn đã hết 3 lượt hồi sinh — chuyển sang Tiên Hồn Quan Sát (khóa tấn công, giữ nguyên Cống Hiến!).',
+    kind: 'warn',
+    durationMs: 4800,
+  });
   return true;
 }
 
@@ -1034,6 +1056,61 @@ export function tryInteractDungeon100(G) {
   return false;
 }
 
+/**
+ * Continuous 60 FPS Server-Authoritative Mob Interpolation + Damped Velocity Extrapolation:
+ * - Emergency snap ONLY if >= 950px (never snaps when player dashes 300–400px).
+ * - Extrapolates `(serverVx, serverVy) * ageSec * 0.6` for up to `0.28s` during `chase`/`return`,
+ *   then brakes smoothly at exact `(serverX, serverY)`.
+ * - Hard per-frame displacement ceiling `<= 12px/frame` (ZERO pause-then-tele!).
+ */
+export function stepSmoothServerMobInterpolation(ent, dt = 0.016, nowPerfMs = (typeof performance !== 'undefined' ? performance.now() : Date.now())) {
+  if (!ent) return { step: 0, dx: 0, dy: 0, dist: 0, isRunning: false };
+  const safeDt = Math.max(0.001, Math.min(0.05, Number(dt) || 0.016));
+  const srvX = Number.isFinite(ent.serverX) ? ent.serverX : (Number.isFinite(ent.homeX) ? ent.homeX : ent.x);
+  const srvY = Number.isFinite(ent.serverY) ? ent.serverY : (Number.isFinite(ent.homeY) ? ent.homeY : ent.y);
+  const rawDist = Math.hypot(srvX - ent.x, srvY - ent.y);
+
+  let step = 0;
+  let dx = srvX - ent.x;
+  let dy = srvY - ent.y;
+  let dist = rawDist;
+
+  if (!ent._posInit || rawDist >= 950) {
+    ent.x = srvX;
+    ent.y = srvY;
+    ent._posInit = true;
+    dx = 0; dy = 0; dist = 0;
+  } else {
+    const ageSec = Math.max(0, (nowPerfMs - (ent.lastServerRecvMs || nowPerfMs)) / 1000);
+    const activeMotion = ent.aiState === 'chase' || ent.aiState === 'return';
+    let goalX = srvX;
+    let goalY = srvY;
+    if (activeMotion && ageSec <= 0.28) {
+      goalX = srvX + (Number(ent.serverVx) || 0) * ageSec * 0.6;
+      goalY = srvY + (Number(ent.serverVy) || 0) * ageSec * 0.6;
+    }
+    dx = goalX - ent.x;
+    dy = goalY - ent.y;
+    dist = Math.hypot(dx, dy);
+    if (dist > 0.75) {
+      const baseSpd = Math.max(120, Number(ent.moveSpeed || ent.sp) || 160);
+      const stepPx = Math.min(dist, Math.min(12, Math.max(baseSpd * safeDt, dist * 4.2 * safeDt)));
+      step = stepPx;
+      ent.x += (dx / dist) * stepPx;
+      ent.y += (dy / dist) * stepPx;
+    }
+  }
+
+  ent.visualSpeed = step / safeDt;
+  const isRunning = ent.visualSpeed > 8 || ((ent.aiState === 'chase' || ent.aiState === 'return' || ent.aiState === 'leash') && dist > 1.5);
+  ent.moving = isRunning;
+  if (isRunning) {
+    ent.animTime = (ent.animTime || 0) + safeDt;
+  }
+  if (Math.abs(dx) > 1.2) ent.facingLeft = dx < 0;
+  return { step, dx, dy, dist, isRunning };
+}
+
 export function updateDungeon100(G, dt) {
   const dg = G?.dungeon;
   if (!dg || !dg.isDungeon100 || !G.P) return;
@@ -1058,10 +1135,13 @@ export function updateDungeon100(G, dt) {
     dg.contributions.set(selfUid, { user_id: selfUid, player_name: P.name || 'Tu Sĩ', damage_dealt: 0, damage_tanked: 0, healing_done: 0 });
   }
 
-  // Smooth Velocity-Clamped 60 FPS Interpolation toward Server-Authoritative AI `(serverX, serverY)`
-  // + True Run/Walk Animation Cycle & Subtle Footstep Dust (ZERO choppy teleport bursts!)
+  // Smooth Velocity-Extrapolated + Clamped 60 FPS Interpolation toward Server-Authoritative AI `(serverX, serverY, serverVx, serverVy)`
+  // - Emergency snap ONLY if >= 950px (NEVER teleports when player dashes 300–400px!)
+  // - Damped velocity extrapolation (`0.6x` up to `0.28s`), smoothly braking at exact `(serverX, serverY)`
+  // - Hard per-frame movement cap `<= 12px/frame` (ZERO pause-then-tele!)
   if (dg.isServerAuthoritative) {
     const safeDt = Math.max(0.001, Math.min(0.05, Number(dt) || 0.016));
+    const nowPerf = typeof performance !== 'undefined' ? performance.now() : Date.now();
     for (let i = 0; i < dg.enemies.length; i++) {
       const ent = dg.enemies[i];
       if (!ent || ent.dead || !ent.isServerAuthoritative) continue;
@@ -1072,39 +1152,17 @@ export function updateDungeon100(G, dt) {
       if ((ent.lungeTimer || 0) > 0) {
         ent.lungeTimer = Math.max(0, ent.lungeTimer - safeDt);
       }
-      const tx = Number.isFinite(ent.serverX) ? ent.serverX : ent.homeX;
-      const ty = Number.isFinite(ent.serverY) ? ent.serverY : ent.homeY;
-      const dx = tx - ent.x;
-      const dy = ty - ent.y;
-      const dist = Math.hypot(dx, dy);
-      let step = 0;
-
-      if (!ent._posInit || dist > 320) {
-        ent.x = tx;
-        ent.y = ty;
-        ent._posInit = true;
-      } else if (dist > 1.5) {
-        const baseSpd = Math.max(120, Number(ent.moveSpeed || ent.sp) || 155);
-        const stepSpeed = Math.max(baseSpd, dist * 4.5);
-        step = Math.min(dist, stepSpeed * safeDt);
-        ent.x += (dx / dist) * step;
-        ent.y += (dy / dist) * step;
-      }
-
-      ent.visualSpeed = step / safeDt;
-      const isRunning = ent.visualSpeed > 8 || ((ent.aiState === 'chase' || ent.aiState === 'return' || ent.aiState === 'leash') && dist > 2);
-      ent.moving = isRunning;
-      if (isRunning) {
-        ent.animTime = (ent.animTime || 0) + safeDt;
+      const stepRes = stepSmoothServerMobInterpolation(ent, safeDt, nowPerf);
+      if (stepRes.isRunning) {
         ent._dustCd = (ent._dustCd || 0) - safeDt;
         if (ent._dustCd <= 0 && Array.isArray(G.FX)) {
           ent._dustCd = 0.26;
-          const invD = dist > 0.1 ? (1 / dist) : 0;
+          const invD = stepRes.dist > 0.1 ? (1 / stepRes.dist) : 0;
           G.FX.push({
             k: 'dust',
             x: ent.x,
             y: ent.y + (ent.r || 16) * 0.72,
-            vx: -dx * invD * 22,
+            vx: -stepRes.dx * invD * 22,
             vy: -10,
             r: ent.boss ? 4.5 : 3.0,
             c: 'rgba(215,205,185,0.46)',
@@ -1113,7 +1171,6 @@ export function updateDungeon100(G, dt) {
           });
         }
       }
-      if (Math.abs(dx) > 1.2) ent.facingLeft = dx < 0;
     }
   }
 
@@ -1137,7 +1194,12 @@ export function updateDungeon100(G, dt) {
           color: sk.color || '#ef4444',
           mechanic: sk.mechanic || 'dodge_ring',
         });
-        G.say(`⚠️ [${boss.nm}] chuẩn bị tung [${sk.name}] (${sk.telegraphSec.toFixed(1)}s — ${sk.effectLabel})! Mau né vùng đỏ!`, 2.4);
+        publishGameNotification(G, {
+          eventKey: `boss_warn:${boss.id || boss.nm}:${sk.name}`,
+          text: `⚠️ [${boss.nm}] chuẩn bị tung [${sk.name}] (${sk.telegraphSec.toFixed(1)}s — ${sk.effectLabel})! Mau né vùng đỏ!`,
+          kind: 'warn',
+          durationMs: 2600,
+        });
       }
     }
   }
@@ -1599,14 +1661,9 @@ export function renderDungeon100Overlay(ctx, G, VW, VH, now) {
   }
 
   const isMob = G.controlMode === 'mobile';
-  const aliveMobs = (dg.enemies || []).filter((e) => !e.dead && !e.boss).length;
-  const boss = (dg.enemies || []).find((e) => e.boss);
-  const bossDead = !boss || boss.dead;
-  const elapsedMs = Math.max(0, getSyncedWorldNowMs() - (dg.startedAtMs || getSyncedWorldNowMs()));
-  const mmss = formatCountdownMMSS(elapsedMs);
-  const revLeft = Math.max(0, MAX_DUNGEON_REVIVES - (dg.revivesUsed || 0));
 
   // A. TOP CREAM-GOLD WCAG AAA DUNGEON STATUS BAR (DOM Safe-Zone Synced: 0px overlap on Mobile 667/800/844 & PC 1280!)
+  // Uses single-source server `expiresAtMs` countdown (`Còn XX:XX`)!
   syncDungeonHudBar(G, VW, VH);
 
   // B. CENTER-SCREEN FLOOR CLEAR BANNER (When Boss Tầng dies!)

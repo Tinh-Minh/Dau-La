@@ -11,10 +11,10 @@
 //   4. Instant Companion State Hydration from `dungeon_player_states.companions_json`.
 // ============================================================================
 
-import { applyServerNowSample, getSyncedServerNow } from '../core/worldClock.js';
+import { applyServerNowSample, getSyncedServerNow, syncServerClock } from '../core/worldClock.js';
 import { addItemToBag, makeItem, makeMaterial, makeRareSkillBook } from '../config/items.js';
 import { pushLocalSystemMessage } from '../services/chatService.js';
-import { showToast } from '../core/uiManager.js';
+import { publishGameNotification, clearGameNotifications } from './notificationBus.js';
 import { audio } from '../core/audio.js';
 import { saveNowMilestone } from '../core/smartSaveManager.js';
 import { playerPhysicalDef, playerMagicDef } from '../entities/player.js';
@@ -199,12 +199,14 @@ export function hydrateServerEntityToRenderMob(row, dungeonDef = null) {
   const spd = Number(meta.sp) || (isBoss ? 175 : (isElite ? 170 : 155));
   const atk = Number(meta.atk) || Math.max(28, Math.round(26 + lv * 4.2));
 
+  const nowPerf = typeof performance !== 'undefined' ? performance.now() : Date.now();
   return {
     id: String(row.id),
     serverEntityId: String(row.id),
     templateId: String(row.template_id || row.id),
     isServerAuthoritative: true,
     stateVersion: Number(row.state_version) || 1,
+    lastEntitySeq: Math.max(1, Number(row.entitySeq ?? row.entity_seq ?? row.state_version) || 1),
     aggroUserId: row.aggro_user_id || null,
     t: isBoss ? 'boss' : 'wolf',
     nm: String(row.name || 'Quái Bí Cảnh'),
@@ -212,6 +214,9 @@ export function hydrateServerEntityToRenderMob(row, dungeonDef = null) {
     y,
     serverX: x,
     serverY: y,
+    serverVx: Number(row.vx) || 0,
+    serverVy: Number(row.vy) || 0,
+    lastServerRecvMs: nowPerf,
     _posInit: true,
     homeX: hx,
     homeY: hy,
@@ -605,8 +610,7 @@ function ingestSpawnedServerChests(G, spawnedChests) {
       const msg = ch.ownershipRule === 'OUTSIDE_TOP3_FALLBACK_TOP1'
         ? `🏆 [${killerNm}] ngoài Top 3 hạ gục — Rương Boss thuộc về Top 1 [${ownerNm}]!`
         : `🏆 Rương Boss thuộc về [${ownerNm}] (Top 3 & Trảm Thủ)!`;
-      G.say?.(msg, 5.5);
-      if (typeof document !== 'undefined') showToast(msg, 'info', 4800);
+      publishGameNotification(G, { eventKey: `boss_chest_owner:${ch.id}`, text: msg, kind: 'info', durationMs: 4800 });
     }
   }
 }
@@ -642,8 +646,7 @@ export async function claimServerDungeonChest(G, chest) {
   const isBossOwned = (chest.chestType === 'boss' || chest.chestType === 'main_reward' || Boolean(chest.ownerUserId));
   if (isBossOwned && chest.ownerUserId && String(chest.ownerUserId) !== selfUid) {
     const lockMsg = `🔒 Rương Boss này thuộc về [${chest.ownerName || 'Chủ Rương'}]!`;
-    G.say?.(lockMsg, 3.5);
-    if (typeof document !== 'undefined') showToast(lockMsg, 'warn', 3200);
+    publishGameNotification(G, { eventKey: `chest_locked:${chest.id}`, text: lockMsg, kind: 'warn', durationMs: 3200 });
     return { ok: false, error: 'CHEST_OWNED_BY_OTHER', ownerUserId: chest.ownerUserId, ownerName: chest.ownerName };
   }
 
@@ -698,8 +701,7 @@ export async function claimServerDungeonChest(G, chest) {
         G.FX.push({ k: 'r', x: chest.x, y: chest.y, r: 52, c: '#ffd54a', life: 0.5, m: 0.5 });
       }
       const lootMsg = `🎁 Mở ${chest.chestType === 'floor' ? 'Rương Báu' : 'Rương Boss'}! +${gold} LT, ${pills} Đan, ${addedGear ? gear.n : 'Túi đầy'}${stones > 0 ? `, ${stones} Đá CH` : ''}!`;
-      G.say?.(lootMsg, 4.5);
-      if (typeof document !== 'undefined') showToast(lootMsg, 'success', 3800);
+      publishGameNotification(G, { eventKey: `chest_open:${chest.id}`, text: lootMsg, kind: 'success', durationMs: 4200 });
       audio.playPickup?.();
       G.checkQuestProgress?.('chest');
       try { await (typeof G.flushSaveNow === 'function' ? G.flushSaveNow() : saveNowMilestone(G, 'dungeon_chest_claimed')); } catch { /* ignore */ }
@@ -711,8 +713,7 @@ export async function claimServerDungeonChest(G, chest) {
         dg.chests = dg.chests.filter((c) => c && String(c.id) !== String(chest.id));
       }
       const msg = `Rương này đã được [${res.claimedByName || 'người khác'}] mở mất rồi!`;
-      G.say?.(msg, 3.2);
-      if (typeof document !== 'undefined') showToast(msg, 'warn', 3200);
+      publishGameNotification(G, { eventKey: `chest_gone:${chest.id}`, text: msg, kind: 'warn', durationMs: 3200 });
       return res;
     }
 
@@ -720,8 +721,7 @@ export async function claimServerDungeonChest(G, chest) {
       chest.ownerUserId = res.ownerUserId || chest.ownerUserId;
       chest.ownerName = res.ownerName || chest.ownerName;
       const msg = `🔒 Rương Boss này thuộc về [${chest.ownerName || 'Chủ Rương'}]!`;
-      G.say?.(msg, 3.5);
-      if (typeof document !== 'undefined') showToast(msg, 'warn', 3200);
+      publishGameNotification(G, { eventKey: `chest_locked:${chest.id}`, text: msg, kind: 'warn', durationMs: 3200 });
       return res;
     }
 
@@ -762,8 +762,12 @@ export async function reportServerDungeonDeath(G) {
         P.inv = 9999;
         P.invulnerableUntilMs = 0;
         _pendingHits = [];
-        G.say?.('👻 Đã hết 3 lượt hồi sinh — chuyển sang Tiên Hồn Quan Sát (khóa tấn công, giữ nguyên Cống Hiến!).', 5.5);
-        if (typeof document !== 'undefined') showToast('👻 Hết 3 lượt hồi sinh — Chế độ Tiên Hồn Quan Sát!', 'warn', 4200);
+        publishGameNotification(G, {
+          eventKey: `dg_spectator:${dg.serverInstanceId || dg.id}`,
+          text: '👻 Đã hết 3 lượt hồi sinh — chuyển sang Tiên Hồn Quan Sát (khóa tấn công, giữ nguyên Cống Hiến!).',
+          kind: 'warn',
+          durationMs: 4800,
+        });
       } else {
         dg.ghostMode = false;
         P.isSpectating = false;
@@ -776,8 +780,12 @@ export async function reportServerDungeonDeath(G) {
         P.inv = 3.0;
         P.invulnerableUntilMs = Number(res.invulnerableUntilMs) || (getSyncedServerNow() + 3000);
         if (G.cam) { G.cam.cx = sx; G.cam.cy = sy; }
-        G.say?.(`✨ Đã hồi sinh tại Cổng An Toàn Tầng ${dg.floor}/${dg.maxFloors} (miễn thương 3s · còn ${revLeft}/3 lượt)!`, 4.0);
-        if (typeof document !== 'undefined') showToast(`✨ Hồi sinh tại cổng (còn ${revLeft}/3 lượt · miễn thương 3s)`, 'info', 3400);
+        publishGameNotification(G, {
+          eventKey: `dg_respawn:${dg.serverInstanceId || dg.id}:${dg.floor}:${revLeft}`,
+          text: `✨ Đã hồi sinh tại Cổng An Toàn Tầng ${dg.floor}/${dg.maxFloors} (miễn thương 3s · còn ${revLeft}/3 lượt)!`,
+          kind: 'info',
+          durationMs: 3800,
+        });
       }
       // Clear local aggro indicator on mobs chasing us & immediately force-sync position + HP + spectator state!
       const selfUid = String(G.user?.id || '');
@@ -838,10 +846,18 @@ export async function syncServerDungeonOnEnter(G, dungeonDef, cycleKey, layout) 
     hydrateRoomPlayerStatesToRemotePlayers(G, res.playerStates);
   }
 
+  // 3-Sample NTP Server Clock calibration immediately on dungeon entry!
+  syncServerClock().catch(() => {});
+  const expiresAtMs = Number(
+    res.expiresAtMs
+    ?? (res.instance?.expires_at ? Date.parse(res.instance.expires_at) : 0)
+  ) || (getSyncedServerNow() + 45 * 60 * 1000);
+
   return {
     ok: true,
     created: !!res.created,
     stateSeq: _localStateSeq,
+    expiresAtMs,
     spawnX: Number(res.spawnX ?? res.instance?.spawn_x ?? layout?.entry?.x) || 260,
     spawnY: Number(res.spawnY ?? res.instance?.spawn_y ?? layout?.entry?.y) || 900,
     safeSpawnRadius: Number(res.safeSpawnRadius ?? res.instance?.safe_spawn_radius) || 240,
@@ -876,7 +892,7 @@ export function startServerDungeonAiLoop(G) {
       }
       if (typeof document !== 'undefined' && document.hidden) return;
       stepServerDungeonAiNow(G).catch(() => {});
-    }, 350);
+    }, 210);
 
     // 1.5s lightweight Auto-Reconcile safety net (`rpc_dungeon_room_snapshot`):
     // Returns ~60B `{ unchanged: true }` when synchronized; heals any dropped WS packet in <= 1.5s!
@@ -908,6 +924,9 @@ export async function reconcileServerDungeonSnapshot(G, { force = false } = {}) 
     if (!res || !res.ok) return res || { ok: false };
     if (Number.isFinite(Number(res.serverNowMs))) {
       applyServerNowSample(Number(res.serverNowMs), t0, t1);
+    }
+    if (Number.isFinite(Number(res.expiresAtMs)) && Number(res.expiresAtMs) > 0) {
+      dg.expiresAtMs = Number(res.expiresAtMs);
     }
     if (Array.isArray(res.playerStates || res.players)) {
       hydrateRoomPlayerStatesToRemotePlayers(G, res.playerStates || res.players);
@@ -971,6 +990,7 @@ export async function stepServerDungeonAiNow(G) {
           instanceVersion: res.stateSeq ?? res.instanceVersion ?? _localStateSeq,
           mobsAlive: res.mobsAlive,
           bossAlive: res.bossAlive,
+          expiresAtMs: res.expiresAtMs || dg.expiresAtMs,
           changedEntities: res.changedEntities || [],
           mobAttacks: res.mobAttacks || [],
           serverNowMs: res.serverNowMs || getSyncedServerNow(),
@@ -1150,7 +1170,15 @@ export function applyServerDungeonState(G, payload, { fromBroadcast = false, isF
     hydrateRoomPlayerStatesToRemotePlayers(G, payload.playerStates || payload.players);
   }
 
-  // FULL SNAPSHOT RECONCILIATION: exact set equality with PostgreSQL aliveEntities!
+  // Propagate authoritative instance `expiresAtMs` whenever present
+  const incExpMs = Number(payload.expiresAtMs ?? (payload.instance?.expires_at ? Date.parse(payload.instance.expires_at) : 0));
+  if (Number.isFinite(incExpMs) && incExpMs > 0) {
+    dg.expiresAtMs = incExpMs;
+  }
+
+  // FULL SNAPSHOT RECONCILIATION: exact set equality with PostgreSQL aliveEntities
+  // STRICT RULE: NEVER replace existing mob objects or rollback `serverX/Y` with older `entitySeq`!
+  const nowPerf = typeof performance !== 'undefined' ? performance.now() : Date.now();
   if (isFullSnapshot && Array.isArray(payload.aliveEntities)) {
     const serverAliveIds = new Set();
     const nextEnemies = [];
@@ -1163,14 +1191,23 @@ export function applyServerDungeonState(G, payload, { fromBroadcast = false, isF
         existing.hp = Math.max(0, Number(row.hp) || 0);
         existing.mhp = Math.max(1, Number(row.max_hp ?? existing.mhp) || 100);
         existing.maxHp = existing.mhp;
-        if (Number.isFinite(Number(row.x))) existing.serverX = Number(row.x);
-        if (Number.isFinite(Number(row.y))) existing.serverY = Number(row.y);
-        if (Number.isFinite(Number(row.move_speed ?? row.moveSpeed))) {
-          existing.moveSpeed = Math.max(120, Number(row.move_speed ?? row.moveSpeed));
+        const incEntSeq = Number(row.entitySeq ?? row.entity_seq ?? 0) || 0;
+        const curEntSeq = Number(existing.lastEntitySeq) || 0;
+        // ONLY accept serverX/serverY/vx/vy if entitySeq is monotonic (NEVER rollback rendered mob!)
+        if (incEntSeq === 0 ? curEntSeq <= 1 : incEntSeq >= curEntSeq) {
+          if (incEntSeq > 0) existing.lastEntitySeq = incEntSeq;
+          if (Number.isFinite(Number(row.x))) existing.serverX = Number(row.x);
+          if (Number.isFinite(Number(row.y))) existing.serverY = Number(row.y);
+          if (Number.isFinite(Number(row.vx))) existing.serverVx = Number(row.vx);
+          if (Number.isFinite(Number(row.vy))) existing.serverVy = Number(row.vy);
+          existing.lastServerRecvMs = nowPerf;
+          if (Number.isFinite(Number(row.move_speed ?? row.moveSpeed))) {
+            existing.moveSpeed = Math.max(120, Number(row.move_speed ?? row.moveSpeed));
+          }
+          if (row.ai_state || row.aiState) existing.aiState = String(row.ai_state || row.aiState);
+          if (row.facing_dir != null || row.facingDir != null) existing.facingLeft = Number(row.facing_dir ?? row.facingDir) < 0;
+          existing.aggroUserId = row.aggro_user_id ?? row.aggroUserId ?? null;
         }
-        if (row.ai_state || row.aiState) existing.aiState = String(row.ai_state || row.aiState);
-        if (row.facing_dir != null || row.facingDir != null) existing.facingLeft = Number(row.facing_dir ?? row.facingDir) < 0;
-        existing.aggroUserId = row.aggro_user_id ?? row.aggroUserId ?? null;
         if (Number.isFinite(Number(row.attack_seq))) existing.attackSeq = Math.max(existing.attackSeq || 0, Number(row.attack_seq));
         existing.stateVersion = Math.max(existing.stateVersion || 0, Number(row.state_version) || 1);
         existing.dead = (row.status === 'dead' || existing.hp <= 0) ? 1 : 0;
@@ -1214,7 +1251,8 @@ export function applyServerDungeonState(G, payload, { fromBroadcast = false, isF
     }
   }
 
-  const list = Array.isArray(payload.updatedEntities)
+  const isDamageDelta = Array.isArray(payload.updatedEntities);
+  const list = isDamageDelta
     ? payload.updatedEntities
     : (Array.isArray(payload.changedEntities) ? payload.changedEntities : []);
 
@@ -1222,22 +1260,35 @@ export function applyServerDungeonState(G, payload, { fromBroadcast = false, isF
     if (!ch || !ch.id) continue;
     const ent = byId.get(String(ch.id));
     if (!ent) continue;
-    const nextVer = Number(ch.state_version) || 0;
-    if (nextVer > 0 && nextVer < (ent.stateVersion || 0)) continue;
-    ent.stateVersion = Math.max(ent.stateVersion || 0, nextVer);
-    if (Number.isFinite(Number(ch.x))) ent.serverX = Number(ch.x);
-    if (Number.isFinite(Number(ch.y))) ent.serverY = Number(ch.y);
-    if (Number.isFinite(Number(ch.targetX ?? ch.target_x))) ent.targetX = Number(ch.targetX ?? ch.target_x);
-    if (Number.isFinite(Number(ch.targetY ?? ch.target_y))) ent.targetY = Number(ch.targetY ?? ch.target_y);
-    if (Number.isFinite(Number(ch.moveSpeed ?? ch.move_speed))) {
-      ent.moveSpeed = Math.max(120, Number(ch.moveSpeed ?? ch.move_speed));
-    }
-    if (ch.aiState || ch.ai_state) ent.aiState = String(ch.aiState || ch.ai_state);
-    if (ch.facingDir != null || ch.facing_dir != null) ent.facingLeft = Number(ch.facingDir ?? ch.facing_dir) < 0;
-    ent.aggroUserId = ch.aggroUserId ?? ch.aggro_user_id ?? null;
+
+    // Always apply HP / death / hit feedback even if position entitySeq is older!
     if (Number.isFinite(Number(ch.hp))) ent.hp = Math.max(0, Number(ch.hp));
     if (ch.status === 'dead' || ent.hp <= 0) ent.dead = 1;
     if (Number.isFinite(Number(ch.attack_seq))) ent.attackSeq = Math.max(ent.attackSeq || 0, Number(ch.attack_seq));
+
+    const incEntSeq = Number(ch.entitySeq ?? ch.entity_seq ?? 0) || 0;
+    const curEntSeq = Number(ent.lastEntitySeq) || 0;
+    const nextVer = Number(ch.state_version) || 0;
+    const allowPosUpdate = !isDamageDelta
+      && (incEntSeq > 0 ? incEntSeq >= curEntSeq : (nextVer === 0 || nextVer >= (ent.stateVersion || 0)));
+
+    if (allowPosUpdate) {
+      if (incEntSeq > 0) ent.lastEntitySeq = incEntSeq;
+      if (nextVer > 0) ent.stateVersion = Math.max(ent.stateVersion || 0, nextVer);
+      if (Number.isFinite(Number(ch.x))) ent.serverX = Number(ch.x);
+      if (Number.isFinite(Number(ch.y))) ent.serverY = Number(ch.y);
+      if (Number.isFinite(Number(ch.vx))) ent.serverVx = Number(ch.vx);
+      if (Number.isFinite(Number(ch.vy))) ent.serverVy = Number(ch.vy);
+      ent.lastServerRecvMs = nowPerf;
+      if (Number.isFinite(Number(ch.targetX ?? ch.target_x))) ent.targetX = Number(ch.targetX ?? ch.target_x);
+      if (Number.isFinite(Number(ch.targetY ?? ch.target_y))) ent.targetY = Number(ch.targetY ?? ch.target_y);
+      if (Number.isFinite(Number(ch.moveSpeed ?? ch.move_speed))) {
+        ent.moveSpeed = Math.max(120, Number(ch.moveSpeed ?? ch.move_speed));
+      }
+      if (ch.aiState || ch.ai_state) ent.aiState = String(ch.aiState || ch.ai_state);
+      if (ch.facingDir != null || ch.facing_dir != null) ent.facingLeft = Number(ch.facingDir ?? ch.facing_dir) < 0;
+      ent.aggroUserId = ch.aggroUserId ?? ch.aggro_user_id ?? null;
+    }
 
     const validDmg = Number(ch.validDamage) || 0;
     if (validDmg > 0) {
@@ -1439,8 +1490,7 @@ export function applyServerDungeonDelta(G, delta, { fromBroadcast = false } = {}
   } else if (delta.cleared && !dg.settled) {
     dg.settled = true;
     const msg = `🏆 Toàn đội đã chinh phục [${dg.baseName || dg.name}] (${dg.maxFloors}/${dg.maxFloors} tầng)!`;
-    G.say?.(msg, 5.5);
-    if (typeof document !== 'undefined') showToast(msg, 'success', 4500);
+    publishGameNotification(G, { eventKey: `dg_cleared:${dg.serverInstanceId || dg.id}`, text: msg, kind: 'success', durationMs: 5000 });
     audio.playLevelUp?.();
   }
 

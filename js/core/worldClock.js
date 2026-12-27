@@ -50,6 +50,17 @@ export function getSyncedServerNow() {
 }
 
 /**
+ * Pure single-source countdown formula (ZERO local `remaining--` counters!):
+ * `remainingSec = Math.max(0, Math.ceil((expiresAtMs - (nowMs + serverTimeOffsetMs)) / 1000))`
+ */
+export function computeAuthoritativeRemainingSec(expiresAtMs, nowMs = Date.now()) {
+  const exp = Number(expiresAtMs);
+  if (!Number.isFinite(exp) || exp <= 0) return 0;
+  const syncedNow = Number(nowMs) + _serverClockOffsetMs;
+  return Math.max(0, Math.ceil((exp - syncedNow) / 1000));
+}
+
+/**
  * Calibrates `serverTimeOffsetMs` directly from any authoritative RPC returning `serverNowMs`,
  * using midpoint RTT compensation: `offset = Math.round(serverNowMs - (t0 + t1) / 2)`.
  */
@@ -79,31 +90,51 @@ export function getWorldClockSyncStatus() {
   };
 }
 
+/**
+ * NTP-Style 3-Ping Server Clock Synchronization (`syncServerClock`):
+ * Executes 3 lightweight RTT probes to the Server and locks `serverTimeOffsetMs`
+ * using the sample with the MINIMUM RTT (`offset = Math.round(serverNowMs - (t0 + rtt / 2))`),
+ * guaranteeing <= 1s countdown parity even if two devices' OS clocks differ by ±30s!
+ */
+export async function syncServerClock(fetcher = _clockFetcher, samples = 3) {
+  if (typeof fetcher !== 'function') return { ok: false, fallbackUtc: true };
+  const count = Math.max(1, Math.min(5, Math.floor(Number(samples) || 3)));
+  let best = null;
+  for (let i = 0; i < count; i++) {
+    const t0 = Date.now();
+    try {
+      const res = await fetcher();
+      const t1 = Date.now();
+      const rawSrv = res && Number.isFinite(Number(res.server_epoch_ms ?? res.serverNowMs))
+        ? Number(res.server_epoch_ms ?? res.serverNowMs)
+        : NaN;
+      if (!Number.isFinite(rawSrv) || rawSrv <= 0 || res?.fallback) continue;
+      const rtt = Math.max(0, t1 - t0);
+      if (!best || rtt < best.rtt) {
+        best = { rawSrv, t0, t1, rtt, res };
+      }
+    } catch { /* ignore individual ping jitter */ }
+  }
+  if (!best) return { ok: false, fallbackUtc: true };
+  const applied = applyServerNowSample(best.rawSrv, best.t0, best.t1);
+  if (typeof best.res?.world_seed === 'number' && Number.isFinite(best.res.world_seed)) {
+    _activeWorldSeed = Math.trunc(best.res.world_seed);
+  }
+  if (typeof best.res?.world_epoch_ms === 'number' && Number.isFinite(best.res.world_epoch_ms)) {
+    _activeWorldEpochMs = Math.trunc(best.res.world_epoch_ms);
+  }
+  return {
+    ok: true,
+    offsetMs: applied.offsetMs,
+    rttMs: best.rtt,
+    samplesTried: count,
+    worldSeed: _activeWorldSeed,
+  };
+}
+
 // Calibrate client offset against server_epoch_ms with RTT/2 compensation
 export async function calibrateWorldClockOnce(fetcher = _clockFetcher) {
-  if (typeof fetcher !== 'function') return { ok: false, fallbackUtc: true };
-  const t0 = Date.now();
-  try {
-    const res = await fetcher();
-    const t1 = Date.now();
-    const rawSrv = res && Number.isFinite(Number(res.server_epoch_ms ?? res.serverNowMs))
-      ? Number(res.server_epoch_ms ?? res.serverNowMs)
-      : NaN;
-    if (!Number.isFinite(rawSrv) || rawSrv <= 0 || res?.fallback) {
-      return { ok: false, fallbackUtc: true };
-    }
-    const applied = applyServerNowSample(rawSrv, t0, t1);
-    if (typeof res.world_seed === 'number' && Number.isFinite(res.world_seed)) {
-      _activeWorldSeed = Math.trunc(res.world_seed);
-    }
-    if (typeof res.world_epoch_ms === 'number' && Number.isFinite(res.world_epoch_ms)) {
-      _activeWorldEpochMs = Math.trunc(res.world_epoch_ms);
-    }
-    return { ok: true, offsetMs: applied.offsetMs, rttMs: applied.rttMs, worldSeed: _activeWorldSeed };
-  } catch {
-    // Graceful UTC fallback: Date.now() keeps offset=0 so clients remain aligned to UTC
-    return { ok: false, fallbackUtc: true };
-  }
+  return syncServerClock(fetcher, 3);
 }
 
 export function initServerWorldClockSync(fetcher) {
@@ -113,10 +144,10 @@ export function initServerWorldClockSync(fetcher) {
     _recalibrateTimer = null;
   }
   if (_clockFetcher) {
-    calibrateWorldClockOnce(_clockFetcher);
+    syncServerClock(_clockFetcher, 3);
     if (typeof setInterval === 'function') {
       _recalibrateTimer = setInterval(() => {
-        calibrateWorldClockOnce(_clockFetcher);
+        syncServerClock(_clockFetcher, 3);
       }, CLOCK_RECALIBRATE_INTERVAL_MS);
       if (_recalibrateTimer && typeof _recalibrateTimer.unref === 'function') {
         _recalibrateTimer.unref();
