@@ -20,6 +20,7 @@ import { getWorldClockInfo, getSyncedWeatherAt } from '../core/worldClock.js';
 import { getRegionAt } from '../config/worldData.js';
 import { getSmartSaveStatus } from '../core/smartSaveManager.js';
 import { audio } from '../core/audio.js';
+import { syncPcRightHudDock } from '../systems/pcRightHudDock.js';
 
 let _cachedSafeInsets = { top: 0, right: 0, bottom: 0, left: 0 };
 function refreshSafeInsets() {
@@ -72,6 +73,14 @@ export function getMinimapRect(VW, VH = 390, G = null) {
     const mx = Math.round(VW - Math.max(10, sa.right + 8) - mmSize);
     const my = Math.round(Math.max(8, sa.top + 6));
     return { x: mx, y: my, w: mmSize, h: mmSize, circular: true, r: mmSize / 2 };
+  }
+  if (VW >= 1024) {
+    // Classic PC MMORPG Top-Right Minimap anchored cleanly at top: 10px, right: 10px (196x156)
+    const mw = 196;
+    const mh = 156;
+    const mx = Math.max(10, VW - mw - 10);
+    const my = 10;
+    return { x: mx, y: my, w: mw, h: mh, circular: false };
   }
   const mw = 184;
   const mh = 112;
@@ -134,8 +143,10 @@ export function getMobileHudSafeZone(VW, VH, G = null) {
         // Fallback exact geometry when DOM hasn't laid out yet: 8px gap + 28px arrow + 4px gap + 30px gear = 70px
         rightLeft = Math.min(rightLeft, mm.x - 72);
       }
+    } else if (VW >= 1024) {
+      // Reserve 42px to the left of Minimap for #pcMinimapRail vertical utility bar
+      rightLeft = Math.min(rightLeft, mm.x - 42);
     }
-    // On Desktop PC, #topTools sits above at y=8..46 while the Dungeon Bar sits at y=54 beside the Minimap (mm.x).
   } else if (isMob) {
     rightLeft = Math.min(rightLeft, mm.x - 72);
   }
@@ -1406,26 +1417,31 @@ export function drawHUD(ctx, G, VW, VH, now) {
     nextTopY += 23;
   }
 
-  // 4. COMPACT QUEST TRACKER SCROLL (Top-Left under Buff Row)
-  const q = MAIN_QUESTS[G.qi];
-  const qt = G.done
-    ? 'Endgame: Thần Vực Hỗn Nguyên'
-    : G.qs === 0
-      ? `Gặp ${NPCS[q.g].nm}`
-      : G.qs === 2
-        ? `Về gặp ${NPCS[q.g].nm}`
-        : `${q.n} (${q.t === 'lv' ? P.lv : G.pr}/${q.k})`;
-  drawJxPanel(ctx, px, nextTopY, pw, 24, 6);
-  ctx.fillStyle = '#ffe082';
-  ctx.font = '700 11px system-ui, sans-serif';
-  ctx.textAlign = 'left';
-  ctx.fillText(`📜 ${qt.length > 35 ? qt.slice(0, 34) + '…' : qt}`, px + 8, nextTopY + 16);
+  // 4. COMPACT QUEST TRACKER SCROLL (Only when PC Right Dock is NOT active — avoids duplicate quest box on PC >= 1024px!)
+  // NOTE: Top-Left Character Portrait & Blood/Status Plate above is 100% UNTOUCHED!
+  const pcWideRightDock = G.controlMode === 'pc' && VW >= 1024;
+  if (!pcWideRightDock) {
+    const q = MAIN_QUESTS[G.qi];
+    const qt = G.done
+      ? 'Endgame: Thần Vực Hỗn Nguyên'
+      : G.qs === 0
+        ? `Gặp ${NPCS[q.g].nm}`
+        : G.qs === 2
+          ? `Về gặp ${NPCS[q.g].nm}`
+          : `${q.n} (${q.t === 'lv' ? P.lv : G.pr}/${q.k})`;
+    drawJxPanel(ctx, px, nextTopY, pw, 24, 6);
+    ctx.fillStyle = '#ffe082';
+    ctx.font = '700 11px system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(`📜 ${qt.length > 35 ? qt.slice(0, 34) + '…' : qt}`, px + 8, nextTopY + 16);
+    nextTopY += 29;
+  }
 
   // 4B. CREAM-GOLD WCAG AAA ENVIRONMENTAL & CLIMATE INDICATOR PILL (PC HUD — hover for full modifiers!)
   const envPC = getActiveEnvState(G);
   if (envPC) {
     const epx = px;
-    const epy = nextTopY + 29;
+    const epy = nextTopY;
     const epw = pw;
     const eph = 24;
     const isDanger = envPC.lightningActive || envPC.toxicActive;
@@ -1537,15 +1553,15 @@ export function drawHUD(ctx, G, VW, VH, now) {
   }
 
   // 7. VLTK 2.0 TOP-RIGHT MINIMAP FRAME (Tap to open Full World Map!)
-  const mm = getMinimapRect(VW);
+  const mm = getMinimapRect(VW, VH, G);
   const mx = mm.x, my = mm.y, mw = mm.w, mh = mm.h;
-  const headerH = 20;
+  const headerH = VW >= 1024 ? 22 : 20;
   const mapY = my + headerH;
   const mapHpx = mh - headerH;
   drawJxPanel(ctx, mx, my, mw, mh, 8);
 
   // Header Strip: Map Name + Live Coordinates
-  ctx.fillStyle = 'rgba(42, 29, 19, 0.92)';
+  ctx.fillStyle = 'rgba(26, 20, 14, 0.94)';
   ctx.beginPath();
   ctx.roundRect(mx + 2, my + 2, mw - 4, headerH - 2, [6, 6, 0, 0]);
   ctx.fill();
@@ -1558,21 +1574,22 @@ export function drawHUD(ctx, G, VW, VH, now) {
         : dungeon
           ? `${dungeon.baseName || dungeon.name} (T${dungeon.floor || 1}/${dungeon.maxFloors || 8})`
           : (G.zn || 'Đại Lục');
-  ctx.fillStyle = '#ffe39c';
-  ctx.font = dungeon ? '700 9.5px system-ui, sans-serif' : '700 10px system-ui, sans-serif';
+  ctx.fillStyle = '#ffe8b3';
+  ctx.font = dungeon ? '700 9.5px system-ui, sans-serif' : '700 10.5px system-ui, sans-serif';
   ctx.textAlign = 'left';
-  const maxTitleW = dungeon ? (mw - 14) : (mw - 56);
-  ctx.fillText(ellipsizeText(ctx, zoneTitle, maxTitleW), mx + 7, my + 14);
+  const maxTitleW = dungeon ? (mw - 14) : (mw - 68);
+  ctx.fillText(ellipsizeText(ctx, zoneTitle, maxTitleW), mx + 7, my + 15);
   if (!dungeon) {
-    ctx.fillStyle = '#cbbba0';
-    ctx.font = '600 9.5px monospace';
+    ctx.fillStyle = '#e2cfa8';
+    ctx.font = '700 9.5px monospace';
     ctx.textAlign = 'right';
-    ctx.fillText(`${Math.round(P.x / 10)},${Math.round(P.y / 10)}`, mx + mw - 6, my + 14);
+    ctx.fillText(`(${Math.round(P.x / 10)},${Math.round(P.y / 10)})`, mx + mw - 6, my + 15);
   }
 
   // Minimap Body (Player-Centered Radar — click minimap or press Tab/M for Full World Map!)
   const innerX = mx + 4, innerY = mapY + 2, innerW = mw - 8, innerH = mapHpx - 6;
   drawPlayerRadarMinimap(ctx, G, innerX, innerY, innerW, innerH, now, o, false);
+  syncPcRightHudDock(G);
 
   // 8. Virtual joystick visual indicator
   const ps = G.input ? G.input.getJoyAnchor() : null;
@@ -1760,4 +1777,5 @@ export function syncSkillButtons(G, force = false) {
       else el.textContent = G.compMode === 'follow' ? '🤝' : '✋';
     }
   });
+  syncPcRightHudDock(G, force);
 }

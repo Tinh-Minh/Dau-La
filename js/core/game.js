@@ -71,6 +71,7 @@ import { CELESTIAL_W, CELESTIAL_H, CELESTIAL_VEIN, clampToCelestialGround, enter
 import { createStallState, updateStallSystem, openStallUI } from '../systems/stallSystem.js';
 import { openMarketAndTradeUI, claimPendingMarketPayouts } from '../systems/tradeUI.js';
 import { initWorldChatUI } from '../systems/chatUI.js';
+import { initPcRightHudDock } from '../systems/pcRightHudDock.js';
 import { createArenaState, updateArena, openArenaModal, finishPlayerArenaDuel } from '../systems/arena.js';
 import { HOMESTEAD_W, HOMESTEAD_H, getHomesteadColliders, enterHomestead, exitHomestead, openHomesteadManageModal, getHomesteadVeinMultiplier } from '../systems/homestead.js';
 import { startFishingMiniGame, updateInWorldFishing, pullInWorldFishing, openRodShopUI } from '../systems/lifeSkills.js';
@@ -2570,6 +2571,7 @@ function loop(ts) {
 }
 
 initWorldChatUI(G);
+initPcRightHudDock(G, handleAction);
 bindQuickUseBar(G);
 
 // Mobile Top-Right Drawer (#mobileMoreBtn / #mobileMoreDrawer) & Chat Toggle (#mobileChatBtn)
