@@ -24,7 +24,7 @@ import { computeDaoHanh } from '../entities/player.js';
 import { normalizeVisibilityPrefs } from '../render/cultivationAuraSystem.js';
 import { audio } from './audio.js';
 import { openPage, closeAllPages, isMobilePopupViewport, replaceChildrenAtomic } from './uiManager.js';
-import { getCanonicalCurrencies, formatCanonicalCurrency } from '../systems/currencyStore.js';
+import { getCanonicalCurrencies, formatCanonicalCurrency, formatSpiritStones, SPIRIT_STONE_TOOLTIP } from '../systems/currencyStore.js';
 
 export const PERSONAL_HUB_TABS = [
   { id: 'bag',          icon: '🎒', label: 'Bối Bao' },
@@ -127,7 +127,7 @@ export function openPersonalHubPage(G, cfg = {}) {
 
     const curMoney = getCanonicalCurrencies(P);
     const goldEl = existingHub.querySelector('[data-ui-gold]');
-    if (goldEl) goldEl.textContent = formatCanonicalCurrency(curMoney.linhThach, false);
+    if (goldEl) goldEl.textContent = formatSpiritStones(curMoney.totalHaPham, { short: true });
     const crysEl = existingHub.querySelector('[data-hub-crystal]');
     if (crysEl) crysEl.textContent = formatCanonicalCurrency(curMoney.knb, false);
     const contribEl = existingHub.querySelector('[data-hub-contrib]');
@@ -218,8 +218,8 @@ export function openPersonalHubPage(G, cfg = {}) {
           <span class="jx-inv-realm-pill">${esc(realmText)}</span>
         </div>
         <div class="jx-inv-currencies">
-          <span class="jx-curr-pill" title="Linh Thạch">🪙 <span data-ui-gold="1">${formatCanonicalCurrency(curMoneyInit.linhThach, false)}</span> <span class="c-lbl">LT</span></span>
-          <span class="jx-curr-pill" title="Tiên Ngọc">💎 <span data-hub-crystal="1">${formatCanonicalCurrency(curMoneyInit.knb, false)}</span> <span class="c-lbl">Ngọc</span></span>
+          <span class="jx-curr-pill" title="${SPIRIT_STONE_TOOLTIP}">🪙 <span data-ui-gold="1">${formatSpiritStones(curMoneyInit.totalHaPham, { short: true })}</span></span>
+          <span class="jx-curr-pill" title="Kim Cương (Chỉ rơi 20% từ Rương Boss Bí Cảnh hoặc Nạp)">💎 <span data-hub-crystal="1">${formatCanonicalCurrency(curMoneyInit.knb, false)}</span> <span class="c-lbl">KC</span></span>
           <span class="jx-curr-pill hide-mob" title="Cống Hiến Tông Môn">🏮 <span data-hub-contrib="1">${fmtNum(P.sectContrib || P.sect?.contrib || 0)}</span> <span class="c-lbl">C.Hiến</span></span>
           <span class="jx-curr-pill" title="Đạo Hạnh / Lực Chiến">⚡ <span data-hub-cp="1">${fmtNum(combatPower)}</span> <span class="c-lbl">ĐH</span></span>
         </div>

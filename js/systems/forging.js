@@ -9,31 +9,32 @@ import {
   makeItem, makeSetItem, makeMaterial, addItemToBag, canAddItemToBag,
 } from '../config/items.js';
 import { EQUIPMENT_SETS_40, getSetsByTierOrLevel } from '../data/equipmentSets40.js';
-import { getCanonicalCurrencies, spendCanonicalGold } from './currencyStore.js';
+import { getCanonicalCurrencies, spendCanonicalGold, canAffordSpiritStones, formatSpiritStones } from './currencyStore.js';
+import { ENHANCE_GOLD_COSTS_HA_PHAM, THUONG } from '../config/balanceConstants.js';
 import { ensureEconomyState } from './economyEngine.js';
 import { spreadRumor } from './rumorEngine.js';
 import { recalcStats, computeDaoHanh } from '../entities/player.js';
 import { audio } from '../core/audio.js';
 import { openPage } from '../core/uiManager.js';
 
-// Target level 1..15 table
+// Target level 1..15 table (costs in totalHaPham: +1 50 Hạ -> +4 3 Thượng -> +7 25 Thượng -> +10 120 Thượng -> +12..14 1.200–4.500 Thượng -> +15 15.000 Thượng)
 export const ENHANCE_TABLE = [
   null, // index 0 unused
-  { lv: 1,  rate: 100,  stones: 1,  gold: 30,   onFail: 'keep',    pityStep: 0 },
-  { lv: 2,  rate: 90,   stones: 2,  gold: 50,   onFail: 'keep',    pityStep: 0 },
-  { lv: 3,  rate: 80,   stones: 2,  gold: 80,   onFail: 'keep',    pityStep: 0 },
-  { lv: 4,  rate: 70,   stones: 3,  gold: 120,  onFail: 'keep',    pityStep: 0 },
-  { lv: 5,  rate: 60,   stones: 4,  gold: 180,  onFail: 'keep',    pityStep: 0 },
-  { lv: 6,  rate: 50,   stones: 5,  gold: 260,  onFail: 'keep',    pityStep: 0 },
-  { lv: 7,  rate: 40,   stones: 6,  gold: 380,  onFail: 'drop1',   pityStep: 0 },
-  { lv: 8,  rate: 32,   stones: 8,  gold: 520,  onFail: 'drop1',   pityStep: 0 },
-  { lv: 9,  rate: 25,   stones: 10, gold: 700,  onFail: 'drop1',   pityStep: 0 },
-  { lv: 10, rate: 18,   stones: 12, gold: 950,  onFail: 'drop1_2', pityStep: 0 },
-  { lv: 11, rate: 13,   stones: 15, gold: 1300, onFail: 'drop1_2', pityStep: 0 },
-  { lv: 12, rate: 9,    stones: 18, gold: 1750, onFail: 'drop1_2', pityStep: 0 },
-  { lv: 13, rate: 6,    stones: 22, gold: 2400, onFail: 'drop1_2', pityStep: 1 },
-  { lv: 14, rate: 4,    stones: 28, gold: 3200, onFail: 'drop1_2', pityStep: 1 },
-  { lv: 15, rate: 2.5,  stones: 35, gold: 4500, onFail: 'drop1_2', pityStep: 1 },
+  { lv: 1,  rate: 100,  stones: 1,  gold: ENHANCE_GOLD_COSTS_HA_PHAM[1],  onFail: 'keep',    pityStep: 0 },
+  { lv: 2,  rate: 90,   stones: 2,  gold: ENHANCE_GOLD_COSTS_HA_PHAM[2],  onFail: 'keep',    pityStep: 0 },
+  { lv: 3,  rate: 80,   stones: 2,  gold: ENHANCE_GOLD_COSTS_HA_PHAM[3],  onFail: 'keep',    pityStep: 0 },
+  { lv: 4,  rate: 70,   stones: 3,  gold: ENHANCE_GOLD_COSTS_HA_PHAM[4],  onFail: 'keep',    pityStep: 0 },
+  { lv: 5,  rate: 60,   stones: 4,  gold: ENHANCE_GOLD_COSTS_HA_PHAM[5],  onFail: 'keep',    pityStep: 0 },
+  { lv: 6,  rate: 50,   stones: 5,  gold: ENHANCE_GOLD_COSTS_HA_PHAM[6],  onFail: 'keep',    pityStep: 0 },
+  { lv: 7,  rate: 40,   stones: 6,  gold: ENHANCE_GOLD_COSTS_HA_PHAM[7],  onFail: 'drop1',   pityStep: 0 },
+  { lv: 8,  rate: 32,   stones: 8,  gold: ENHANCE_GOLD_COSTS_HA_PHAM[8],  onFail: 'drop1',   pityStep: 0 },
+  { lv: 9,  rate: 25,   stones: 10, gold: ENHANCE_GOLD_COSTS_HA_PHAM[9],  onFail: 'drop1',   pityStep: 0 },
+  { lv: 10, rate: 18,   stones: 12, gold: ENHANCE_GOLD_COSTS_HA_PHAM[10], onFail: 'drop1_2', pityStep: 0 },
+  { lv: 11, rate: 13,   stones: 15, gold: ENHANCE_GOLD_COSTS_HA_PHAM[11], onFail: 'drop1_2', pityStep: 0 },
+  { lv: 12, rate: 9,    stones: 18, gold: ENHANCE_GOLD_COSTS_HA_PHAM[12], onFail: 'drop1_2', pityStep: 0 },
+  { lv: 13, rate: 6,    stones: 22, gold: ENHANCE_GOLD_COSTS_HA_PHAM[13], onFail: 'drop1_2', pityStep: 1 },
+  { lv: 14, rate: 4,    stones: 28, gold: ENHANCE_GOLD_COSTS_HA_PHAM[14], onFail: 'drop1_2', pityStep: 1 },
+  { lv: 15, rate: 2.5,  stones: 35, gold: ENHANCE_GOLD_COSTS_HA_PHAM[15], onFail: 'drop1_2', pityStep: 1 },
 ];
 
 export const MAX_ENHANCE = 15;
@@ -132,8 +133,8 @@ export function attemptEnhance(P, item, useProtectCharm = false, rng = Math.rand
   if (haveStones < info.stonesCost) {
     return { ok: false, msg: `Cần ${info.stonesCost} Đá Cường Hóa (hiện có ${haveStones}).` };
   }
-  if (getCanonicalCurrencies(P).linhThach < info.goldCost) {
-    return { ok: false, msg: `Cần ${info.goldCost.toLocaleString('vi-VN')} Linh Thạch.` };
+  if (!canAffordSpiritStones(P, info.goldCost)) {
+    return { ok: false, msg: `Cần ${formatSpiritStones(info.goldCost)}.` };
   }
 
   let usedCharm = false;
@@ -431,8 +432,8 @@ export function openForgeUI(G, preselectId = null) {
             <span>Bùa Bảo Hộ: <b>${charms}</b></span>
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap">
-            <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" data-fgact="buy_stone">+5 Đá (100 LT)</button>
-            <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" data-fgact="buy_charm">+1 Bùa (120 LT)</button>
+            <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" data-fgact="buy_stone">+5 Đá (75 Hạ)</button>
+            <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" data-fgact="buy_charm">+1 Bùa (4 Thượng)</button>
           </div>
         </div>
       </section>
@@ -466,7 +467,7 @@ export function openForgeUI(G, preselectId = null) {
             <div class="ui-combat-cell"><span>Mục tiêu</span><b>+${info.curEnh} → +${info.nextEnh}</b></div>
             <div class="ui-combat-cell"><span>Tỷ lệ thành công</span><b style="color:#b45309">${info.finalRate}%${info.pityBonus > 0 ? ` (+${info.pityBonus}% Chúc Phúc)` : ''}</b></div>
             <div class="ui-combat-cell"><span>Đá Cường Hóa</span><b>${info.stonesCost} Đá (có ${stones})</b></div>
-            <div class="ui-combat-cell"><span>Phí Linh Thạch</span><b>${info.goldCost.toLocaleString('vi-VN')} LT</b></div>
+            <div class="ui-combat-cell"><span>Phí Linh Thạch</span><b>${formatSpiritStones(info.goldCost, { short: true })}</b></div>
             <div class="ui-status-banner ${info.canUseCharm ? 'ui-status-warn' : 'ui-status-ok'}">
               <b>Nếu thất bại:</b> ${info.failLabel}
             </div>
@@ -484,8 +485,8 @@ export function openForgeUI(G, preselectId = null) {
         <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px;padding-top:8px;border-top:1px dashed #cbb07e">
           <div style="display:flex;gap:6px;flex-wrap:wrap">
             <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" data-fgact="repair_all">🛠️ Sửa Đồ Đang Mặc</button>
-            <button type="button" class="ui-btn ui-btn-xs ui-btn-jade" data-fgact="craft_wpn">⚔️ Đúc Vũ Khí (2 Đá + 1 Yêu Đan + 60 LT)</button>
-            <button type="button" class="ui-btn ui-btn-xs ui-btn-jade" data-fgact="craft_arm">🛡️ Đúc Giáp (2 Đá + 1 Yêu Đan + 55 LT)</button>
+            <button type="button" class="ui-btn ui-btn-xs ui-btn-jade" data-fgact="craft_wpn">⚔️ Đúc Vũ Khí (2 Đá + 1 Yêu Đan + 80 Hạ)</button>
+            <button type="button" class="ui-btn ui-btn-xs ui-btn-jade" data-fgact="craft_arm">🛡️ Đúc Giáp (2 Đá + 1 Yêu Đan + 70 Hạ)</button>
           </div>
           ${selItem ? `<div style="font-size:11px;color:#6e4e2e">Độ bền món chọn: <b>${getItemDurability(selItem).cur}/${getItemDurability(selItem).max}</b>${selItem.craftedBy ? ` · Chú tạo: <b>${selItem.craftedBy}</b>` : ''}</div>` : ''}
         </div>
@@ -536,10 +537,10 @@ export function openForgeUI(G, preselectId = null) {
         }
         const act = b.dataset.fgact;
         if (act === 'buy_stone') {
-          if (getCanonicalCurrencies(P).linhThach < 100) { forgeLastBanner = 'Không đủ 100 Linh Thạch!'; forgeLastOutcome = 'fail'; openForgeUI(G, forgeSelectedId); return; }
+          if (!canAffordSpiritStones(P, 75)) { forgeLastBanner = 'Không đủ 75 Hạ Phẩm!'; forgeLastOutcome = 'fail'; openForgeUI(G, forgeSelectedId); return; }
           const mat = makeMaterial('enhance_stone', 5);
           if (!canAddItemToBag(P, mat)) { forgeLastBanner = `Túi đồ đã đầy (${P.bag.length}/${MAX_BAG})!`; forgeLastOutcome = 'fail'; openForgeUI(G, forgeSelectedId); return; }
-          spendCanonicalGold(P, 100, 'forge_buy_stone');
+          spendCanonicalGold(P, 75, 'forge_buy_stone');
           addItemToBag(P, mat);
           audio.playPickup();
           G.autoSave();
@@ -547,10 +548,10 @@ export function openForgeUI(G, preselectId = null) {
           return;
         }
         if (act === 'buy_charm') {
-          if (getCanonicalCurrencies(P).linhThach < 120) { forgeLastBanner = 'Không đủ 120 Linh Thạch!'; forgeLastOutcome = 'fail'; openForgeUI(G, forgeSelectedId); return; }
+          if (!canAffordSpiritStones(P, 4 * THUONG)) { forgeLastBanner = 'Không đủ 4 Thượng Phẩm!'; forgeLastOutcome = 'fail'; openForgeUI(G, forgeSelectedId); return; }
           const mat = makeMaterial('protect_charm', 1);
           if (!canAddItemToBag(P, mat)) { forgeLastBanner = `Túi đồ đã đầy (${P.bag.length}/${MAX_BAG})!`; forgeLastOutcome = 'fail'; openForgeUI(G, forgeSelectedId); return; }
-          spendCanonicalGold(P, 120, 'forge_buy_charm');
+          spendCanonicalGold(P, 4 * THUONG, 'forge_buy_charm');
           addItemToBag(P, mat);
           audio.playPickup();
           G.autoSave();
@@ -608,7 +609,7 @@ export const FORGE_BLUEPRINTS = [
     id: 'bp_weapon_linh',
     name: 'Phôi Vũ Khí Linh Văn',
     slot: 'weapon',
-    gold: 60,
+    gold: 80,
     mats: [{ kind: 'enhance_stone', qty: 2 }, { kind: 'beast_core', qty: 1 }],
     baseTier: 1,
     repGain: 14,
@@ -617,7 +618,7 @@ export const FORGE_BLUEPRINTS = [
     id: 'bp_armor_linh',
     name: 'Phôi Chiến Giáp Huyền Thiết',
     slot: 'armor',
-    gold: 55,
+    gold: 70,
     mats: [{ kind: 'enhance_stone', qty: 2 }, { kind: 'beast_core', qty: 1 }],
     baseTier: 1,
     repGain: 12,
@@ -646,11 +647,11 @@ export function repairItem(P, item) {
   if (!P || !item) return { ok: false, msg: 'Vật phẩm không hợp lệ.' };
   const d = getItemDurability(item);
   if (d.cur >= d.max) return { ok: false, msg: `[${item.n}] vẫn còn nguyên vẹn (${d.cur}/${d.max}).` };
-  const cost = Math.max(5, Math.round((d.max - d.cur) * 0.45));
-  if (getCanonicalCurrencies(P).linhThach < cost) return { ok: false, msg: `Cần ${cost} LT để sửa [${item.n}].` };
+  const cost = Math.max(5, Math.min(25, Math.round((d.max - d.cur) * 0.25)));
+  if (!canAffordSpiritStones(P, cost)) return { ok: false, msg: `Cần ${formatSpiritStones(cost)} để sửa [${item.n}].` };
   spendCanonicalGold(P, cost, 'forge_repair_one');
   item.durability = d.max;
-  return { ok: true, cost, msg: `🛠️ Đã sửa [${item.n}] về ${d.max}/${d.max} độ bền (-${cost} LT).` };
+  return { ok: true, cost, msg: `🛠️ Đã sửa [${item.n}] về ${d.max}/${d.max} độ bền (-${formatSpiritStones(cost, { short: true })}).` };
 }
 
 export function repairAllEquipped(P) {
@@ -662,12 +663,12 @@ export function repairAllEquipped(P) {
     if (!it) continue;
     const d = getItemDurability(it);
     if (d.cur < d.max) {
-      totalCost += Math.max(5, Math.round((d.max - d.cur) * 0.45));
+      totalCost += Math.max(5, Math.min(25, Math.round((d.max - d.cur) * 0.25)));
       repairedCount++;
     }
   }
   if (!repairedCount) return { ok: true, cost: 0, msg: 'Mọi trang bị đang mặc đều nguyên vẹn (100%).' };
-  if (getCanonicalCurrencies(P).linhThach < totalCost) return { ok: false, msg: `Cần ${totalCost} LT để sửa ${repairedCount} món đang mặc.` };
+  if (!canAffordSpiritStones(P, totalCost)) return { ok: false, msg: `Cần ${formatSpiritStones(totalCost)} để sửa ${repairedCount} món đang mặc.` };
   spendCanonicalGold(P, totalCost, 'forge_repair_all');
   for (const slot of EQUIP_SLOTS) {
     const it = P.eq[slot];
@@ -676,7 +677,7 @@ export function repairAllEquipped(P) {
     it.maxDurability = d.max;
     it.durability = d.max;
   }
-  return { ok: true, cost: totalCost, count: repairedCount, msg: `🛠️ Đã sửa ${repairedCount} trang bị đang mặc (-${totalCost} LT).` };
+  return { ok: true, cost: totalCost, count: repairedCount, msg: `🛠️ Đã sửa ${repairedCount} trang bị đang mặc (-${formatSpiritStones(totalCost, { short: true })}).` };
 }
 
 export function craftEquipmentFromBlueprint(P, bpId, clock = null, rng = Math.random) {

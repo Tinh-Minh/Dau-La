@@ -6,7 +6,15 @@
 // - Ascension Tribulation (lv 81 -> 82): 9 waves of Cửu Tiêu Thần Lôi unlocking Thánh Thiên Giới!
 
 import { xpNeed, realmLabel, realmIndex } from '../config/constants.js';
-import { recalcStats, guardMax } from '../entities/player.js';
+import {
+  getTribulationProfile,
+  calcTribulationBoltDamage,
+  TRIBULATION_WARNING_SEC,
+  TRIBULATION_FAIL_HP_PCT,
+  TRIBULATION_FAIL_XP_LOSS_PCT,
+  TRIBULATION_FAIL_COOLDOWN_SEC,
+} from '../config/balanceConstants.js';
+import { recalcStats, guardMax, getDetailedStats } from '../entities/player.js';
 import { resetOverworldMonstersToHome } from '../entities/enemy.js';
 import { grantTeleportGrace } from '../services/antiCheat.js';
 import { getSelfPlayerId } from '../services/realtimeMultiplayer.js';
@@ -45,17 +53,24 @@ export function startTribulation(G, forceAscension = false) {
     G.say?.('⚠️ Không thể độ kiếp bên trong Gia Viên, Sơn Môn hoặc Bí Cảnh! Hãy ra ngoài Đại Lục.', 3.5);
     return false;
   }
+  const nowMs = Date.now();
+  if ((P.tribCooldownUntil || 0) > nowMs) {
+    const rem = Math.ceil((P.tribCooldownUntil - nowMs) / 1000);
+    G.say?.(`⏳ Kinh mạch đang hồi phục sau Lôi Kiếp thất bại, còn ${rem}s nữa mới có thể độ kiếp lại!`, 3.2);
+    return false;
+  }
   const targetLv = forceAscension ? 82 : (P.lv + 1);
   const isAscension = forceAscension || P.lv === 81;
-  const rIdx = realmIndex(targetLv);
+  const prof = getTribulationProfile(targetLv, isAscension);
 
   T.active = true;
   T.cx = P.x;
   T.cy = P.y;
   T.radius = TRIB_RADIUS;
   T.wave = 0;
-  T.totalWaves = isAscension ? 9 : Math.min(7, 3 + Math.floor(rIdx * 0.6));
-  T.timer = 1.5;
+  T.totalWaves = prof.totalWaves;
+  T.profile = prof;
+  T.timer = 1.1;
   T.strikes = [];
   T.targetLv = targetLv;
   T.isAscension = isAscension;
@@ -73,10 +88,55 @@ export function startTribulation(G, forceAscension = false) {
   audio.playThunder();
   G.say(
     isAscension
-      ? `⚡ ĐẠI THIÊN KIẾP PHI THĂNG! Vượt qua 9 đợt Cửu Tiêu Thần Lôi để lên Chân Tiên & mở Thánh Thiên Giới!`
-      : `⚡ THIÊN KIẾP GIÁNG LÂM! Vượt qua ${T.totalWaves} đợt Thiên Lôi để đột phá ${realmLabel(targetLv)}! (Cấm kẻ thứ 2 vào vòng Lôi Vực!)`,
-    5
+      ? `⚡ ĐẠI THIÊN KIẾP PHI THĂNG! Vượt qua ${T.totalWaves} đạo Cửu Tiêu Thần Lôi (xuyên 50% giáp, đạo cuối ×1.45)! Né vòng đỏ [Space] trong 0.9s!`
+      : `⚡ THIÊN KIẾP GIÁNG LÂM! Vượt qua ${T.totalWaves} đạo Thiên Lôi (xuyên 50% giáp) để đột phá ${realmLabel(targetLv)}! Căn nhịp [Space] hoặc Khiên/Đan để sống sót!`,
+    5.5
   );
+  return true;
+}
+
+/**
+ * Deterministic Tribulation Survival Simulator (unit-testable across all realms):
+ *   - Standing still (`dodgeTiming = false, useShield = false, pillsUsed = 0`) MUST deal > 100% MaxHP (lethal!)
+ *   - Clean counterplay (`dodgeTiming = true` + shield/pills) survives and completes breakthrough!
+ */
+export function simulateTribulationSurvival(P, targetLv = 10, { dodgeTiming = false, useShield = false, pillsUsed = 0, pillResistPct = 0 } = {}) {
+  const st = getDetailedStats(P);
+  const maxHp = Math.max(100, Number(P?.mhp ?? st.hp?.total) || 300);
+  const avgDef = ((st.physicalDef?.total || 15) + (st.magicDef?.total || 15)) * 0.5;
+  const prof = getTribulationProfile(targetLv, targetLv >= 82);
+  let hp = maxHp;
+  let totalDmg = 0;
+  let pillsLeft = Math.max(0, Math.floor(Number(pillsUsed) || 0));
+  const bolts = [];
+
+  for (let w = 1; w <= prof.totalWaves; w++) {
+    const dmg = calcTribulationBoltDamage({
+      maxHp,
+      wave: w,
+      totalWaves: prof.totalWaves,
+      minPct: prof.minPct,
+      maxPct: prof.maxPct,
+      finalMult: prof.finalMult,
+      aftershockPct: prof.aftershockPct,
+      avgDefense: avgDef,
+      dodged: Boolean(dodgeTiming),
+      shielded: Boolean(useShield),
+      pillResistPct,
+      intruderMult: 1.0,
+    });
+    totalDmg += dmg;
+    hp -= dmg;
+    bolts.push({ wave: w, isFinal: w === prof.totalWaves, dmg });
+    if (hp <= 0) {
+      return { survived: false, finalHp: 0, maxHp, totalDmg, totalDmgPct: totalDmg / maxHp, totalWaves: prof.totalWaves, bolts };
+    }
+    if (pillsLeft > 0 && hp < maxHp * 0.65) {
+      hp = Math.min(maxHp, hp + Math.round(maxHp * 0.42));
+      pillsLeft--;
+    }
+  }
+  return { survived: true, finalHp: hp, maxHp, totalDmg, totalDmgPct: totalDmg / maxHp, totalWaves: prof.totalWaves, bolts };
 }
 
 /**
@@ -114,15 +174,40 @@ export function applyLightningBlast(G, strike, finalDmg) {
   const { P, E, companions, FX } = G;
   const hitR = strike.r + 14;
 
-  // 1. Player check (with Hộ Tâm Đan / Phá Cảnh Đan reduction)
-  if (Math.hypot(P.x - strike.x, P.y - strike.y) < hitR) {
+  // 1. Player check: Lôi Sát Xuyên Thấu (bỏ qua 50% Giáp/Kháng Phép) + Counterplay né [Space] 0.9s / Khiên / Đan!
+  const distToPlayer = Math.hypot(P.x - strike.x, P.y - strike.y);
+  if (distToPlayer < hitR) {
+    const st = getDetailedStats(P);
+    const avgDef = ((st.physicalDef?.total || 15) + (st.magicDef?.total || 15)) * 0.5;
     const pillRed = Math.min(
-      70,
+      60,
       (P.pillBuffs && P.pillBuffs.tribResist ? P.pillBuffs.tribResist.pct : 0) +
       (P.pillBuffs && P.pillBuffs.breakthrough ? P.pillBuffs.breakthrough.pct : 0)
     );
-    const playerDmg = Math.max(4, Math.round(finalDmg * (1 - pillRed / 100)));
-    G.hurtPlayer(playerDmg, G.tribulation.targetLv, true);
+    const recentDash = (P._lastDashAt || 0) > 0 && (Date.now() - P._lastDashAt) <= 950;
+    const dodgedCore = recentDash || distToPlayer > strike.r * 0.52;
+    const hasShield = (P.shieldHp > 0 && P.shieldTimer > 0) || (P.gq || 0) > (guardMax(P) * 0.25);
+    const prof = G.tribulation?.profile || getTribulationProfile(G.tribulation?.targetLv || P.lv + 1, G.tribulation?.isAscension);
+    const playerDmg = calcTribulationBoltDamage({
+      maxHp: P.mhp || 300,
+      wave: strike.wave || G.tribulation?.wave || 1,
+      totalWaves: G.tribulation?.totalWaves || prof.totalWaves,
+      minPct: prof.minPct,
+      maxPct: prof.maxPct,
+      finalMult: prof.finalMult,
+      aftershockPct: prof.aftershockPct,
+      avgDefense: avgDef,
+      dodged: dodgedCore,
+      shielded: hasShield,
+      pillResistPct: pillRed,
+      intruderMult: Math.max(strike.boosted ? 5.0 : 1.0, G.tribulation?.damageMult || 1.0),
+    });
+    // Direct lethal HP strike (already accounts for 50%-pen defense, dodge, shield, and pills!)
+    P.hp = Math.max(0, (P.hp || 0) - playerDmg);
+    P.med = false;
+    audio.playHit?.();
+    const tag = dodgedCore ? '⚡ Né cạnh' : hasShield ? '🛡 Hộ Thể giảm' : '⚡ LÔI KIẾP';
+    FX.push({ k: 't', x: P.x, y: P.y - 34, txt: `${tag} -${playerDmg}`, c: dodgedCore ? '#80deea' : '#ff1744', life: 1.05, m: 1.05 });
   }
 
   // 2. ALL other living entities (NPCs, Bosses, Beasts, Rivals, Guards) take FULL identical damage!
@@ -248,23 +333,36 @@ export function updateTribulation(G, dt) {
     T.damageMult = 1.0;
   }
 
-  // Spawn next wave of lightning bolts
+  // Spawn next wave of lightning bolts (0.9s warning ring before each lethal strike!)
   T.timer -= dt;
   if (T.timer <= 0 && T.wave < T.totalWaves) {
     T.wave++;
-    T.timer = T.isAscension ? 2.6 : 3.0;
-    const baseDmg = Math.round(28 + T.targetLv * 4.5 + T.wave * 9);
+    T.timer = T.isAscension ? 2.1 : 2.3;
+    const prof = T.profile || getTribulationProfile(T.targetLv, T.isAscension);
+    const isFinalWave = T.wave >= T.totalWaves;
+    const baseDmg = calcTribulationBoltDamage({
+      maxHp: P.mhp || 300,
+      wave: T.wave,
+      totalWaves: T.totalWaves,
+      minPct: prof.minPct,
+      maxPct: prof.maxPct,
+      finalMult: prof.finalMult,
+      aftershockPct: prof.aftershockPct,
+      avgDefense: 18,
+    });
     const boosted = T.damageMult >= 5.0;
-    const radScale = boosted ? 1.45 : 1.0;
+    const radScale = boosted ? 1.45 : (isFinalWave ? 1.18 : 1.0);
 
-    // 1 lock-on strike at player position
+    // 1 lock-on strike at player position with exact 0.9s warning circle!
     T.strikes.push({
       x: P.x,
       y: P.y,
-      r: Math.round(68 * radScale),
-      delay: 1.2,
-      maxDelay: 1.2,
+      r: Math.round(72 * radScale),
+      delay: TRIBULATION_WARNING_SEC,
+      maxDelay: TRIBULATION_WARNING_SEC,
       dmg: baseDmg,
+      wave: T.wave,
+      isFinal: isFinalWave,
       boosted,
     });
 
@@ -277,7 +375,7 @@ export function updateTribulation(G, dt) {
         sy = intruders[0].ent.y;
       } else {
         const a = Math.random() * Math.PI * 2;
-        const dist = 60 + Math.random() * (T.radius - 75);
+        const dist = 85 + Math.random() * (T.radius - 105);
         sx = T.cx + Math.cos(a) * dist;
         sy = T.cy + Math.sin(a) * dist;
       }
@@ -285,17 +383,21 @@ export function updateTribulation(G, dt) {
         x: sx,
         y: sy,
         r: Math.round(58 * radScale),
-        delay: 1.3 + i * 0.2,
-        maxDelay: 1.3 + i * 0.2,
+        delay: TRIBULATION_WARNING_SEC + 0.15 + i * 0.16,
+        maxDelay: TRIBULATION_WARNING_SEC + 0.15 + i * 0.16,
         dmg: Math.round(baseDmg * 0.85),
+        wave: T.wave,
+        isFinal: isFinalWave,
         boosted,
       });
     }
     G.say(
       boosted
-        ? `⚡ Đợt ${T.wave}/${T.totalWaves} — THIÊN KIẾP LIÊN ĐỚI (×500% SÁT THƯƠNG)!`
-        : `⚡ Đợt Thiên Lôi ${T.wave}/${T.totalWaves}! Né vòng đỏ trong Lôi Vực!`,
-      2.2
+        ? `⚡ Đạo ${T.wave}/${T.totalWaves} — THIÊN KIẾP LIÊN ĐỚI (×500% SÁT THƯƠNG)!`
+        : isFinalWave
+          ? `⚡ ĐẠO SÉT CUỐI ${T.wave}/${T.totalWaves} (×1.45 SÁT THƯƠNG)! Lướt [Space] ngay trong 0.9s!`
+          : `⚡ Đạo Thiên Lôi ${T.wave}/${T.totalWaves}! Cảnh báo 0.9s — Né tâm sét [Space] hoặc bật Khiên!`,
+      2.1
     );
   }
 
@@ -365,9 +467,11 @@ function failTribulation(G) {
   T.skyAlpha = 0;
   T.intruderActive = false;
   T.warningBanner = '';
-  P.xp = Math.floor(P.xp * 0.72);
-  P.hp = Math.round(P.mhp * 0.6);
-  P.mp = Math.round(P.mmp * 0.6);
+  // Fair Failure Rules: revive at 30% HP, lose 15% current Tu Vi (NO level drop, NO gear break), 60s retry cooldown!
+  P.xp = Math.max(0, Math.floor((P.xp || 0) * (1 - TRIBULATION_FAIL_XP_LOSS_PCT)));
+  P.hp = Math.max(1, Math.round((P.mhp || 100) * TRIBULATION_FAIL_HP_PCT));
+  P.mp = Math.max(0, Math.round((P.mmp || 50) * 0.5));
+  P.tribCooldownUntil = Date.now() + TRIBULATION_FAIL_COOLDOWN_SEC * 1000;
   if (G.dungeon && typeof G.exitDungeon === 'function') {
     G.exitDungeon(true);
   } else if (G.inCelestialRealm) {
@@ -379,6 +483,6 @@ function failTribulation(G) {
     if (Array.isArray(G.E)) resetOverworldMonstersToHome(G.E);
   }
   grantTeleportGrace(getSelfPlayerId(G), 3000);
-  G.say('💀 Độ Kiếp thất bại! Nguyên thần bị trọng thương, mất 28% Tu Vi hiện tại. Hãy chuẩn bị Hộ Tâm Đan rồi thử lại!', 5.5);
+  G.say(`💀 Độ Kiếp thất bại! Hồi sinh 30% HP, mất 15% Tu Vi hiện tại (không rớt cấp/không hỏng đồ). Hồi ${TRIBULATION_FAIL_COOLDOWN_SEC}s để độ kiếp lại!`, 5.5);
   G.autoSave();
 }

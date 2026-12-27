@@ -44,7 +44,7 @@ import { audio } from '../core/audio.js';
 import { openPage, closeAllPages, showToast, isMobilePopupViewport } from '../core/uiManager.js';
 import { openPersonalHubPage } from '../core/personalHubShell.js';
 import { getSetDefinition, computeEquippedSetBonuses } from '../data/equipmentSets40.js';
-import { addCanonicalGold, addCanonicalKnb } from './currencyStore.js';
+import { addCanonicalGold, formatSpiritStones } from './currencyStore.js';
 
 export const PAPERDOLL_LEFT_SLOTS = ['talisman', 'weapon', 'bracer', 'helm', 'armor', 'belt'];
 export const PAPERDOLL_RIGHT_SLOTS = ['ring', 'necklace', 'pendant', 'pants', 'boots', 'soulbone'];
@@ -480,13 +480,12 @@ function handleBagUseAction(G, idx) {
   }
 
   if (isItemOpenableChest(it)) {
-    const bonusGold = 80 + ((it.t || 0) + 1) * 65;
+    const bonusGold = Math.min(45, 8 + ((it.t || 0) + 1) * 7);
     addCanonicalGold(P, bonusGold, 'open_chest');
-    addCanonicalKnb(P, ((it.t || 0) + 1) * 2, 'open_chest');
     it.stack = (it.stack || 1) - 1;
     if (it.stack <= 0) { P.bag.splice(idx, 1); _selected = null; }
     audio.playLevelUp?.();
-    G.say(`🎁 Mở ${it.n} nhận +${bonusGold} Linh Thạch & Tiên Ngọc!`, 3.2);
+    G.say(`🎁 Mở ${it.n} nhận +${formatSpiritStones(bonusGold, { short: true })}!`, 3.2);
     saveInventoryChange(G, 'open_chest');
     renderVisualInventory(G);
     return;
@@ -935,11 +934,11 @@ export function renderVisualInventory(G) {
             const holder = findAnyFurnaceHolder(P, it.furnaceId);
             if (holder) detachFurnaceOwnership(P, it.furnaceId);
           }
-          const pr = it.price || 18;
+          const pr = Math.max(1, Math.floor(Number(it.sellPrice ?? it.price) || 5));
           P.bag.splice(idx, 1);
           addCanonicalGold(P, pr, 'sell_bag_item');
           _selected = null;
-          G.say(`🪙 Đã bán ${it.n} (+${pr} Linh Thạch).`, 2.2);
+          G.say(`🪙 Đã bán ${it.n} (+${formatSpiritStones(pr, { short: true })}).`, 2.2);
           saveInventoryChange(G, 'sell_item');
           renderVisualInventory(G);
           return;

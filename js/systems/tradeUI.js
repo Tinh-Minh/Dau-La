@@ -8,7 +8,7 @@ import { getRegionalPriceBreakdown, getHotRegionSummary } from './economyEngine.
 import { getRegionAt } from '../config/worldData.js';
 import { audio } from '../core/audio.js';
 import { openPage, closeAllPages, getCommerceNavTabs, handleCommerceNavTab, showToast, getPageNavToken, bumpPageNavToken } from '../core/uiManager.js';
-import { getCanonicalCurrencies, addCanonicalGold, setCanonicalGold, spendCanonicalGold } from './currencyStore.js';
+import { getCanonicalCurrencies, addCanonicalGold, setCanonicalGold, spendCanonicalGold, formatSpiritStones, toHaPham } from './currencyStore.js';
 import { escapeHtml } from '../core/sanitize.js';
 
 export async function claimPendingMarketPayouts(G, silent = false) {
@@ -18,7 +18,7 @@ export async function claimPendingMarketPayouts(G, silent = false) {
   if (res.ok && res.totalGold > 0) {
     addCanonicalGold(G.P, res.totalGold, 'market_payout');
     const summary = res.records.map((r) => `[${r.itemName}] (${r.buyerName} mua)`).join(', ');
-    G.say(`💰 Nhận ${res.totalGold} Linh Thạch tiền bán hàng từ Chợ: ${summary}!`, 5.5);
+    G.say(`💰 Nhận ${formatSpiritStones(res.totalGold, { short: true })} tiền bán hàng từ Chợ: ${summary}!`, 5.5);
     audio.playPickup();
     if (typeof G.saveNowMilestone === 'function') G.saveNowMilestone('market_trade');
     else G.autoSave();
@@ -72,10 +72,10 @@ export function openMarketAndTradeUI(G, initialTab = 'market') {
             return `<div class="ui-city-item" style="border-left:3px solid ${col}">
               <div class="ui-city-info">
                 <div class="ui-city-name" style="color:${col}">${escapeHtml(l.item.n)}${l.item.enh ? ` +${l.item.enh}` : ''}${(l.item.stack || 1) > 1 ? ` ×${l.item.stack}` : ''}</div>
-                <div class="ui-city-sub">Người bán: <b>${escapeHtml(l.sellerName)}</b> · Giá TT: ${l.marketRef} LT</div>
+                <div class="ui-city-sub">Người bán: <b>${escapeHtml(l.sellerName)}</b> · Giá TT: ${formatSpiritStones(l.marketRef, { short: true })}</div>
               </div>
               <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
-                <b style="color:#9A6300;font-size:13px">${l.price.toLocaleString('vi-VN')} LT</b>
+                <b style="color:#9A6300;font-size:12.5px">${formatSpiritStones(l.price, { short: true })}</b>
                 ${isMine
                   ? `<button type="button" data-cancel="${l.id}" class="ui-btn ui-btn-xs ui-btn-danger">Gỡ xuống</button>`
                   : `<button type="button" data-buy="${l.id}" class="ui-btn ui-btn-xs ui-btn-gold">Mua ngay</button>`}
@@ -96,11 +96,15 @@ export function openMarketAndTradeUI(G, initialTab = 'market') {
             return `<div class="ui-city-item" style="border-left:3px solid ${col}">
               <div class="ui-city-info">
                 <div class="ui-city-name" style="color:${col}">${it.n}${it.enh ? ` +${it.enh}` : ''}${(it.stack || 1) > 1 ? ` ×${it.stack}` : ''}${it.craftedBy ? ` <small style="color:#8d6e63">[${it.craftedBy}]</small>` : ''}</div>
-                <div class="ui-city-sub">${SLOTS[it.s] || it.s} · Giá vùng: <b>${ref} LT</b><span style="color:${brk.pctDiff >= 0 ? '#1b873f' : '#b71c1c'}">${pctStr}</span></div>
+                <div class="ui-city-sub">${SLOTS[it.s] || it.s} · Giá vùng: <b>${formatSpiritStones(ref, { short: true })}</b><span style="color:${brk.pctDiff >= 0 ? '#1b873f' : '#b71c1c'}">${pctStr}</span> · <span id="sellprev_${i}" style="color:#875000;font-weight:700">= ${formatSpiritStones(ref, { short: true })}</span></div>
               </div>
-              <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">
-                <input type="number" min="1" value="${ref}" id="sellp_${i}" class="ui-input" style="width:76px;padding:4px 6px;font-size:12px;text-align:right">
-                <button type="button" data-list="${i}" class="ui-btn ui-btn-xs ui-btn-jade">Đăng & Rao</button>
+              <div style="display:flex;align-items:center;gap:4px;flex-shrink:0">
+                <input type="number" min="1" value="${ref >= 100 ? Math.max(1, Math.round(ref / 100)) : ref}" id="sellp_${i}" data-mkt-inp="${i}" class="ui-input" style="width:62px;padding:4px 5px;font-size:11.5px;text-align:right">
+                <select id="sellu_${i}" data-mkt-unit="${i}" class="ui-select" style="padding:3px 4px;font-size:11px">
+                  <option value="ha" ${ref < 100 ? 'selected' : ''}>Hạ</option>
+                  <option value="thuong" ${ref >= 100 ? 'selected' : ''}>Thượng</option>
+                </select>
+                <button type="button" data-list="${i}" class="ui-btn ui-btn-xs ui-btn-jade">Đăng</button>
               </div>
             </div>`;
           }).join('');
@@ -281,6 +285,21 @@ export function openMarketAndTradeUI(G, initialTab = 'market') {
           };
         });
 
+        const syncSellPreview = (idx) => {
+          const inp = pageEl.querySelector(`#sellp_${idx}`);
+          const unit = pageEl.querySelector(`#sellu_${idx}`)?.value || 'ha';
+          const prevEl = pageEl.querySelector(`#sellprev_${idx}`);
+          const raw = Math.max(0, Math.floor(Number(inp?.value) || 0));
+          const totalHa = unit === 'thuong' ? toHaPham(raw, 0) : raw;
+          if (prevEl) prevEl.textContent = `= ${formatSpiritStones(totalHa, { short: true })}`;
+        };
+        pageEl.querySelectorAll('[data-mkt-inp]').forEach((inp) => {
+          inp.addEventListener('input', () => syncSellPreview(inp.dataset.mktInp));
+        });
+        pageEl.querySelectorAll('[data-mkt-unit]').forEach((sel) => {
+          sel.addEventListener('change', () => syncSellPreview(sel.dataset.mktUnit));
+        });
+
         pageEl.onclick = async (ev) => {
           const b = ev.target.closest('button');
           if (!b || b.dataset.uiClose || b.dataset.uiBack || b.dataset.uitab || b.dataset.pageClose) return;
@@ -345,21 +364,24 @@ export function openMarketAndTradeUI(G, initialTab = 'market') {
                 return;
               }
             }
-            const price = Math.max(1, parseInt(pageEl.querySelector(`#sellp_${idx}`)?.value, 10) || getMarketPrice(it));
+            const rawVal = Math.max(1, Math.floor(Number(pageEl.querySelector(`#sellp_${idx}`)?.value) || 0));
+            const unit = pageEl.querySelector(`#sellu_${idx}`)?.value || 'ha';
+            const price = Math.max(1, Math.floor(unit === 'thuong' ? toHaPham(rawVal, 0) : rawVal));
             const res = await marketService.createListing({ sellerId: uid, sellerName: myName, item: it, price });
             if (!res.ok) { showToast(`⚠ ${res.error}`, 'error', 3200); return; }
             G.P.bag.splice(idx, 1);
             if (it.kind === 'furnace' && it.furnaceId) {
               detachFurnaceOwnership(G.P, it.furnaceId);
             }
+            const priceStr = formatSpiritStones(price, { short: true });
             await chatService.postMessage({
               channel: 'trade',
               senderId: uid,
               sender: myName,
-              text: `Đang bán [${it.n}] giá ${price} LT — ai cần bấm mua ngay!`,
+              text: `Đang bán [${it.n}] giá ${priceStr} — ai cần bấm mua ngay!`,
               itemCard: { listingId: res.listing.id, itemName: it.n, tier: it.t || 0, enh: it.enh || 0, price, slot: it.s },
             });
-            showToast(`📤 Đã đăng bán [${it.n}] (${price} LT) lên Chợ & Chat Mua Bán!`, 'success', 3800);
+            showToast(`📤 Đã đăng bán [${it.n}] (${priceStr}) lên Chợ & Chat Mua Bán!`, 'success', 3800);
             if (typeof G.saveNowMilestone === 'function') G.saveNowMilestone('market_trade');
             else G.autoSave();
             if (G.refreshChat) G.refreshChat();

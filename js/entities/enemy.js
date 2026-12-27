@@ -1,4 +1,5 @@
 import { WW, WH, realmLabel, ringTierFromAge } from '../config/constants.js';
+import { calcBalancedMobHp, calcBalancedMobDef, calcBalancedMobXp } from '../config/balanceConstants.js';
 import { getSyncedPatrolSlot } from '../core/worldClock.js';
 import {
   GUARD_WAYPOINTS,
@@ -168,9 +169,11 @@ export function spawnBeast(forcedRegionId = null, forcedElite = false) {
   const btype = r.id === 5 ? 'scorpion' : r.id === 8 ? 'snowwolf' : 'wolf';
   const mult = forcedElite ? 1.85 : 1;
 
-  // Smooth non-overflowing 12-realm HP & XP scaling (lv 1 -> 81+)
-  const baseHp = 38 + lv * 22 + Math.round(lv * lv * 0.42);
-  const baseXp = 22 + lv * 10 + Math.round(lv * lv * 0.12);
+  // Canonical v2.15.0 balanced HP, DEF & XP curve aligned with player stats!
+  const kind = forcedElite ? 'elite' : 'normal';
+  const mobHp = calcBalancedMobHp(lv, kind);
+  const mobDef = calcBalancedMobDef(lv, kind);
+  const mobXp = calcBalancedMobXp(lv, kind);
 
   const e = makeEnemyBase('wolf', x, y);
   Object.assign(e, {
@@ -180,9 +183,12 @@ export function spawnBeast(forcedRegionId = null, forcedElite = false) {
     age,
     tier,
     elite: forcedElite ? 1 : 0,
-    hp: Math.round(baseHp * mult),
-    mhp: Math.round(baseHp * mult),
-    xp: Math.round(baseXp * mult),
+    hp: mobHp,
+    mhp: mobHp,
+    physicalDef: mobDef,
+    magicDef: Math.max(4, Math.round(mobDef * 0.9)),
+    ar: Math.max(1, Math.floor(mobDef * 0.35)),
+    xp: mobXp,
     sp: 76 + Math.min(3, z) * 10 + (forcedElite ? 8 : 0),
     r: forcedElite ? 22 : 16,
     sprite: spriteKey,
@@ -194,7 +200,8 @@ export function spawnBeast(forcedRegionId = null, forcedElite = false) {
 
 export function spawnDungeonBoss(bossDef) {
   const lv = bossDef.lv || 20;
-  const hp = Math.round((320 + lv * 55 + lv * lv * 1.15) * (bossDef.hpMult || 1));
+  const hp = Math.round(calcBalancedMobHp(lv, 'boss') * (bossDef.hpMult || 1));
+  const def = calcBalancedMobDef(lv, 'boss');
   const e = makeEnemyBase('wolf', bossDef.x, bossDef.y);
   Object.assign(e, {
     boss: 1,
@@ -206,9 +213,11 @@ export function spawnDungeonBoss(bossDef) {
     elite: 1,
     hp,
     mhp: hp,
-    ar: Math.min(18, Math.floor(lv / 5) + 2),
+    physicalDef: def,
+    magicDef: def,
+    ar: Math.max(2, Math.floor(def * 0.4)),
     sp: bossDef.sp || 86,
-    xp: Math.round(280 + lv * 32),
+    xp: calcBalancedMobXp(lv, 'boss'),
     r: 30,
     sprite: bossDef.sprite,
     nm: `👑 ${bossDef.name} (${realmLabel(lv)})`,

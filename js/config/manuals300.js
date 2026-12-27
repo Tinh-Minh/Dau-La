@@ -9189,12 +9189,11 @@ export function rollNpcQuestReward(P, areaLv = 1, rng = Math.random) {
       label: `📜 Công Pháp [${manual.rarityLabel}] ${manual.n}`,
     };
   }
-  // 60% practical rewards: Gold/SpiritCrystal, Pills, Herbs, Enhance Stones, Equipment
+  // 60% practical rewards: Linh Thạch Hạ Phẩm, Pills, Herbs, Enhance Stones, Equipment (0 free Kim Cương!)
   const sub = rng();
   if (sub < 0.28) {
-    const gold = Math.round(45 + areaLv * 12);
-    const sc = Math.max(1, Math.floor(areaLv / 6));
-    return { type: 'currency', gold, spiritCrystal: sc, label: `💰 ${gold} Linh Thạch + ${sc} Hồn Tinh` };
+    const gold = Math.round(15 + areaLv * 3);
+    return { type: 'currency', gold, spiritCrystal: 0, label: `💰 ${gold} Linh Thạch Hạ Phẩm` };
   }
   if (sub < 0.52) {
     return { type: 'pill', kind: 'hp_pill', qty: 2, label: '💊 2× Hồi Huyết Linh Đan' };

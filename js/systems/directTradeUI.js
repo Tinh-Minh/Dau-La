@@ -21,6 +21,7 @@ import { openPage, closeAllPages, showToast, isMobilePopupViewport } from '../co
 import { saveNowMilestone, cancelPendingAutoSavesAfterServerCommit } from '../core/smartSaveManager.js';
 import { ensureDeterministicBagUids } from '../core/saveSystem.js';
 import { escapeHtml } from '../core/sanitize.js';
+import { formatSpiritStones, toHaPham } from './currencyStore.js';
 import { getActorId, getSocialInteractionTransport, DUEL_INVITE_TIMEOUT_MS } from './playerInteractionSystem.js';
 
 let _tradeBroadcaster = null;
@@ -760,15 +761,20 @@ export function openTradeWindow(G) {
           <span>🎒 Của bạn (${escapeHtml(G.P.name)})</span>
           <span style="font-size:10px;padding:1px 6px;border-radius:4px;background:${myLocked ? '#146630' : '#786140'};color:#fff">${myLocked ? '🔒 Đã Khóa' : 'Chưa Khóa'}</span>
         </div>
-        <div style="display:flex;align-items:center;gap:5px;font-size:11px;color:#3B1E06">
+        <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;font-size:11px;color:#3B1E06">
           <b>Linh Thạch:</b>
-          <input id="tradeGoldInput" type="number" min="0" max="${Math.floor(G.P.gold || 0)}" value="${myGold}" class="ui-input" style="width:96px;padding:3px 6px;font-size:11px;font-weight:700">
+          <input id="tradeGoldInput" type="number" min="0" value="${myGold >= 100 && myGold % 100 === 0 ? Math.floor(myGold / 100) : myGold}" class="ui-input" style="width:70px;padding:3px 5px;font-size:11px;font-weight:700">
+          <select id="tradeGoldUnit" class="ui-select" style="padding:2px 4px;font-size:10.5px">
+            <option value="ha" ${!(myGold >= 100 && myGold % 100 === 0) ? 'selected' : ''}>Hạ</option>
+            <option value="thuong" ${myGold >= 100 && myGold % 100 === 0 ? 'selected' : ''}>Thượng</option>
+          </select>
           <button type="button" id="tradeSetGoldBtn" class="ui-btn ui-btn-xs ui-btn-sec">Đặt</button>
+          <span id="tradeGoldPreview" style="font-size:10.5px;font-weight:700;color:#875000">= ${formatSpiritStones(myGold, { short: true })}</span>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:4px;min-height:28px;padding:4px;background:#F7ECC5;border:1px solid #C29F52;border-radius:5px">
           ${renderOfferChips(myItems, true)}
         </div>
-        <div style="font-size:10px;font-weight:700;color:#4D391F">Thêm từ Bối Bao (có ${(G.P.gold || 0).toLocaleString('vi-VN')} LT):</div>
+        <div style="font-size:10px;font-weight:700;color:#4D391F">Thêm từ Bối Bao (có ${formatSpiritStones(G.P.gold || 0, { short: true })}):</div>
         <div style="display:flex;flex-wrap:wrap;gap:4px;overflow:hidden">${bagPickerHtml}</div>
       </section>
 
@@ -778,7 +784,7 @@ export function openTradeWindow(G) {
           <span style="font-size:10px;padding:1px 6px;border-radius:4px;background:${partnerLocked ? '#146630' : '#786140'};color:#fff">${partnerConfirmed ? '✅ Đã Xác Nhận' : partnerLocked ? '🔒 Đã Khóa' : 'Đang chọn...'}</span>
         </div>
         <div style="font-size:11.5px;color:#875000;font-weight:800;background:#FFFDF4;border:1px solid #C29F52;border-radius:5px;padding:4px 7px">
-          💎 Linh Thạch nhận: ${partnerGold.toLocaleString('vi-VN')} LT
+          💎 Linh Thạch nhận: ${formatSpiritStones(partnerGold, { short: true })}
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:4px;flex:1;align-content:flex-start;padding:5px;background:#F7ECC5;border:1px solid #C29F52;border-radius:5px">
           ${renderOfferChips(partnerItems, false)}
@@ -808,9 +814,20 @@ export function openTradeWindow(G) {
     footerRightHtml: footerBtns,
     mobileFooterHtml: footerBtns,
     onMount: (pageEl) => {
+      const computeTradeInputHaPham = () => {
+        const raw = Math.max(0, Math.floor(Number(pageEl.querySelector('#tradeGoldInput')?.value) || 0));
+        const unit = pageEl.querySelector('#tradeGoldUnit')?.value || 'ha';
+        return Math.max(0, Math.floor(unit === 'thuong' ? toHaPham(raw, 0) : raw));
+      };
+      const refreshTradePreview = () => {
+        const prev = pageEl.querySelector('#tradeGoldPreview');
+        if (prev) prev.textContent = `= ${formatSpiritStones(computeTradeInputHaPham(), { short: true })}`;
+      };
+      pageEl.querySelector('#tradeGoldInput')?.addEventListener('input', refreshTradePreview);
+      pageEl.querySelector('#tradeGoldUnit')?.addEventListener('change', refreshTradePreview);
       pageEl.querySelector('#tradeSetGoldBtn')?.addEventListener('click', async () => {
-        const val = Number(pageEl.querySelector('#tradeGoldInput')?.value || 0);
-        const r = await updateMyTradeOffer(G, myItems, val);
+        const valHaPham = computeTradeInputHaPham();
+        const r = await updateMyTradeOffer(G, myItems, valHaPham);
         if (r && !r.ok) showToast(`⚠ ${r.error || 'Không thể đặt Linh Thạch'}`, 'error');
       });
       pageEl.querySelectorAll('[data-tr-add]').forEach((b) => {

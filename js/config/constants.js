@@ -1,3 +1,6 @@
+import { expForLevel } from './balanceConstants.js';
+export { expForLevel };
+
 // Organic 10-Continent Great Ocean World Dimensions (Deterministic WORLD_SEED layout)
 export const COLS = 5;
 export const ROWS = 2;
@@ -45,11 +48,7 @@ export const realmLabel = (lv) => {
 };
 
 export const realmIndex = (lv) => Math.min(REALMS.length - 1, Math.floor((Math.max(1, lv) - 1) / 9));
-export const xpNeed = (lv) => {
-  const l = Math.max(1, lv | 0);
-  // Smooth polynomial curve up to lv 108 without integer overflow
-  return Math.round(36 + 20 * l + Math.pow(l, 1.48) * 3.2);
-};
+export const xpNeed = (lv) => expForLevel(lv);
 
 export const safeNum = (v, fallback = 0) => {
   const n = Number(v);

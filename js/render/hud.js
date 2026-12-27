@@ -21,6 +21,7 @@ import { getRegionAt } from '../config/worldData.js';
 import { getSmartSaveStatus } from '../core/smartSaveManager.js';
 import { audio } from '../core/audio.js';
 import { syncPcRightHudDock } from '../systems/pcRightHudDock.js';
+import { formatSpiritStonesHud } from '../systems/currencyStore.js';
 
 let _cachedSafeInsets = { top: 0, right: 0, bottom: 0, left: 0 };
 function refreshSafeInsets() {
@@ -1379,7 +1380,7 @@ export function drawHUD(ctx, G, VW, VH, now) {
     ctx, bx, py + 81, bw, 10, kcVal, kcMax,
     P.khinhCongActive ? '#67e8f9' : '#26c6da',
     P.khinhCongActive ? '#0891b2' : '#006064',
-    P.khinhCongActive ? `🌪️ Khinh Công ${Math.floor(kcVal)}% [V]` : `Khinh Công ${Math.floor(kcVal)}% [V]`
+    P.khinhCongActive ? `🌪️ Khinh Công ${Math.floor(kcVal)}/${kcMax} [V]` : `Khinh Công ${Math.floor(kcVal)}/${kcMax} [V]`
   );
 
   // Currency & Dao Hanh Strip + compact Day/Night Clock pill
@@ -1392,7 +1393,15 @@ export function drawHUD(ctx, G, VW, VH, now) {
   const ssHud = getSmartSaveStatus();
   const syncTag = ssHud.syncStatus === 'cloud_synced' ? '☁️' : ssHud.syncStatus === 'stabilizing' ? '🟡' : (ssHud.syncStatus === 'session_replaced' || ssHud.syncStatus === 'auth_expired' || ssHud.syncStatus === 'disconnected') ? '🔴' : '⏳';
   getMobileHudSafeZone(VW, VH, G);
-  ctx.fillText(`ĐH ${computeDaoHanh(P).toLocaleString('vi-VN')} · 💎${P.gold} · 🔮${P.spiritCrystal || 0} · ${ci.icon}${ci.timeText} ${wxInfo.icon} · ${syncTag}`, bx, py + 107);
+  const ltHudStr = formatSpiritStonesHud(P.gold);
+  const hudStrip = `ĐH ${computeDaoHanh(P).toLocaleString('vi-VN')} · 💎${ltHudStr} · 🔮${P.spiritCrystal || 0} · ${ci.icon}${ci.timeText} ${wxInfo.icon} · ${syncTag}`;
+  let stripFont = 10.5;
+  ctx.font = `700 ${stripFont}px system-ui, sans-serif`;
+  while (stripFont > 8.5 && ctx.measureText(hudStrip).width > bw) {
+    stripFont -= 0.5;
+    ctx.font = `700 ${stripFont}px system-ui, sans-serif`;
+  }
+  ctx.fillText(hudStrip, bx, py + 107, bw);
 
   // 3. ACTIVE BUFF & STATUS PILL ROW (Directly below Portrait Plate)
   let nextTopY = py + ph + 5;
