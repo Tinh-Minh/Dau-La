@@ -1384,12 +1384,13 @@ export function updateCombatEffects(G, dt) {
             }
           }
         }
-        if (z.allyHealPerTick > 0) {
+        if (z.allyHealPerTick > 0 || z.allyMpPerTick > 0) {
           applySupportPackageToAllies(G, {
             originX: z.x,
             originY: z.y,
             radius: z.r,
-            healAmt: z.allyHealPerTick,
+            healAmt: z.allyHealPerTick || 0,
+            mpAmt: z.allyMpPerTick || 0,
             cleanse: !!z.allyCleanse,
             color: z.color || '#69f0ae',
           });

@@ -1040,28 +1040,31 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
     let totalDealt = 0;
     let killedAny = false;
     let hitCount = 0;
-    for (const e of E) {
-      if (e.dead) continue;
-      if (Math.hypot(e.x - cx, e.y - cy) <= rad + e.r) {
-        hitCount++;
-        const missingHp = Math.max(0, (e.mhp || e.maxHp || 100) - (e.hp || 0));
-        const execBonus = s.executeMissingPct ? missingHp * s.executeMissingPct : 0;
-        const wasAlive = !e.dead;
-        totalDealt += applyHitExtras(e, baseDmg + execBonus);
-        tagEnemyDebuff(e);
-        if (s.pullDir === 'in') {
-          const pa = Math.atan2(cy - e.y, cx - e.x);
-          const pullD = Math.min(85, Math.hypot(cx - e.x, cy - e.y) * 0.55);
-          const pos = clampPos(e.x + Math.cos(pa) * pullD, e.y + Math.sin(pa) * pullD, maxW, maxH);
-          e.x = pos.x; e.y = pos.y;
+    if (!isZeroDmgSupport) {
+      for (const e of E) {
+        if (e.dead) continue;
+        if (Math.hypot(e.x - cx, e.y - cy) <= rad + e.r) {
+          hitCount++;
+          const missingHp = Math.max(0, (e.mhp || e.maxHp || 100) - (e.hp || 0));
+          const execBonus = s.executeMissingPct ? missingHp * s.executeMissingPct : 0;
+          const wasAlive = !e.dead;
+          totalDealt += applyHitExtras(e, baseDmg + execBonus);
+          tagEnemyDebuff(e);
+          if (s.pullDir === 'in') {
+            const pa = Math.atan2(cy - e.y, cx - e.x);
+            const pullD = Math.min(85, Math.hypot(cx - e.x, cy - e.y) * 0.55);
+            const pos = clampPos(e.x + Math.cos(pa) * pullD, e.y + Math.sin(pa) * pullD, maxW, maxH);
+            e.x = pos.x; e.y = pos.y;
+          }
+          if (s.rootDur > 0) e.rooted = Math.max(e.rooted || 0, applyCcTenacity(e, s.rootDur));
+          if (s.silenceDur > 0) e.silenced = Math.max(e.silenced || 0, applyCcTenacity(e, s.silenceDur));
+          if (s.stunDur > 0) {
+            const stSec = applyCcTenacity(e, s.stunDur);
+            e.stunned = Math.max(e.stunned || 0, stSec);
+            e.slow = Math.max(e.slow || 0, stSec);
+          }
+          if (wasAlive && e.dead) killedAny = true;
         }
-        if (s.rootDur > 0) e.rooted = Math.max(e.rooted || 0, applyCcTenacity(e, s.rootDur));
-        if (s.stunDur > 0) {
-          const stSec = applyCcTenacity(e, s.stunDur);
-          e.stunned = Math.max(e.stunned || 0, stSec);
-          e.slow = Math.max(e.slow || 0, stSec);
-        }
-        if (wasAlive && e.dead) killedAny = true;
       }
     }
     if (s.missingHpHealPerHit > 0 && hitCount > 0) {
@@ -1127,6 +1130,7 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
       stackApply: s.stackApply || 0,
       silenceDur: s.silenceDur || 0,
       allyHealPerTick: s.zoneAllyHealMult ? Math.round(s.zoneAllyHealMult * supportPower) : 0,
+      allyMpPerTick: s.supportPkg?.zoneMpPct ? Math.max(4, Math.round((P.mmp || 120) * s.supportPkg.zoneMpPct)) : 0,
       allyCleanse: !!s.zoneAllyCleanse,
     });
     if (ctx.castEvent && ctx.castEvent.vfxRecipeId) {
