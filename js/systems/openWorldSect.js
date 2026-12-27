@@ -42,6 +42,7 @@ import { syncKnownServerRevision } from '../core/smartSaveManager.js';
 import { assets } from '../core/assetLoader.js';
 import { audio } from '../core/audio.js';
 import { openPage, closeAllPages, showToast, isMobilePopupViewport } from '../core/uiManager.js';
+import { getCanonicalCurrencies, spendCanonicalGold, setCanonicalGold, formatCanonicalCurrency } from './currencyStore.js';
 import { pushLocalSystemMessage } from '../services/chatService.js';
 import { escapeHtml, sanitizeEntityName } from '../core/sanitize.js';
 import { ensureSectIdentityAndDisciples, purgeAllSectDisciplesOnSectLost } from './discipleMastery.js';
@@ -1117,7 +1118,7 @@ export async function repairSectGates(G, sectId, target = 'outer') {
   if (cost <= 0) {
     return { ok: false, code: 'FULL_HP', error: 'Cổng đang nguyên vẹn 100% HP!' };
   }
-  if ((P.gold || 0) < cost) {
+  if (getCanonicalCurrencies(P).linhThach < cost) {
     return { ok: false, code: 'INSUFFICIENT_GOLD', error: `Không đủ Linh Thạch (cần ${cost.toLocaleString('vi-VN')} LT).` };
   }
 
@@ -1134,11 +1135,11 @@ export async function repairSectGates(G, sectId, target = 'outer') {
   let updated = null;
   if (serverRes && serverRes.ok && serverRes.sect) {
     updated = normalizeSectRow(serverRes.sect);
-    if (Number.isFinite(Number(serverRes.gold_left))) P.gold = Number(serverRes.gold_left);
-    else P.gold -= cost;
+    if (Number.isFinite(Number(serverRes.gold_left))) setCanonicalGold(P, Number(serverRes.gold_left), 'sect_repair_server');
+    else spendCanonicalGold(P, cost, 'sect_repair');
     if (Number.isFinite(Number(serverRes.save_revision))) syncKnownServerRevision(serverRes.save_revision);
   } else {
-    P.gold -= cost;
+    spendCanonicalGold(P, cost, 'sect_repair_local');
     updated = normalizeSectRow({
       ...sect,
       gate_hp: newOut,
@@ -1364,7 +1365,7 @@ export async function executeSectClaimLand(G, sectName, radius = SECT_DEFAULT_RA
   if (!hasClaimFlagInBag(P)) {
     return { ok: false, code: 'MISSING_CLAIM_FLAG', error: 'Bạn cần có Lá Cờ Chiếm Đất (sect_claim_flag) trong Túi Đồ!' };
   }
-  if ((P.gold || 0) < SECT_CLAIM_GOLD_COST) {
+  if (getCanonicalCurrencies(P).linhThach < SECT_CLAIM_GOLD_COST) {
     return { ok: false, code: 'INSUFFICIENT_GOLD', error: `Cần ${SECT_CLAIM_GOLD_COST.toLocaleString('vi-VN')} Linh Thạch để khai sơn dựng Sơn Môn 4 tầng!` };
   }
 
@@ -1403,12 +1404,12 @@ export async function executeSectClaimLand(G, sectName, radius = SECT_DEFAULT_RA
     if (Number.isFinite(Number(serverRes.save_revision))) {
       syncKnownServerRevision(serverRes.save_revision);
     }
-    if (Number.isFinite(Number(serverRes.gold_left))) P.gold = Number(serverRes.gold_left);
-    else P.gold -= SECT_CLAIM_GOLD_COST;
+    if (Number.isFinite(Number(serverRes.gold_left))) setCanonicalGold(P, Number(serverRes.gold_left), 'sect_claim_server');
+    else spendCanonicalGold(P, SECT_CLAIM_GOLD_COST, 'sect_claim');
     consumeClaimFlagLocally(P);
   } else {
     // Cloud-Save persisted fallback (survives 35s+ AND F5 reload via game_saves.P.sect.territorySnapshot!)
-    P.gold -= SECT_CLAIM_GOLD_COST;
+    spendCanonicalGold(P, SECT_CLAIM_GOLD_COST, 'sect_claim_local');
     consumeClaimFlagLocally(P);
     newSect = normalizeSectRow({
       id: `sect_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
@@ -1578,7 +1579,7 @@ export function openSectClaimPreview(G) {
         <input id="owSectNameInput" type="text" maxlength="32" value="${escapeHtml(P.sect?.name || 'Thanh Vân Tiên Môn')}" placeholder="Nhập tên Sơn Môn..." style="width:100%;padding:9px 12px;border-radius:8px;border:1.5px solid #A88032;background:#FFFDF4;color:#1D1409;font-size:13.5px;font-weight:700">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;font-size:12.5px;color:#3B1E06">
           <span>Chi phí khai sơn: <b>1× Lá Cờ Chiếm Đất + ${SECT_CLAIM_GOLD_COST.toLocaleString('vi-VN')} Linh Thạch</b></span>
-          <span>Hiện có: <b style="color:#875000">${(P.gold || 0).toLocaleString('vi-VN')} LT</b></span>
+          <span>Hiện có: <b style="color:#875000" data-canonical-gold="1">${formatCanonicalCurrency(getCanonicalCurrencies(P).linhThach, false)}</b> LT</span>
         </div>
         <div class="mob-hide" style="font-size:11.5px;color:#4D391F;margin-top:6px;line-height:1.5">
           • <b>Tầng 1 (Nam):</b> Cổng Tam Quan <b>Sơn Môn</b> + Tháp Canh + Tường Hộ Sơn Trận bao kín.<br>
@@ -1682,7 +1683,7 @@ export async function upgradeOpenWorldSectTerritory(G, sectId, upgradeType) {
     return { ok: false, code: 'MAX_LEVEL', error: `${spec.name} đã đạt cấp tối đa!` };
   }
   const cost = spec.costFn(sect);
-  if ((P.gold || 0) < cost) {
+  if (getCanonicalCurrencies(P).linhThach < cost) {
     return { ok: false, code: 'INSUFFICIENT_GOLD', error: `Không đủ Linh Thạch (cần ${cost.toLocaleString('vi-VN')} LT).` };
   }
 
@@ -1699,10 +1700,10 @@ export async function upgradeOpenWorldSectTerritory(G, sectId, upgradeType) {
   let updated = null;
   if (serverRes && serverRes.ok && serverRes.sect) {
     updated = normalizeSectRow(serverRes.sect);
-    if (Number.isFinite(Number(serverRes.gold_left))) P.gold = Number(serverRes.gold_left);
-    else P.gold -= cost;
+    if (Number.isFinite(Number(serverRes.gold_left))) setCanonicalGold(P, Number(serverRes.gold_left), 'sect_upgrade_server');
+    else spendCanonicalGold(P, cost, 'sect_upgrade');
   } else {
-    P.gold -= cost;
+    spendCanonicalGold(P, cost, 'sect_upgrade_local');
     updated = normalizeSectRow({ ...sect, buildings: { ...(sect.buildings || {}) } });
     if (upgradeType === 'wall') {
       updated.wall_level += 1;
@@ -1755,14 +1756,14 @@ export async function recruitOrPromoteSectDisciple(G, sectId, action, payload = 
   let updated = null;
   if (serverRes && serverRes.ok && serverRes.sect) {
     updated = normalizeSectRow(serverRes.sect);
-    if (Number.isFinite(Number(serverRes.gold_left))) P.gold = Number(serverRes.gold_left);
+    if (Number.isFinite(Number(serverRes.gold_left))) setCanonicalGold(P, Number(serverRes.gold_left), 'sect_recruit_server');
   } else {
     const list = (sect.npc_disciples || []).map((d) => ({ ...d }));
     if (action === 'recruit') {
       const maxD = 8 + (sect.level || 1) * 4;
       if (list.length >= maxD) return { ok: false, code: 'MAX_DISCIPLES', error: `Đã đạt giới hạn ${maxD} đệ tử.` };
-      if ((P.gold || 0) < 150) return { ok: false, code: 'INSUFFICIENT_GOLD', error: 'Cần 150 Linh Thạch để chiêu mộ đệ tử mới!' };
-      P.gold -= 150;
+      if (getCanonicalCurrencies(P).linhThach < 150) return { ok: false, code: 'INSUFFICIENT_GOLD', error: 'Cần 150 Linh Thạch để chiêu mộ đệ tử mới!' };
+      spendCanonicalGold(P, 150, 'sect_recruit_local');
       const tpl = payload.templateId
         ? { id: payload.templateId, name: payload.name, specialty: payload.specialty, defaultZone: payload.assignedZone, baseLv: payload.level || 10 }
         : pickUnusedDiscipleTemplate(list, payload.preferredSpecialty || null);

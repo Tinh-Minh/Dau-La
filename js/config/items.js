@@ -1,4 +1,12 @@
 import { realmLabel } from './constants.js';
+import {
+  EQUIPMENT_SETS_40,
+  EQUIPMENT_SET_BY_ID,
+  getSetDefinition,
+  getSetsByTierOrLevel,
+  buildSetPieceStats,
+  buildSetPieceName,
+} from '../data/equipmentSets40.js';
 
 // 11 RPG Equipment Slots (matching Xianxia Bag layout) + Consumable / Material
 export const EQUIP_SLOTS = [
@@ -76,14 +84,93 @@ export function inferWeaponTypeFromItem(it) {
   if (!it) return null;
   if (it.weaponType && WEAPON_TYPE_META[it.weaponType]) return it.weaponType;
   const nm = String(it.n || it.name || '').toLowerCase();
+  if (/quạt|quat|phiến|phien|cầm|cam|sáo|sao|tiêu|tieu|bút|but|đàn|dan/.test(nm)) return 'fan_music';
+  if (/trượng|truong|châu|chau|phù|phu|đỉnh|dinh|tháp|thap|chuông|chuong|pháp khí|phap khi/.test(nm)) return 'staff_orb';
   if (/kiếm|kiem/.test(nm)) return 'sword';
   if (/đao|dao|chùy|chuy|búa|bua/.test(nm)) return 'blade';
   if (/thương|thuong|kích|kich|giáo|giao/.test(nm)) return 'spear';
   if (/quyền|quyen|trảo|trao|thủ sáo|thu sao|hộ thủ|chưởng|chuong/.test(nm)) return 'fist';
   if (/cung|nỏ|no\b|châm|cham|tiễn|tien|ám khí|am khi/.test(nm)) return 'bow_dart';
-  if (/quạt|quat|phiến|phien|cầm|cam|sáo|sao|tiêu|tieu|bút|but/.test(nm)) return 'fan_music';
-  if (/trượng|truong|châu|chau|phù|phu|đỉnh|dinh|pháp khí|thần binh/.test(nm)) return 'staff_orb';
   return 'sword';
+}
+
+export function isMagicWeaponType(weaponType) {
+  return weaponType === 'staff_orb' || weaponType === 'fan_music';
+}
+
+export function isMagicWeaponItem(it) {
+  if (!it) return false;
+  const slot = normalizeSlot(it.s);
+  if (slot !== 'weapon') return false;
+  if (isMagicWeaponType(it.weaponType)) return true;
+  const nm = String(it.n || it.name || '').toLowerCase();
+  return /trượng|truong|quạt|quat|phiến|phien|bút|but|đàn|dan|cầm|cam|sáo|sao|tiêu|tieu|tháp|thap|chuông|chuong|bảo châu|pháp châu|phù|phu|pháp khí/.test(nm);
+}
+
+/**
+ * Safe 1-time idempotent migration converting legacy magic weapons (Staves, Fans, Brushes,
+ * Instruments, Pagodas, Orbs, Talismans — including Hỗn Nguyên Đạo Trượng, Càn Khôn Thiên Phiến,
+ * Lưu Phong Linh Phiến) cleanly to `magicPower` + `reqStats.spi` with ZERO `physicalPower` leak,
+ * preserving tier, rarity, level requirements, and `+enh` enhancement level!
+ */
+export function migrateSingleMagicWeapon(it) {
+  if (!it || !isMagicWeaponItem(it)) return false;
+  const inferred = inferWeaponTypeFromItem(it);
+  const nextWType = isMagicWeaponType(inferred) ? inferred : 'staff_orb';
+  let changed = false;
+  if (it.weaponType !== nextWType) { it.weaponType = nextWType; changed = true; }
+  if (!it.stats || typeof it.stats !== 'object') it.stats = {};
+  const st = it.stats;
+  const legacyPhys = Math.max(0, Number(st.physicalPower) || 0, Number(st.atk) || 0);
+  const curMag = Math.max(0, Number(st.magicPower) || 0, Number(st.skillAtk) || 0);
+  const t = Math.max(0, Math.min(5, Number(it.t) || 0));
+  const fallbackVal = 6 * (t + 1) + t * 4;
+  const nextMag = Math.max(curMag, legacyPhys, fallbackVal);
+  if (st.magicPower !== nextMag || st.skillAtk !== nextMag || st.physicalPower != null || st.atk != null) {
+    st.magicPower = nextMag;
+    st.skillAtk = nextMag;
+    delete st.physicalPower;
+    delete st.atk;
+    changed = true;
+  }
+  if (t >= 1 && !(Number(st.manaSteal) > 0)) {
+    st.manaSteal = Math.round((1.5 + t * 0.8) * 10) / 10;
+    changed = true;
+  }
+  if (t >= 3 && !(Number(st.magicPen) > 0)) {
+    st.magicPen = t * 2;
+    changed = true;
+  }
+  if (it.reqStats && typeof it.reqStats === 'object' && it.reqStats.str != null) {
+    const reqVal = Math.max(Number(it.reqStats.spi) || 0, Number(it.reqStats.str) || 0);
+    it.reqStats.spi = reqVal;
+    delete it.reqStats.str;
+    changed = true;
+  }
+  return changed;
+}
+
+export function migrateWeaponMagicStats(P, force = false) {
+  if (!P || typeof P !== 'object') return 0;
+  if (!force && P._weaponMagicMigratedV2) return 0;
+  let migratedCount = 0;
+  if (P.eq && typeof P.eq === 'object') {
+    for (const s of Object.keys(P.eq)) {
+      if (migrateSingleMagicWeapon(P.eq[s])) migratedCount++;
+    }
+  }
+  if (Array.isArray(P.bag)) {
+    for (const it of P.bag) {
+      if (migrateSingleMagicWeapon(it)) migratedCount++;
+    }
+  }
+  if (Array.isArray(P.warehouse)) {
+    for (const it of P.warehouse) {
+      if (migrateSingleMagicWeapon(it)) migratedCount++;
+    }
+  }
+  P._weaponMagicMigratedV2 = true;
+  return migratedCount;
 }
 
 export function getEquippedWeaponType(P) {
@@ -143,17 +230,20 @@ function buildStatsAndReqs(slot, tier, weaponType = null) {
   if (slot === 'weapon') {
     const mainVal = 6 * v + t * 4;
     if (isMagicWeapon) {
+      // Magic weapons STRICTLY scale Magic Power + Linh Lực (ZERO accidental Physical Power!)
       stats.magicPower = mainVal;
       stats.skillAtk = mainVal;
-      stats.physicalPower = Math.max(2, Math.round(mainVal * 0.35));
-      stats.atk = stats.physicalPower;
+      if (t >= 1) stats.manaSteal = Math.round((1.5 + t * 0.8) * 10) / 10;
       if (t >= 2) stats.crit = t * 2;
+      if (t >= 3) stats.cdr = t;
+      if (t >= 3) stats.magicPen = t * 2;
       if (t >= 1) reqStats.spi = 6 + t * 5;
     } else {
+      // Physical weapons STRICTLY scale Physical Power + Sức Mạnh (ZERO accidental Magic Power!)
       stats.physicalPower = mainVal;
       stats.atk = mainVal;
-      if (t >= 2) stats.magicPower = Math.round(mainVal * 0.25);
       if (t >= 2) stats.crit = t * 2;
+      if (t >= 3) stats.armorPen = t * 2;
       if (t >= 1) reqStats.str = 6 + t * 5;
     }
   } else if (slot === 'talisman') {
@@ -232,9 +322,72 @@ function buildStatsAndReqs(slot, tier, weaponType = null) {
   return { stats, reqLv, reqStats };
 }
 
-export function makeItem(tier, forcedSlot = null, forcedWeaponType = null) {
+export function makeSetItem(setId, forcedSlot = null, tierOverride = null) {
+  const setDef = getSetDefinition(setId) || EQUIPMENT_SETS_40[0];
+  const slotPool = setDef.slots && setDef.slots.length ? setDef.slots : EQUIP_SLOTS;
+  const s = normalizeSlot(forcedSlot || slotPool[rI(slotPool.length)]);
+  const t = tierOverride != null ? Math.max(0, Math.min(5, tierOverride | 0)) : Math.max(0, Math.min(5, setDef.tier | 0));
+  const weaponType = s === 'weapon' ? (setDef.weaponType || (setDef.powerAlign === 'magic' ? 'staff_orb' : 'sword')) : null;
+  const stats = buildSetPieceStats(setDef, s);
+  const reqLv = Math.max(1, Math.min(120, Number(setDef.minLv) || [1, 4, 10, 16, 22, 28][t]));
+  const reqStats = {};
+  if (t >= 1) {
+    if (setDef.powerAlign === 'magic') reqStats.spi = 6 + t * 4;
+    else reqStats.str = 6 + t * 4;
+  }
+  let visualId = null;
+  let icon = SLOT_ICONS[s] || 'ico_talisman';
+  let outfitTier = null;
+  let auraColor = null;
+  if (s === 'armor') { outfitTier = t + 1; icon = 'ico_armor'; }
+  else if (s === 'pants') { auraColor = ITEM_COLORS[t]; icon = 'ico_boots'; }
+  else if (s === 'weapon') {
+    visualId = `visual_wpn_${t}`;
+    icon = (WEAPON_TYPE_META[weaponType] && WEAPON_TYPE_META[weaponType].icon) || visualId;
+  }
+  return {
+    id: `setit_${setDef.id}_${s}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+    n: buildSetPieceName(setDef, s),
+    s,
+    t,
+    v: t + 1,
+    icon,
+    visualId,
+    weaponType,
+    outfitTier,
+    auraColor,
+    stack: 1,
+    stats,
+    reqLv,
+    reqStats,
+    setId: setDef.id,
+    setName: setDef.name,
+    setGroup: setDef.group,
+    setBracket: setDef.bracket,
+    price: Math.round((24 * (t + 1) + t * t * 18) * 1.35),
+  };
+}
+
+export function makeItem(tier, forcedSlot = null, forcedWeaponType = null, opts = null) {
   const t = Math.max(0, Math.min(5, tier | 0));
+  if (opts && opts.setId && EQUIPMENT_SET_BY_ID[opts.setId]) {
+    return makeSetItem(opts.setId, forcedSlot, t);
+  }
   const s = normalizeSlot(forcedSlot || EQUIP_SLOTS[rI(EQUIP_SLOTS.length)]);
+  const allowSet = opts ? opts.allowSet !== false : true;
+  const setChance = opts && Number.isFinite(Number(opts.setChance)) ? Number(opts.setChance) : (t >= 1 ? 0.36 : 0);
+  if (allowSet && setChance > 0 && Math.random() < setChance) {
+    let candidates = getSetsByTierOrLevel(opts?.lv || (t * 20 + 10), t);
+    if (s === 'weapon' && forcedWeaponType) {
+      const wantMagic = isMagicWeaponType(forcedWeaponType);
+      const aligned = candidates.filter((sd) => (sd.powerAlign === 'magic') === wantMagic);
+      if (aligned.length > 0) candidates = aligned;
+    }
+    if (candidates.length > 0) {
+      const picked = candidates[rI(candidates.length)];
+      return makeSetItem(picked.id, s, t);
+    }
+  }
   let weaponType = null;
   let n;
   if (s === 'weapon') {
@@ -288,13 +441,20 @@ export function getEnhancedItemStats(it) {
   const enhRaw = Number(it.enh ?? it.enhance ?? 0);
   const enh = Math.max(0, Math.min(15, Number.isFinite(enhRaw) ? Math.floor(enhRaw) : 0));
   const mult = enh === 0 ? 1 : getEnhanceMultiplier(enh);
+  const pctKeys = new Set(['crit', 'lifeSteal', 'manaSteal', 'dodge', 'cdr', 'reflectPct', 'dmgReduction', 'armorPen', 'magicPen', 'mpRegen']);
   const out = {};
   for (const [k, rawV] of Object.entries(it.stats)) {
     const v = Number(rawV);
     if (!Number.isFinite(v)) continue;
-    out[k] = enh === 0
-      ? v
-      : (k === 'crit' ? Math.round(v * mult * 10) / 10 : Math.round(v * mult));
+    if (enh === 0) {
+      out[k] = v;
+    } else if (k === 'attackSpeed') {
+      out[k] = Math.round(v * (1 + (mult - 1) * 0.45) * 100) / 100;
+    } else if (pctKeys.has(k)) {
+      out[k] = Math.round(v * (1 + (mult - 1) * 0.5) * 10) / 10;
+    } else {
+      out[k] = Math.round(v * mult);
+    }
   }
   return out;
 }
@@ -595,6 +755,18 @@ export function itemPowerScore(it) {
     num(st.mp) * 0.35 +
     num(st.guard) * 0.6 +
     num(st.crit) * 6 +
+    num(st.critDmg) * 2.2 +
+    num(st.lifeSteal) * 9 +
+    num(st.manaSteal) * 8 +
+    num(st.armorPen) * 5 +
+    num(st.magicPen) * 5 +
+    num(st.cdr) * 5 +
+    num(st.dodge) * 6 +
+    num(st.reflectPct) * 5 +
+    num(st.dmgReduction) * 7 +
+    num(st.attackSpeed) * 120 +
+    num(st.hpRegen) * 3 +
+    num(st.mpRegen) * 4 +
     num(st.spd) * 2.0;
   return Number.isFinite(score) ? Math.max(0, Math.round(score)) : 0;
 }
@@ -642,8 +814,21 @@ export function formatItemStats(it) {
   if (st.hp) lines.push(`Máu tối đa +${st.hp}`);
   if (st.mp) lines.push(`Nội Năng +${st.mp}`);
   if (st.guard) lines.push(`Cương Khí +${st.guard}`);
-  if (st.crit) lines.push(`Bạo Kích +${st.crit}%`);
+  if (st.crit) lines.push(`Tỉ Lệ Crit +${st.crit}%`);
+  if (st.critDmg) lines.push(`ST Crit +${st.critDmg}%`);
+  if (st.lifeSteal) lines.push(`Hút HP +${st.lifeSteal}%`);
+  if (st.manaSteal) lines.push(`Hút MP +${st.manaSteal}%`);
+  if (st.armorPen) lines.push(`Xuyên Giáp +${st.armorPen}%`);
+  if (st.magicPen) lines.push(`Xuyên Kháng +${st.magicPen}%`);
+  if (st.cdr) lines.push(`Giảm Hồi Chiêu +${st.cdr}%`);
+  if (st.attackSpeed) lines.push(`Tốc Đánh +${Math.round(st.attackSpeed * 100)}%`);
+  if (st.dodge) lines.push(`Né Tránh +${st.dodge}%`);
+  if (st.hpRegen) lines.push(`Hồi HP +${st.hpRegen}/s`);
+  if (st.mpRegen) lines.push(`Hồi MP +${st.mpRegen}/s`);
+  if (st.reflectPct) lines.push(`Phản ST +${st.reflectPct}%`);
+  if (st.dmgReduction) lines.push(`Giảm ST Nhận +${st.dmgReduction}%`);
   if (st.spd) lines.push(`Tốc Độ +${st.spd}`);
+  if (it.setName) lines.push(`Bộ: ${it.setName}`);
   return lines;
 }
 

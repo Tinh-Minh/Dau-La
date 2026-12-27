@@ -65,14 +65,14 @@ import { createMountAnimState, stepMountAnim, resetMountAnimState } from '../sys
 import { makeItem, makeConsumable, makeMaterial, addItemToBag } from '../config/items.js';
 import { openForgeUI, getWeaponAuraProfile } from '../systems/forging.js';
 import { openAlchemyUI, tickPillBuffs } from '../systems/alchemy.js';
-import { createPlayer, recalcStats, playerMoveSpeed, getDetailedStats, computeDaoHanh } from '../entities/player.js';
+import { createPlayer, recalcStats, playerMoveSpeed, getDetailedStats, computeDaoHanh, resolveAdaptiveDamageChannel } from '../entities/player.js';
 import { spawnBeast, spawnBossHacY, spawnGuards, spawnWanderingNPC, spawnRival, enforceCityMonsterBarrier, resetOverworldMonstersToHome } from '../entities/enemy.js';
 import { CELESTIAL_W, CELESTIAL_H, CELESTIAL_VEIN, clampToCelestialGround, enterCelestialRealm, exitCelestialRealm } from '../systems/celestialRealm.js';
 import { createStallState, updateStallSystem, openStallUI } from '../systems/stallSystem.js';
 import { openMarketAndTradeUI, claimPendingMarketPayouts } from '../systems/tradeUI.js';
 import { initWorldChatUI } from '../systems/chatUI.js';
 import { initPcRightHudDock } from '../systems/pcRightHudDock.js';
-import { createArenaState, updateArena, openArenaModal, finishPlayerArenaDuel } from '../systems/arena.js';
+import { createArenaState, updateArena, openArenaModal, finishPlayerArenaDuel, ARENA_STAGE } from '../systems/arena.js';
 import { HOMESTEAD_W, HOMESTEAD_H, getHomesteadColliders, enterHomestead, exitHomestead, openHomesteadManageModal, getHomesteadVeinMultiplier } from '../systems/homestead.js';
 import { startFishingMiniGame, updateInWorldFishing, pullInWorldFishing, openRodShopUI } from '../systems/lifeSkills.js';
 import { bindQuickUseBar, syncQuickUseBar, triggerQuickSlot } from '../systems/quickUse.js';
@@ -84,7 +84,8 @@ import { tickCompanionAlchemyJobs } from '../systems/companionAlchemy.js';
 import { SECT_W, SECT_H, getSectColliders, openSectModal, updateSectSystem } from '../systems/sectSystem.js';
 import { openFamilyModal } from '../systems/familySystem.js';
 import { spawnSpiritRingDrop } from '../entities/spiritRing.js';
-import { absorbGuard, mitigate, regenGuard, playerAttack, castSkill, playerDash, updateCombatEffects } from '../systems/combat.js';
+import { absorbGuard, mitigate, regenGuard, playerAttack, castSkill, playerDash, updateCombatEffects, applyDamageLeech } from '../systems/combat.js';
+import { addCanonicalGold, getCanonicalCurrencies } from '../systems/currencyStore.js';
 import { interceptBulletByPlayerWalls } from '../systems/skillMechanicsEngine.js';
 import { getActiveBuffModifiers, getEnemyDebuffModifiers, recordSupportContribution, setSupportRealtimeHooks } from '../systems/supportBuffSystem.js';
 setSupportRealtimeHooks({ onDungeonSupportScore: queueServerDungeonSupportScore });
@@ -439,7 +440,7 @@ G.onEnemyKilled = (e) => {
   e.dead = 1;
   G.gainXP(e.xp || 20);
   sharePartyKillReward(G, e.xp || 20, e.t);
-  G.P.gold += Math.max(1, Math.round((e.xp || 20) * 0.08));
+  addCanonicalGold(G.P, Math.max(1, Math.round((e.xp || 20) * 0.08)), 'enemy_kill');
   maybeDropLoot(G, e);
   notifyHiddenQuestEnemyKilled(G, e);
   const actLabel = e.boss ? 'Hạ Boss' : 'Đánh Quái';
@@ -525,11 +526,14 @@ G.hurtEnemy = (e, rawDmg, fromComp = false, isCrit = false, damageType = null) =
     if (!e.dead) G.onEnemyKilled(e);
     return 1;
   }
-  const resolvedDmgType = damageType || (G.sp?.primaryPowerType === 'magic' ? 'magic' : 'physical');
+  const adaptive = (!fromComp && G.P) ? resolveAdaptiveDamageChannel(G.P) : null;
+  const resolvedDmgType = damageType === 'true' ? 'true' : (damageType || adaptive?.damageType || 'physical');
   const atkLv = fromComp ? Math.max(1, (G.P?.lv || 1) - 1) : (G.P?.lv || 1);
+  const pDet = (!fromComp && G.P) ? getDetailedStats(G.P) : null;
+  const penVal = resolvedDmgType === 'magic' ? (pDet?.magicPen || 0) : (pDet?.armorPen || 0);
   const eDeb = getEnemyDebuffModifiers(e);
   const vulnMult = 1 + (eDeb.vulnerablePct || 0);
-  const mit = mitigate(rawDmg * vulnMult, atkLv, e, 0, resolvedDmgType);
+  const mit = mitigate(rawDmg * vulnMult, atkLv, e, penVal, resolvedDmgType);
   const afterGuard = absorbGuard(e, mit);
   const d = Number.isFinite(afterGuard) ? Math.max(1, Math.round(afterGuard)) : 1;
   // Credit 25% of Support Vulnerability / Buff-Amplified damage directly to Support's contributionScore!
@@ -541,6 +545,10 @@ G.hurtEnemy = (e, rawDmg, fromComp = false, isCrit = false, damageType = null) =
   if (!fromComp && pMods.atkPct > 0 && pMods.primaryBuffSourceId) {
     const extraBuffDmg = Math.round(d * (pMods.atkPct / (1 + pMods.atkPct)));
     if (extraBuffDmg > 0) recordSupportContribution(G, pMods.primaryBuffSourceId, Math.max(1, Math.round(extraBuffDmg * 0.25)), 'buff_assist', pMods.primaryBuffSourceName);
+  }
+  // Apply real LifeSteal & ManaSteal on BOTH Physical & Magic channels (normal + crit!)
+  if (!fromComp && d > 0 && G.P) {
+    applyDamageLeech(G, G.P, d);
   }
   // HARD ARCHITECTURAL LAW: Server-Authoritative Dungeon & World Shared Entities NEVER deduct fake local HP!
   if (e.isServerAuthoritative && e.serverEntityId) {
@@ -559,17 +567,20 @@ G.hurtEnemy = (e, rawDmg, fromComp = false, isCrit = false, damageType = null) =
   }
   audio.playHit();
   if (e.t === 'npc') e.hostile = 1;
-  if (!G.dungeon && !G.inHomestead && !G.inSect && !G.inCelestialRealm && (e.t === 'npc' || e.t === 'guard') && inCity(e.x, e.y)) {
+  if (!G.dungeon && !G.inHomestead && !G.inSect && !G.inCelestialRealm && !e.arenaOpponent && (e.t === 'npc' || e.t === 'guard') && inCity(e.x, e.y)) {
     G.wanted = 20;
     G.say('Cấm động thủ trong Thành! Lính canh đang truy bắt bạn!', 4);
   }
-  // Distinct floating damage colors: Physical (amber-orange / crimson crit), Magic (bright violet-cyan / purple crit), True (pure white)
+  // Distinct floating damage colors: Physical (warm orange / vivid amber-orange crit), Magic (bright violet-blue / neon magenta crit)
   const dmgColor = resolvedDmgType === 'true'
     ? '#ffffff'
     : resolvedDmgType === 'magic'
-      ? (isCrit ? '#e040fb' : '#b388ff')
-      : (isCrit ? '#ff3d00' : '#ffb74d');
-  G.FX.push({ k: 't', x: e.x, y: e.y - 20, txt: isCrit ? `💥${d}!` : `${d}`, c: dmgColor, life: isCrit ? 0.9 : 0.7, m: isCrit ? 0.9 : 0.7 });
+      ? (isCrit ? '#f472b6' : '#a78bfa')
+      : (isCrit ? '#ff6d00' : '#ffb74d');
+  const dmgTxt = isCrit
+    ? (resolvedDmgType === 'magic' ? `✨${d}!` : `💥${d}!`)
+    : `${d}`;
+  G.FX.push({ k: 't', x: e.x, y: e.y - 20, txt: dmgTxt, c: dmgColor, life: isCrit ? 0.95 : 0.72, m: isCrit ? 0.95 : 0.72 });
 
   if (!Number.isFinite(e.hp) || e.hp <= 0) {
     e.hp = 0;
@@ -593,7 +604,7 @@ G.hurtPlayer = (rawDmg, atkLv, ignoreTrib = false, attacker = null) => {
   const atkDeb = attacker ? getEnemyDebuffModifiers(attacker) : { weakenPct: 0 };
   const weakenedRaw = atkDeb.weakenPct > 0 ? Math.max(1, Math.round(rawDmg * (1 - atkDeb.weakenPct))) : rawDmg;
   const mit = mitigate(weakenedRaw, atkLv || P.lv || 1, P);
-  let remDmg = mit;
+  let remDmg = Math.max(1, Math.round(mit * (1 - Math.min(0.65, Number(st.dmgReduction) || 0))));
   // Support Damage-Sharing (Gánh 30%-35% sát thương thay đồng đội!)
   const pSupMods = getActiveBuffModifiers(P);
   if (pSupMods.dmgSharePct > 0 && remDmg > 1) {
@@ -607,8 +618,9 @@ G.hurtPlayer = (rawDmg, atkLv, ignoreTrib = false, attacker = null) => {
     recordSupportContribution(G, pSupMods.dmgShareSourceId, shared, 'shield');
     G.FX.push({ k: 't', x: P.x, y: P.y - 34, txt: `🔗 Gánh -${shared}`, c: '#80cbc4', life: 0.7, m: 0.7 });
   }
-  if (P.reflectTimer > 0 && P.reflectPct > 0 && attacker && !attacker.dead && remDmg > 0) {
-    const refDmg = Math.max(1, Math.round(remDmg * P.reflectPct));
+  const totalReflectPct = Math.min(0.60, ((P.reflectTimer > 0 && P.reflectPct > 0) ? P.reflectPct : 0) + (Number(st.reflectPct) || 0));
+  if (totalReflectPct > 0 && attacker && !attacker.dead && remDmg > 0) {
+    const refDmg = Math.max(1, Math.round(remDmg * totalReflectPct));
     G.hurtEnemy(attacker, refDmg, false, false);
     G.FX.push({ k: 't', x: attacker.x, y: attacker.y - 32, txt: `↩ Phản ${refDmg}`, c: '#ffe082', life: 0.75, m: 0.75 });
   }
@@ -1357,20 +1369,18 @@ function getFactionRoleTag(s) {
 }
 
 function getFactionStatBars(s) {
+  const bs = s?.baseStats || {};
   const sr = s?.statRatings;
-  if (sr) {
-    return [
-      { label: 'Sát Thương', val: sr.dmg, col: '#B34700' },
-      { label: 'Sinh Tồn', val: sr.surv, col: '#146630' },
-      { label: 'Khống Chế', val: sr.cc, col: '#6A1E9C' },
-      { label: 'Cơ Động', val: sr.mob, col: '#104B8C' },
-    ];
-  }
+  const physVal = Math.max(1, Math.round(Number(bs.basePhysicalPower ?? bs.baseAtk ?? 15)));
+  const magVal = Math.max(1, Math.round(Number(bs.baseMagicPower ?? bs.baseSkillAtk ?? 15)));
+  const physPct = Math.min(100, Math.max(22, Math.round((physVal / 30) * 100)));
+  const magPct = Math.min(100, Math.max(22, Math.round((magVal / 30) * 100)));
   return [
-    { label: 'Sát Thương', val: 70, col: '#B34700' },
-    { label: 'Sinh Tồn', val: 70, col: '#146630' },
-    { label: 'Khống Chế', val: 65, col: '#6A1E9C' },
-    { label: 'Cơ Động', val: 60, col: '#104B8C' },
+    { label: 'SM Vật Lý', val: physPct, displayVal: `${physVal}`, col: '#B34700', statKey: 'phys' },
+    { label: 'SM Ma Pháp', val: magPct, displayVal: `${magVal}`, col: '#6A1E9C', statKey: 'magic' },
+    { label: 'Sinh Tồn', val: sr ? sr.surv : 70, displayVal: `${sr ? sr.surv : 70}`, col: '#146630', statKey: 'surv' },
+    { label: 'Khống Chế', val: sr ? sr.cc : 65, displayVal: `${sr ? sr.cc : 65}`, col: '#8E24AA', statKey: 'cc' },
+    { label: 'Cơ Động', val: sr ? sr.mob : 60, displayVal: `${sr ? sr.mob : 60}`, col: '#104B8C', statKey: 'mob' },
   ];
 }
 
@@ -1608,10 +1618,10 @@ function showTitleMenu(targetSlot = null) {
   `).join('');
 
   const statBarsHtml = statBars.map((b) => `
-    <div class="creator-stat-bar-row">
+    <div class="creator-stat-bar-row" data-creator-stat="${b.statKey || ''}">
       <span class="csb-lbl">${b.label}</span>
       <div class="csb-track"><div class="csb-fill" style="width:${b.val}%;background:${b.col}"></div></div>
-      <span class="csb-val">${b.val}</span>
+      <span class="csb-val">${b.displayVal ?? b.val}</span>
     </div>
   `).join('');
 
@@ -2191,12 +2201,16 @@ function update(dt) {
   const inCapturedWild = activeWild && activeWild.owner === 'player';
   const inCityVein = !dg && !inCel && !inHs && !inSc && !!getActiveCityVein(P);
 
-  const spiRegen = getDetailedStats(P).mpRegen;
+  const detRegen = getDetailedStats(P);
+  const spiRegen = detRegen.mpRegen;
   const envMpMult = (!dg && !inCel && !inHs && !inSc && G.envState && Number.isFinite(G.envState.mpRegenMult))
     ? G.envState.mpRegenMult
     : 1.0;
   const mpRate = (P.med ? (inCapturedWild ? 22 + spiRegen : 14 + spiRegen) : (1.5 + spiRegen)) * envMpMult;
   P.mp = Math.min(P.mmp, P.mp + mpRate * dt);
+  if (detRegen.hpRegen > 0 && P.hp > 0 && P.hp < P.mhp && !P.isSpectating) {
+    P.hp = Math.min(P.mhp, P.hp + detRegen.hpRegen * dt);
+  }
 
   if (!dg && !inCel && !inHs && !inSc) {
     const z = zoneName(P.x, P.y);
@@ -2205,10 +2219,11 @@ function update(dt) {
       if (inCity(P.x, P.y)) unlockCityAt(G, getRegionAt(P.x, P.y).id);
       else G.say(`Bạn bước vào ${z}.`, 3);
     }
+    const inArenaDuel = Boolean(G.arena && G.arena.mode === 'duel');
     const safeNow = G.isSafe();
     if (safeNow !== G.wasSafe) {
       G.wasSafe = safeNow;
-      if (safeNow) { G.autoSave(); G.say('Vào khu an toàn (Đã tự động lưu).', 3); }
+      if (safeNow && !inArenaDuel) { G.autoSave(); G.say('Vào khu an toàn (Đã tự động lưu).', 3); }
     }
   }
 
@@ -2409,6 +2424,16 @@ function update(dt) {
     const prevBy = b.y;
     b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
 
+    // HARD LAW: Cancel ALL Arena Duel projectiles when they reach the red dashed ring boundary!
+    if (G.arena && G.arena.mode === 'duel' && !dg && !inCel && !inHs && !inSc) {
+      const distArena = Math.hypot(b.x - ARENA_STAGE.x, b.y - ARENA_STAGE.y);
+      if (distArena >= ARENA_STAGE.r - 10) {
+        G.FX.push({ k: 'p', x: b.x, y: b.y, vx: 0, vy: 0, c: '#ff5252', r: 4, life: 0.18, m: 0.18 });
+        G.B.splice(i, 1);
+        continue;
+      }
+    }
+
     // HARD LAW: Hộ Sơn Trận intercepts 100% ranged projectiles crossing into an Open-World Sect from outside!
     if (!dg && !inCel && !inHs && !inSc && interceptProjectileBySectBarriers(G, b, prevBx, prevBy, getAllOpenWorldSects())) {
       G.B.splice(i, 1);
@@ -2455,7 +2480,7 @@ function update(dt) {
               e.skillStacks[b.stackTag] = 0;
               G.FX.push({ k: 't', x: e.x, y: e.y - 34, txt: `💥 Bạo Ấn ×${cnt}!`, c: '#ffd54a', life: 0.9, m: 0.9 });
             }
-            G.hurtEnemy(e, finalDmg, false, !!b.isCrit);
+            G.hurtEnemy(e, finalDmg, false, !!b.isCrit, b.damageType || null);
             if (b.slow) e.slow = Math.max(e.slow || 0, b.slow);
             if (b.armorBreakDur) e.armorBreak = Math.max(e.armorBreak || 0, b.armorBreakDur);
             if (b.stackTag && b.stackApply > 0) {

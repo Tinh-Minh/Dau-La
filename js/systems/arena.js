@@ -1,10 +1,11 @@
 // Arena Duel (Mode 1: Friendly / Wagered PK) & Live Spectator Betting (Mode 2: 15s Odds + Real-Time Fight on Stage)
-import { arenaService, computeArenaOdds, maxBetForLevel } from '../services/arenaService.js';
+import { arenaService, computeArenaOdds, maxBetForLevel, NPC_ARENA_MASTERS, normalizeArenaHistoryEntry } from '../services/arenaService.js';
 import { chatService } from '../services/chatService.js';
 import { realmLabel } from '../config/constants.js';
 import { assets, shouldFlipSprite } from '../core/assetLoader.js';
 import { audio } from '../core/audio.js';
 import { openPage, closeAllPages } from '../core/uiManager.js';
+import { getCanonicalCurrencies, spendCanonicalGold, addCanonicalGold, formatCanonicalCurrency } from './currencyStore.js';
 
 export const ARENA_STAGE = { x: 780, y: 740, r: 148, name: 'Lôi Đài Tỉ Thí Thiên Thành' };
 export const ARENA_FEE_RATE = 0.05; // 5% arena fee
@@ -45,10 +46,32 @@ function makeRuntimeFighter(def, x, y, side) {
   };
 }
 
+function syncArenaSurrenderButton(G, active) {
+  if (typeof document === 'undefined') return;
+  let btn = document.getElementById('arenaSurrenderBtn');
+  if (!active) {
+    if (btn) btn.remove();
+    return;
+  }
+  if (!btn) {
+    btn = document.createElement('button');
+    btn.id = 'arenaSurrenderBtn';
+    btn.type = 'button';
+    btn.textContent = '🏳️ Đầu Hàng / Rời Lôi Đài';
+    btn.style.cssText = 'position:fixed;top:114px;left:50%;transform:translateX(-50%);z-index:48;padding:6px 14px;border-radius:999px;background:rgba(16,12,10,0.92);border:1.5px solid #ef4444;color:#fef3c7;font:800 12px/1.2 system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,0.6)';
+    btn.onclick = () => {
+      audio.playUI();
+      finishPlayerArenaDuel(G, false, true);
+    };
+    document.body.appendChild(btn);
+  }
+}
+
 export function startPlayerArenaDuel(G, fighterDef, wager = 0) {
   const A = G.arena;
   const P = G.P;
   if (!A || !P) return false;
+  const targetDef = fighterDef || NPC_ARENA_MASTERS[0];
   if (A.mode !== 'idle') {
     G.say('⚠ Lôi Đài đang có trận đấu khác diễn ra!', 3);
     return false;
@@ -63,63 +86,80 @@ export function startPlayerArenaDuel(G, fighterDef, wager = 0) {
     G.say(`⚠ Mức cược tối đa theo cảnh giới hiện tại là ${cap} LT!`, 3.5);
     return false;
   }
-  if (wager > 0 && P.gold < wager) {
+  const curGold = getCanonicalCurrencies(P).linhThach;
+  if (wager > 0 && curGold < wager) {
     G.say(`⚠ Không đủ ${wager} Linh Thạch để đặt cược Lôi Đài!`, 3.5);
     return false;
   }
-  if (wager > 0) P.gold -= wager;
+  if (wager > 0) spendCanonicalGold(P, wager, 'arena_duel_wager');
 
   A.mode = 'duel';
   A.wager = wager;
   A.timer = 90;
   A.savedPos = { x: P.x, y: P.y };
+  G.wasSafe = true; // Suppress any false "Vào khu an toàn" alert during duel!
 
-  P.x = ARENA_STAGE.x - 75;
+  const spawnOffset = Math.round(ARENA_STAGE.r * 0.42);
+  P.x = ARENA_STAGE.x - spawnOffset;
   P.y = ARENA_STAGE.y;
   P.hp = P.mhp;
   P.mp = P.mmp;
   P.med = false;
   P.mounted = false;
+  P.khinhCongActive = false;
 
+  const oppLv = Math.max(1, Number(targetDef.lv) || 10);
+  const oppHp = Math.max(260, Number(targetDef.hp) || (280 + oppLv * 36));
+  const oppBaseName = String(targetDef.name || 'Chủ Lôi Đài Thiên Thành').trim() || 'Chủ Lôi Đài Thiên Thành';
   const opp = {
     t: 'rival',
+    boss: 1,
     arenaOpponent: true,
-    x: ARENA_STAGE.x + 75,
+    baseName: oppBaseName,
+    x: ARENA_STAGE.x + spawnOffset,
     y: ARENA_STAGE.y,
-    hp: fighterDef.hp || (280 + fighterDef.lv * 32),
-    mhp: fighterDef.hp || (280 + fighterDef.lv * 32),
-    lv: fighterDef.lv || 10,
+    homeX: ARENA_STAGE.x + spawnOffset,
+    homeY: ARENA_STAGE.y,
+    hp: oppHp,
+    mhp: oppHp,
+    maxHp: oppHp,
+    lv: oppLv,
+    atk: Math.max(20, Number(targetDef.atk) || (24 + oppLv * 3.5)),
+    physicalDef: Number(targetDef.physicalDef) || Math.round(8 + oppLv * 0.8),
+    magicDef: Number(targetDef.magicDef) || Math.round(8 + oppLv * 0.8),
     sp: 94,
     cd: 0.8,
     cm: 0,
     slow: 0,
     hit: 0,
     xp: 0,
-    r: 18,
-    ar: Math.floor((fighterDef.lv || 10) / 8),
+    r: 20,
+    ar: Math.floor(oppLv / 8),
     dir: 1,
     moving: false,
     facingLeft: true,
     animPhase: 0,
     guardFlash: 0,
-    sprite: fighterDef.sprite || 'wander_sword_m',
-    nm: `⚔ ${fighterDef.name} (${realmLabel(fighterDef.lv || 10)})`,
+    sprite: targetDef.sprite || 'npc_arena_master',
+    nm: `⚔ ${oppBaseName} (${realmLabel(oppLv)})`,
     dead: 0,
     gq: null,
     gt: 0,
   };
   A.opponent = opp;
   G.E.push(opp);
-  G.say(`⚔ Lôi Đài Khai Chiến! ${P.name} vs ${fighterDef.name}${wager > 0 ? ` (Cược ${wager} LT)` : ' (Giao hữu)'}!`, 4.5);
+  syncArenaSurrenderButton(G, true);
+  G.say(`⚔ Lôi Đài Khai Chiến! ${P.name} vs ${oppBaseName}${wager > 0 ? ` (Cược ${wager} LT)` : ' (Giao hữu)'}!`, 4.5);
   audio.playSkill();
   return true;
 }
 
-export function finishPlayerArenaDuel(G, playerWon) {
+export function finishPlayerArenaDuel(G, playerWon, surrendered = false) {
   const A = G.arena;
   const P = G.P;
   if (!A || A.mode !== 'duel') return;
-  const oppName = A.opponent ? A.opponent.nm : 'Đối thủ';
+  syncArenaSurrenderButton(G, false);
+  const oppName = (A.opponent && (A.opponent.baseName || A.opponent.nm)) || 'Chủ Lôi Đài Thiên Thành';
   if (A.opponent) A.opponent.dead = 1;
   A.opponent = null;
 
@@ -128,23 +168,29 @@ export function finishPlayerArenaDuel(G, playerWon) {
     A.fame = (A.fame || 0) + 15;
     if (A.wager > 0) {
       payout = Math.round(A.wager * 2 * (1 - ARENA_FEE_RATE));
-      P.gold += payout;
+      addCanonicalGold(P, payout, 'arena_duel_win');
       G.say(`🏆 CHIẾN THẮNG LÔI ĐÀI trước ${oppName}! Nhận ${payout} LT (đã trừ 5% phí) & +15 Danh Vọng!`, 5.5);
     } else {
       payout = 35 + P.lv * 3;
-      P.gold += payout;
+      addCanonicalGold(P, payout, 'arena_duel_friendly');
       G.say(`🏆 CHIẾN THẮNG Giao Hữu trước ${oppName}! Thưởng ${payout} LT & +15 Danh Vọng!`, 5);
     }
     chatService.postSystemNotice(`🏆 ${P.name} đã đánh bại ${oppName} trên Lôi Đài Thiên Thành!`);
     audio.playPickup();
   } else {
-    G.say(`Bạn thất bại trước ${oppName}. Hồi phục đầy máu bước xuống đài (không mất tu vi).`, 4.5);
+    G.say(surrendered
+      ? `🏳️ Bạn đã đầu hàng và rời khỏi Lôi Đài Thiên Thành trước ${oppName}.`
+      : `Bạn thất bại trước ${oppName}. Hồi phục đầy máu bước xuống đài (không mất tu vi).`, 4.5);
   }
 
   arenaService.recordMatchResult({
     type: 'duel',
-    player: P.name,
+    mode: 'duel',
+    player: P.name || 'Tu Sĩ',
     opponent: oppName,
+    fighterA: P.name || 'Tu Sĩ',
+    fighterB: oppName,
+    winner: playerWon ? (P.name || 'Tu Sĩ') : oppName,
     won: playerWon,
     wager: A.wager,
     payout,
@@ -158,6 +204,7 @@ export function finishPlayerArenaDuel(G, playerWon) {
   P.y = ARENA_STAGE.y + ARENA_STAGE.r + 36;
   A.mode = 'idle';
   A.wager = 0;
+  G.wasSafe = true;
   G.autoSave();
 }
 
@@ -190,10 +237,11 @@ export function placeSpectatorBet(G, side, amount) {
   const cap = maxBetForLevel(P.lv);
   const amt = Math.round(amount);
   if (amt < 10 || amt > cap) return { ok: false, error: `Mức cược hợp lệ: 10 – ${cap} LT (theo cảnh giới).` };
-  if (P.gold < amt) return { ok: false, error: `Không đủ ${amt} Linh Thạch.` };
+  const curGold = getCanonicalCurrencies(P).linhThach;
+  if (curGold < amt) return { ok: false, error: `Không đủ ${amt} Linh Thạch.` };
   if (A.bet) return { ok: false, error: 'Bạn đã đặt cược trận này rồi.' };
 
-  P.gold -= amt;
+  spendCanonicalGold(P, amt, 'arena_spectator_bet');
   const odds = side === 'A' ? A.odds.oddsA : A.odds.oddsB;
   A.bet = { side, amount: amt, odds };
   audio.playPickup();
@@ -212,12 +260,12 @@ export function updateArena(G, dt) {
     const opp = A.opponent;
     A.timer -= dt;
 
-    // Keep both player and opponent inside the Lôi Đài ring barrier!
+    // Keep both player and opponent STRICTLY inside the Lôi Đài red ring barrier (dist <= r - 18px)!
     const clampToStage = (ent) => {
       const dx = ent.x - ARENA_STAGE.x;
       const dy = ent.y - ARENA_STAGE.y;
       const d = Math.hypot(dx, dy);
-      const maxR = ARENA_STAGE.r - 22;
+      const maxR = ARENA_STAGE.r - 18;
       if (d > maxR) {
         ent.x = ARENA_STAGE.x + (dx / d) * maxR;
         ent.y = ARENA_STAGE.y + (dy / d) * maxR;
@@ -314,7 +362,7 @@ export function updateArena(G, dt) {
       if (A.bet) {
         if (A.bet.side === winnerSide) {
           winGold = Math.round(A.bet.amount * A.bet.odds);
-          G.P.gold += winGold;
+          addCanonicalGold(G.P, winGold, 'arena_bet_win');
           G.say(`🎉 THẮNG CƯỢC! ${winner.name} thắng Lôi Đài — bạn nhận ${winGold} Linh Thạch!`, 6);
           audio.playPickup();
         } else {
@@ -326,10 +374,14 @@ export function updateArena(G, dt) {
 
       arenaService.recordMatchResult({
         type: 'bet',
+        mode: 'bet',
+        fighterA: fA.name,
+        fighterB: fB.name,
         match: `${fA.name} vs ${fB.name}`,
         winner: winner.name,
         betSide: A.bet ? A.bet.side : null,
         betAmt: A.bet ? A.bet.amount : 0,
+        wager: A.bet ? A.bet.amount : 0,
         payout: winGold,
       });
 
@@ -364,17 +416,33 @@ export function renderArenaStageAndFighters(ctx, G, vLeft, vRight, vTop, vBottom
     ctx.restore();
   }
 
-  ctx.fillStyle = '#ffe082';
-  ctx.font = '800 13px system-ui, sans-serif';
-  ctx.textAlign = 'center';
+  // High-contrast WCAG >= 7:1 pill banner above Lôi Đài Stage
   const statusTxt = !A || A.mode === 'idle'
-    ? '⚔ Lôi Đài Tỉ Thí (Gặp Chủ Lôi Đài)'
+    ? '⚔️ Lôi Đài Tỉ Thí (Gặp Chủ Lôi Đài)'
     : A.mode === 'duel'
-      ? `⚔ ĐANG TỈ THÍ · Còn ${Math.ceil(A.timer)}s`
+      ? `⚔️ ĐANG TỈ THÍ · Còn ${Math.ceil(A.timer)}s`
       : A.mode === 'bet_open'
         ? `🎲 MỞ KÈO ĐẶT CƯỢC · Còn ${Math.ceil(A.betTimer)}s`
         : `🔥 ĐANG THI ĐẤU TRỰC TIẾP · ${Math.ceil(A.timer)}s`;
-  ctx.fillText(statusTxt, s.x, s.y - 138);
+  ctx.save();
+  ctx.font = '800 13px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const tw = Math.ceil(ctx.measureText(statusTxt).width);
+  const pillW = tw + 26;
+  const pillH = 26;
+  const pillX = s.x - pillW / 2;
+  const pillY = s.y - 152;
+  ctx.fillStyle = 'rgba(16, 12, 10, 0.88)';
+  ctx.strokeStyle = A && A.mode === 'duel' ? '#f59e0b' : '#c9a35a';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.roundRect(pillX, pillY, pillW, pillH, 13);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = A && A.mode === 'duel' ? '#fef08a' : '#fff7e0';
+  ctx.fillText(statusTxt, s.x, pillY + pillH / 2 + 0.5);
+  ctx.restore();
 
   // Draw live spectator fighters on stage!
   if (A && (A.mode === 'bet_open' || A.mode === 'spectate') && A.specA && A.specB) {
@@ -408,15 +476,16 @@ export function openArenaModal(G) {
   const render = async () => {
     const A = G.arena;
     const fighters = await arenaService.listFighters(uid);
-    const hist = await arenaService.getMatchHistory();
+    const hist = (await arenaService.getMatchHistory()).map(normalizeArenaHistoryEntry).filter(Boolean);
     const betCap = maxBetForLevel(G.P.lv);
+    const myGold = getCanonicalCurrencies(G.P).linhThach;
 
     const fightersHtml = fighters.map((f) => `
       <div class="ui-city-item">
         <div class="ui-city-info">
-          <div class="ui-city-name">${f.name}</div>
-          <div class="ui-city-sub">${realmLabel(f.lv)} · ${f.soulName} · Đạo Hạnh <b>${f.daoHanh}</b></div>
-          <div class="ui-city-sub">HP: ${f.hp} · Công: ${f.atk}</div>
+          <div class="ui-city-name">${f.name} ${f.isPlayerSnapshot ? '<span style="font-size:10px;color:#146630;font-weight:800">[Người Chơi]</span>' : ''}</div>
+          <div class="ui-city-sub">${realmLabel(f.lv)} · ${f.soulName} · Đạo Hạnh <b>${(f.daoHanh || 0).toLocaleString('vi-VN')}</b></div>
+          <div class="ui-city-sub">HP: ${(f.hp || 0).toLocaleString('vi-VN')} · Công: ${(f.atk || 0).toLocaleString('vi-VN')}</div>
         </div>
         <button type="button" class="ui-btn ui-btn-xs ui-btn-gold" data-fight="${f.id}">Thách Đấu</button>
       </div>
@@ -452,7 +521,7 @@ export function openArenaModal(G) {
           : `<div style="padding:12px;border-radius:3px;background:#F3E7C9;border:1px solid rgba(255,217,125,0.3);display:flex;flex-direction:column;gap:10px">
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px">
                 <label for="betAmt">Tiền cược (10 – ${betCap} LT):</label>
-                <input type="number" id="betAmt" class="ui-input" min="10" max="${Math.min(G.P.gold, betCap)}" value="${Math.min(50, G.P.gold)}" style="width:120px"> LT
+                <input type="number" id="betAmt" class="ui-input" min="10" max="${Math.min(myGold, betCap)}" value="${Math.min(50, myGold)}" style="width:120px"> LT
               </div>
               <div style="display:flex;gap:8px;flex-wrap:wrap">
                 <button type="button" class="ui-btn ui-btn-gold" data-bet="A">🎲 Cược Cửa A (${A.odds.oddsA}×)</button>
@@ -491,7 +560,7 @@ export function openArenaModal(G) {
           <div class="ui-panel-title">🏆 Bảng Cao Thủ &amp; Thách Đấu PK</div>
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;padding:6px 8px;border-radius:3px;background:rgba(255,255,255,0.05)">
             <label for="duelWager">Cược PK (0 = Giao hữu):</label>
-            <input type="number" id="duelWager" class="ui-input" min="0" max="${Math.min(G.P.gold, betCap)}" value="0" style="width:92px"> LT
+            <input type="number" id="duelWager" class="ui-input" min="0" max="${Math.min(myGold, betCap)}" value="0" style="width:92px"> LT
           </div>
           <div class="ui-scroll">${fightersHtml}</div>
         </section>
@@ -518,8 +587,8 @@ export function openArenaModal(G) {
       subtitle: `Danh Vọng: ${A.fame || 0} · Giới hạn cược cảnh giới: ${betCap} LT · Phí sàn 5%`,
       theme: 'ink',
       bodyHtml,
-      footerLeftHtml: `<span class="ui-hk-hint">Thắng PK ăn trọn tiền cược (trừ 5% phí sàn) · <b>ESC</b> Đóng</span>`,
-      footerRightHtml: `<button type="button" class="ui-btn ui-btn-sec" data-page-close="1">Đóng (ESC)</button>`,
+      footerLeftHtml: '',
+      footerRightHtml: `<button type="button" class="ui-btn ui-btn-sec" data-page-close="1">Đóng</button>`,
       reopen: () => openArenaModal(G),
       onMount: (pageEl) => {
         pageEl.onclick = async (ev) => {

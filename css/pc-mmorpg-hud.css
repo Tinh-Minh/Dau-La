@@ -77,26 +77,37 @@
     background: rgba(88, 64, 34, 0.92) !important;
   }
 
-  /* 1B. Compact Activity Icon Row directly beneath Minimap (y = 172..204, right: 10px) */
+  /* 1B. Compact Activity Icon Row directly beneath Minimap (max-width <= 248px, wraps cleanly in 1-2 rows, ZERO horizontal overflow!) */
   body.mode-pc:not(.mode-mobile):not(.ui-page-open) #pcRightActivityBar {
     position: fixed;
     top: 172px;
     right: 10px;
     z-index: 26;
+    width: 248px;
+    max-width: 248px !important;
+    box-sizing: border-box;
     display: flex;
     align-items: center;
+    justify-content: space-between;
     gap: 4px;
-    padding: 3px 5px;
+    padding: 4px 5px;
     background: rgba(18, 15, 12, 0.84);
     border: 1px solid #c9a35a;
     border-radius: 7px;
     box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
   }
 
+  body.mode-pc:not(.mode-mobile) #pcRightActivityBar.is-collapsed {
+    width: auto;
+  }
+
   body.mode-pc:not(.mode-mobile) #pcRightActivityBar .pc-act-items {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 4px;
+    gap: 3px;
+    flex: 1 1 auto;
+    min-width: 0;
   }
 
   body.mode-pc:not(.mode-mobile) #pcRightActivityBar.is-collapsed .pc-act-items {
@@ -105,18 +116,18 @@
 
   body.mode-pc:not(.mode-mobile) #pcRightActivityBar button {
     position: relative;
-    height: 26px !important;
+    height: 24px !important;
     width: auto !important;
-    padding: 0 6px !important;
+    padding: 0 5px !important;
     border-radius: 5px !important;
     border: 1px solid rgba(201, 163, 90, 0.42) !important;
     background: linear-gradient(180deg, rgba(44, 33, 23, 0.92), rgba(20, 15, 11, 0.96)) !important;
     color: #fff3d6 !important;
-    font-size: 11px !important;
+    font-size: 10.5px !important;
     font-weight: 700;
     display: inline-flex !important;
     align-items: center;
-    gap: 3px;
+    gap: 2.5px;
     cursor: pointer;
     white-space: nowrap;
   }
@@ -146,19 +157,21 @@
   }
 
   /* ========================================================================
-     2. MID-RIGHT COLLAPSIBLE DOCK: Theo dõi N.Vụ | Hoạt Động
+     2. MID-RIGHT COLLAPSIBLE DOCK: Theo dõi N.Vụ | Hoạt Động (Open by default, 248px)
      ======================================================================== */
   body.mode-pc:not(.mode-mobile):not(.ui-page-open) #pcRightDock {
     position: fixed;
-    top: 212px;
+    top: 238px;
     right: 10px;
     z-index: 24;
-    width: 256px;
-    max-height: calc(100vh - 382px);
+    width: 248px;
+    max-width: 248px;
+    box-sizing: border-box;
+    max-height: calc(100vh - 404px);
     display: flex;
     flex-direction: column;
-    background: rgba(14, 12, 10, 0.56);
-    border: 1px solid rgba(201, 163, 90, 0.62);
+    background: rgba(14, 12, 10, 0.58);
+    border: 1px solid rgba(201, 163, 90, 0.64);
     border-radius: 8px;
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
     color: #f6eedc;
@@ -397,18 +410,18 @@
   }
 
   /* ========================================================================
-     4. FLOATING TRANSPARENT PC MMORPG CHAT (Bottom-Left above #pcHotbar)
+     4. FLOATING TRANSPARENT PC MMORPG CHAT (Bottom-Left above #pcHotbar, 350×188px OPEN by default!)
      ======================================================================== */
   body.mode-pc:not(.mode-mobile):not(.ui-page-open) #worldChat {
     left: 10px !important;
     bottom: 84px !important;
     right: auto !important;
-    width: 368px !important;
-    max-width: calc(50vw - 190px) !important;
+    width: 350px !important;
+    max-width: calc(50vw - 180px) !important;
     display: flex !important;
     flex-direction: column;
-    background: rgba(10, 9, 8, 0.24) !important;
-    border: 1px solid rgba(201, 163, 90, 0.16) !important;
+    background: rgba(10, 9, 8, 0.28) !important;
+    border: 1px solid rgba(201, 163, 90, 0.22) !important;
     border-radius: 8px !important;
     box-shadow: none !important;
     backdrop-filter: none !important;
@@ -419,7 +432,7 @@
   body.mode-pc:not(.mode-mobile) #worldChat:hover,
   body.mode-pc:not(.mode-mobile) #worldChat:focus-within,
   body.mode-pc:not(.mode-mobile) #worldChat.pc-chat-solid {
-    background: rgba(14, 12, 10, 0.80) !important;
+    background: rgba(14, 12, 10, 0.82) !important;
     border-color: #c9a35a !important;
     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55) !important;
   }
@@ -471,10 +484,10 @@
     color: #ffe8a8 !important;
   }
 
-  /* Message Feed with LEFT-EDGE slim scrollbar & 3 height presets (130 / 190 / 280px total) */
+  /* Message Feed with LEFT-EDGE slim scrollbar & 3 height presets (130 / 188 / 280px total) */
   body.mode-pc:not(.mode-mobile) #worldChat #chatMessages {
-    height: 126px;
-    max-height: 126px;
+    height: 122px;
+    max-height: 122px;
     overflow-y: auto;
     direction: rtl;
     padding: 4px 8px 4px 6px;

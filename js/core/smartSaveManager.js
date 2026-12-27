@@ -540,16 +540,9 @@ async function executeSingleCloudSave(G, { isMilestone = false, reason = 'period
       if (Number.isFinite(srvRev) && srvRev >= state.saveRevision) {
         state.saveRevision = srvRev;
       }
-      // ONLY merge background market-payout gold when server payload belongs to the EXACT same slot & characterUid!
-      const srvSlot = res?.server_payload?.activeSlot;
-      const srvUid = res?.server_payload?.characterUid || res?.server_payload?.P?.characterUid || null;
-      const sameSlot = srvSlot == null || Number(srvSlot) === Number(G.activeSlot);
-      const sameChar = !srvUid || !G?.P?.characterUid || String(srvUid) === String(G.P.characterUid);
-      const srvGold = Number(res?.server_payload?.P?.gold);
-      const localGold = Number(G?.P?.gold);
-      if (sameSlot && sameChar && Number.isFinite(srvGold) && Number.isFinite(localGold) && srvGold > localGold && reason !== 'market_trade') {
-        G.P.gold = srvGold;
-      }
+      // NEVER overwrite local Linh Thạch with stale server_payload gold on REVISION_CONFLICT!
+      // Market payouts are credited explicitly via claimPendingMarketPayouts -> currencyStore.
+      // Preserving local P.gold prevents spent Linh Thạch (e.g. 400 LT at Forge/Arena/Sect) from rolling back!
       return executeSingleCloudSave(G, { isMilestone, reason, keepalive, nowMs: Date.now(), _retriedConflict: true });
     }
 

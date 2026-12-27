@@ -16,6 +16,24 @@ import { audio } from '../core/audio.js';
 import { escapeHtml } from '../core/sanitize.js';
 import { getAllOpenWorldSects } from './openWorldSect.js';
 
+export const PC_HUD_STATE_KEY = 'pc_hud_state_v2';
+
+function readPcHudStateV2() {
+  try {
+    if (typeof localStorage === 'undefined') return {};
+    const raw = localStorage.getItem(PC_HUD_STATE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch { return {}; }
+}
+
+function writePcHudStateV2(patch) {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    const cur = readPcHudStateV2();
+    localStorage.setItem(PC_HUD_STATE_KEY, JSON.stringify({ ...cur, ...patch }));
+  } catch { /* ignore */ }
+}
+
 let _activeTab = 'quest'; // 'quest' | 'activity'
 let _dockCollapsed = false;
 let _dockAlphaMode = 'default'; // 'default' | 'solid' | 'ghost'
@@ -154,10 +172,37 @@ export function initPcRightHudDock(G, dispatchAction) {
   if (typeof document === 'undefined' || _bound) return;
   _bound = true;
 
+  // Fresh v2 persistence key (`pc_hud_state_v2`) -> GUARANTEED OPEN by default on v2.14.6!
+  const saved = readPcHudStateV2();
+  _activeTab = saved.activeTab === 'activity' ? 'activity' : 'quest';
+  _dockCollapsed = saved.dockCollapsed === true;
+  _actCollapsed = saved.actCollapsed === true;
+  _sysCollapsed = saved.sysCollapsed === true;
+  _dockAlphaMode = ['default', 'solid', 'ghost'].includes(saved.dockAlphaMode) ? saved.dockAlphaMode : 'default';
+
   const dock = document.getElementById('pcRightDock');
   const actBar = document.getElementById('pcRightActivityBar');
   const sysBar = document.getElementById('pcBottomRightSys');
   const rail = document.getElementById('pcMinimapRail');
+
+  if (actBar) {
+    actBar.classList.toggle('is-collapsed', _actCollapsed);
+    const ab = actBar.querySelector('#pcActToggleBtn');
+    if (ab) ab.textContent = _actCollapsed ? '◀' : '▶';
+  }
+  if (sysBar) {
+    sysBar.classList.toggle('is-collapsed', _sysCollapsed);
+    const sb = sysBar.querySelector('#pcSysToggleBtn');
+    if (sb) sb.textContent = _sysCollapsed ? '«' : '»';
+  }
+  if (dock) {
+    dock.classList.toggle('is-collapsed', _dockCollapsed);
+    dock.classList.toggle('is-solid', _dockAlphaMode === 'solid');
+    dock.classList.toggle('is-ghost', _dockAlphaMode === 'ghost');
+    const cb = dock.querySelector('#pcDockCollapseBtn');
+    if (cb) cb.textContent = _dockCollapsed ? '◀ N.Vụ' : '—';
+    dock.querySelectorAll('[data-prd-tab]').forEach((t) => t.classList.toggle('active', t.dataset.prdTab === _activeTab));
+  }
 
   const wireDataK = (container) => {
     if (!container) return;
@@ -170,6 +215,7 @@ export function initPcRightHudDock(G, dispatchAction) {
         actBar.classList.toggle('is-collapsed', _actCollapsed);
         b.textContent = _actCollapsed ? '◀' : '▶';
         b.title = _actCollapsed ? 'Mở rộng hàng hoạt động' : 'Thu gọn hàng hoạt động';
+        writePcHudStateV2({ actCollapsed: _actCollapsed });
         return;
       }
       if (b.id === 'pcSysToggleBtn') {
@@ -178,6 +224,7 @@ export function initPcRightHudDock(G, dispatchAction) {
         sysBar.classList.toggle('is-collapsed', _sysCollapsed);
         b.textContent = _sysCollapsed ? '«' : '»';
         b.title = _sysCollapsed ? 'Mở rộng nút hệ thống' : 'Thu gọn nút hệ thống';
+        writePcHudStateV2({ sysCollapsed: _sysCollapsed });
         return;
       }
       if (b.dataset.k && typeof dispatchAction === 'function') {
@@ -201,6 +248,7 @@ export function initPcRightHudDock(G, dispatchAction) {
           dock.querySelectorAll('[data-prd-tab]').forEach((t) => {
             t.classList.toggle('active', t.dataset.prdTab === _activeTab);
           });
+          writePcHudStateV2({ activeTab: _activeTab });
           _lastSig = '';
           syncPcRightHudDock(G, true);
           return;
@@ -211,6 +259,7 @@ export function initPcRightHudDock(G, dispatchAction) {
           dock.classList.toggle('is-collapsed', _dockCollapsed);
           b.textContent = _dockCollapsed ? '◀ N.Vụ' : '—';
           b.title = _dockCollapsed ? 'Mở lại bảng theo dõi' : 'Thu gọn bảng theo dõi';
+          writePcHudStateV2({ dockCollapsed: _dockCollapsed });
           return;
         }
         if (b.id === 'pcDockAlphaBtn') {
@@ -218,6 +267,7 @@ export function initPcRightHudDock(G, dispatchAction) {
           _dockAlphaMode = _dockAlphaMode === 'default' ? 'solid' : _dockAlphaMode === 'solid' ? 'ghost' : 'default';
           dock.classList.toggle('is-solid', _dockAlphaMode === 'solid');
           dock.classList.toggle('is-ghost', _dockAlphaMode === 'ghost');
+          writePcHudStateV2({ dockAlphaMode: _dockAlphaMode });
           return;
         }
       }

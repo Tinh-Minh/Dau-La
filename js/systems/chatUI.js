@@ -496,15 +496,40 @@ export function initWorldChatUI(G) {
   const box = document.getElementById('worldChat');
   if (!box) return;
 
+  // Fresh v2 HUD state key (`pc_hud_state_v2`) -> PC Floating Chat starts OPEN by default on v2.14.6!
+  const readHudV2 = () => {
+    try {
+      const raw = typeof localStorage !== 'undefined' ? localStorage.getItem('pc_hud_state_v2') : null;
+      return raw ? JSON.parse(raw) : {};
+    } catch { return {}; }
+  };
+  const writeHudV2 = (patch) => {
+    try {
+      if (typeof localStorage === 'undefined') return;
+      localStorage.setItem('pc_hud_state_v2', JSON.stringify({ ...readHudV2(), ...patch }));
+    } catch { /* ignore */ }
+  };
+  const savedHud = readHudV2();
+  const isWidePc = typeof window !== 'undefined' && window.innerWidth >= 1024 && G.controlMode !== 'mobile';
+
   let activeChannel = 'world'; // 'all' | 'world' | 'party' | 'sect' | 'nearby' | 'trade' | 'system' | 'private'
   let sendChannel = 'world';
   let miniPartnerId = '';
   let miniPartnerName = '';
-  let collapsed = false;
+  let collapsed = isWidePc ? (savedHud.chatCollapsed === true) : false;
   let attachOpen = false;
-  let heightIdx = 1; // 0: sm (130px), 1: md (190px), 2: lg (280px)
-  let alphaIdx = 0;  // 0: default translucent, 1: ghost ultra-clear, 2: solid readable
+  let heightIdx = Number.isInteger(savedHud.chatHeightIdx) ? savedHud.chatHeightIdx : 1; // 0: sm (130px), 1: md (188px), 2: lg (280px)
+  let alphaIdx = Number.isInteger(savedHud.chatAlphaIdx) ? savedHud.chatAlphaIdx : 0;   // 0: default translucent, 1: ghost, 2: solid
   const localExtraMsgs = []; // session-only local feed for sect / nearby echo
+
+  // Explicitly sync initial open/collapsed state on DOM so stale markup/classes NEVER keep PC chat closed!
+  box.classList.toggle('collapsed', collapsed);
+  box.classList.toggle('pc-chat-h-sm', heightIdx === 0);
+  box.classList.toggle('pc-chat-h-lg', heightIdx === 2);
+  box.classList.toggle('pc-chat-ghost', alphaIdx === 1);
+  box.classList.toggle('pc-chat-solid', alphaIdx === 2);
+  const initToggleBtn = box.querySelector('#chatToggleBtn');
+  if (initToggleBtn) initToggleBtn.textContent = collapsed ? '💬 Chat' : '—';
 
   const listEl = box.querySelector('#chatMessages');
   const inpEl = box.querySelector('#chatInput');
@@ -731,6 +756,7 @@ export function initWorldChatUI(G) {
       heightIdx = (heightIdx + 1) % 3;
       box.classList.toggle('pc-chat-h-sm', heightIdx === 0);
       box.classList.toggle('pc-chat-h-lg', heightIdx === 2);
+      writeHudV2({ chatHeightIdx: heightIdx });
       if (listEl) listEl.scrollTop = listEl.scrollHeight;
       return;
     }
@@ -739,12 +765,14 @@ export function initWorldChatUI(G) {
       alphaIdx = (alphaIdx + 1) % 3;
       box.classList.toggle('pc-chat-ghost', alphaIdx === 1);
       box.classList.toggle('pc-chat-solid', alphaIdx === 2);
+      writeHudV2({ chatAlphaIdx: alphaIdx });
       return;
     }
     if (b.id === 'chatToggleBtn') {
       collapsed = !collapsed;
       box.classList.toggle('collapsed', collapsed);
       b.textContent = collapsed ? '💬 Chat' : '—';
+      writeHudV2({ chatCollapsed: collapsed });
       if (!collapsed) renderMessages(true, true);
       return;
     }

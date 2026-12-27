@@ -1,4 +1,5 @@
 import { audio } from './audio.js';
+import { getCanonicalCurrencies, formatCanonicalCurrency, subscribeCurrencyChanged } from '../systems/currencyStore.js';
 
 /**
  * Centralized Full-Page UI Layer Manager for Đấu Tu Đại Lục.
@@ -92,6 +93,17 @@ export function initUIManager(G) {
   boundG = G;
   ensureDom();
   syncMobileViewportClass();
+  subscribeCurrencyChanged((cur) => {
+    if (!backdropEl) return;
+    const gStr = formatCanonicalCurrency(cur.linhThach, false);
+    const cStr = formatCanonicalCurrency(cur.knb, false);
+    backdropEl.querySelectorAll('[data-res-gold], [data-ui-gold], [data-canonical-gold]').forEach((el) => {
+      if (el.textContent !== gStr) el.textContent = gStr;
+    });
+    backdropEl.querySelectorAll('[data-res-crys], [data-hub-crystal], [data-canonical-knb]').forEach((el) => {
+      if (el.textContent !== cStr) el.textContent = cStr;
+    });
+  });
   if (initialized) {
     syncHudVisibility(G);
     return;
@@ -287,14 +299,15 @@ export function openPage(G, cfg) {
     navEl.remove();
   }
 
-  // 3) Update Header Resources — preserve default currency <img> icons in-place!
+  // 3) Update Header Resources — canonical single source from currencyStore.js!
   const resSlot = pageEl._uiResSlot;
   if (cfg.resourcesHtml === undefined) {
     if (G.P) {
+      const cur = getCanonicalCurrencies(G.P);
       const existingGold = resSlot.querySelector('[data-res-gold]');
       const existingCrys = resSlot.querySelector('[data-res-crys]');
-      const goldStr = (G.P.gold || 0).toLocaleString('vi-VN');
-      const crysStr = (G.P.spiritCrystal || 0).toLocaleString('vi-VN');
+      const goldStr = formatCanonicalCurrency(cur.linhThach, false);
+      const crysStr = formatCanonicalCurrency(cur.knb, false);
       if (existingGold && existingCrys) {
         if (existingGold.textContent !== goldStr) existingGold.textContent = goldStr;
         if (existingCrys.textContent !== crysStr) existingCrys.textContent = crysStr;
@@ -342,10 +355,13 @@ export function openPage(G, cfg) {
       footerEl.className = 'ui-footer';
     }
   } else {
-    footerEl.hidden = false;
-    footerEl.className = 'ui-footer';
-    const leftHtml = cfg.footerLeftHtml !== undefined ? cfg.footerLeftHtml : '<span class="ui-hk-hint">Nhấn <b>ESC</b> hoặc <b>✕</b> để đóng</span>';
+    const rawLeftHtml = cfg.footerLeftHtml !== undefined ? cfg.footerLeftHtml : '';
+    // Strip any stray legacy "Nhấn ESC hoặc X để đóng" footer hint globally
+    const leftHtml = /Nhấn\s*(?:<[^>]+>)*\s*ESC\s*(?:<[^>]+>)*\s*hoặc/i.test(rawLeftHtml) ? '' : rawLeftHtml;
     const rightHtml = cfg.footerRightHtml || '';
+    const hasFooterContent = Boolean(leftHtml.trim() || rightHtml.trim());
+    footerEl.hidden = !hasFooterContent;
+    footerEl.className = 'ui-footer';
     if (pageEl._lastFooterLeft !== leftHtml) {
       replaceChildrenAtomic(pageEl._uiFooterLeft, leftHtml);
       pageEl._lastFooterLeft = leftHtml;

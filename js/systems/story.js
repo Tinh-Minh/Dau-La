@@ -1,4 +1,5 @@
 import { openPage, closeAllPages, showToast } from '../core/uiManager.js';
+import { addCanonicalGold, addCanonicalKnb } from './currencyStore.js';
 import { rollNpcQuestReward } from '../config/manuals300.js';
 import { rollDivineManualDrop } from '../config/divineManuals50.js';
 import { grantRandomWorldManualDrop } from './manualDropPool.js';
@@ -237,7 +238,7 @@ export function interact(G) {
       const lines = typeof q.r === 'function' ? q.r(G) : q.r;
       G.startDialog(lines, () => {
         G.gainXP(90);
-        if (q.rewardGold) G.P.gold += q.rewardGold;
+        if (q.rewardGold) addCanonicalGold(G.P, q.rewardGold, 'quest_main_reward');
         if (q.rewardPot) G.P.pot += q.rewardPot;
         if (q.unlockCompTN && !G.compTNUnlocked) {
           G.compTNUnlocked = true;
@@ -412,7 +413,8 @@ export function openBountyBoard(G) {
         </section>
       </div>
     `,
-    footerRightHtml: `<button type="button" class="ui-btn ui-btn-sec" data-page-close="1">Đóng (ESC)</button>`,
+    footerLeftHtml: '',
+    footerRightHtml: `<button type="button" class="ui-btn ui-btn-sec" data-page-close="1">Đóng</button>`,
     onMount: (pageEl) => {
       pageEl.onclick = (ev) => {
         const b = ev.target.closest('button');
@@ -429,7 +431,7 @@ export function openBountyBoard(G) {
           if (idx >= 0 && def) {
             G.sideActive.splice(idx, 1);
             G.sideDone.push(def.id);
-            G.P.gold += def.gold;
+            addCanonicalGold(G.P, def.gold, 'quest_side_reward');
             G.gainXP(def.xp);
             G.P.pot += def.pot || 0;
             if (def.itemTier != null && G.P.bag.length < 125) G.P.bag.push(makeItem(def.itemTier));
@@ -503,7 +505,8 @@ export function openQuestLogModal(G) {
         </section>
       </div>
     `,
-    footerRightHtml: `<button type="button" class="ui-btn ui-btn-sec" data-page-close="1">Đóng (ESC)</button>`,
+    footerLeftHtml: '',
+    footerRightHtml: `<button type="button" class="ui-btn ui-btn-sec" data-page-close="1">Đóng</button>`,
   });
 }
 
@@ -515,8 +518,8 @@ export function grantNpcQuestBonusReward(G, areaLv = 1, rng = Math.random) {
     if (!Array.isArray(P.ownedManuals)) P.ownedManuals = [];
     if (!P.ownedManuals.includes(r.manual.id)) P.ownedManuals.push(r.manual.id);
   } else if (r.type === 'currency') {
-    P.gold = (P.gold || 0) + (r.gold || 0);
-    P.spiritCrystal = (P.spiritCrystal || 0) + (r.spiritCrystal || 0);
+    if (r.gold) addCanonicalGold(P, r.gold, 'npc_quest_bonus');
+    if (r.spiritCrystal) addCanonicalKnb(P, r.spiritCrystal, 'npc_quest_bonus');
   } else if (r.type === 'pill') {
     addItemToBag(P, makeConsumable(r.kind, r.qty || 1));
   } else if (r.type === 'herb' || r.type === 'stone') {
@@ -556,7 +559,7 @@ export function openNamedNpcInteraction(G, iv) {
       const lines = typeof q.r === 'function' ? q.r(G) : q.r;
       G.startDialog(lines, () => {
         G.gainXP(90);
-        if (q.rewardGold) G.P.gold += q.rewardGold;
+        if (q.rewardGold) addCanonicalGold(G.P, q.rewardGold, 'quest_main_reward');
         if (q.rewardPot) G.P.pot += q.rewardPot;
         if (q.unlockCompTN && !G.compTNUnlocked) {
           G.compTNUnlocked = true;

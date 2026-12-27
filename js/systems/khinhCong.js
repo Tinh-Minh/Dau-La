@@ -19,6 +19,7 @@ export const KHINH_CONG_REGEN_LAND = 14.0;
 export const KHINH_CONG_REGEN_MED = 24.0;
 export const KHINH_CONG_SPEED_MULT = 1.62;
 export const KHINH_CONG_ALTITUDE = 32;
+export const KHINH_CONG_LIFT_DURATION_SEC = 0.18; // Smooth 0 -> 32px lift over 180ms!
 
 export function ensureKhinhCongState(P) {
   if (!P) return;
@@ -27,6 +28,7 @@ export function ensureKhinhCongState(P) {
   P.khinhCong = Math.max(0, Math.min(P.khinhCongMax, P.khinhCong));
   if (typeof P.khinhCongActive !== 'boolean') P.khinhCongActive = false;
   if (P.khinhCongAlt == null || !Number.isFinite(P.khinhCongAlt)) P.khinhCongAlt = 0;
+  if (P.khinhCongLiftT == null || !Number.isFinite(P.khinhCongLiftT)) P.khinhCongLiftT = P.khinhCongActive ? 1 : 0;
 }
 
 export function isKhinhCongFlying(P) {
@@ -146,8 +148,13 @@ export function updateKhinhCong(G, dt) {
   if (P._seaWarnCd > 0) P._seaWarnCd = Math.max(0, P._seaWarnCd - dt);
 
   const onOverworld = !G.dungeon && !G.inCelestialRealm && !G.inHomestead && !G.inSect;
-  const targetAlt = P.khinhCongActive ? KHINH_CONG_ALTITUDE : 0;
-  P.khinhCongAlt += (targetAlt - P.khinhCongAlt) * Math.min(1, dt * 10);
+  // Smooth easeOutCubic altitude transition (0 -> 32px over 180ms, zero sudden pop or dive flicker!)
+  const liftStep = dt / KHINH_CONG_LIFT_DURATION_SEC;
+  P.khinhCongLiftT = P.khinhCongActive
+    ? Math.min(1, (P.khinhCongLiftT || 0) + liftStep)
+    : Math.max(0, (P.khinhCongLiftT || 0) - liftStep);
+  const easedLift = 1 - Math.pow(1 - P.khinhCongLiftT, 3);
+  P.khinhCongAlt = KHINH_CONG_ALTITUDE * easedLift;
 
   if (P.khinhCongActive) {
     if (G.dungeon || isFlyingMounted(P)) {
@@ -161,21 +168,8 @@ export function updateKhinhCong(G, dt) {
     const drain = (overWater ? KHINH_CONG_DRAIN_SEA : KHINH_CONG_DRAIN_LAND) * envDrainMult;
     P.khinhCong = Math.max(0, P.khinhCong - drain * dt);
 
-    // Graceful wind ribbon & cloud trail while soaring
-    if (Array.isArray(G.FX) && Math.random() < 0.55) {
-      const f = P.face || 0;
-      G.FX.push({
-        k: 'p',
-        x: P.x - Math.cos(f) * 14 + (Math.random() - 0.5) * 12,
-        y: P.y + 8 - P.khinhCongAlt + (Math.random() - 0.5) * 8,
-        vx: -Math.cos(f) * 45 + (Math.random() - 0.5) * 20,
-        vy: -Math.sin(f) * 25 + 6,
-        c: overWater ? '#80deea' : '#e0f7fa',
-        r: overWater ? 3.4 : 2.6,
-        life: 0.34,
-        m: 0.34,
-      });
-    }
+    // Wind-mist visuals are rendered directly via soft 2-layer gradient in unifiedCharacterRenderer
+    // (NO crude white circular dot particles `k: 'p'` cluttering under heels!)
 
     if (P.khinhCong <= 0) {
       if (overWater) {
