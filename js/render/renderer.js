@@ -1695,14 +1695,12 @@ export function renderWorld(ctx, G, VW, VH, now) {
       const rdy = rp.y - (rp._py ?? rp.y);
       const rDist = Math.hypot(rdx, rdy);
       const rMoving = rDist > 0.35;
-      // Facing Flip Hysteresis on remote players: only flip when horizontal motion > 28% of total stride!
-      if (rDist > 0.5 && Math.abs(rdx) > rDist * 0.28) rp._facingX = rdx < 0 ? -1 : 1;
+      // Facing Flip Hysteresis on remote players: only flip when horizontal motion > 25% of total stride!
+      if (rDist > 0.5 && Math.abs(rdx) > rDist * 0.25) rp._facingX = rdx < 0 ? -1 : 1;
       else if (rp._facingX == null) rp._facingX = Math.cos(rp.face || 0) < 0 ? -1 : 1;
       rp._px = rp.x; rp._py = rp.y;
       const rpSoul = SOULS[rp.soulIdx || 0] || SOULS[0];
-      const rpOutfit = (rp.outfitKey && rp.outfitKey.startsWith('characters/'))
-        ? rp.outfitKey
-        : getCharacterVisualBundle(rp.classId || rpSoul?.id || 'lamnganthao', rp.gender || 'male').showcaseKey;
+      const rpOutfit = getCharacterVisualBundle(rp.classId || rpSoul?.id || 'lamnganthao', rp.gender || 'male').showcaseKey;
       const isDuelTarget = G.activeDuel && G.activeDuel.targetId === rp.id;
       const isRedPk = rp.pkMode === 'pk';
       const rpAtkActive = (rp._atkAnimTimer || 0) > 0;
@@ -1755,7 +1753,7 @@ export function renderWorld(ctx, G, VW, VH, now) {
       });
       labels.push({
         x: rp.x,
-        y: rp.y - 42,
+        y: rp.y - 46 - ((rp.isMounted || rp.mounted) ? 44 : 0) - (rp.khinhCongActive ? Math.max(28, Number(rp.khinhCongAlt || 32)) : 0),
         text: `${formatCharacterOverheadLabel({
           name: rp.name,
           lv: rp.lv || 1,
@@ -1943,7 +1941,7 @@ export function renderWorld(ctx, G, VW, VH, now) {
     // STRICT CONSISTENCY: Always uses the player's EXACT equipped `baseOutfitSprite` across Walk, Khinh Công & Meditation!
     const kcActive = !!P.khinhCongActive;
     const kcAlt = P.khinhCongAlt || 0;
-    const baseOutfitSprite = G.appearance?.sprite || getCharacterVisualBundle(sp.id, G.gender).showcaseKey;
+    const baseOutfitSprite = getCharacterVisualBundle(sp.id, G.gender).showcaseKey;
     const pSprite = baseOutfitSprite;
     const activeMount = getActiveMount(P);
     const isFlying = !!(activeMount && (activeMount.canFly || activeMount.type === 'flying')) || kcActive;
@@ -1984,9 +1982,11 @@ export function renderWorld(ctx, G, VW, VH, now) {
           ...P,
           x: P.x,
           y: P.y,
+          vx: P.vx || 0,
+          maxSpeed: Math.max(180, moveMag || 240),
           feetY: pFeetY,
           gender: G.gender || 'male',
-          appearance: G.appearance || null,
+          appearance: null,
           classId: sp.id,
           classColor: sp.c,
           outfitKey: baseOutfitSprite,
@@ -2021,10 +2021,13 @@ export function renderWorld(ctx, G, VW, VH, now) {
     });
 
     // Local Player Overhead Nameplate honoring Visibility Settings (showLevel & showRealm) + Tiên Hồn status!
+    // Layer 4: ALWAYS floats cleanly >= 12px above mounted/flying rider's head!
     const localIsSpec = Boolean(P.isSpectating || G.dungeon?.ghostMode);
+    const mountHeadLift = activeMount ? Math.max(26, (activeMount.altitude || 0) + 18) : 0;
+    const flyHeadLift = kcActive ? Math.max(28, kcAlt || 32) : kcAlt;
     labels.push({
       x: P.x,
-      y: pFeetY - 74 - (activeMount ? 20 : 0) - kcAlt,
+      y: pFeetY - 76 - mountHeadLift - flyHeadLift,
       text: `${formatCharacterOverheadLabel({
         name: P.name || 'Tu Sĩ',
         lv: P.lv || 1,

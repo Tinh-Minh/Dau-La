@@ -1,6 +1,6 @@
 import { openPage, closeAllPages, isMobilePopupViewport } from '../core/uiManager.js';
 import { openPersonalHubPage } from '../core/personalHubShell.js';
-import { getPlayerOutfitSprite } from '../core/assetLoader.js';
+import { getCanonicalLocalPlayerAppearance } from '../render/characterAppearanceRegistry.js';
 import { MAX_LV, SAFE_TIER_LIMIT, TIER_NAMES, TIER_COLORS, realmIndex, realmLabel, xpNeed } from '../config/constants.js';
 import { recalcStats } from '../entities/player.js';
 import { audio } from '../core/audio.js';
@@ -234,7 +234,7 @@ export function openBreakthroughHub(G) {
   const ready = lv < MAX_LV && curXp >= need;
   const isMajor = isMajorBreakthrough(lv);
   const nextLbl = lv >= MAX_LV ? 'Đỉnh Phong Đại Đạo' : realmLabel(lv + 1);
-  const outfitKey = getPlayerOutfitSprite(P, G.gender, G.appearance);
+  const canonicalApp = getCanonicalLocalPlayerAppearance(G);
   const pb = P.pillBuffs || {};
   const hasBreakPill = Boolean(pb.breakthrough && pb.breakthrough.t > 0);
   const hasTribPill = Boolean(pb.tribResist && pb.tribResist.t > 0);
@@ -259,7 +259,7 @@ export function openBreakthroughHub(G) {
         </div>
 
         <div class="jx-break-ring-wrap ${ready ? 'ready' : ''}">
-          <img class="jx-break-hero-img" src="assets/sprites/${outfitKey}.png" alt="${sp?.n || 'Tu Sĩ'}">
+          <img class="jx-break-hero-img" src="${canonicalApp.showcasePath}" data-appearance-key="${canonicalApp.appearanceKey}" alt="${sp?.n || 'Tu Sĩ'}">
           <span class="jx-break-pct">Tu Vi ${pct}%</span>
         </div>
 

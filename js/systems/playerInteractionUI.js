@@ -4,7 +4,7 @@
 // ============================================================================
 
 import { openPage, closeAllPages, showToast, isMobilePopupViewport } from '../core/uiManager.js';
-import { getCharacterVisualBundle } from '../render/characterAppearanceRegistry.js';
+import { getCanonicalRemotePlayerAppearance } from '../render/characterAppearanceRegistry.js';
 import { inCity } from '../config/worldData.js';
 import {
   DUEL_INVITE_TIMEOUT_MS,
@@ -86,7 +86,7 @@ export function openRemotePlayerMenu(G, rp) {
 
   const pkBtnLabel = G.pkMode === 'pk' ? '🕊️ Tắt PK Đỏ' : '💀 Bật PK Đỏ';
   const pkBtnCls = G.pkMode === 'pk' ? 'ui-btn-sec' : 'ui-btn-danger';
-  const rpBundle = getCharacterVisualBundle(rp.classId || rp.soulIdx || 0, rp.gender || 'male');
+  const rpBundle = getCanonicalRemotePlayerAppearance(rp);
   const avSize = isMob ? 38 : 46;
 
   const html = `
@@ -94,7 +94,7 @@ export function openRemotePlayerMenu(G, rp) {
       <div class="ui-panel" style="padding:${isMob ? '7px 9px' : '10px 12px'}">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
           <div style="width:${avSize}px;height:${avSize}px;border-radius:8px;overflow:hidden;border:1.5px solid #C29F52;background:#20160c;flex-shrink:0">
-            <img class="rp-avatar-img" src="${rpBundle.showcasePath}" alt="${esc(info.name)}" style="width:100%;height:100%;object-fit:cover;object-position:top center;display:block">
+            <img class="rp-avatar-img" src="${rpBundle.showcasePath}" data-appearance-key="${rpBundle.appearanceKey}" alt="${esc(info.name)}" style="width:100%;height:100%;object-fit:cover;object-position:top center;display:block">
           </div>
           <div style="min-width:0;flex:1">
             <div style="font-size:${isMob ? '13.5px' : '15px'};font-weight:800;color:#3B1E06;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(info.name)}</div>

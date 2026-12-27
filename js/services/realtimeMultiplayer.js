@@ -8,7 +8,7 @@ import { setPrivateDmBroadcaster, ingestIncomingPrivateDm } from './privateChatS
 import { realmLabel } from '../config/constants.js';
 import { getRegionAt, inCity } from '../config/worldData.js';
 import { getPlayerOutfitSprite, getPlayerWeaponSprite } from '../core/assetLoader.js';
-import { getCharacterVisualBundle } from '../render/characterAppearanceRegistry.js';
+import { getCanonicalCharacterAppearance, getCanonicalLocalPlayerAppearance } from '../render/characterAppearanceRegistry.js';
 import { getEquippedWeaponType } from '../config/items.js';
 import { normalizeVisibilityPrefs } from '../render/cultivationAuraSystem.js';
 import { playSkillVfx, buildSkillCastEvent, playBasicAttackVfx, buildBasicAttackEvent } from '../render/skillVfxEngine.js';
@@ -546,7 +546,7 @@ export function buildAppearanceSnapshot(G) {
     soulIdx: G.soulIdx || 0,
     soulName: G.sp?.n || 'Tán Tu',
     gender: G.gender === 'female' ? 'female' : 'male',
-    outfitKey: G.appearance?.sprite || getCharacterVisualBundle(classId, G.gender || 'male').showcaseKey,
+    outfitKey: getCanonicalLocalPlayerAppearance(G).showcaseKey,
     armorTier: P.eq?.armor ? Number(P.eq.armor.t || 0) : -1,
     weaponId: eqW ? String(eqW.id || eqW.n || '') : null,
     weaponSprite: getPlayerWeaponSprite(P, classId),

@@ -15,7 +15,7 @@
 // ============================================================================
 
 import { assets, WALK_SHEET_MAP } from '../core/assetLoader.js';
-import { getCharacterVisualBundle, CHARACTER_SHEET_META } from './characterAppearanceRegistry.js';
+import { getCanonicalCharacterAppearance, CHARACTER_SHEET_META } from './characterAppearanceRegistry.js';
 import { getNormalizedSpriteSheet } from './spriteNormalizer.js';
 import { ITEM_COLORS } from '../config/items.js';
 import {
@@ -160,17 +160,20 @@ export function drawHeroWeaponRarityAura(ctx, x, feetY, dir8, weaponItem, animSt
 }
 
 /**
- * Resolve bespoke 46-character bundle when `outfitKey` is `characters/<classId>/<gender>_*`.
+ * Resolve canonical 46-character appearance bundle (ALWAYS canonical `(classId, gender)`, ZERO fallback drift!).
  */
 export function resolveBespokeCharacterBundle(outfitKey, classId = null, gender = 'male') {
+  if (classId) {
+    return getCanonicalCharacterAppearance(classId, gender);
+  }
   if (typeof outfitKey === 'string' && outfitKey.startsWith('characters/')) {
     const parts = outfitKey.split('/');
-    const cid = parts[1] || classId || 'lamnganthao';
+    const cid = parts[1] || 'lamnganthao';
     const file = parts[2] || '';
     const gen = file.startsWith('female') ? 'female' : (file.startsWith('male') ? 'male' : gender);
-    return getCharacterVisualBundle(cid, gen);
+    return getCanonicalCharacterAppearance(cid, gen);
   }
-  return null;
+  return getCanonicalCharacterAppearance('lamnganthao', gender);
 }
 
 const BESPOKE_WALK_SEQ = CHARACTER_SHEET_META.walkSeq; // [1, 0, 2, 0] — Frame 3 STRICTLY reserved for Attack/Cast!
@@ -194,6 +197,7 @@ export function drawHero8Dir(ctx, {
   attacking = false,
   casting = false,
   mounted = false,
+  mountedTuck = false,
   meditating = false,
   khinhCong = false,
   inShallowWater = false,
@@ -217,7 +221,7 @@ export function drawHero8Dir(ctx, {
     const isMoving = !isAtkPose && (animState === 'run' || animState === 'walk') && !mounted && !meditating && !khinhCong;
     const d8 = ((Math.round(dir8 || 0) % 8) + 8) % 8;
 
-    // Strictly honor hysteresis-stabilized `facingX` so vertical movement NEVER flickers left/right!
+    // Normalized sheets 100% face RIGHT (+1): facingX >= 0 -> scale(+1, 1) RIGHT; facingX < 0 -> scale(-1, 1) LEFT!
     const flipX = Number(facingX) < 0;
 
     let scaleX = 1;
@@ -228,10 +232,12 @@ export function drawHero8Dir(ctx, {
       bobY = -2 + Math.sin(now * 2.8) * 1.6;
       scaleY = 1 + Math.sin(now * 2.8) * 0.012;
     } else if (khinhCong) {
-      bobY = Math.sin(now * 5.0) * 1.6;
-      scaleY = 1.02;
+      // Smooth aerodynamic hover is handled by unifiedCharacterRenderer altitudeY; subtle stretch here
+      bobY = 0;
+      scaleY = 1.015;
     } else if (mounted) {
-      bobY = Math.sin(animPhase * Math.PI * 0.5) * 1.4;
+      // 1:1 vertical sync with mount saddle (NO independent bob fighting the mount!)
+      bobY = 0;
     } else if (isMoving) {
       // Micro step bounce anchored firmly above ground shadow (`2.2px` peak)
       bobY = -Math.abs(Math.sin(animPhase * Math.PI)) * 2.2;
@@ -251,6 +257,11 @@ export function drawHero8Dir(ctx, {
       ctx.beginPath();
       ctx.rect(-drawSize, -drawSize * 1.25, drawSize * 2, drawSize * 1.25 - 5);
       ctx.clip();
+    } else if (mounted && mountedTuck) {
+      // Softly tuck lower boots (~9%) behind mount's dorsal ridge so rider seats naturally astride saddle!
+      ctx.beginPath();
+      ctx.rect(-drawSize * 1.1, -drawSize * 1.35, drawSize * 2.2, drawSize * 1.35 - Math.round(drawSize * 0.09));
+      ctx.clip();
     }
 
     ctx.scale(flipX ? -scaleX : scaleX, scaleY);
@@ -259,17 +270,25 @@ export function drawHero8Dir(ctx, {
     if (meditating && medImg) {
       ctx.drawImage(medImg, -drawSize / 2, -drawSize, drawSize, drawSize);
     } else if (sheetImg && sheetImg.naturalWidth >= 4 && sheetImg.naturalHeight > 0) {
-      const col = selectCharacterSheetFrame({
-        animState: isMoving ? 'walk' : (isAtkPose ? 'attack' : 'idle'),
-        attacking,
-        casting,
-        mounted,
-        meditating,
-        khinhCong,
-        animPhase,
-        sheetMeta: CHARACTER_SHEET_META,
+      // Khinh Công uses clean glide pose Frame 1 (NEVER Frame 3 Attack, NEVER swaps to another sprite!)
+      // Mounted uses steady seated Frame 0; Walk strictly runs [1, 0, 2, 0]; Attack uses Frame 3!
+      const col = khinhCong
+        ? 1
+        : selectCharacterSheetFrame({
+            animState: isMoving ? 'walk' : (isAtkPose ? 'attack' : 'idle'),
+            attacking,
+            casting,
+            mounted,
+            meditating,
+            khinhCong,
+            animPhase,
+            sheetMeta: CHARACTER_SHEET_META,
+          });
+      const norm = getNormalizedSpriteSheet(sheetImg, {
+        ...CHARACTER_SHEET_META,
+        nativeFacing: bespoke.nativeFacing,
+        flipFrames: bespoke.flipFrames,
       });
-      const norm = getNormalizedSpriteSheet(sheetImg, CHARACTER_SHEET_META);
       if (norm && norm.canvas) {
         // Draw normalized OffscreenCanvas cell with exact foot `(anchorX, anchorY)` pinned at `(0, 0)`!
         const drawH = drawSize * (norm.cellH / Math.max(1, sheetImg.naturalHeight));
@@ -289,6 +308,7 @@ export function drawHero8Dir(ctx, {
         ctx.drawImage(sheetImg, col * fw, 0, fw, fh, -drawSize / 2, -drawSize, drawSize, drawSize);
       }
     } else if (showcaseImg) {
+      if (bespoke.showcaseFacing === 'left') ctx.scale(-1, 1);
       ctx.drawImage(showcaseImg, -drawSize / 2, -drawSize, drawSize, drawSize);
     }
 

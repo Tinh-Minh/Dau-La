@@ -996,8 +996,9 @@ function applyLoadedSaveData(data, forcedSlot = null) {
   G.soulIdx = slotData.soulIdx ?? 0;
   G.sp = SOULS[G.soulIdx] || SOULS[0];
   G.gender = slotData.gender === 'female' ? 'female' : 'male';
-  G.appearanceIdx = slotData.appearanceIdx == null ? -1 : slotData.appearanceIdx;
-  G.appearance = G.appearanceIdx >= 0 ? (APPEARANCES[G.appearanceIdx] || null) : null;
+  // Single Source of Truth: lock canonical (classId, gender) appearance — NEVER let legacy generic APPEARANCES override!
+  G.appearanceIdx = -1;
+  G.appearance = null;
   G.P = createPlayer(sanitizeEntityName(slotData.P.name || (G.user ? G.user.displayName : 'Tu Sĩ'), 'Tu Sĩ', 36), G.sp.id);
   Object.assign(G.P, deepCloneSlotData(slotData.P));
   G.P.slotIndex = targetSlot;
@@ -1397,9 +1398,7 @@ function showCharacterSlotsScreen(accountSave) {
         const soul = SOULS[slotChar.soulIdx || 0] || SOULS[0];
         const gender = slotChar.gender || 'male';
         const charBundle = getCharacterVisualBundle(soul.id, gender);
-        const heroSrc = slotChar.appearanceIdx >= 0 && APPEARANCES[slotChar.appearanceIdx]?.sprite
-          ? `assets/sprites/${APPEARANCES[slotChar.appearanceIdx].sprite}.png`
-          : charBundle.showcasePath;
+        const heroSrc = charBundle.showcasePath;
         const tempP = createPlayer(slotChar.P.name, soul.id);
         Object.assign(tempP, deepCloneSlotData(slotChar.P));
         recalcStats(tempP, soul);
@@ -1407,10 +1406,10 @@ function showCharacterSlotsScreen(accountSave) {
         const isPrimaryEnter = idx === activeSlot || (!slots[activeSlot] && idx === slots.findIndex((x) => x && x.P));
         const isDeleting = pendingDeleteSlot === idx;
 
-        return `<article class="char-slot-card occupied${idx === activeSlot ? ' is-active' : ''}" data-slot-card="${idx}">
+        return `<article class="char-slot-card occupied${idx === activeSlot ? ' is-active' : ''}" data-slot-card="${idx}" data-appearance-key="${charBundle.appearanceKey}">
           <div class="char-slot-badge">Ô ${idx + 1}/${MAX_CHARACTER_SLOTS}</div>
           <div class="armed-hero-stage slot-hero-stage">
-            <img class="ah-body" src="${heroSrc}" alt="${escapeHtml(tempP.name)}">
+            <img class="ah-body" src="${heroSrc}" data-appearance-key="${charBundle.appearanceKey}" alt="${escapeHtml(tempP.name)}">
           </div>
           <div class="char-slot-name">${escapeHtml(tempP.name)}</div>
           <div class="char-slot-class">${escapeHtml(soul.n)} · ${gender === 'female' ? 'Nữ' : 'Nam'}</div>

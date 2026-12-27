@@ -14,7 +14,8 @@ import { guardMax, computeDaoHanh } from '../entities/player.js';
 import { getQuestObjective } from '../systems/story.js';
 import { getPlayerWildVein, WILD_CAPTURE_TIME, WILD_MAX_SLOTS } from '../systems/spiritVein.js';
 import { assets, getPlayerOutfitSprite } from '../core/assetLoader.js';
-import { getLocalPlayerVisualBundle } from './characterAppearanceRegistry.js';
+import { getCanonicalLocalPlayerAppearance, getCanonicalAvatarCropRect, CHARACTER_SHEET_META } from './characterAppearanceRegistry.js';
+import { getNormalizedSpriteSheet } from './spriteNormalizer.js';
 import { getWorldClockInfo, getSyncedWeatherAt } from '../core/worldClock.js';
 import { getRegionAt } from '../config/worldData.js';
 import { getSmartSaveStatus } from '../core/smartSaveManager.js';
@@ -886,15 +887,16 @@ function drawMobileHUD(ctx, G, VW, VH, now) {
 
   ctx.save();
   ctx.beginPath(); ctx.arc(avX, avY, avR - 2, 0, Math.PI * 2); ctx.clip();
-  const hudBundle = getLocalPlayerVisualBundle(G);
-  const pImg = assets.getImage(G.appearance?.sprite || hudBundle.showcaseKey) || assets.getImage(getPlayerOutfitSprite(P, G.gender, G.appearance));
-  if (pImg) {
-    const sw = pImg.naturalWidth || pImg.width;
-    const sh = pImg.naturalHeight || pImg.height;
-    if (!G.appearance?.sprite && sw > 0 && sh > 0) {
-      ctx.drawImage(pImg, sw * 0.14, 0, sw * 0.72, sh * 0.66, avX - 25, avY - 24, 50, 50);
-    } else {
-      ctx.drawImage(pImg, avX - 24, avY - 24, 48, 52);
+  const hudApp = getCanonicalLocalPlayerAppearance(G);
+  const pShowImg = assets.getImage(hudApp.showcaseKey);
+  const pSheetImg = !pShowImg ? assets.getImage(hudApp.sheetKey) : null;
+  if (pShowImg) {
+    const r = getCanonicalAvatarCropRect(pShowImg);
+    ctx.drawImage(pShowImg, r.sx, r.sy, r.sw, r.sh, avX - 25, avY - 24, 50, 50);
+  } else if (pSheetImg) {
+    const norm = getNormalizedSpriteSheet(pSheetImg, { ...CHARACTER_SHEET_META, nativeFacing: hudApp.nativeFacing, flipFrames: hudApp.flipFrames });
+    if (norm && norm.canvas) {
+      ctx.drawImage(norm.canvas, norm.cellW * 0.14, norm.cellH * 0.04, norm.cellW * 0.72, norm.cellH * 0.60, avX - 25, avY - 24, 50, 50);
     }
   } else {
     ctx.fillStyle = sp?.c || '#ffd54f';
@@ -1305,15 +1307,16 @@ export function drawHUD(ctx, G, VW, VH, now) {
   ctx.beginPath(); ctx.arc(avX, avY, avR, 0, Math.PI * 2); ctx.fill();
   ctx.save();
   ctx.beginPath(); ctx.arc(avX, avY, avR - 2, 0, Math.PI * 2); ctx.clip();
-  const hudBundle = getLocalPlayerVisualBundle(G);
-  const pImg = assets.getImage(G.appearance?.sprite || hudBundle.showcaseKey) || assets.getImage(getPlayerOutfitSprite(P, G.gender, G.appearance));
-  if (pImg) {
-    const sw = pImg.naturalWidth || pImg.width;
-    const sh = pImg.naturalHeight || pImg.height;
-    if (!G.appearance?.sprite && sw > 0 && sh > 0) {
-      ctx.drawImage(pImg, sw * 0.14, 0, sw * 0.72, sh * 0.66, avX - 25, avY - 24, 50, 50);
-    } else {
-      ctx.drawImage(pImg, avX - 24, avY - 24, 48, 52);
+  const hudApp = getCanonicalLocalPlayerAppearance(G);
+  const pShowImg = assets.getImage(hudApp.showcaseKey);
+  const pSheetImg = !pShowImg ? assets.getImage(hudApp.sheetKey) : null;
+  if (pShowImg) {
+    const r = getCanonicalAvatarCropRect(pShowImg);
+    ctx.drawImage(pShowImg, r.sx, r.sy, r.sw, r.sh, avX - 25, avY - 24, 50, 50);
+  } else if (pSheetImg) {
+    const norm = getNormalizedSpriteSheet(pSheetImg, { ...CHARACTER_SHEET_META, nativeFacing: hudApp.nativeFacing, flipFrames: hudApp.flipFrames });
+    if (norm && norm.canvas) {
+      ctx.drawImage(norm.canvas, norm.cellW * 0.14, norm.cellH * 0.04, norm.cellW * 0.72, norm.cellH * 0.60, avX - 25, avY - 24, 50, 50);
     }
   } else {
     ctx.fillStyle = sp?.c || '#ffd54f';

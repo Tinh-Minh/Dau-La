@@ -48,7 +48,7 @@ export const DIR8_ANGLES = [
 
 export const SHALLOW_WATER_SPEED_MULT = 0.90; // Gentle -10% drag while wading in shallow coastal/lake water
 export const HYSTERESIS_RAD = (7.5 * Math.PI) / 180; // ±7.5° deadband against 22.5° boundary flicker
-export const FACING_FLIP_HYSTERESIS_RATIO = 0.28; // Lock facingX unless |vx| > 0.28 * maxSpeed (ZERO vertical flicker!)
+export const FACING_FLIP_HYSTERESIS_RATIO = 0.25; // Lock facingX unless |vx| > 0.25 * maxSpeed (ZERO vertical flicker!)
 export const TURN_STEP_DURATION = 0.075; // 75ms intermediate angle transition on 180° reversal
 
 /**
