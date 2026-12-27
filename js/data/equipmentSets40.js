@@ -192,7 +192,7 @@ const RAW_40_SETS = [
     bonus4: { label: '+15% Tỉ Lệ Crit · +52% ST Crit · +24% Xuyên Giáp', stats: { crit: 15, critDmg: 52, armorPen: 24 } },
   },
   {
-    id: 'SET_24', group: 'godslayer_crit', name: 'Vô Thượng Sát Thần Bộ', tier: 5, bracket: 'B5', minLv: 115, powerAlign: 'physical', weaponType: 'bow_dart',
+    id: 'SET_24', group: 'godslayer_crit', name: 'Vô Thượng Sát Thần Bộ', tier: 5, bracket: 'B5', minLv: 104, powerAlign: 'physical', weaponType: 'bow_dart',
     pieceStats: { physicalPower: 94, crit: 6.0, critDmg: 24, armorPen: 9 },
     bonus2: { label: '+18% Tỉ Lệ Crit · +55% ST Crit · +168 SM Vật Lý', stats: { crit: 18, critDmg: 55, physicalPower: 168 } },
     bonus4: { label: '+18% Tỉ Lệ Crit · +65% ST Crit · +30% Xuyên Giáp', stats: { crit: 18, critDmg: 65, armorPen: 30 } },
@@ -218,7 +218,7 @@ const RAW_40_SETS = [
     bonus4: { label: '+15% Tỉ Lệ Crit · +54% ST Crit · +25% Xuyên Kháng', stats: { crit: 15, critDmg: 54, magicPen: 25 } },
   },
   {
-    id: 'SET_28', group: 'thunder_mcrit', name: 'Hỗn Nguyên Lôi Đế Bộ', tier: 5, bracket: 'B5', minLv: 118, powerAlign: 'magic', weaponType: 'staff_orb',
+    id: 'SET_28', group: 'thunder_mcrit', name: 'Hỗn Nguyên Lôi Đế Bộ', tier: 5, bracket: 'B5', minLv: 108, powerAlign: 'magic', weaponType: 'staff_orb',
     pieceStats: { magicPower: 96, crit: 6.0, critDmg: 24, magicPen: 9 },
     bonus2: { label: '+18% Tỉ Lệ Crit · +55% ST Crit · +172 SM Ma Pháp', stats: { crit: 18, critDmg: 55, magicPower: 172 } },
     bonus4: { label: '+18% Tỉ Lệ Crit · +68% ST Crit · +32% Xuyên Kháng', stats: { crit: 18, critDmg: 68, magicPen: 32 } },
@@ -270,7 +270,7 @@ const RAW_40_SETS = [
     bonus4: { label: '+1800 Sinh Lực · +64 Hồi HP/s · +20 Hồi MP/s', stats: { hp: 1800, hpRegen: 64, mpRegen: 20 } },
   },
   {
-    id: 'SET_36', group: 'longevity_vital', name: 'Hồng Mông Tạo Hóa Bộ', tier: 5, bracket: 'B5', minLv: 116, powerAlign: 'magic', weaponType: 'staff_orb',
+    id: 'SET_36', group: 'longevity_vital', name: 'Hồng Mông Tạo Hóa Bộ', tier: 5, bracket: 'B5', minLv: 106, powerAlign: 'magic', weaponType: 'staff_orb',
     pieceStats: { hp: 680, mp: 390, hpRegen: 38, mpRegen: 14, cdr: 6 },
     bonus2: { label: '+1850 Sinh Lực · +1080 Nội Năng · +16% Hồi Chiêu', stats: { hp: 1850, mp: 1080, cdr: 16 } },
     bonus4: { label: '+3100 Sinh Lực · +105 Hồi HP/s · +32 Hồi MP/s', stats: { hp: 3100, hpRegen: 105, mpRegen: 32 } },
@@ -296,7 +296,7 @@ const RAW_40_SETS = [
     bonus4: { label: '+148 SM Vật Lý · +140 Giáp · +9% Hút HP · +10% Giảm ST', stats: { physicalPower: 148, physicalDef: 140, lifeSteal: 9, dmgReduction: 10 } },
   },
   {
-    id: 'SET_40', group: 'chaos_hybrid', name: 'Thiên Đạo Pháp Thân Bộ', tier: 5, bracket: 'B5', minLv: 120, powerAlign: 'magic', weaponType: 'staff_orb',
+    id: 'SET_40', group: 'chaos_hybrid', name: 'Thiên Đạo Pháp Thân Bộ', tier: 5, bracket: 'B5', minLv: 110, powerAlign: 'magic', weaponType: 'staff_orb',
     pieceStats: { magicPower: 92, hp: 460, manaSteal: 3.5, crit: 4.5 },
     bonus2: { label: '+165 SM Ma Pháp · +1150 Sinh Lực · +8% Hút MP', stats: { magicPower: 165, hp: 1150, manaSteal: 8 } },
     bonus4: { label: '+240 SM Ma Pháp · +1650 Sinh Lực · +10% Hút MP · +14% Crit', stats: { magicPower: 240, hp: 1650, manaSteal: 10, crit: 14 } },

@@ -1,20 +1,20 @@
 import { openPage, closeAllPages, isMobilePopupViewport } from '../core/uiManager.js';
 import { openPersonalHubPage } from '../core/personalHubShell.js';
 import { getCanonicalLocalPlayerAppearance } from '../render/characterAppearanceRegistry.js';
-import { MAX_LV, SAFE_TIER_LIMIT, TIER_NAMES, TIER_COLORS, realmIndex, realmLabel, xpNeed } from '../config/constants.js';
+import { MAX_LV, SAFE_TIER_LIMIT, TIER_NAMES, TIER_COLORS, realmIndex, realmLabel, xpNeed, isBottleneckLevel, getRealmInfo } from '../config/constants.js';
 import { recalcStats } from '../entities/player.js';
 import { audio } from '../core/audio.js';
 import { startTribulation } from './tribulation.js';
 import { inCity } from '../config/worldData.js';
 
 export function isMajorBreakthrough(lv) {
-  return lv > 0 && lv < MAX_LV && lv % 9 === 0;
+  return isBottleneckLevel(lv);
 }
 
 export function attemptBreakthrough(G) {
   const { P } = G;
   if (!P || P.lv >= MAX_LV) return;
-  const need = xpNeed(P.lv);
+  const need = xpNeed(P.lv, P);
   if (P.xp < need) {
     G.say(`Chưa đủ tu vi (${Math.floor(P.xp)}/${need}). Hãy thiền hoặc săn hồn thú!`, 3);
     return;
@@ -118,7 +118,7 @@ export function updateRingAbsorption(G, dt) {
 
 export function openRingSelectionModal(G, ring) {
   const { P, sp } = G;
-  const maxSlots = P.lv >= 19 ? 4 : 3;
+  const maxSlots = P.lv >= 15 ? 4 : 3;
 
   const slotCards = [];
   for (let i = 0; i < maxSlots; i++) {
@@ -228,11 +228,12 @@ export function openBreakthroughHub(G) {
   const { P, sp } = G || {};
   if (!P) return;
   const lv = P.lv || 1;
-  const need = xpNeed(lv);
+  const need = xpNeed(lv, P);
   const curXp = Math.floor(P.xp || 0);
   const pct = lv >= MAX_LV ? 100 : Math.min(100, Math.round((curXp / Math.max(1, need)) * 100));
   const ready = lv < MAX_LV && curXp >= need;
   const isMajor = isMajorBreakthrough(lv);
+  const rInfo = getRealmInfo(lv);
   const nextLbl = lv >= MAX_LV ? 'Đỉnh Phong Đại Đạo' : realmLabel(lv + 1);
   const canonicalApp = getCanonicalLocalPlayerAppearance(G);
   const pb = P.pillBuffs || {};
@@ -276,7 +277,7 @@ export function openBreakthroughHub(G) {
 
         <div class="jx-break-cards">
           <div class="jx-break-card">
-            <b>Loại Đột Phá:</b> ${isMajor ? '🌩️ <b>Đại Cảnh Giới (Độ Thiên Kiếp)</b> — Cần ra ngoài thành hoang dã!' : '✨ Tiểu Cảnh Giới (+5 Điểm Tiềm Năng, hồi đầy HP/MP)'}
+            <b>Loại Đột Phá:</b> ${isMajor ? `🌩️ <b>Bình Cảnh Tầng 7 — Đại Cảnh Giới (${rInfo.isAscensionGate ? 'Cửu Trọng Phi Thăng Lôi Kiếp' : 'Độ Thiên Kiếp'})</b> — Phải ra ngoài thành hoang dã!` : '✨ Tiểu Cảnh Giới (Tầng ' + rInfo.layer + '/7 · +5 Điểm Tiềm Năng, hồi đầy HP/MP)'}
           </div>
           <div class="jx-break-card">
             <b>Đan Trợ Lực:</b>

@@ -26,7 +26,13 @@ import { ensureSkillLoadout, getEquippedSkill, openMartialArtsModal } from '../s
 import { updateNpcAutonomousAI } from '../systems/npcPersonality.js';
 import { notifyHiddenQuestEnemyKilled } from '../systems/hiddenQuests.js';
 import { getAllOverworldNpcs } from '../entities/npc.js';
-import { WW, WH, realmLabel } from '../config/constants.js';
+import { WW, WH, realmLabel, xpNeed, isBottleneckLevel, MAX_LV } from '../config/constants.js';
+import {
+  rollInnateTalentLocal,
+  resolvePlayerInnateTalent,
+  syncPillToxicityDetox,
+  PHYSIQUE_TIERS,
+} from '../config/cultivationTalents.js';
 import { SOULS, APPEARANCES } from '../config/souls.js';
 import { REGIONS, BUILDINGS, CITY_WALLS, CHASM_RECTS, BRIDGE_RAILS, WATER_RECTS, LINH_MACH, ML, generateOverworldProps, getRegionAt, inCity, zoneName, snapToSafeInteriorLand, isPointInRiver, isPointBlockedByMountain } from '../config/worldData.js';
 import { assets, getClassHeroSprite, getClassWeaponSprite, getPlayerOutfitSprite, getPlayerWeaponSprite } from './assetLoader.js';
@@ -53,7 +59,7 @@ import { bindInput } from './input.js';
 import { resolveEntityCollisions, pointInRect } from './collision.js';
 import { hasSave, saveGameState, loadGameState, saveRawAccountPayload, clearSave } from './saveSystem.js';
 import { authService, purgeLegacyAuthStorage } from '../services/authService.js';
-import { initSupabaseCloud, getCloudStatus, setGlobalSessionReplacedHandler } from '../services/supabaseCloud.js';
+import { initSupabaseCloud, getCloudStatus, setGlobalSessionReplacedHandler, rollOrGetInnateTalentCloud } from '../services/supabaseCloud.js';
 import { initRealtimeMultiplayer, updateRealtimeMultiplayer, stopRealtimeMultiplayer, getSelfPlayerId, setSessionLockHandlers, announceSessionClaimed, broadcastAppearanceUpdate, broadcastForcePosSync, canDealPvpDamageTo, dispatchPvpDamage } from '../services/realtimeMultiplayer.js';
 import { clearAndHidePartyChat } from '../systems/partyChatSystem.js';
 import { normalizeVisibilityPrefs } from '../render/cultivationAuraSystem.js';
@@ -115,7 +121,7 @@ import { renderWorld } from '../render/renderer.js';
 import { syncSkillButtons, getMinimapRect, getMobileHudHitRects } from '../render/hud.js';
 import { openWorldMapModal } from '../render/worldMap.js';
 import { checkWorldMapWaypointArrival } from '../render/worldMapCamera.js';
-import { initUIManager, openLegacyModal, closeAllPages, syncMobileViewportClass } from './uiManager.js';
+import { initUIManager, openPage, openLegacyModal, closeAllPages, syncMobileViewportClass } from './uiManager.js';
 import { openSettingsUI } from '../systems/settingsUI.js';
 import { toggleKhinhCong, updateKhinhCong, canCrossDeepSea, isKhinhCongFlying, enforceDeepSeaShorelineBlock } from '../systems/khinhCong.js';
 import {
@@ -380,7 +386,147 @@ function setTargetZoom(z, opts = {}) {
 
 G.say = (t, s = 3.5) => { G.msg = t; G.mt = s; };
 G.recalc = () => { if (G.P) recalcStats(G.P); };
-G.gainXP = (x) => { if (G.P) G.P.xp += x; };
+G.gainXP = (x, opts = null) => {
+  const P = G.P;
+  if (!P) return 0;
+  const raw = Number(x);
+  if (!Number.isFinite(raw) || raw <= 0) return 0;
+  const st = getDetailedStats(P);
+  const mult = (opts && opts.raw)
+    ? 1.0
+    : Math.max(0.5, Number(st.xpGainMult || 1.0) * (1 + (Number(st.spiritSense) || 0) * 0.001));
+  const delta = raw * mult;
+  const need = xpNeed(P.lv || 1, P);
+  if (isBottleneckLevel(P.lv || 1)) {
+    const prev = Number(P.xp) || 0;
+    const capped = Math.min(need, prev + delta);
+    P.xp = capped;
+    if (capped >= need && (!G._lastBottleneckHintAt || Date.now() - G._lastBottleneckHintAt > 12000)) {
+      G._lastBottleneckHintAt = Date.now();
+      G.say?.(`⚡ Đã đầy Tu Vi Bình Cảnh Tầng 7 (${realmLabel(P.lv)})! Hãy ra ngoài thành bấm Đột Phá / Độ Thiên Kiếp để tiến giai!`, 4.2);
+    }
+    return Math.max(0, capped - prev);
+  }
+  P.xp = (Number(P.xp) || 0) + delta;
+  return delta;
+};
+
+export function showInnateTalentAwakeningCard(GRef = G) {
+  const P = GRef?.P;
+  if (!P) return false;
+  const resolved = resolvePlayerInnateTalent(P);
+  const { physique, physiqueTier, spiritRoot, rootElement, rootGrade, dantianStage } = resolved;
+  const isRare = physique.category === 'rare';
+  const tierColor = physiqueTier.color || '#d4a64a';
+  const prosArr = Array.isArray(physique.pros) ? physique.pros : (physique.pros ? [physique.pros] : []);
+  const consArr = Array.isArray(physique.cons) ? physique.cons : (physique.cons ? [physique.cons] : []);
+  const prosHtml = prosArr.map((t) => `<li style="color:#146630">✦ ${t}</li>`).join('');
+  const consHtml = consArr.map((t) => `<li style="color:#a31616">⚠ ${t}</li>`).join('');
+
+  openPage(GRef, {
+    id: 'innate_talent_awakening',
+    icon: isRare ? '🌟' : '🧬',
+    title: isRare ? 'Thức Tỉnh Tiên Thiên Kỳ Tài!' : 'Giám Định Thiên Phú Tiên Thiên',
+    mobileTitle: 'Thiên Phú Tiên Thiên',
+    subtitle: `${P.name || 'Tu Sĩ'} · ${realmLabel(P.lv || 1)} · Khóa Vĩnh Viễn Trên Máy Chủ`,
+    theme: 'ink',
+    bodyHtml: `
+      <div style="max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:10px">
+        <section class="ui-panel" style="border:2px solid ${tierColor};background:${isRare ? 'linear-gradient(135deg,#fffbeb,#fef3c7)' : '#fffdf6'}">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+            <div>
+              <div style="font-size:11px;font-weight:800;letter-spacing:.06em;color:${tierColor};text-transform:uppercase">${physiqueTier.label} · ${isRare ? 'HIẾM (10%)' : 'PHỔ THÔNG (90%)'}</div>
+              <div style="font-size:20px;font-weight:900;color:#2b1d11;margin-top:2px" id="awakeningPhysiqueName">${physique.name}</div>
+            </div>
+            <span style="padding:4px 10px;border-radius:999px;background:${tierColor};color:#fff;font-size:11.5px;font-weight:800">${physique.probabilityPct}%</span>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">
+            <div style="background:rgba(20,102,48,0.07);border:1px solid rgba(20,102,48,0.25);border-radius:6px;padding:7px 9px">
+              <div style="font-size:11px;font-weight:800;color:#146630;margin-bottom:3px">ƯU ĐIỂM THỂ CHẤT</div>
+              <ul style="margin:0;padding-left:14px;font-size:11.5px;line-height:1.45">${prosHtml}</ul>
+            </div>
+            <div style="background:rgba(163,22,22,0.06);border:1px solid rgba(163,22,22,0.22);border-radius:6px;padding:7px 9px">
+              <div style="font-size:11px;font-weight:800;color:#a31616;margin-bottom:3px">NHƯỢC ĐIỂM / ĐÁNH ĐỔI</div>
+              <ul style="margin:0;padding-left:14px;font-size:11.5px;line-height:1.45">${consHtml}</ul>
+            </div>
+          </div>
+        </section>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+          <section class="ui-panel" style="border-left:4px solid ${rootElement.color}">
+            <div style="font-size:11px;font-weight:800;color:#6e4e2e;text-transform:uppercase">Linh Căn Tiên Thiên (Độc Lập Thể Chất)</div>
+            <div style="font-size:15px;font-weight:900;color:${rootElement.color};margin-top:3px" id="awakeningRootName">${rootElement.icon} ${rootElement.label} · ${rootGrade.label}</div>
+            <div style="font-size:12px;color:#3d240f;margin-top:4px">• Tốc độ hấp thu Tu Vi: <b>×${Number(rootGrade.xpMult || 1).toFixed(2)}</b></div>
+            <div style="font-size:12px;color:#3d240f">• Cộng hưởng chiêu cùng hệ: <b>+${rootGrade.resonancePct}%</b></div>
+          </section>
+          <section class="ui-panel" style="border-left:4px solid ${dantianStage.color}">
+            <div style="font-size:11px;font-weight:800;color:#6e4e2e;text-transform:uppercase">Đan Điền Khởi Nguyên</div>
+            <div style="font-size:15px;font-weight:900;color:${dantianStage.color};margin-top:3px" id="awakeningDantianName">🌀 ${dantianStage.name}</div>
+            <div style="font-size:12px;color:#3d240f;margin-top:4px">${dantianStage.desc}</div>
+            <div style="font-size:11.5px;color:#524331;margin-top:3px">Tự tiến hóa theo 16 Đại Cảnh Giới (6 tầng Đan Điền).</div>
+          </section>
+        </div>
+      </div>
+    `,
+    footerRightHtml: `<button type="button" class="ui-btn ui-btn-gold" id="awakeningStartBtn" data-page-close="1">✨ Khắc Ghi Đạo Quả — Bắt Đầu Tu Tiên</button>`,
+    mobileFooterHtml: `<button type="button" class="ui-btn ui-btn-gold" id="awakeningStartBtn" data-page-close="1">✨ Bắt Đầu Tu Tiên</button>`,
+  });
+  return true;
+}
+
+async function ensurePlayerInnateTalent(GRef = G, { showAwakeningCard = false } = {}) {
+  const P = GRef?.P;
+  if (!P) return null;
+  if (P.innateTalent && P.innateTalent.physiqueId && (P.innateTalent.spiritRootElement || P.innateTalent.spirit_root_element)) {
+    recalcStats(P, GRef.sp);
+    if (showAwakeningCard) showInnateTalentAwakeningCard(GRef);
+    return P.innateTalent;
+  }
+  const isLoggedIn = Boolean(GRef.user && !GRef.user.isGuest && GRef.user.id && GRef.user.id !== 'guest_offline');
+  if (!isLoggedIn) {
+    // Offline/test-only local roll (NEVER used for logged-in accounts!)
+    P.innateTalent = rollInnateTalentLocal();
+    P.innateTalentPendingSync = false;
+    recalcStats(P, GRef.sp);
+    if (showAwakeningCard) showInnateTalentAwakeningCard(GRef);
+    return P.innateTalent;
+  }
+  if (GRef._innateTalentSyncing) return null;
+  GRef._innateTalentSyncing = true;
+  const charUid = P.characterUid || generateCharacterUid(P.slotIndex || 0);
+  P.characterUid = charUid;
+  try {
+    let lastRes = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      lastRes = await rollOrGetInnateTalentCloud(charUid);
+      if (lastRes && lastRes.ok && lastRes.talent) {
+        if (GRef.P && GRef.P.characterUid === charUid) {
+          GRef.P.innateTalent = lastRes.talent;
+          GRef.P.innateTalentPendingSync = false;
+          recalcStats(GRef.P, GRef.sp);
+          saveNowMilestone(GRef, 'innate_talent_locked', { force: true });
+          if (showAwakeningCard || lastRes.created) {
+            showInnateTalentAwakeningCard(GRef);
+          }
+        }
+        return lastRes.talent;
+      }
+      if (!lastRes?.isTransient) break;
+      await new Promise((r) => setTimeout(r, 650));
+    }
+    // Lock #4: NEVER fabricate a local physique for a logged-in account on network hiccup — mark pending for auto-retry!
+    if (GRef.P && GRef.P.characterUid === charUid) {
+      GRef.P.innateTalentPendingSync = true;
+      GRef.P._innateTalentRetryAt = Date.now() + 8000;
+    }
+    return null;
+  } finally {
+    GRef._innateTalentSyncing = false;
+  }
+}
+
+G.showInnateTalentAwakeningCard = () => showInnateTalentAwakeningCard(G);
+G.ensurePlayerInnateTalent = (opts) => ensurePlayerInnateTalent(G, opts);
 G.startDialog = (l, cb) => { G.D = { l, i: 0, cb }; };
 G.advanceDialog = () => {
   if (!G.D) return;
@@ -622,7 +768,9 @@ G.hurtPlayer = (rawDmg, atkLv, ignoreTrib = false, attacker = null) => {
   if (P.inv > 0 && !ignoreTrib) return;
   const st = getDetailedStats(P);
   if (!ignoreTrib) {
-    if (Math.random() * 100 < st.dodge) {
+    const attackerAcc = Math.max(0, Math.min(35, Number(attacker?.accuracyBonus ?? attacker?.stats?.accuracyBonus ?? ((attacker?.spiritSense || 0) * 0.14)) || 0));
+    const effectiveDodge = Math.max(0, (Number(st.dodge) || 0) - attackerAcc);
+    if (Math.random() * 100 < effectiveDodge) {
       G.FX.push({ k: 't', x: P.x, y: P.y - 24, txt: 'Né tránh!', c: '#80deea', life: 0.7, m: 0.7 });
       return;
     }
@@ -844,6 +992,16 @@ function resetAllSlotRuntimeState(reason = 'slot_transition') {
   G.activeSlot = null;
   clearTabActiveSlot();
 
+  // Lock #3: Explicitly clear innateTalent / pillToxicity / daoHeartBonus before nulling G.P so ZERO cross-slot leak can occur!
+  if (G.P) {
+    G.P.innateTalent = null;
+    G.P.innateTalentPendingSync = false;
+    G.P.pillToxicity = 0;
+    G.P.daoHeartBonus = 0;
+  }
+  G._innateTalentSyncing = false;
+  G._lastBottleneckHintAt = 0;
+
   G.P = null;
   G.sp = null;
   G.soulIdx = 0;
@@ -1013,6 +1171,8 @@ function startNewGame(soulIdx, gender, charName, targetSlot = null) {
     }
     announceSessionClaimed(G.user.id, claim.sessionToken);
     saveNowMilestone(G, 'new_character', { force: true });
+    // Roll immutable Server-Authoritative Innate Physique (90/10) + Spirit Root & show Awakening Card!
+    ensurePlayerInnateTalent(G, { showAwakeningCard: true }).catch(() => {});
   });
 }
 
@@ -1084,10 +1244,13 @@ function applyLoadedSaveData(data, forcedSlot = null) {
     }
   }
   G.P.visibilityPrefs = normalizeVisibilityPrefs(G.P.visibilityPrefs || slotData.P.visibilityPrefs);
+  syncPillToxicityDetox(G.P);
   ensureSkillLoadout(G.P, G.sp);
   recalcStats(G.P, G.sp);
   if (rt && Number.isFinite(Number(rt.hp))) G.P.hp = Math.max(1, Math.min(G.P.mhp, Math.round(Number(rt.hp))));
   if (rt && Number.isFinite(Number(rt.mp))) G.P.mp = Math.max(0, Math.min(G.P.mmp, Math.round(Number(rt.mp))));
+  // Hydrate or lock Server-Authoritative Innate Talent for returning characters cleanly
+  ensurePlayerInnateTalent(G, { showAwakeningCard: false }).catch(() => {});
   G.cam.cx = G.P.x; G.cam.cy = G.P.y;
   const restoredZoom = (rt && Number.isFinite(Number(rt.cameraZoom))) ? Number(rt.cameraZoom) : 1.0;
   setTargetZoom(restoredZoom, { skipSave: true });
@@ -2238,6 +2401,13 @@ function update(dt) {
   P.mp = Math.min(P.mmp, P.mp + mpRate * dt);
   if (detRegen.hpRegen > 0 && P.hp > 0 && P.hp < P.mhp && !P.isSpectating) {
     P.hp = Math.min(P.mhp, P.hp + detRegen.hpRegen * dt);
+  }
+  if ((P.pillToxicity || 0) > 0) {
+    syncPillToxicityDetox(P);
+  }
+  if (P.innateTalentPendingSync && !G._innateTalentSyncing && Date.now() >= (P._innateTalentRetryAt || 0)) {
+    P._innateTalentRetryAt = Date.now() + 8000;
+    ensurePlayerInnateTalent(G, { showAwakeningCard: false }).catch(() => {});
   }
 
   if (!dg && !inCel && !inHs && !inSc) {

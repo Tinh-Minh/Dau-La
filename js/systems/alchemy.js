@@ -14,6 +14,7 @@ import {
 import { ensureEconomyState } from './economyEngine.js';
 import { spreadRumor } from './rumorEngine.js';
 import { recalcStats, guardMax } from '../entities/player.js';
+import { applyPillToxicityOnConsume } from '../config/cultivationTalents.js';
 import { audio } from '../core/audio.js';
 import { openPage, closeAllPages } from '../core/uiManager.js';
 
@@ -533,10 +534,13 @@ export function useCraftedPill(G, pill, rng = Math.random) {
     P.mp = Math.min(P.mmp, P.mp + gain);
     G.say(`Dùng ${pill.n} (+${gain} Nội Năng).`, 2.6);
   } else if (eff === 'xp_flat') {
-    G.gainXP(val);
-    G.say(`Hấp thụ ${pill.n} (+${val} Tu Vi)!`, 2.8);
+    const toxRes = applyPillToxicityOnConsume(P, val, q === 'divine' ? 4 : q === 'supreme' ? 6 : 9);
+    G.gainXP(toxRes.effectiveGain);
+    G.say(`Hấp thụ ${pill.n} (+${toxRes.effectiveGain} Tu Vi · Hiệu suất ${Math.round(toxRes.efficiency * 100)}% · Đan Độc ${Math.round(toxRes.pillToxicity)}%)!`, 3.0);
   } else if (eff === 'antidote') {
     P.pillBuffs.poison = 0;
+    P.pillToxicity = 0;
+    P.pillToxicityUpdatedAt = Date.now();
     const h = Math.round(P.mhp * Math.min(0.6, val / 100));
     const m = Math.round(P.mmp * Math.min(0.6, val / 100));
     P.hp = Math.min(P.mhp, P.hp + h);

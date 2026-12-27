@@ -9,6 +9,7 @@ import {
 } from '../config/items.js';
 import { getWeaponAuraProfile } from './forging.js';
 import { useCraftedPill, canAlchemyAnywhere } from './alchemy.js';
+import { applyPillToxicityOnConsume } from '../config/cultivationTalents.js';
 import { equipFishingRodById } from './lifeSkills.js';
 import { getTotalSeedCount } from './farming.js';
 import { isItemQuickAssignable, pinBagItemToQuickSlot, syncQuickUseBar } from './quickUse.js';
@@ -207,7 +208,7 @@ function renderStrongerOverlay(G) {
       act: `use_bag:${betterIdx}`, btn: 'Mặc ngay',
     });
   }
-  const need = xpNeed(P.lv);
+  const need = xpNeed(P.lv, P);
   if (P.xp >= need && P.lv < MAX_LV) {
     tips.push({
       t: `Đã đủ Tu Vi đột phá lên ${realmLabel(P.lv + 1)}!`,
@@ -861,8 +862,9 @@ function renderBag(G) {
               G.say(`Đã dùng ${it.n} (+${m} Nội Năng — Đan Chợ Hạ Phẩm).`, 2.5);
               audio.playHeal();
             } else if (it.kind === 'tuvi_pill') {
-              G.gainXP(40);
-              G.say(`Đã dùng ${it.n} (+40 Tu Vi — Đan Chợ Hạ Phẩm).`, 2.5);
+              const toxRes = applyPillToxicityOnConsume(P, 40, 12);
+              G.gainXP(toxRes.effectiveGain);
+              G.say(`Đã dùng ${it.n} (+${toxRes.effectiveGain} Tu Vi · Hiệu suất ${Math.round(toxRes.efficiency * 100)}% · Đan Độc ${Math.round(toxRes.pillToxicity)}%).`, 2.8);
               audio.playHeal();
             } else if (it.kind === 'xp_scroll') {
               G.gainXP(120);

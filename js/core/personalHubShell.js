@@ -104,7 +104,7 @@ export function openPersonalHubPage(G, cfg = {}) {
   const isMob = isMobilePopupViewport();
   const combatPower = Math.max(0, Math.round(computeDaoHanh(P)));
   const statPts = Number(P.statPts || 0);
-  const canBreak = (P.lv || 1) < MAX_LV && (P.xp || 0) >= xpNeed(P.lv || 1);
+  const canBreak = (P.lv || 1) < MAX_LV && (P.xp || 0) >= xpNeed(P.lv || 1, P);
 
   const vis = normalizeVisibilityPrefs(P.visibilityPrefs);
   const realmParts = [];

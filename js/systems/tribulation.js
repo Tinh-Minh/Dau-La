@@ -3,9 +3,9 @@
 // - +500% Lightning Damage when ANY 2nd living cultivator/beast/NPC/companion enters the ring (persists 3s after exit)
 // - Universal Lightning AoE Damage: bystanders/enemies/NPCs hit by lightning take IDENTICAL full lightning damage!
 // - Friendly NPCs & companions auto-evade out of the 340px ring; hostile beasts can be lured in.
-// - Ascension Tribulation (lv 81 -> 82): 9 waves of Cửu Tiêu Thần Lôi unlocking Thánh Thiên Giới!
+// - Ascension Tribulation (lv 63 -> 64): 9 waves of Cửu Tiêu Thần Lôi unlocking Thánh Thiên Giới!
 
-import { xpNeed, realmLabel, realmIndex } from '../config/constants.js';
+import { xpNeed, realmLabel, realmIndex, ASCENSION_BOTTLENECK_LV } from '../config/constants.js';
 import {
   getTribulationProfile,
   calcTribulationBoltDamage,
@@ -14,6 +14,7 @@ import {
   TRIBULATION_FAIL_XP_LOSS_PCT,
   TRIBULATION_FAIL_COOLDOWN_SEC,
 } from '../config/balanceConstants.js';
+import { computeInnateAndDantianBonuses } from '../config/cultivationTalents.js';
 import { recalcStats, guardMax, getDetailedStats } from '../entities/player.js';
 import { resetOverworldMonstersToHome } from '../entities/enemy.js';
 import { grantTeleportGrace } from '../services/antiCheat.js';
@@ -59,8 +60,8 @@ export function startTribulation(G, forceAscension = false) {
     G.say?.(`⏳ Kinh mạch đang hồi phục sau Lôi Kiếp thất bại, còn ${rem}s nữa mới có thể độ kiếp lại!`, 3.2);
     return false;
   }
-  const targetLv = forceAscension ? 82 : (P.lv + 1);
-  const isAscension = forceAscension || P.lv === 81;
+  const targetLv = forceAscension ? (ASCENSION_BOTTLENECK_LV + 1) : (P.lv + 1);
+  const isAscension = forceAscension || P.lv === ASCENSION_BOTTLENECK_LV;
   const prof = getTribulationProfile(targetLv, isAscension);
 
   T.active = true;
@@ -100,18 +101,21 @@ export function startTribulation(G, forceAscension = false) {
  *   - Standing still (`dodgeTiming = false, useShield = false, pillsUsed = 0`) MUST deal > 100% MaxHP (lethal!)
  *   - Clean counterplay (`dodgeTiming = true` + shield/pills) survives and completes breakthrough!
  */
-export function simulateTribulationSurvival(P, targetLv = 10, { dodgeTiming = false, useShield = false, pillsUsed = 0, pillResistPct = 0 } = {}) {
+export function simulateTribulationSurvival(P, targetLv = 8, { dodgeTiming = false, useShield = false, pillsUsed = 0, pillResistPct = 0 } = {}) {
   const st = getDetailedStats(P);
   const maxHp = Math.max(100, Number(P?.mhp ?? st.hp?.total) || 300);
   const avgDef = ((st.physicalDef?.total || 15) + (st.magicDef?.total || 15)) * 0.5;
-  const prof = getTribulationProfile(targetLv, targetLv >= 82);
+  const prof = getTribulationProfile(targetLv, targetLv >= (ASCENSION_BOTTLENECK_LV + 1));
+  const innate = computeInnateAndDantianBonuses(P, st.hp?.base || 160, st.mp?.base || 60);
+  const daoHeartRedPct = Math.min(18, Math.max(0, (st.daoHeart?.total ?? innate.daoHeart ?? 0) * 0.18));
+  const physiqueTribMult = Number(innate.tribulationDmgMultiplier || 1.0);
   let hp = maxHp;
   let totalDmg = 0;
   let pillsLeft = Math.max(0, Math.floor(Number(pillsUsed) || 0));
   const bolts = [];
 
   for (let w = 1; w <= prof.totalWaves; w++) {
-    const dmg = calcTribulationBoltDamage({
+    const rawDmg = calcTribulationBoltDamage({
       maxHp,
       wave: w,
       totalWaves: prof.totalWaves,
@@ -122,21 +126,22 @@ export function simulateTribulationSurvival(P, targetLv = 10, { dodgeTiming = fa
       avgDefense: avgDef,
       dodged: Boolean(dodgeTiming),
       shielded: Boolean(useShield),
-      pillResistPct,
+      pillResistPct: Math.min(65, (Number(pillResistPct) || 0) + daoHeartRedPct),
       intruderMult: 1.0,
     });
+    const dmg = Math.max(1, Math.round(rawDmg * physiqueTribMult));
     totalDmg += dmg;
     hp -= dmg;
     bolts.push({ wave: w, isFinal: w === prof.totalWaves, dmg });
     if (hp <= 0) {
-      return { survived: false, finalHp: 0, maxHp, totalDmg, totalDmgPct: totalDmg / maxHp, totalWaves: prof.totalWaves, bolts };
+      return { survived: false, finalHp: 0, maxHp, totalDmg, totalDmgPct: totalDmg / maxHp, totalWaves: prof.totalWaves, physiqueTribMult, daoHeartRedPct, bolts };
     }
     if (pillsLeft > 0 && hp < maxHp * 0.65) {
       hp = Math.min(maxHp, hp + Math.round(maxHp * 0.42));
       pillsLeft--;
     }
   }
-  return { survived: true, finalHp: hp, maxHp, totalDmg, totalDmgPct: totalDmg / maxHp, totalWaves: prof.totalWaves, bolts };
+  return { survived: true, finalHp: hp, maxHp, totalDmg, totalDmgPct: totalDmg / maxHp, totalWaves: prof.totalWaves, physiqueTribMult, daoHeartRedPct, bolts };
 }
 
 /**
@@ -179,16 +184,20 @@ export function applyLightningBlast(G, strike, finalDmg) {
   if (distToPlayer < hitR) {
     const st = getDetailedStats(P);
     const avgDef = ((st.physicalDef?.total || 15) + (st.magicDef?.total || 15)) * 0.5;
+    const innate = computeInnateAndDantianBonuses(P, st.hp?.base || 160, st.mp?.base || 60);
+    const daoHeartRedPct = Math.min(18, Math.max(0, (st.daoHeart?.total ?? innate.daoHeart ?? 0) * 0.18));
+    const physiqueTribMult = Number(innate.tribulationDmgMultiplier || 1.0);
     const pillRed = Math.min(
-      60,
+      65,
       (P.pillBuffs && P.pillBuffs.tribResist ? P.pillBuffs.tribResist.pct : 0) +
-      (P.pillBuffs && P.pillBuffs.breakthrough ? P.pillBuffs.breakthrough.pct : 0)
+      (P.pillBuffs && P.pillBuffs.breakthrough ? P.pillBuffs.breakthrough.pct : 0) +
+      daoHeartRedPct
     );
     const recentDash = (P._lastDashAt || 0) > 0 && (Date.now() - P._lastDashAt) <= 950;
     const dodgedCore = recentDash || distToPlayer > strike.r * 0.52;
     const hasShield = (P.shieldHp > 0 && P.shieldTimer > 0) || (P.gq || 0) > (guardMax(P) * 0.25);
     const prof = G.tribulation?.profile || getTribulationProfile(G.tribulation?.targetLv || P.lv + 1, G.tribulation?.isAscension);
-    const playerDmg = calcTribulationBoltDamage({
+    const basePlayerDmg = calcTribulationBoltDamage({
       maxHp: P.mhp || 300,
       wave: strike.wave || G.tribulation?.wave || 1,
       totalWaves: G.tribulation?.totalWaves || prof.totalWaves,
@@ -202,6 +211,7 @@ export function applyLightningBlast(G, strike, finalDmg) {
       pillResistPct: pillRed,
       intruderMult: Math.max(strike.boosted ? 5.0 : 1.0, G.tribulation?.damageMult || 1.0),
     });
+    const playerDmg = Math.max(1, Math.round(basePlayerDmg * physiqueTribMult));
     // Direct lethal HP strike (already accounts for 50%-pen defense, dodge, shield, and pills!)
     P.hp = Math.max(0, (P.hp || 0) - playerDmg);
     P.med = false;
@@ -430,11 +440,12 @@ export function updateTribulation(G, dt) {
 
 function completeTribulation(G) {
   const { P, tribulation: T, FX } = G;
-  const need = xpNeed(P.lv);
+  const need = xpNeed(P.lv, P);
   P.xp = Math.max(0, P.xp - need);
   P.lv = Math.max(P.lv + 1, T.targetLv);
   const bonusPts = T.isAscension ? 25 : 15;
   P.statPts = (P.statPts || 0) + bonusPts;
+  P.daoHeartBonus = Math.min(60, (Number(P.daoHeartBonus) || 0) + (T.isAscension ? 10 : 6));
   if (T.isAscension) P.ascended = true;
 
   recalcStats(P);

@@ -36,6 +36,7 @@ import { findDivineFurnaceHolder, findAnyFurnaceHolder, detachFurnaceOwnership }
 import { learnPillRecipe } from '../config/pillRecipes100.js';
 import { FURNACES_32_BY_ID } from '../config/furnaces.js';
 import { useCraftedPill } from './alchemy.js';
+import { applyPillToxicityOnConsume } from '../config/cultivationTalents.js';
 import { equipFishingRodById } from './lifeSkills.js';
 import { getTotalSeedCount } from './farming.js';
 import { isItemQuickAssignable, pinBagItemToQuickSlot, syncQuickUseBar } from './quickUse.js';
@@ -555,8 +556,9 @@ function handleBagUseAction(G, idx) {
       G.say(`Đã dùng ${it.n} (+${m} Nội Năng).`, 2.4);
       audio.playHeal();
     } else if (it.kind === 'tuvi_pill') {
-      G.gainXP?.(40);
-      G.say(`Đã dùng ${it.n} (+40 Tu Vi).`, 2.4);
+      const toxRes = applyPillToxicityOnConsume(P, 40, 12);
+      G.gainXP?.(toxRes.effectiveGain);
+      G.say(`Đã dùng ${it.n} (+${toxRes.effectiveGain} Tu Vi · Hiệu suất ${Math.round(toxRes.efficiency * 100)}% · Đan Độc ${Math.round(toxRes.pillToxicity)}%).`, 2.8);
       audio.playHeal();
     } else if (it.kind === 'rare_skill_book') {
       const skId = it.skillId || 'summon_skeleton';

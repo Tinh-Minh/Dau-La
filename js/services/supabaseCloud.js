@@ -1442,3 +1442,23 @@ export function initSupabaseCloud() {
   }
 }
 
+export async function rollOrGetInnateTalentCloud(characterUid) {
+  const token = getCloudToken();
+  if (!token || !characterUid) {
+    return { ok: false, code: 'AUTH_REQUIRED', error: 'Chưa có phiên đăng nhập hợp lệ.' };
+  }
+  try {
+    const res = await sbFetch('/rest/v1/rpc/rpc_roll_or_get_innate_talent', {
+      method: 'POST',
+      body: {
+        p_character_uid: String(characterUid),
+        p_token: token,
+      },
+    });
+    if (res && res.ok) return res;
+    return { ok: false, code: res?.code || 'RPC_FAILED', error: res?.error || 'Không thể quay Thiên Phú từ máy chủ.' };
+  } catch (err) {
+    return { ok: false, code: err?.code || 'NETWORK_ERROR', isTransient: !!err?.isTransient || !err?.status, error: err?.message || 'Lỗi mạng khi gọi máy chủ Thiên Phú.' };
+  }
+}
+
