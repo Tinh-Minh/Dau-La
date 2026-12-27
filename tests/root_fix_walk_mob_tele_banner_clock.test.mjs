@@ -367,15 +367,25 @@ async function runDualChromeAudit() {
         const cXs = walkM.map((m) => m.torsoCenterX);
         const maxBottomDiff = Math.max(...bYs) - Math.min(...bYs);
         const maxCenterXDiff = Math.max(...cXs) - Math.min(...cXs);
-        results.push({ path: p, maxBottomDiff, maxCenterXDiff, bYs, cXs: cXs.map((v) => +v.toFixed(1)) });
+        results.push({
+          path: p,
+          maxBottomDiff,
+          maxCenterXDiff,
+          unmirroredFrames: norm.unmirroredFrames || [],
+          bYs,
+          cXs: cXs.map((v) => +v.toFixed(1)),
+        });
       }
       return results;
     })()`);
     for (const r of normAudit) {
       assert.ok(r.maxBottomDiff <= 1, `${r.path} bottomY diff MUST be <= 1px, got ${r.maxBottomDiff} (${JSON.stringify(r)})`);
       assert.ok(r.maxCenterXDiff <= 2.1, `${r.path} torsoCenterX diff MUST be <= 2px, got ${r.maxCenterXDiff} (${JSON.stringify(r)})`);
+      if (r.path.includes('/vandoc/')) {
+        assert.deepEqual(r.unmirroredFrames, [2], `vandoc/male_sheet.png MUST detect & auto-unmirror Frame 2, got ${JSON.stringify(r)}`);
+      }
     }
-    console.log(`[PASS] Chrome Pixel Audit (OffscreenCanvas Normalizer): ${JSON.stringify(normAudit.map((r) => ({ s: r.path.split('/')[4], dBottom: r.maxBottomDiff, dCenterX: +r.maxCenterXDiff.toFixed(2) })))}`);
+    console.log(`[PASS] Chrome Pixel Audit (OffscreenCanvas Normalizer): ${JSON.stringify(normAudit.map((r) => ({ s: r.path.split('/')[4], dBottom: r.maxBottomDiff, dCenterX: +r.maxCenterXDiff.toFixed(2), unmirrored: r.unmirroredFrames })))}`);
 
     // ------------------------------------------------------------------------
     // LOGIN TAB A (Thất Sát Kiếm) & TAB B (Vạn Độc Giáo)
@@ -431,7 +441,8 @@ async function runDualChromeAudit() {
     ]);
 
     // ------------------------------------------------------------------------
-    // CAPTURE ZOOMED 4-FRAME WALK SEQUENCE (120ms apart) ON BOTH THẤT SÁT KIẾM & VẠN ĐỘC GIÁO
+    // CAPTURE ZOOMED 4-FRAME REAL WALK SEQUENCE (120ms apart, holding KeyD via CDP)
+    // ON BOTH THẤT SÁT KIẾM & VẠN ĐỘC GIÁO
     // ------------------------------------------------------------------------
     const captureWalkSeq = async (tab, prefix) => {
       await tab.send('Page.bringToFront');
@@ -440,24 +451,49 @@ async function runDualChromeAudit() {
         G.cam.zoom = 2.4;
         G.cam.targetZoom = 2.4;
         G.P.facingX = 1;
-        G.P.animTimer = 0;
-        if (!G.P.locomotion) G.P.locomotion = { dir8: 2, animState: 'run', animPhase: 0.1 };
-        G.P.locomotion.animState = 'run';
-        G.P.locomotion.animPhase = 0.1;
+        G.P.x = 700;
+        G.P.y = 700;
+        G.cam.cx = 700;
+        G.cam.cy = 700;
       })()`);
-      for (let i = 0; i < 4; i++) {
-        await tab.eval(`(() => {
-          const G = window.G;
-          G.P.x += 18;
-          G.cam.cx = G.P.x;
-          G.cam.cy = G.P.y;
-          G.P.locomotion.animState = 'run';
-          G.P.locomotion.animPhase = ${i} + 0.15;
-        })()`);
-        await sleep(120);
-        await tab.shot(`${prefix}_${i}.png`);
+      await tab.send('Input.dispatchKeyEvent', {
+        type: 'keyDown',
+        key: 'd',
+        code: 'KeyD',
+        windowsVirtualKeyCode: 68,
+        nativeVirtualKeyCode: 68,
+      });
+      const samples = [];
+      try {
+        await sleep(90);
+        for (let i = 0; i < 4; i++) {
+          const st = await tab.eval(`(() => {
+            const G = window.G;
+            return {
+              x: Math.round(G.P.x),
+              facingX: G.P.facingX,
+              animState: G.P.locomotion?.animState || '',
+              animPhase: +(G.P.locomotion?.animPhase || 0).toFixed(2),
+            };
+          })()`);
+          samples.push(st);
+          await tab.shot(`${prefix}_${i}.png`);
+          await sleep(120);
+        }
+      } finally {
+        await tab.send('Input.dispatchKeyEvent', {
+          type: 'keyUp',
+          key: 'd',
+          code: 'KeyD',
+          windowsVirtualKeyCode: 68,
+          nativeVirtualKeyCode: 68,
+        });
       }
       await tab.eval(`(() => { window.G.cam.zoom = 1.0; window.G.cam.targetZoom = 1.0; })()`);
+      assert.ok(samples.some((s) => s.animState === 'run'), `${prefix} MUST enter real 'run' state when holding KeyD: ${JSON.stringify(samples)}`);
+      assert.ok(samples[3].x > samples[0].x + 25, `${prefix} MUST physically walk forward under real input: ${JSON.stringify(samples)}`);
+      assert.ok(samples.every((s) => s.facingX === 1), `${prefix} MUST keep steady facingX=1 while walking right: ${JSON.stringify(samples)}`);
+      console.log(`[PASS] Real KeyD Walk Capture (${prefix}):`, JSON.stringify(samples));
     };
 
     await captureWalkSeq(tabA, 'walk_tsk');
