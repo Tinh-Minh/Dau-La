@@ -687,7 +687,7 @@ export function castSkill(G, i, aimOverride = null) {
   ].includes(s.mechanic));
   if (!isMobaSkill) {
     spawnFactionSkillAnimation(G, skillFaction, s, aim, i);
-  } else if (sig) {
+  } else if (sig && !s.vfxRecipeId) {
     // Emit lightweight faction-signature particles without any fallback ground circle!
     for (let k = 0; k < 7; k++) {
       const pa = a + (Math.random() - 0.5) * 1.4;
@@ -1352,6 +1352,10 @@ export function updateCombatEffects(G, dt) {
     for (let i = G.groundZones.length - 1; i >= 0; i--) {
       const z = G.groundZones[i];
       z.life -= safeDt;
+      if (z.visualOnly) {
+        if (z.life <= 0) G.groundZones.splice(i, 1);
+        continue;
+      }
       z.tickTimer -= safeDt;
       if (z.tickTimer <= 0) {
         z.tickTimer = z.tickInterval || 0.55;
