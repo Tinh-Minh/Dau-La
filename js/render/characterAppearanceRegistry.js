@@ -19,6 +19,14 @@ import { FACTIONS, FACTION_BY_ID } from '../config/factions.js';
 
 export const ALL_23_CLASS_IDS = FACTIONS.map((f) => f.id);
 
+export const CHARACTER_SHEET_META = Object.freeze({
+  frameCount: 4,
+  idleFrame: 0,
+  walkSeq: Object.freeze([1, 0, 2, 0]),
+  walkFrames: Object.freeze([0, 1, 2]),
+  attackFrame: 3,
+});
+
 export function normalizeClassId(classIdOrIdx) {
   if (typeof classIdOrIdx === 'string' && FACTION_BY_ID[classIdOrIdx]) return classIdOrIdx;
   if (typeof classIdOrIdx === 'number' && FACTIONS[classIdOrIdx]) return FACTIONS[classIdOrIdx].id;

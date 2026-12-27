@@ -48,7 +48,26 @@ export const DIR8_ANGLES = [
 
 export const SHALLOW_WATER_SPEED_MULT = 0.90; // Gentle -10% drag while wading in shallow coastal/lake water
 export const HYSTERESIS_RAD = (7.5 * Math.PI) / 180; // ±7.5° deadband against 22.5° boundary flicker
+export const FACING_FLIP_HYSTERESIS_RATIO = 0.28; // Lock facingX unless |vx| > 0.28 * maxSpeed (ZERO vertical flicker!)
 export const TURN_STEP_DURATION = 0.075; // 75ms intermediate angle transition on 180° reversal
+
+/**
+ * Facing Flip Hysteresis:
+ * Only flips `facingX` (+1 <-> -1) when horizontal velocity exceeds `0.28 * maxSpeed`
+ * (or when an explicit active combat aim direction is provided).
+ * Moving vertically up/down with slight joystick noise LOCKS the current facingX!
+ */
+export function updateFacingWithHysteresis(currentFacingX = 1, vx = 0, maxSpeed = 200, aimDx = null) {
+  const cur = Number(currentFacingX) < 0 ? -1 : 1;
+  if (aimDx != null && Number.isFinite(Number(aimDx)) && Math.abs(Number(aimDx)) > 0.15) {
+    return Number(aimDx) < 0 ? -1 : 1;
+  }
+  const threshold = Math.max(1e-4, Number(maxSpeed) || 200) * FACING_FLIP_HYSTERESIS_RATIO;
+  if (Math.abs(Number(vx) || 0) > threshold) {
+    return Number(vx) < 0 ? -1 : 1;
+  }
+  return cur;
+}
 
 // Class archetype mapping across all 23 game factions -> 5 distinct realistic hero showcases & 8-dir sheets
 export const HERO_ARCHETYPES = ['kiem', 'nho', 'dao', 'thuong', 'phap'];
@@ -202,8 +221,9 @@ export function stepLocomotion8Dir(loc, {
     }
   } else if (spd > 6) {
     loc.animState = 'run';
-    const footStridePx = 38;
-    loc.animPhase += (spd / footStridePx) * safeDt * 2.0;
+    // Natural velocity-synced step cadence clamped strictly to [4.5, 7.2] Hz
+    const walkStepHz = Math.max(4.5, Math.min(7.2, spd / 36));
+    loc.animPhase += walkStepHz * safeDt;
   } else {
     loc.animState = 'idle';
     loc.animPhase += safeDt * 3.0;

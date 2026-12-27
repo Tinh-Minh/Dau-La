@@ -884,19 +884,31 @@ function drawWeatherParticles(ctx, region, VW, VH, now, syncedWeather = null) {
   ctx.restore();
 }
 
-function drawLabelsAntiOverlap(ctx, labels) {
+export function computeNameplateZoomScale(zoom = 1.0) {
+  const z = Number.isFinite(Number(zoom)) && Number(zoom) > 0.1 ? Number(zoom) : 1.0;
+  return Math.max(0.52, Math.min(1.0, 1 / z));
+}
+
+function drawLabelsAntiOverlap(ctx, labels, cameraZoom = 1.0) {
   if (!labels.length) return;
   labels.sort((a, b) => a.y - b.y);
   const placed = [];
+  const nameScale = computeNameplateZoomScale(cameraZoom);
+  const gapY = Math.max(11, 17 * nameScale);
+  const gapX = Math.max(66, 120 * nameScale);
 
   for (const lb of labels) {
     let ly = lb.y;
     for (let guard = 0; guard < 6; guard++) {
-      const hit = placed.find((p) => Math.abs(p.x - lb.x) < 120 && Math.abs(p.y - ly) < 17);
+      const hit = placed.find((p) => Math.abs(p.x - lb.x) < gapX && Math.abs(p.y - ly) < gapY);
       if (!hit) break;
-      ly = hit.y - 18;
+      ly = hit.y - (gapY + 1);
     }
     placed.push({ x: lb.x, y: ly });
+
+    ctx.save();
+    ctx.translate(lb.x, ly);
+    if (nameScale !== 1.0) ctx.scale(nameScale, nameScale);
 
     ctx.font = lb.isBoss ? '800 12px system-ui, sans-serif' : '700 11px system-ui, sans-serif';
     ctx.textAlign = 'center';
@@ -905,7 +917,7 @@ function drawLabelsAntiOverlap(ctx, labels) {
     const pillH = lb.isBoss ? 17 : 15;
     ctx.fillStyle = lb.isBoss ? 'rgba(34, 12, 18, 0.78)' : 'rgba(14, 11, 9, 0.66)';
     ctx.beginPath();
-    ctx.roundRect(lb.x - pillW / 2, ly - pillH + 3, pillW, pillH, 4);
+    ctx.roundRect(-pillW / 2, -pillH + 3, pillW, pillH, 4);
     ctx.fill();
     if (lb.isBoss) {
       ctx.strokeStyle = 'rgba(217, 176, 97, 0.75)';
@@ -914,20 +926,21 @@ function drawLabelsAntiOverlap(ctx, labels) {
     }
     ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
     ctx.lineWidth = 2.6;
-    ctx.strokeText(lb.text, lb.x, ly);
+    ctx.strokeText(lb.text, 0, 0);
     ctx.fillStyle = lb.color;
-    ctx.fillText(lb.text, lb.x, ly);
+    ctx.fillText(lb.text, 0, 0);
 
     if (lb.hpRatio != null) {
       const bw = lb.isBoss ? 64 : 42;
       ctx.fillStyle = 'rgba(10, 8, 6, 0.84)';
-      ctx.fillRect(lb.x - bw / 2 - 1, ly + 4, bw + 2, 6);
+      ctx.fillRect(-bw / 2 - 1, 4, bw + 2, 6);
       ctx.fillStyle = lb.isBoss ? '#ff4081' : lb.isComp ? '#69f0ae' : '#ef5350';
-      ctx.fillRect(lb.x - bw / 2, ly + 5, bw * Math.max(0, Math.min(1, lb.hpRatio)), 4);
+      ctx.fillRect(-bw / 2, 5, bw * Math.max(0, Math.min(1, lb.hpRatio)), 4);
       ctx.strokeStyle = 'rgba(217, 176, 97, 0.5)';
       ctx.lineWidth = 0.8;
-      ctx.strokeRect(lb.x - bw / 2 - 1, ly + 4, bw + 2, 6);
+      ctx.strokeRect(-bw / 2 - 1, 4, bw + 2, 6);
     }
+    ctx.restore();
   }
 }
 
@@ -1679,9 +1692,12 @@ export function renderWorld(ctx, G, VW, VH, now) {
       if (!rp || rp.x < vLeft - 100 || rp.x > vRight + 100 || rp.y < vTop - 100 || rp.y > vBottom + 100) continue;
       const feetY = rp.y + 22;
       const rdx = rp.x - (rp._px ?? rp.x);
-      if (Math.abs(rdx) > 0.25) rp._facingX = rdx < 0 ? -1 : 1;
+      const rdy = rp.y - (rp._py ?? rp.y);
+      const rDist = Math.hypot(rdx, rdy);
+      const rMoving = rDist > 0.35;
+      // Facing Flip Hysteresis on remote players: only flip when horizontal motion > 28% of total stride!
+      if (rDist > 0.5 && Math.abs(rdx) > rDist * 0.28) rp._facingX = rdx < 0 ? -1 : 1;
       else if (rp._facingX == null) rp._facingX = Math.cos(rp.face || 0) < 0 ? -1 : 1;
-      const rMoving = Math.abs(rdx) > 0.35 || Math.abs(rp.y - (rp._py ?? rp.y)) > 0.35;
       rp._px = rp.x; rp._py = rp.y;
       const rpSoul = SOULS[rp.soulIdx || 0] || SOULS[0];
       const rpOutfit = (rp.outfitKey && rp.outfitKey.startsWith('characters/'))
@@ -1691,7 +1707,9 @@ export function renderWorld(ctx, G, VW, VH, now) {
       const isRedPk = rp.pkMode === 'pk';
       const rpAtkActive = (rp._atkAnimTimer || 0) > 0;
       const rpIsSpec = Boolean(rp.isSpectating || rp.isSpectator);
-      const rpPhase = now * (rMoving ? 7.2 : 2.6) + (rp.id || '').length * 0.7;
+      const rpStepHz = rMoving ? Math.max(4.5, Math.min(7.2, (rDist * 60) / 36)) : 0;
+      rp._walkPhase = ((rp._walkPhase || 0) + rpStepHz * 0.016) % 10000;
+      const rpPhase = rMoving ? rp._walkPhase : 0;
 
       renderQueue.push({
         y: feetY,
@@ -2019,7 +2037,7 @@ export function renderWorld(ctx, G, VW, VH, now) {
 
     renderQueue.sort((a, b) => a.y - b.y);
     for (const item of renderQueue) item.draw();
-    drawLabelsAntiOverlap(ctx, labels);
+    drawLabelsAntiOverlap(ctx, labels, G.cam?.zoom || 1.0);
 
     // Bullets (faction-specific shaped basic attacks & elemental projectiles — ZERO shadowBlur, pre-baked fast glow + bright trails!)
     for (const b of G.B) {

@@ -112,6 +112,7 @@ import { toggleKhinhCong, updateKhinhCong, canCrossDeepSea, isKhinhCongFlying, e
 import {
   createLocomotionState,
   stepLocomotion8Dir,
+  updateFacingWithHysteresis,
   isPointInShallowWater,
   SHALLOW_WATER_SPEED_MULT,
   emitFootDust,
@@ -2070,8 +2071,8 @@ function update(dt) {
     P.x += P.vx * dt;
     P.y += P.vy * dt;
     P.face = Math.atan2(mv.dy, mv.dx);
-    if (P.animTimer <= 0 && Math.abs(mv.dx) > 0.05) {
-      P.facingX = mv.dx < 0 ? -1 : 1;
+    if (P.animTimer <= 0) {
+      P.facingX = updateFacingWithHysteresis(P.facingX ?? 1, P.vx, moveSpd);
     }
     P.st = Math.min(100, P.st + 24 * dt);
     if (inCel) clampToCelestialGround(P, prevPX, prevPY);
