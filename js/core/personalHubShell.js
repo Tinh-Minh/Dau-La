@@ -109,7 +109,7 @@ export function openPersonalHubPage(G, cfg = {}) {
   const vis = normalizeVisibilityPrefs(P.visibilityPrefs);
   const realmParts = [];
   if (vis.showRealm) realmParts.push(realmLabel(P.lv || 1));
-  if (vis.showLevel) realmParts.push(`Lv.${P.lv || 1}`);
+  if (vis.showLevel) realmParts.push(`Cấp ${P.lv || 1}`);
   const realmText = realmParts.length > 0 ? realmParts.join(' · ') : 'Ẩn Tu Vi';
   const titleText = `${cfg.icon ? `${cfg.icon} ` : ''}${isMob && cfg.mobileTitle ? cfg.mobileTitle : (cfg.title || 'Cá Nhân')}`;
   const contentClass = cfg.contentClass ? ` ${cfg.contentClass}` : '';
@@ -128,9 +128,9 @@ export function openPersonalHubPage(G, cfg = {}) {
 
     const curMoney = getCanonicalCurrencies(P);
     const goldEl = existingHub.querySelector('[data-ui-gold]');
-    if (goldEl) goldEl.textContent = formatSpiritStones(curMoney.totalHaPham, { short: true });
+    if (goldEl) goldEl.textContent = formatSpiritStones(curMoney.totalHaPham);
     const crysEl = existingHub.querySelector('[data-hub-crystal]');
-    if (crysEl) crysEl.textContent = formatCanonicalCurrency(curMoney.knb, false);
+    if (crysEl) crysEl.textContent = `${formatCanonicalCurrency(curMoney.knb, false)} Kim Cương`;
     const contribEl = existingHub.querySelector('[data-hub-contrib]');
     if (contribEl) contribEl.textContent = fmtNum(P.sectContrib || P.sect?.contrib || 0);
     const cpEl = existingHub.querySelector('[data-hub-cp]');
@@ -235,10 +235,10 @@ export function openPersonalHubPage(G, cfg = {}) {
           <span class="jx-inv-realm-pill">${esc(realmText)}</span>
         </div>
         <div class="jx-inv-currencies">
-          <span class="jx-curr-pill" title="${SPIRIT_STONE_TOOLTIP}">🪙 <span data-ui-gold="1">${formatSpiritStones(curMoneyInit.totalHaPham, { short: true })}</span></span>
-          <span class="jx-curr-pill" title="Kim Cương (Chỉ rơi 20% từ Rương Boss Bí Cảnh hoặc Nạp)">💎 <span data-hub-crystal="1">${formatCanonicalCurrency(curMoneyInit.knb, false)}</span> <span class="c-lbl">KC</span></span>
-          <span class="jx-curr-pill hide-mob" title="Cống Hiến Tông Môn">🏮 <span data-hub-contrib="1">${fmtNum(P.sectContrib || P.sect?.contrib || 0)}</span> <span class="c-lbl">C.Hiến</span></span>
-          <span class="jx-curr-pill" title="Đạo Hạnh / Lực Chiến">⚡ <span data-hub-cp="1">${fmtNum(combatPower)}</span> <span class="c-lbl">ĐH</span></span>
+          <span class="jx-curr-pill" title="${SPIRIT_STONE_TOOLTIP}">🪙 <span data-ui-gold="1">${formatSpiritStones(curMoneyInit.totalHaPham)}</span></span>
+          <span class="jx-curr-pill" title="Kim Cương (Chỉ rơi 20% từ Rương Boss Bí Cảnh hoặc Nạp)">💎 <span data-hub-crystal="1">${formatCanonicalCurrency(curMoneyInit.knb, false)} Kim Cương</span></span>
+          <span class="jx-curr-pill hide-mob" title="Cống Hiến Tông Môn">🏮 <span data-hub-contrib="1">${fmtNum(P.sectContrib || P.sect?.contrib || 0)}</span> <span class="c-lbl">Cống Hiến</span></span>
+          <span class="jx-curr-pill" title="Đạo Hạnh / Lực Chiến">⚡ <span data-hub-cp="1">${fmtNum(combatPower)}</span> <span class="c-lbl">Đạo Hạnh</span></span>
         </div>
         <button type="button" class="jx-inv-close-btn" data-hub-close="1" aria-label="Đóng">✕</button>
       </header>

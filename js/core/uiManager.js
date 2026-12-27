@@ -357,15 +357,15 @@ export function openPage(G, cfg) {
       const cur = getCanonicalCurrencies(G.P);
       const existingGold = resSlot.querySelector('[data-res-gold]');
       const existingCrys = resSlot.querySelector('[data-res-crys]');
-      const goldStr = formatSpiritStones(cur.totalHaPham ?? cur.linhThach, { short: true });
-      const crysStr = formatCanonicalCurrency(cur.knb, false);
+      const goldStr = formatSpiritStones(cur.totalHaPham ?? cur.linhThach);
+      const crysStr = `${formatCanonicalCurrency(cur.knb, false)} Kim Cương`;
       if (existingGold && existingCrys) {
         if (existingGold.textContent !== goldStr) existingGold.textContent = goldStr;
         if (existingCrys.textContent !== crysStr) existingCrys.textContent = crysStr;
       } else {
         replaceChildrenAtomic(resSlot, `<div class="ui-res-pills">
-          <span class="ui-res-pill" title="${SPIRIT_STONE_TOOLTIP}"><img src="assets/sprites/ico_spirit_stone.png" width="16" height="16" alt="LT"><span data-res-gold="1">${goldStr}</span></span>
-          <span class="ui-res-pill" title="Kim Cương (Chỉ rơi 20% từ Rương Boss Bí Cảnh hoặc Nạp)"><img src="assets/sprites/ico_soul_crystal.png" width="16" height="16" alt="KC"><span data-res-crys="1">${crysStr}</span></span>
+          <span class="ui-res-pill" title="${SPIRIT_STONE_TOOLTIP}"><img src="assets/sprites/ico_spirit_stone.png" width="16" height="16" alt="Linh Thạch"><span data-res-gold="1">${goldStr}</span></span>
+          <span class="ui-res-pill" title="Kim Cương (Chỉ rơi 20% từ Rương Boss Bí Cảnh hoặc Nạp)"><img src="assets/sprites/ico_soul_crystal.png" width="16" height="16" alt="Kim Cương"><span data-res-crys="1">${crysStr}</span></span>
         </div>`);
       }
       pageEl._lastCustomResHtml = undefined;

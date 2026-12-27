@@ -8,7 +8,9 @@ import {
   getSetsByTierOrLevel,
   buildSetPieceStats,
   buildSetPieceName,
+  buildSetItemName,
 } from '../data/equipmentSets40.js';
+import { getSetIconPath } from '../render/equipmentSetIcons.js';
 
 // Canonical buy prices by tier (in totalHaPham: 100 = 1 Thượng Phẩm)
 // T0 Phàm: 60 Hạ | T1 Linh: 4 Thượng | T2 Huyền: 18 Thượng | T3 Địa: 120 Thượng | T4 Thiên: 420 Thượng | T5 Thần: 2.800 Thượng
@@ -353,13 +355,17 @@ export function makeSetItem(setId, forcedSlot = null, tierOverride = null) {
   }
   const buyPrice = Math.round((TIER_BASE_BUY_PRICES[t] || 60) * 1.45);
   const sellPrice = calcSellPrice(buyPrice, 0.30);
+  const canonicalName = buildSetItemName(setDef.id, s, weaponType);
+  const iconPath = getSetIconPath(setDef.id, s);
   return {
     id: `setit_${setDef.id}_${s}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
-    n: buildSetPieceName(setDef, s),
+    n: canonicalName,
+    name: canonicalName,
     s,
     t,
     v: t + 1,
     icon,
+    iconPath,
     visualId,
     weaponType,
     outfitTier,
@@ -884,6 +890,38 @@ export function migrateEquipment(rawEq) {
   return eq;
 }
 
+/**
+ * Idempotent save migration (`migrateEquipmentSetNamesAndIconsV1`):
+ * Rewrites `n`, `name`, `setName`, and `iconPath` for ALL set pieces in `P.eq`, `P.bag`, `P.warehouse`
+ * to match `[Tiền Tố Món] + [Tên Bộ]` and `assets/sprites/items/sets/set_XX/<slot>.png`,
+ * while preserving 100% of `stats`, `t`, `reqLv`, `enh`, `locked`, `weaponType`.
+ */
+export function migrateEquipmentSetNamesAndIconsV1(P) {
+  if (!P || typeof P !== 'object') return { migratedCount: 0 };
+  let migratedCount = 0;
+  const patchPiece = (it) => {
+    if (!it || typeof it !== 'object' || !it.setId) return;
+    const def = getSetDefinition(it.setId);
+    if (!def) return;
+    const slot = normalizeSlot(it.s);
+    const nextName = buildSetItemName(def.id, slot, it.weaponType);
+    const nextIconPath = getSetIconPath(def.id, slot);
+    let changed = false;
+    if (it.n !== nextName) { it.n = nextName; changed = true; }
+    if (it.name !== nextName) { it.name = nextName; changed = true; }
+    if (it.setName !== def.name) { it.setName = def.name; changed = true; }
+    if (nextIconPath && it.iconPath !== nextIconPath) { it.iconPath = nextIconPath; changed = true; }
+    if (changed) migratedCount++;
+  };
+  if (P.eq && typeof P.eq === 'object') {
+    for (const slot of Object.keys(P.eq)) patchPiece(P.eq[slot]);
+  }
+  if (Array.isArray(P.bag)) P.bag.forEach(patchPiece);
+  if (Array.isArray(P.warehouse)) P.warehouse.forEach(patchPiece);
+  P.equipSetNamingVersion = 1;
+  return { migratedCount };
+}
+
 export function makeRareSkillBook(skillId = 'summon_skeleton') {
   if (skillId === 'summon_skeleton') {
     return {
@@ -976,26 +1014,26 @@ export function formatItemStats(it) {
   const mPwr = st.magicPower != null ? st.magicPower : st.skillAtk;
   const pDef = st.physicalDef != null ? st.physicalDef : st.def;
   const mDef = st.magicDef != null ? st.magicDef : (st.def ? Math.round(st.def * 0.85) : 0);
-  if (pPwr) lines.push(`SM Vật Lý +${pPwr}`);
-  if (mPwr) lines.push(`SM Ma Pháp +${mPwr}`);
+  if (pPwr) lines.push(`Sức Mạnh Vật Lý +${pPwr}`);
+  if (mPwr) lines.push(`Sức Mạnh Ma Pháp +${mPwr}`);
   if (pDef) lines.push(`Giáp Vật Lý +${pDef}`);
   if (mDef) lines.push(`Kháng Phép +${mDef}`);
-  if (st.hp) lines.push(`Máu tối đa +${st.hp}`);
+  if (st.hp) lines.push(`Sinh Mệnh tối đa +${st.hp}`);
   if (st.mp) lines.push(`Nội Năng +${st.mp}`);
   if (st.guard) lines.push(`Cương Khí +${st.guard}`);
-  if (st.crit) lines.push(`Tỉ Lệ Crit +${st.crit}%`);
-  if (st.critDmg) lines.push(`ST Crit +${st.critDmg}%`);
-  if (st.lifeSteal) lines.push(`Hút HP +${st.lifeSteal}%`);
-  if (st.manaSteal) lines.push(`Hút MP +${st.manaSteal}%`);
+  if (st.crit) lines.push(`Tỉ Lệ Chí Mạng +${st.crit}%`);
+  if (st.critDmg) lines.push(`Sát Thương Chí Mạng +${st.critDmg}%`);
+  if (st.lifeSteal) lines.push(`Hút Sinh Mệnh +${st.lifeSteal}%`);
+  if (st.manaSteal) lines.push(`Hút Nội Năng +${st.manaSteal}%`);
   if (st.armorPen) lines.push(`Xuyên Giáp +${st.armorPen}%`);
   if (st.magicPen) lines.push(`Xuyên Kháng +${st.magicPen}%`);
   if (st.cdr) lines.push(`Giảm Hồi Chiêu +${st.cdr}%`);
   if (st.attackSpeed) lines.push(`Tốc Đánh +${Math.round(st.attackSpeed * 100)}%`);
   if (st.dodge) lines.push(`Né Tránh +${st.dodge}%`);
-  if (st.hpRegen) lines.push(`Hồi HP +${st.hpRegen}/s`);
-  if (st.mpRegen) lines.push(`Hồi MP +${st.mpRegen}/s`);
-  if (st.reflectPct) lines.push(`Phản ST +${st.reflectPct}%`);
-  if (st.dmgReduction) lines.push(`Giảm ST Nhận +${st.dmgReduction}%`);
+  if (st.hpRegen) lines.push(`Hồi Sinh Mệnh +${st.hpRegen}/giây`);
+  if (st.mpRegen) lines.push(`Hồi Nội Năng +${st.mpRegen}/giây`);
+  if (st.reflectPct) lines.push(`Phản Sát Thương +${st.reflectPct}%`);
+  if (st.dmgReduction) lines.push(`Giảm Sát Thương Nhận +${st.dmgReduction}%`);
   if (st.spd) lines.push(`Tốc Độ +${st.spd}`);
   if (it.setName) lines.push(`Bộ: ${it.setName}`);
   return lines;

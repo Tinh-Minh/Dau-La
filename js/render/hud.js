@@ -926,9 +926,9 @@ function drawMobileHUD(ctx, G, VW, VH, now) {
   ctx.lineWidth = 1.2;
   ctx.beginPath(); ctx.roundRect(avX - 22, avY + 17, 44, 15, 6); ctx.fill(); ctx.stroke();
   ctx.fillStyle = '#fff5cc';
-  ctx.font = '800 10px system-ui, sans-serif';
+  ctx.font = '800 9.5px system-ui, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText(`Lv.${P.lv}`, avX, avY + 28);
+  ctx.fillText(`Cấp ${P.lv}`, avX, avY + 28, 42);
 
   // Status Bars (right of portrait — exact PC style)
   const bx = 70;
@@ -947,7 +947,7 @@ function drawMobileHUD(ctx, G, VW, VH, now) {
   const mobShield = Math.max(0, Math.round(P.shieldHp || 0));
   drawJxBar(ctx, bx, 24, bw, 13, P.hp, P.mhp, '#ef5350', '#991b1b', `${Math.ceil(P.hp)} / ${P.mhp}${mobShield > 0 ? ` 🛡️${mobShield}` : ''}`, mobShield);
   drawJxBar(ctx, bx, 40, bw, 13, P.mp, P.mmp, '#42a5f5', '#0d47a1', `${Math.floor(P.mp)} / ${P.mmp}`);
-  drawJxBar(ctx, bx, 56, bw, 11, P.xp, need, '#ffd54f', '#b45309', `TV ${Math.floor(P.xp)} / ${need}`);
+  drawJxBar(ctx, bx, 56, bw, 11, P.xp, need, '#ffd54f', '#b45309', `Tu Vi ${Math.floor(P.xp)} / ${need}`);
 
   const halfB = Math.floor((bw - 4) / 2);
   drawJxBar(ctx, bx, 71, halfB, 6, P.st, 100, '#66bb6a', '#1b5e20');
@@ -972,9 +972,17 @@ function drawMobileHUD(ctx, G, VW, VH, now) {
   const syncIcoM = ssHudM.syncStatus === 'cloud_synced' ? '☁️' : ssHudM.syncStatus === 'stabilizing' ? '🟡' : (ssHudM.syncStatus === 'session_replaced' || ssHudM.syncStatus === 'auth_expired' || ssHudM.syncStatus === 'disconnected') ? '🔴' : '⏳';
   getMobileHudSafeZone(VW, VH, G);
   ctx.fillStyle = '#e9dcc4';
-  ctx.font = '700 10px system-ui, sans-serif';
   ctx.textAlign = 'left';
-  ctx.fillText(ellipsizeText(ctx, `ĐH ${computeDaoHanh(P).toLocaleString('vi-VN')} · 💎${P.gold} · HH ${ringsCount}/${maxRings} · ${ci.icon}${ci.timeText}${wxInfoM.icon} ${syncIcoM}`, bw), bx, 106);
+  const mobLine1 = `Đạo Hạnh ${computeDaoHanh(P).toLocaleString('vi-VN')} · ${ci.icon}${ci.timeText}${wxInfoM.icon} ${syncIcoM}`;
+  const mobLine2 = `💎 ${formatSpiritStonesHud(P.gold)} · 🔮 ${P.spiritCrystal || 0} Kim Cương`;
+  let mf1 = 8.5;
+  ctx.font = `700 ${mf1}px system-ui, sans-serif`;
+  while (mf1 > 7 && ctx.measureText(mobLine1).width > bw) { mf1 -= 0.5; ctx.font = `700 ${mf1}px system-ui, sans-serif`; }
+  ctx.fillText(mobLine1, bx, 100, bw);
+  let mf2 = 8.5;
+  ctx.font = `700 ${mf2}px system-ui, sans-serif`;
+  while (mf2 > 6.5 && ctx.measureText(mobLine2).width > bw) { mf2 -= 0.5; ctx.font = `700 ${mf2}px system-ui, sans-serif`; }
+  ctx.fillText(mobLine2, bx, 111, bw);
   ctx.restore();
 
   // Active buff pill row + Translucent Quest Card below PC-style Status Plate
@@ -1126,7 +1134,7 @@ function drawMobileHUD(ctx, G, VW, VH, now) {
     ctx.font = '700 10.5px system-ui, sans-serif';
     if (wv.owner === 'player') {
       ctx.fillStyle = '#4ADE80';
-      ctx.fillText(ellipsizeText(ctx, `Địa Mạch (+200% TV) · ${wv.occupants}/${WILD_MAX_SLOTS}`, vbw - 12), VW / 2, vby + 16);
+      ctx.fillText(ellipsizeText(ctx, `Địa Mạch (+200% Tu Vi) · ${wv.occupants}/${WILD_MAX_SLOTS}`, vbw - 12), VW / 2, vby + 16);
       ctx.fillStyle = '#F4F8FF';
       ctx.font = '10px system-ui, sans-serif';
       ctx.fillText(wv.state === 'contested' ? '⚠ Đang bị tập kích!' : 'Thiền để tu luyện nhanh!', VW / 2, vby + 31);
@@ -1344,9 +1352,9 @@ export function drawHUD(ctx, G, VW, VH, now) {
   ctx.lineWidth = 1.2;
   ctx.beginPath(); ctx.roundRect(avX - 22, avY + 17, 44, 15, 6); ctx.fill(); ctx.stroke();
   ctx.fillStyle = '#fff5cc';
-  ctx.font = '800 10px system-ui, sans-serif';
+  ctx.font = '800 9.5px system-ui, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText(`Lv.${P.lv}`, avX, avY + 28);
+  ctx.fillText(`Cấp ${P.lv}`, avX, avY + 28, 42);
   ctx.restore();
 
   // Status Bars (right of portrait)
@@ -1368,7 +1376,7 @@ export function drawHUD(ctx, G, VW, VH, now) {
   const pcShield = Math.max(0, Math.round(P.shieldHp || 0));
   drawJxBar(ctx, bx, py + 25, bw, 13, P.hp, P.mhp, '#ef5350', '#991b1b', `${Math.ceil(P.hp)} / ${P.mhp}${pcShield > 0 ? ` 🛡️${pcShield}` : ''}`, pcShield);
   drawJxBar(ctx, bx, py + 41, bw, 13, P.mp, P.mmp, '#42a5f5', '#0d47a1', `${Math.floor(P.mp)} / ${P.mmp}`);
-  drawJxBar(ctx, bx, py + 57, bw, 11, P.xp, need, '#ffd54f', '#b45309', `TV ${Math.floor(P.xp)} / ${need}`);
+  drawJxBar(ctx, bx, py + 57, bw, 11, P.xp, need, '#ffd54f', '#b45309', `Tu Vi ${Math.floor(P.xp)} / ${need}`);
   // Split Stamina (left) & Guard Qi (right)
   const halfB = Math.floor((bw - 4) / 2);
   drawJxBar(ctx, bx, py + 72, halfB, 6, P.st, 100, '#66bb6a', '#1b5e20');
@@ -1394,14 +1402,22 @@ export function drawHUD(ctx, G, VW, VH, now) {
   const syncTag = ssHud.syncStatus === 'cloud_synced' ? '☁️' : ssHud.syncStatus === 'stabilizing' ? '🟡' : (ssHud.syncStatus === 'session_replaced' || ssHud.syncStatus === 'auth_expired' || ssHud.syncStatus === 'disconnected') ? '🔴' : '⏳';
   getMobileHudSafeZone(VW, VH, G);
   const ltHudStr = formatSpiritStonesHud(P.gold);
-  const hudStrip = `ĐH ${computeDaoHanh(P).toLocaleString('vi-VN')} · 💎${ltHudStr} · 🔮${P.spiritCrystal || 0} · ${ci.icon}${ci.timeText} ${wxInfo.icon} · ${syncTag}`;
-  let stripFont = 10.5;
-  ctx.font = `700 ${stripFont}px system-ui, sans-serif`;
-  while (stripFont > 8.5 && ctx.measureText(hudStrip).width > bw) {
-    stripFont -= 0.5;
-    ctx.font = `700 ${stripFont}px system-ui, sans-serif`;
+  const hudLine1 = `Đạo Hạnh ${computeDaoHanh(P).toLocaleString('vi-VN')} · 🔮 ${P.spiritCrystal || 0} Kim Cương · ${ci.icon}${ci.timeText} ${wxInfo.icon} ${syncTag}`;
+  const hudLine2 = `💎 ${ltHudStr}`;
+  let stripFont1 = 9;
+  ctx.font = `700 ${stripFont1}px system-ui, sans-serif`;
+  while (stripFont1 > 7 && ctx.measureText(hudLine1).width > bw) {
+    stripFont1 -= 0.5;
+    ctx.font = `700 ${stripFont1}px system-ui, sans-serif`;
   }
-  ctx.fillText(hudStrip, bx, py + 107, bw);
+  ctx.fillText(hudLine1, bx, py + 101, bw);
+  let stripFont2 = 9;
+  ctx.font = `700 ${stripFont2}px system-ui, sans-serif`;
+  while (stripFont2 > 7 && ctx.measureText(hudLine2).width > bw) {
+    stripFont2 -= 0.5;
+    ctx.font = `700 ${stripFont2}px system-ui, sans-serif`;
+  }
+  ctx.fillText(hudLine2, bx, py + 112, bw);
 
   // 3. ACTIVE BUFF & STATUS PILL ROW (Directly below Portrait Plate)
   let nextTopY = py + ph + 5;
@@ -1534,7 +1550,7 @@ export function drawHUD(ctx, G, VW, VH, now) {
     ctx.font = '700 12px system-ui, sans-serif';
     if (wv.owner === 'player') {
       ctx.fillStyle = '#69f0ae';
-      ctx.fillText(`Địa Mạch Hoang Dã (+200% TV) · ${wv.occupants}/${WILD_MAX_SLOTS} người`, VW / 2, vby + 19);
+      ctx.fillText(`Địa Mạch Hoang Dã (+200% Tu Vi) · ${wv.occupants}/${WILD_MAX_SLOTS} người`, VW / 2, vby + 19);
       ctx.fillStyle = '#fff8e1';
       ctx.font = '11px system-ui, sans-serif';
       ctx.fillText(wv.state === 'contested' ? '⚠ Đang bị tập kích!' : 'Bấm M để ngồi thiền!', VW / 2, vby + 36);
@@ -1700,7 +1716,7 @@ export function syncSkillButtons(G, force = false) {
       }
       b.style.opacity = op;
       b.title = sk
-        ? (wLocked ? `🔒 ${wChk.reason}` : `${sk.n} (${sk.c || 0} MP · CD ${sk.cd || 4}s)`)
+        ? (wLocked ? `🔒 ${wChk.reason}` : `${sk.n} (${sk.c || 0} Nội Năng · Hồi ${sk.cd || 4} giây)`)
         : 'Ô trống — Bấm K (Võ Học) để gắn chiêu';
     }
     const pcb = ui.pcSb && ui.pcSb[i];

@@ -60,12 +60,12 @@ console.log('=== DUAL-TIER SPIRIT STONES, BOSS DIAMONDS, TRIBULATION & REBALANCE
   assert.deepEqual(splitSpiritStones(100), { totalHaPham: 100, thuongPham: 1, haPham: 0 });
   assert.deepEqual(splitSpiritStones(250), { totalHaPham: 250, thuongPham: 2, haPham: 50 });
   assert.equal(toHaPham(3, 45), 345);
-  assert.equal(formatSpiritStones(45), '45 Hạ Phẩm');
-  assert.equal(formatSpiritStones(100), '1 Thượng Phẩm');
-  assert.equal(formatSpiritStones(250), '2 Thượng · 50 Hạ');
-  assert.equal(formatSpiritStonesHud(45), '45H');
-  assert.equal(formatSpiritStonesHud(4318), '43Th·18H');
-  assert.equal(formatSpiritStonesHud(125000), '1.250Th');
+  assert.equal(formatSpiritStones(45), '45 Linh Thạch Hạ Phẩm');
+  assert.equal(formatSpiritStones(100), '1 Linh Thạch Thượng Phẩm');
+  assert.equal(formatSpiritStones(250), '2 Linh Thạch Thượng Phẩm · 50 Linh Thạch Hạ Phẩm');
+  assert.equal(formatSpiritStonesHud(45), '45 Linh Thạch Hạ Phẩm');
+  assert.equal(formatSpiritStonesHud(4318), '43 Linh Thạch Thượng Phẩm · 18 Linh Thạch Hạ Phẩm');
+  assert.equal(formatSpiritStonesHud(125000), '1.250 Linh Thạch Thượng Phẩm');
 
   // Case 1A: 1 Thượng · 0 Hạ buys 25 Hạ Phẩm -> auto-change to 0 Thượng · 75 Hạ!
   const pA = { gold: toHaPham(1, 0), spiritCrystal: 0 };

@@ -17,6 +17,7 @@ import { recalcStats, guardMax } from '../entities/player.js';
 import { applyPillToxicityOnConsume } from '../config/cultivationTalents.js';
 import { audio } from '../core/audio.js';
 import { openPage, closeAllPages } from '../core/uiManager.js';
+import { formatSpiritStones } from './currencyStore.js';
 
 export const FURNACES = [
   {
@@ -490,19 +491,19 @@ export function resolveAlchemyBrew(P, recipe, flameAccuracy = 0.75, rng = Math.r
 function buildPillDesc(recipe, q, val) {
   if (q.id === 'waste') {
     if (recipe.effect === 'xp_flat') return 'Phế Đan tạp chất: chỉ +10 Tu Vi. 25% nguy cơ nhiễm Đan Độc (-10% tốc độ 5s).';
-    if (recipe.effect === 'perm_stat_pt') return 'Phế Đan mất dược tính: chỉ hồi nhẹ 8% HP, 25% nguy cơ nhiễm Đan Độc.';
+    if (recipe.effect === 'perm_stat_pt') return 'Phế Đan mất dược tính: chỉ hồi nhẹ 8% Sinh Mệnh, 25% nguy cơ nhiễm Đan Độc.';
     return `Phế Đan tạp chất: hiệu quả yếu (${val}%), kém hơn đan chợ. 25% nguy cơ nhiễm Đan Độc (-10% tốc độ 5s).`;
   }
   const divineNote = q.id === 'divine' ? ' · Thần Đan có cơ hội tăng vĩnh viễn +1 Tinh Thần/Linh Lực!' : '';
   if (recipe.effect === 'hp_pct') return `Hồi ngay ${Math.min(100, val)}% Sinh Lực tối đa (${q.label}).${divineNote}`;
   if (recipe.effect === 'mp_pct') return `Hồi ngay ${Math.min(100, val)}% Nội Năng tối đa (${q.label}).${divineNote}`;
   if (recipe.effect === 'xp_flat') return `Nhận ngay +${val} Tu Vi (${q.label}).${divineNote}`;
-  if (recipe.effect === 'antidote') return `Hóa giải ngay Đan Độc và hồi ${Math.min(60, val)}% HP/Nội Năng (${q.label}).${divineNote}`;
+  if (recipe.effect === 'antidote') return `Hóa giải ngay Đan Độc và hồi ${Math.min(60, val)}% Sinh Mệnh/Nội Năng (${q.label}).${divineNote}`;
   if (recipe.effect === 'buff_atk') return `Tăng +${val}% Công Kích trong ${recipe.dur}s (${q.label}).${divineNote}`;
   if (recipe.effect === 'buff_def') return `Tăng +${val}% Phòng Thủ & hồi Cương Khí trong ${recipe.dur}s (${q.label}).${divineNote}`;
   if (recipe.effect === 'buff_spd') return `Tăng +${val}% Tốc Độ chạy trong ${recipe.dur}s (${q.label}).${divineNote}`;
   if (recipe.effect === 'buff_trib') return `Tăng +${val}% Kháng Sét Độ Kiếp trong ${recipe.dur}s (${q.label}).${divineNote}`;
-  if (recipe.effect === 'buff_break') return `Giảm ${Math.min(65, val)}% sát thương Thiên Lôi & hồi 30% HP khi Độ Kiếp (${recipe.dur}s).${divineNote}`;
+  if (recipe.effect === 'buff_break') return `Giảm ${Math.min(65, val)}% sát thương Thiên Lôi & hồi 30% Sinh Mệnh khi Độ Kiếp (${recipe.dur} giây).${divineNote}`;
   if (recipe.effect === 'perm_stat_pt') return `Tăng vĩnh viễn +${Math.min(3, val)} Điểm Tiềm Năng (tối đa 15 viên/nhân vật).${divineNote}`;
   return recipe.desc;
 }
@@ -525,9 +526,9 @@ export function useCraftedPill(G, pill, rng = Math.random) {
     if (hasRootBoneInjury(P)) {
       const cure = tryCureRootBoneWithPill(P, q);
       if (cure.cured) { recalcStats(P); P.hp = Math.min(P.mhp, P.hp + gain); G.say(cure.message, 4.5); }
-      else { G.say(`Dùng ${pill.n} (+${gain} HP). ⚠ ${cure.error}`, 4.0); }
+      else { G.say(`Dùng ${pill.n} (+${gain} Sinh Mệnh). ⚠ ${cure.error}`, 4.0); }
     } else {
-      G.say(`Dùng ${pill.n} (+${gain} HP).`, 2.6);
+      G.say(`Dùng ${pill.n} (+${gain} Sinh Mệnh).`, 2.6);
     }
   } else if (eff === 'mp_pct') {
     const gain = Math.round(P.mmp * Math.min(1, val / 100));
@@ -550,7 +551,7 @@ export function useCraftedPill(G, pill, rng = Math.random) {
       if (cure.cured) { recalcStats(P); G.say(cure.message, 4.5); }
       else { G.say(`Đã hóa giải Đan Độc, nhưng ${cure.error}`, 4.0); }
     } else {
-      G.say(`Đã hóa giải Đan Độc (+${h} HP, +${m} Nội Năng)!`, 2.8);
+      G.say(`Đã hóa giải Đan Độc (+${h} Sinh Mệnh, +${m} Nội Năng)!`, 2.8);
     }
   } else if (eff === 'buff_atk') {
     P.pillBuffs.atk = { mult: 1 + val / 100, t: pill.pillDur || 60 };
@@ -573,7 +574,7 @@ export function useCraftedPill(G, pill, rng = Math.random) {
     const gainMp = Math.round(P.mmp * 0.25);
     P.hp = Math.min(P.mhp, P.hp + gainHp);
     P.mp = Math.min(P.mmp, P.mp + gainMp);
-    G.say(`Dùng ${pill.n}: Hồi thể lực (+${gainHp} HP, +${gainMp} Nội Năng)!`, 2.6);
+    G.say(`Dùng ${pill.n}: Hồi thể lực (+${gainHp} Sinh Mệnh, +${gainMp} Nội Năng)!`, 2.6);
   } else if (eff === 'buff_crit') {
     P.pillBuffs.crit = { pct: Math.min(35, val), t: pill.pillDur || 60 };
     G.say(`Dùng ${pill.n}: +${Math.min(35, val)}% Tỷ Lệ Chí Mạng (${pill.pillDur || 60}s)!`, 3);
@@ -589,10 +590,10 @@ export function useCraftedPill(G, pill, rng = Math.random) {
     P.gq = guardMax(P);
     if (hasRootBoneInjury(P)) {
       const cure = tryCureRootBoneWithPill(P, q);
-      if (cure.cured) { recalcStats(P); P.hp = P.mhp; P.mp = P.mmp; G.say(`✨ ${pill.n}: Hồi đầy 100% HP/MP/Cương Khí & ${cure.message}`, 4.5); }
-      else { G.say(`Dùng ${pill.n}: Hồi đầy 100% HP/MP/Cương Khí!`, 3.2); }
+      if (cure.cured) { recalcStats(P); P.hp = P.mhp; P.mp = P.mmp; G.say(`✨ ${pill.n}: Hồi đầy 100% Sinh Mệnh/Nội Năng/Cương Khí & ${cure.message}`, 4.5); }
+      else { G.say(`Dùng ${pill.n}: Hồi đầy 100% Sinh Mệnh/Nội Năng/Cương Khí!`, 3.2); }
     } else {
-      G.say(`✨ Dùng ${pill.n}: Tái sinh hoàn mỹ — hồi đầy 100% HP, Nội Năng & Cương Khí!`, 3.5);
+      G.say(`✨ Dùng ${pill.n}: Tái sinh hoàn mỹ — hồi đầy 100% Sinh Mệnh, Nội Năng & Cương Khí!`, 3.5);
     }
   } else if (eff === 'mount_exp') {
     const spdPct = Math.min(45, Math.max(12, Math.round(val * 0.4)));
@@ -617,13 +618,13 @@ export function useCraftedPill(G, pill, rng = Math.random) {
     } else {
       const h = Math.round(P.mhp * 0.45);
       P.hp = Math.min(P.mhp, P.hp + h);
-      G.say(`Dùng ${pill.n}: Căn cốt đang lành mạnh, hồi +${h} HP.`, 2.8);
+      G.say(`Dùng ${pill.n}: Căn cốt đang lành mạnh, hồi +${h} Sinh Mệnh.`, 2.8);
     }
   } else if (eff === 'perm_stat_pt' || eff === 'marrow') {
     if (q === 'waste') {
       const h = Math.round(P.mhp * 0.08);
       P.hp = Math.min(P.mhp, P.hp + h);
-      G.say(`Phế Đan mất dược tính! Chỉ hồi nhẹ +${h} HP.`, 2.8);
+      G.say(`Phế Đan mất dược tính! Chỉ hồi nhẹ +${h} Sinh Mệnh.`, 2.8);
     } else {
       const used = P.marrowUsed || 0;
       if (used >= 15) {
@@ -779,10 +780,10 @@ export function openAlchemyUI(G) {
           <div style="min-width:0;flex:1">
             <div style="font-size:12.5px;font-weight:800;color:${r.tier === 'cap_than' ? '#A31616' : r.tier === 'su_thi' ? '#6A1E9C' : '#3B1E06'}">${r.name}</div>
             <div style="font-size:11px;color:#4D391F">
-              [${r.tierLabel || 'Cơ Bản'}] · Tinh Thần ≥ ${r.minMen} · ${r.gold} LT
+              [${r.tierLabel || 'Cơ Bản'}] · Tinh Thần ≥ ${r.minMen} · ${formatSpiritStones(r.gold)}
             </div>
             <div style="font-size:10.5px;font-weight:700;color:${!r.learned ? '#A31616' : enough ? '#146630' : '#875000'}">
-              ${!r.learned ? '🔒 Chưa học (Rơi Boss/Phó Bản/Nhiệm Vụ)' : enough ? '✓ Đủ nguyên liệu' : 'Thiếu nguyên liệu / LT'}
+              ${!r.learned ? '🔒 Chưa học (Rơi Boss/Phó Bản/Nhiệm Vụ)' : enough ? '✓ Đủ nguyên liệu' : 'Thiếu nguyên liệu / Linh Thạch'}
             </div>
           </div>
         </button>`;
@@ -801,7 +802,7 @@ export function openAlchemyUI(G) {
           ? '✓ Đã sở hữu (Chọn)'
           : f.isDivineUnique
             ? '🌟 Cấp Thần · Kỳ Ngộ / Chợ'
-            : `Mua: ${f.price.toLocaleString('vi-VN')} LT`;
+            : `Mua: ${formatSpiritStones(f.price)}`;
     return `<button type="button" class="ui-mount-card ${active ? 'selected' : ''} ${f.isDivineUnique ? 'ui-divine-card' : ''}" data-alfurn="${f.id}" title="${f.desc}" style="padding:7px 9px;margin-bottom:6px">
       <img src="assets/sprites/${f.sprite}.png" alt="${f.name}" style="width:40px;height:40px;image-rendering:pixelated">
       <div style="min-width:0;flex:1">
@@ -846,9 +847,9 @@ export function openAlchemyUI(G) {
         </div>
         <div class="ui-scroll">${recipeHtml}</div>
         <div style="display:flex;gap:5px;flex-wrap:wrap;padding-top:6px;border-top:1px solid #d7be8f">
-          <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" data-alact="buy_h100">+3 Thảo 100n (50 LT)</button>
-          <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" data-alact="buy_h1000">+2 Thảo 1000n (140 LT)</button>
-          <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" data-alact="buy_core">+2 Yêu Đan (90 LT)</button>
+          <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" data-alact="buy_h100">+3 Thảo 100 năm (${formatSpiritStones(50)})</button>
+          <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" data-alact="buy_h1000">+2 Thảo 1000 năm (${formatSpiritStones(140)})</button>
+          <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" data-alact="buy_core">+2 Yêu Đan (${formatSpiritStones(90)})</button>
         </div>
       </section>
 
@@ -864,7 +865,7 @@ export function openAlchemyUI(G) {
             <div style="min-width:0;flex:1">
               <div style="font-size:15px;font-weight:800;color:var(--popup-title,#3B1E06)">${recipe.name}</div>
               <div style="font-size:12px;color:var(--popup-sub,#4D391F);margin-top:3px">${recipe.desc || ''}</div>
-              <div style="font-size:12px;color:var(--popup-text,#1D1409);margin-top:5px"><b>Phí lửa:</b> <b style="color:var(--popup-gold,#875000)">${recipe.gold} LT</b> · <b>Tinh Thần yêu cầu:</b> ${recipe.minMen}</div>
+              <div style="font-size:12px;color:var(--popup-text,#1D1409);margin-top:5px"><b>Phí lửa:</b> <b style="color:var(--popup-gold,#875000)">${formatSpiritStones(recipe.gold)}</b> · <b>Tinh Thần yêu cầu:</b> ${recipe.minMen}</div>
             </div>
           </div>
 
@@ -1150,7 +1151,7 @@ export function openAlchemyUI(G) {
           return;
         }
         if (act === 'buy_h100') {
-          if (P.gold < 50) { alchemyLastResult = 'Không đủ 50 LT!'; alchemyLastClass = 'fail'; openAlchemyUI(G); return; }
+          if (P.gold < 50) { alchemyLastResult = `Không đủ ${formatSpiritStones(50)}!`; alchemyLastClass = 'fail'; openAlchemyUI(G); return; }
           const mat = makeMaterial('herb_100', 3);
           if (!canAddItemToBag(P, mat)) { alchemyLastResult = `Túi đồ đã đầy (${P.bag.length}/${MAX_BAG})!`; alchemyLastClass = 'fail'; openAlchemyUI(G); return; }
           P.gold -= 50;
@@ -1161,7 +1162,7 @@ export function openAlchemyUI(G) {
           return;
         }
         if (act === 'buy_h1000') {
-          if (P.gold < 140) { alchemyLastResult = 'Không đủ 140 LT!'; alchemyLastClass = 'fail'; openAlchemyUI(G); return; }
+          if (P.gold < 140) { alchemyLastResult = `Không đủ ${formatSpiritStones(140)}!`; alchemyLastClass = 'fail'; openAlchemyUI(G); return; }
           const mat = makeMaterial('herb_1000', 2);
           if (!canAddItemToBag(P, mat)) { alchemyLastResult = `Túi đồ đã đầy (${P.bag.length}/${MAX_BAG})!`; alchemyLastClass = 'fail'; openAlchemyUI(G); return; }
           P.gold -= 140;
@@ -1172,7 +1173,7 @@ export function openAlchemyUI(G) {
           return;
         }
         if (act === 'buy_core') {
-          if (P.gold < 90) { alchemyLastResult = 'Không đủ 90 LT!'; alchemyLastClass = 'fail'; openAlchemyUI(G); return; }
+          if (P.gold < 90) { alchemyLastResult = `Không đủ ${formatSpiritStones(90)}!`; alchemyLastClass = 'fail'; openAlchemyUI(G); return; }
           const mat = makeMaterial('beast_core', 2);
           if (!canAddItemToBag(P, mat)) { alchemyLastResult = `Túi đồ đã đầy (${P.bag.length}/${MAX_BAG})!`; alchemyLastClass = 'fail'; openAlchemyUI(G); return; }
           P.gold -= 90;

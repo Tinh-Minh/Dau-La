@@ -31,6 +31,7 @@ import {
 import { realmLabel } from '../config/constants.js';
 import { recalcStats, computeDaoHanh, getDetailedStats } from '../entities/player.js';
 import { getCanonicalLocalPlayerAppearance } from '../render/characterAppearanceRegistry.js';
+import { getEquipmentItemIconSrc, getSetBadgeInfo } from '../render/equipmentSetIcons.js';
 import { normalizeVisibilityPrefs, getCultivationAuraProfile } from '../render/cultivationAuraSystem.js';
 import { findDivineFurnaceHolder, findAnyFurnaceHolder, detachFurnaceOwnership } from './companionAlchemy.js';
 import { learnPillRecipe } from '../config/pillRecipes100.js';
@@ -190,27 +191,27 @@ function buildDirectStatDiffRows(it, curEq) {
     return Number(st[key] || 0);
   };
   const STAT_KEYS = [
-    ['physicalPower', 'SM Vật Lý', ''],
-    ['magicPower', 'SM Ma Pháp', ''],
+    ['physicalPower', 'Sức Mạnh Vật Lý', ''],
+    ['magicPower', 'Sức Mạnh Ma Pháp', ''],
     ['physicalDef', 'Giáp Vật Lý', ''],
     ['magicDef', 'Kháng Phép', ''],
-    ['hp', 'Sinh lực', ''],
-    ['mp', 'Nội năng', ''],
-    ['guard', 'Cương khí', ''],
-    ['crit', 'Tỉ Lệ Crit', '%'],
-    ['critDmg', 'ST Crit', '%'],
-    ['lifeSteal', 'Hút HP', '%'],
-    ['manaSteal', 'Hút MP', '%'],
+    ['hp', 'Sinh Mệnh', ''],
+    ['mp', 'Nội Năng', ''],
+    ['guard', 'Cương Khí', ''],
+    ['crit', 'Tỉ Lệ Chí Mạng', '%'],
+    ['critDmg', 'Sát Thương Chí Mạng', '%'],
+    ['lifeSteal', 'Hút Sinh Mệnh', '%'],
+    ['manaSteal', 'Hút Nội Năng', '%'],
     ['armorPen', 'Xuyên Giáp', '%'],
     ['magicPen', 'Xuyên Kháng', '%'],
     ['cdr', 'Giảm Hồi Chiêu', '%'],
     ['attackSpeed', 'Tốc Đánh', 'pct100'],
     ['dodge', 'Né Tránh', '%'],
-    ['hpRegen', 'Hồi HP/s', ''],
-    ['mpRegen', 'Hồi MP/s', ''],
-    ['reflectPct', 'Phản ST', '%'],
-    ['dmgReduction', 'Giảm ST Nhận', '%'],
-    ['spd', 'Tốc độ', ''],
+    ['hpRegen', 'Hồi Sinh Mệnh/giây', ''],
+    ['mpRegen', 'Hồi Nội Năng/giây', ''],
+    ['reflectPct', 'Phản Sát Thương', '%'],
+    ['dmgReduction', 'Giảm Sát Thương Nhận', '%'],
+    ['spd', 'Tốc Độ', ''],
   ];
   const rows = [];
   for (let i = 0; i < STAT_KEYS.length; i++) {
@@ -243,15 +244,16 @@ function buildDirectStatDiffRows(it, curEq) {
 function renderPaperDollSlot(P, slot) {
   const it = P.eq ? P.eq[slot] : null;
   const col = it ? (ITEM_COLORS[it.t] || '#C89B4B') : '#B79862';
-  const iconKey = it ? (it.icon || SLOT_ICONS[slot]) : SLOT_ICONS[slot];
+  const iconSrc = it ? getEquipmentItemIconSrc(it) : `assets/sprites/${SLOT_ICONS[slot]}.png`;
+  const setBadge = it ? getSetBadgeInfo(it) : null;
   const isSel = _selected && _selected.source === 'eq' && _selected.key === slot;
   const hasUp = slotHasStrongerInBag(P, slot);
   const badgeTxt = it
-    ? (it.enh > 0 ? `+${it.enh}` : (it.t >= 5 ? 'Thần' : `B${(it.t || 0) + 1}`))
+    ? (it.enh > 0 ? `+${it.enh}` : (it.t >= 5 ? 'Thần' : `Bậc ${(it.t || 0) + 1}`))
     : '';
 
-  return `<button type="button" class="jx-eq-slot ${it ? 'filled' : 'empty'} ${isSel ? 'selected' : ''}" data-eqslot="${slot}" style="--rcol:${col}" title="${SLOTS[slot]}${it ? `: ${it.n}` : ' (Trống)'}">
-    <img src="assets/sprites/${iconKey}.png" alt="${SLOTS[slot]}">
+  return `<button type="button" class="jx-eq-slot ${it ? 'filled' : 'empty'} ${isSel ? 'selected' : ''}${setBadge ? ' is-set-piece' : ''}" data-eqslot="${slot}" style="--rcol:${col}${setBadge ? `;--setcol:${setBadge.color}` : ''}" title="${SLOTS[slot]}${it ? `: ${it.n}` : ' (Trống)'}">
+    <img src="${iconSrc}" alt="${SLOTS[slot]}" style="object-fit:contain">
     ${badgeTxt ? `<span class="jx-slot-enh">${badgeTxt}</span>` : ''}
     ${hasUp ? `<span class="jx-slot-updot" title="Có trang bị mạnh hơn trong túi"></span>` : ''}
     <span class="jx-slot-lbl">${SLOTS[slot]}</span>
@@ -294,7 +296,7 @@ function renderVisualBagCells(P) {
     let tlBadge = '';
     if (it.t >= 5 || it.isDivineUnique) tlBadge = `<span class="jx-b-tl divine">Thần</span>`;
     else if (it.enh > 0) tlBadge = `<span class="jx-b-tl">+${it.enh}</span>`;
-    else if (isGear) tlBadge = `<span class="jx-b-tl">B${(it.t || 0) + 1}</span>`;
+    else if (isGear) tlBadge = `<span class="jx-b-tl">Bậc ${(it.t || 0) + 1}</span>`;
 
     let trBadge = '';
     if (it.locked) trBadge = `<span class="jx-b-tr lock" title="Đã khóa">🔒</span>`;
@@ -307,8 +309,8 @@ function renderVisualBagCells(P) {
     const stackBadge = (it.stack || 1) > 1 ? `<span class="jx-b-br">×${it.stack}</span>` : '';
     const dataAttr = src === 'warehouse' ? `data-whidx="${idx}"` : `data-bagidx="${idx}"`;
 
-    cells.push(`<button type="button" class="jx-bag-cell filled ${isSel ? 'selected' : ''}" ${dataAttr} style="--rcol:${col}" title="${esc(it.n)}">
-      <img src="assets/sprites/${it.icon || SLOT_ICONS[it.s] || 'ico_chest'}.png" alt="${esc(it.n)}">
+    cells.push(`<button type="button" class="jx-bag-cell filled ${isSel ? 'selected' : ''}${it.setId ? ' is-set-piece' : ''}" ${dataAttr} style="--rcol:${col}" title="${esc(it.n)}">
+      <img src="${getEquipmentItemIconSrc(it)}" alt="${esc(it.n)}" style="object-fit:contain">
       ${tlBadge}${trBadge}${blBadge}${stackBadge}
     </button>`);
   }
@@ -394,14 +396,14 @@ function renderFloatingPopover(G) {
       ${canPin ? `<button type="button" class="jx-btn jx-btn-jade" data-act="pin_quick:${_selected.key}">📌 Ô Nhanh</button>` : ''}
       <button type="button" class="jx-btn jx-btn-sec" data-act="store_wh:${_selected.key}">📦 Cất Kho</button>
       <button type="button" class="jx-btn jx-btn-sec" data-act="toggle_lock:${_selected.key}">${it.locked ? '🔓 Mở Khóa' : '🔒 Khóa Đồ'}</button>
-      <button type="button" class="jx-btn jx-btn-danger" data-act="sell_bag:${_selected.key}"${it.locked ? ' disabled title="Đồ đã khóa"' : ''}>Bán (${it.price || 18} LT)</button>
+      <button type="button" class="jx-btn jx-btn-danger jx-btn-wide" style="white-space:normal;line-height:1.25;padding:6px 8px" data-act="sell_bag:${_selected.key}"${it.locked ? ' disabled title="Đồ đã khóa"' : ''}>Bán (${formatSpiritStones(it.price || 18)})</button>
     `;
   }
 
   return `<div class="jx-popover-backdrop" data-act="close_pop"></div>
   <div class="jx-item-popover ${sideClass}" style="--rcol:${col}" role="dialog" aria-label="Chi tiết vật phẩm">
     <div class="jx-pop-head">
-      <div class="jx-pop-ico"><img src="assets/sprites/${it.icon || SLOT_ICONS[it.s] || 'ico_chest'}.png" alt="${esc(it.n)}"></div>
+      <div class="jx-pop-ico"><img src="${getEquipmentItemIconSrc(it)}" alt="${esc(it.n)}" style="object-fit:contain"></div>
       <div style="min-width:0;flex:1">
         <div class="jx-pop-name" style="color:${col}">${esc(it.n)}${it.locked ? ' 🔒' : ''}</div>
         <div class="jx-pop-sub">${RARITY_NAMES[it.t] || 'Phàm Phẩm'} · ${SLOTS[it.s] || 'Vật phẩm'}${wpnMeta}${(it.stack || 1) > 1 ? ` · ×${it.stack}` : ''}</div>
@@ -428,14 +430,14 @@ function renderQuickStatsOverlay(G) {
       <button type="button" class="jx-pop-close" data-act="close_qs">✕</button>
     </div>
     <div class="jx-qs-grid">
-      <div class="jx-qs-item"><span>SM Vật Lý</span><b style="color:#8A3A00">${fmtNum(st.physicalPower?.total ?? st.atk?.total)}</b></div>
-      <div class="jx-qs-item"><span>SM Ma Pháp</span><b style="color:#521B8A">${fmtNum(st.magicPower?.total ?? st.skillAtk?.total)}</b></div>
-      <div class="jx-qs-item"><span>Giáp VL</span><b>${fmtNum(st.physicalDef?.total ?? st.def?.total)}</b></div>
+      <div class="jx-qs-item"><span>Sức Mạnh Vật Lý</span><b style="color:#8A3A00">${fmtNum(st.physicalPower?.total ?? st.atk?.total)}</b></div>
+      <div class="jx-qs-item"><span>Sức Mạnh Ma Pháp</span><b style="color:#521B8A">${fmtNum(st.magicPower?.total ?? st.skillAtk?.total)}</b></div>
+      <div class="jx-qs-item"><span>Giáp Vật Lý</span><b>${fmtNum(st.physicalDef?.total ?? st.def?.total)}</b></div>
       <div class="jx-qs-item"><span>Kháng Phép</span><b>${fmtNum(st.magicDef?.total ?? st.def?.total)}</b></div>
-      <div class="jx-qs-item"><span>Sinh Lực</span><b>${fmtNum(P.mhp)}</b></div>
+      <div class="jx-qs-item"><span>Sinh Mệnh</span><b>${fmtNum(P.mhp)}</b></div>
       <div class="jx-qs-item"><span>Nội Năng</span><b>${fmtNum(P.mmp)}</b></div>
-      <div class="jx-qs-item"><span>Tỉ Lệ Crit</span><b>${st.critChance}% (×${st.critDmg}%)</b></div>
-      <div class="jx-qs-item"><span>Hút HP / MP</span><b>${st.lifeStealPct}% / ${st.manaStealPct}%</b></div>
+      <div class="jx-qs-item"><span>Tỉ Lệ Chí Mạng</span><b>${st.critChance}% (×${st.critDmg}%)</b></div>
+      <div class="jx-qs-item"><span>Hút Sinh Mệnh / Nội Năng</span><b>${st.lifeStealPct}% / ${st.manaStealPct}%</b></div>
       <div class="jx-qs-item"><span>Tốc Độ</span><b>${Math.round(st.moveSpd || 180)}</b></div>
       <div class="jx-qs-item"><span>Sức Mạnh</span><b>${P.attrs?.str ?? P.stats?.str ?? 0}</b></div>
       <div class="jx-qs-item"><span>Linh Lực</span><b>${P.attrs?.spi ?? P.stats?.int ?? 0}</b></div>
@@ -565,7 +567,7 @@ function handleBagUseAction(G, idx) {
     } else if (it.kind === 'hp_pill') {
       const h = Math.round(P.mhp * 0.30);
       P.hp = Math.min(P.mhp, P.hp + h);
-      G.say(`Đã dùng ${it.n} (+${h} HP).`, 2.4);
+      G.say(`Đã dùng ${it.n} (+${h} Sinh Mệnh).`, 2.4);
       audio.playHeal();
     } else if (it.kind === 'mp_pill') {
       const m = Math.round(P.mmp * 0.35);
@@ -670,7 +672,7 @@ export function renderVisualInventory(G) {
   const salvagePreview = _confirmSalvage ? previewLuyenKimSalvage(P) : null;
   const salvageBannerHtml = _confirmSalvage
     ? `<div class="jx-salvage-bar">
-        <span>🔥 Luyện Kim ${salvagePreview.count} đồ thường/tinh (+${fmtNum(salvagePreview.goldGain)} LT · Giữ nguyên Sử Thi/Thần/Khóa)?</span>
+        <span>🔥 Luyện Kim ${salvagePreview.count} đồ thường/tinh (+${formatSpiritStones(salvagePreview.goldGain)} · Giữ nguyên Sử Thi/Thần/Khóa)?</span>
         <div style="display:flex;gap:4px">
           <button type="button" class="jx-btn jx-btn-gold" data-act="confirm_salvage"${salvagePreview.count === 0 ? ' disabled' : ''}>Xác Nhận</button>
           <button type="button" class="jx-btn jx-btn-sec" data-act="cancel_salvage">Hủy</button>

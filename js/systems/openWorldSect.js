@@ -42,7 +42,7 @@ import { syncKnownServerRevision } from '../core/smartSaveManager.js';
 import { assets } from '../core/assetLoader.js';
 import { audio } from '../core/audio.js';
 import { openPage, closeAllPages, showToast, isMobilePopupViewport } from '../core/uiManager.js';
-import { getCanonicalCurrencies, spendCanonicalGold, setCanonicalGold, formatCanonicalCurrency } from './currencyStore.js';
+import { getCanonicalCurrencies, spendCanonicalGold, setCanonicalGold, formatCanonicalCurrency, formatSpiritStones } from './currencyStore.js';
 import { pushLocalSystemMessage } from '../services/chatService.js';
 import { escapeHtml, sanitizeEntityName } from '../core/sanitize.js';
 import { ensureSectIdentityAndDisciples, purgeAllSectDisciplesOnSectLost } from './discipleMastery.js';
@@ -1116,10 +1116,10 @@ export async function repairSectGates(G, sectId, target = 'outer') {
     newIn = sect.inner_gate_max_hp;
   }
   if (cost <= 0) {
-    return { ok: false, code: 'FULL_HP', error: 'Cổng đang nguyên vẹn 100% HP!' };
+    return { ok: false, code: 'FULL_HP', error: 'Cổng đang nguyên vẹn 100% độ bền!' };
   }
   if (getCanonicalCurrencies(P).linhThach < cost) {
-    return { ok: false, code: 'INSUFFICIENT_GOLD', error: `Không đủ Linh Thạch (cần ${cost.toLocaleString('vi-VN')} LT).` };
+    return { ok: false, code: 'INSUFFICIENT_GOLD', error: `Không đủ Linh Thạch (cần ${formatSpiritStones(cost)}).` };
   }
 
   let serverRes = null;
@@ -1579,7 +1579,7 @@ export function openSectClaimPreview(G) {
         <input id="owSectNameInput" type="text" maxlength="32" value="${escapeHtml(P.sect?.name || 'Thanh Vân Tiên Môn')}" placeholder="Nhập tên Sơn Môn..." style="width:100%;padding:9px 12px;border-radius:8px;border:1.5px solid #A88032;background:#FFFDF4;color:#1D1409;font-size:13.5px;font-weight:700">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;font-size:12.5px;color:#3B1E06">
           <span>Chi phí khai sơn: <b>1× Lá Cờ Chiếm Đất + ${SECT_CLAIM_GOLD_COST.toLocaleString('vi-VN')} Linh Thạch</b></span>
-          <span>Hiện có: <b style="color:#875000" data-canonical-gold="1">${formatCanonicalCurrency(getCanonicalCurrencies(P).linhThach, false)}</b> LT</span>
+          <span>Hiện có: <b style="color:#875000" data-canonical-gold="1">${formatSpiritStones(getCanonicalCurrencies(P).totalHaPham)}</b></span>
         </div>
         <div class="mob-hide" style="font-size:11.5px;color:#4D391F;margin-top:6px;line-height:1.5">
           • <b>Tầng 1 (Nam):</b> Cổng Tam Quan <b>Sơn Môn</b> + Tháp Canh + Tường Hộ Sơn Trận bao kín.<br>
@@ -1601,12 +1601,12 @@ export function openSectClaimPreview(G) {
     bodyHtml,
     footerLeftHtml: `<button type="button" id="owSectPreviewMoveBtn" class="ui-btn ui-btn-sec">👁️ Tạm ẩn để đi chọn chỗ</button>`,
     footerRightHtml: `
-      <button type="button" id="owSectClaimSubmitBtn" class="ui-btn ui-btn-gold" ${check.ok ? '' : 'disabled'}>🚩 Cắm Cờ Lập Phái (${SECT_CLAIM_GOLD_COST.toLocaleString('vi-VN')} LT)</button>
+      <button type="button" id="owSectClaimSubmitBtn" class="ui-btn ui-btn-gold" ${check.ok ? '' : 'disabled'}>🚩 Cắm Cờ Lập Phái (${formatSpiritStones(SECT_CLAIM_GOLD_COST)})</button>
       <button type="button" id="owSectClaimCancelBtn" class="ui-btn ui-btn-sec">Hủy</button>
     `,
     mobileFooterHtml: `
       <button type="button" id="owSectPreviewMoveBtn" class="ui-btn ui-btn-sec">👁️ Chọn chỗ</button>
-      <button type="button" id="owSectClaimSubmitBtn" class="ui-btn ui-btn-gold" ${check.ok ? '' : 'disabled'}>🚩 Cắm Cờ (${SECT_CLAIM_GOLD_COST.toLocaleString('vi-VN')} LT)</button>
+      <button type="button" id="owSectClaimSubmitBtn" class="ui-btn ui-btn-gold" ${check.ok ? '' : 'disabled'}>🚩 Cắm Cờ (${formatSpiritStones(SECT_CLAIM_GOLD_COST)})</button>
     `,
     onClose: () => {
       if (G.sectClaimPreview && !G.sectClaimPreview.keepOverlay) {
@@ -1642,7 +1642,7 @@ export function openSectClaimPreview(G) {
           } else {
             showToast(`⚠ ${res.error}`, 'error', 4000);
             submitBtn.disabled = false;
-            submitBtn.textContent = `🚩 Cắm Cờ Lập Phái (${SECT_CLAIM_GOLD_COST.toLocaleString('vi-VN')} LT)`;
+            submitBtn.textContent = `🚩 Cắm Cờ Lập Phái (${formatSpiritStones(SECT_CLAIM_GOLD_COST)})`;
           }
         };
       }
@@ -1654,8 +1654,8 @@ export function openSectClaimPreview(G) {
 // 5. TERRITORY UPGRADES, ROLE APPOINTMENT & ASSEMBLY CONTROL MODAL
 // ============================================================================
 export const SECT_UPGRADE_CATALOG = [
-  { key: 'wall', icon: '🧱', name: 'Nâng Cấp Tường Rào & Cổng Sơn Môn', maxLv: 5, costFn: (s) => s.wall_level * 900, curLvFn: (s) => s.wall_level, desc: 'Tăng +3.500 HP tối đa Cổng Sơn Môn & gia cố Hộ Sơn Trận 4 mặt.' },
-  { key: 'gate_repair', icon: '🛠️', name: 'Sửa Chữa Cổng Sơn Môn (100% HP)', maxLv: 99, costFn: (s) => Math.max(250, Math.ceil((s.gate_max_hp - s.gate_hp) * 0.12)), curLvFn: (s) => (s.gate_hp >= s.gate_max_hp ? 99 : 0), desc: 'Khôi phục nguyên vẹn độ bền Cổng Tam Quan sau công thành.' },
+  { key: 'wall', icon: '🧱', name: 'Nâng Cấp Tường Rào & Cổng Sơn Môn', maxLv: 5, costFn: (s) => s.wall_level * 900, curLvFn: (s) => s.wall_level, desc: 'Tăng +3.500 Sinh Mệnh tối đa Cổng Sơn Môn & gia cố Hộ Sơn Trận 4 mặt.' },
+  { key: 'gate_repair', icon: '🛠️', name: 'Sửa Chữa Cổng Sơn Môn (100% Sinh Mệnh)', maxLv: 99, costFn: (s) => Math.max(250, Math.ceil((s.gate_max_hp - s.gate_hp) * 0.12)), curLvFn: (s) => (s.gate_hp >= s.gate_max_hp ? 99 : 0), desc: 'Khôi phục nguyên vẹn độ bền Cổng Tam Quan sau công thành.' },
   { key: 'sect_level', icon: '🏯', name: 'Mở Rộng Quy Mô 4 Tầng Sơn Môn', maxLv: 5, costFn: (s) => s.level * 1500, curLvFn: (s) => s.level, desc: 'Mở rộng diện tích 4 tầng (+50px mỗi phía) & tăng sự hoành tráng Đại Điện.' },
   { key: 'main_hall', icon: '🏛️', name: 'Đại Điện Chưởng Môn (Tầng 4)', maxLv: 3, costFn: (s) => ((s.buildings?.main_hall || 0) + 1) * 750, curLvFn: (s) => s.buildings?.main_hall || 0, desc: 'Tôn tạo Đại Điện Chưởng Môn mái vàng kim tại đỉnh Tầng 4.' },
   { key: 'alchemy_pavilion', icon: '⚗️', name: 'Luyện Đan Phòng (Đệ Tử Viện)', maxLv: 3, costFn: (s) => ((s.buildings?.alchemy_pavilion || 0) + 1) * 750, curLvFn: (s) => s.buildings?.alchemy_pavilion || 0, desc: 'Xây đình Luyện Đan trong Khu Công Năng Chung Tầng 2.' },
@@ -2002,7 +2002,7 @@ export function openUnifiedSectUI(G, opts = {}) {
               ${chk.ok ? '✓ Đất Vô Chủ — Có thể lập Sơn Môn ngay tại đây!' : `✕ ${escapeHtml(chk.reason)}`}
             </div>
             <div style="font-size:11px;color:#4D391F">
-              Tọa độ hiện tại: <b>(${Math.round(P.x)}, ${Math.round(P.y)})</b> · Phí dựng: <b>${SECT_CLAIM_GOLD_COST.toLocaleString('vi-VN')} LT</b> + Lá Cờ Chiếm Đất.
+              Tọa độ hiện tại: <b>(${Math.round(P.x)}, ${Math.round(P.y)})</b> · Phí dựng: <b>${formatSpiritStones(SECT_CLAIM_GOLD_COST)}</b> + Lá Cờ Chiếm Đất.
             </div>
             <div style="margin-top:auto;display:flex;gap:7px">
               <button type="button" id="uniClaimFlagBtn" class="ui-btn ui-btn-jade" style="flex:1;max-width:none;font-weight:800">🚩 Cắm Cờ Chiếm Đất Lập Sơn Môn</button>
@@ -2074,8 +2074,8 @@ export function openUnifiedSectUI(G, opts = {}) {
             <div class="ui-city-name" style="font-size:11.5px">${u.icon} ${u.name}${u.key !== 'gate_repair' ? ` (${cur}/${u.maxLv})` : ''}</div>
           </div>
           ${!readOnly && isLeader
-            ? `<button type="button" class="ui-btn ui-btn-xs ${isMax ? 'ui-btn-sec' : 'ui-btn-gold'}" data-ow-upg="${u.key}" ${isMax ? 'disabled' : ''}>${isMax ? (u.key === 'gate_repair' ? 'Đầy' : 'Max') : `${cost.toLocaleString('vi-VN')} LT`}</button>`
-            : `<span style="font-size:10.5px;font-weight:700;color:#4D391F">Lv.${cur}</span>`}
+            ? `<button type="button" class="ui-btn ui-btn-xs ${isMax ? 'ui-btn-sec' : 'ui-btn-gold'}" data-ow-upg="${u.key}" ${isMax ? 'disabled' : ''}>${isMax ? (u.key === 'gate_repair' ? 'Đầy' : 'Tối Đa') : formatSpiritStones(cost)}</button>`
+            : `<span style="font-size:10.5px;font-weight:700;color:#4D391F">Cấp ${cur}</span>`}
         </div>`;
       }).join('');
 

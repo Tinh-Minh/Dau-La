@@ -483,10 +483,10 @@ export function openMountsUI(G) {
         <div style="min-width:0;flex:1">
           <div style="font-size:${isMob ? '11.5px' : '13.5px'};font-weight:800;color:${mCol};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${m.name}</div>
           <div style="font-size:${isMob ? '10.5px' : '11.5px'};color:#6e4e2e;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
-            <b>${RARITY_NAMES[m.tier]}</b> · +${Math.round(m.speedBonus * 100)}%${isMob ? (isAct ? ' · ★' : isOwn ? ' · ✓' : ` · ${m.price} LT`) : ''}
+            <b>${RARITY_NAMES[m.tier]}</b> · +${Math.round(m.speedBonus * 100)}%${isMob ? (isAct ? ' · ★' : isOwn ? ' · ✓' : ` · ${formatSpiritStones(m.price)}`) : ''}
           </div>
           ${!isMob ? `<div style="font-size:11.5px;margin-top:3px;font-weight:700;color:${isAct ? '#b45309' : isOwn ? '#1b873f' : '#7c5e3c'}">
-            ${isAct ? '★ Đang chọn làm thú cưỡi chính' : isOwn ? '✓ Đã sở hữu' : `🔒 Giá: ${m.price.toLocaleString('vi-VN')} Linh Thạch`}
+            ${isAct ? '★ Đang chọn làm thú cưỡi chính' : isOwn ? '✓ Đã sở hữu' : `🔒 Giá: ${formatSpiritStones(m.price)}`}
           </div>` : ''}
         </div>
       </button>`;
@@ -520,7 +520,7 @@ export function openMountsUI(G) {
           <div style="display:flex;gap:5px;flex-shrink:0">
             ${owned
               ? `<button type="button" class="ui-btn ui-btn-gold" data-mact="equip" style="flex:1;max-width:none">${isActive && P.mounted ? 'Xuống Thú' : 'Cưỡi Ngay'}</button>`
-              : `<button type="button" class="ui-btn ui-btn-gold" data-mact="buy" style="flex:1;max-width:none">Mua (${curSel.price.toLocaleString('vi-VN')} LT)</button>`}
+              : `<button type="button" class="ui-btn ui-btn-gold" data-mact="buy" style="flex:1;max-width:none">Mua (${formatSpiritStones(curSel.price)})</button>`}
           </div>
         </section>
       </div>
