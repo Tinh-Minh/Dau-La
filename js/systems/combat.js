@@ -14,6 +14,7 @@ import {
   BASIC_ATTACK_MP_GAIN_ON_HIT,
   KHINH_CONG_DASH_COST,
   getKhinhCongMaxByRealm,
+  getKhinhCongProfile,
 } from '../config/balanceConstants.js';
 import { isPointInWater, isPointInAnyWater } from '../config/worldData.js';
 import { pointInRect } from '../core/collision.js';
@@ -99,7 +100,17 @@ export function regenGuard(target, dt) {
   }
 }
 
-export function rollPlayerCrit(P, dmg, critBonus = 0, forceCrit = false) {
+/**
+ * Applies Tenacity (`Kháng Khống Chế`, capped <= 50%) to any incoming stun/root/slow duration.
+ */
+export function applyControlDuration(target, rawSec) {
+  const sec = Math.max(0, safeNum(rawSec, 0));
+  if (sec <= 0) return 0;
+  const tenacity = Math.max(0, Math.min(50, safeNum(target?.tenacity ?? target?.stats?.tenacity, 0)));
+  return Math.max(0.05, +(sec * (1 - tenacity / 100)).toFixed(3));
+}
+
+export function rollPlayerCrit(P, dmg, critBonus = 0, forceCrit = false, target = null) {
   const baseDmg = sanitizeDamage(dmg, 1);
   const st = P ? getDetailedStats(P) : { critChance: 5, critDmg: 150 };
   const rawCritChance = (P && P._useExplicitStats && Number.isFinite(Number(P.stats?.critRate)))
@@ -108,13 +119,16 @@ export function rollPlayerCrit(P, dmg, critBonus = 0, forceCrit = false) {
   const rawCritDmg = (P && P._useExplicitStats && Number.isFinite(Number(P.stats?.critDamage)))
     ? Number(P.stats.critDamage)
     : safeNum(st?.critDmg, 150);
-  const critChance = Math.min(100, Math.max(0, rawCritChance + safeNum(critBonus, 0)));
-  const critDmg = Math.max(100, rawCritDmg);
+  const targetCritResist = Math.max(0, Math.min(60, safeNum(target?.critResist ?? target?.stats?.critResist, 0)));
+  const critChance = Math.min(100, Math.max(0, rawCritChance + safeNum(critBonus, 0) - targetCritResist * 0.5));
+  const critDmg = Math.max(115, rawCritDmg - targetCritResist * 0.8);
   const isCrit = Boolean(forceCrit) || (critChance >= 100 ? true : (Math.random() * 100 < critChance));
   return {
     dmg: isCrit ? sanitizeDamage(baseDmg * (critDmg / 100), 1) : baseDmg,
     isCrit,
     critMultiplier: critDmg / 100,
+    effectiveCritChance: critChance,
+    effectiveCritDmg: critDmg,
   };
 }
 
@@ -469,7 +483,7 @@ export function playerAttack(G, aimOverride = null) {
     if (dist < reach + e.r && g < arc) {
       const blockedSect = checkAnySectBarrierBlock(P, e, getAllOpenWorldSects(), G.user?.id || G._guestRtId);
       if (blockedSect) { emitBarrierBlockedFx(G, e.x, e.y, blockedSect.id); continue; }
-      const { dmg, isCrit } = rollPlayerCrit(P, rawA, 0, !!P._forceNextCrit);
+      const { dmg, isCrit } = rollPlayerCrit(P, rawA, 0, !!P._forceNextCrit, e);
       const dealt = G.hurtEnemy(e, dmg, false, isCrit, basicDamageType);
       if (dealt > 0) {
         P._lastCombatAt = Date.now();
@@ -552,7 +566,11 @@ export function castSkill(G, i, aimOverride = null) {
   }
   const ring = P.rings[i];
   if ((P.cd[i] || 0) > 0) return { ok: false, code: 'COOLDOWN' };
-  const skillMpCost = getCanonicalSkillManaCost(P, i, s);
+  const pDetSkill = getDetailedStats(P);
+  let skillMpCost = getCanonicalSkillManaCost(P, i, s);
+  if (pDetSkill.chaosInstability && P.mp < (P.mmp || 100) * 0.10 && (pDetSkill.daoHeart || 0) < 60) {
+    skillMpCost = Math.round(skillMpCost * 1.25);
+  }
   if (P.mp < skillMpCost) {
     G.say(`Không đủ Nội Năng (${Math.floor(P.mp)}/${skillMpCost} MP) để thi triển chiêu này!`, 1.8);
     return { ok: false, code: 'NO_MP' };
@@ -577,7 +595,9 @@ export function castSkill(G, i, aimOverride = null) {
   // STRICT ADAPTIVE LAW: ALL offensive skills resolve 1 single damage channel via resolveAdaptiveDamageChannel(P)
   const adaptiveSkill = resolveAdaptiveDamageChannel(P);
   const skillDmgType = s.damageType === 'true' ? 'true' : adaptiveSkill.damageType;
-  const A = Math.max(1, safeNum(adaptiveSkill.attackPower, 20));
+  const purityMult = 1 + (safeNum(pDetSkill.spiritPurity, 0) / 100);
+  const resonanceMult = 1 + (safeNum(pDetSkill.elementalResonancePct, 0) / 100);
+  const A = Math.max(1, Math.round(safeNum(adaptiveSkill.attackPower, 20) * purityMult * resonanceMult));
   const rawD = s.d ?? s.dmgMult;
   const skillPower = rawD === 0 ? 0 : Math.max(0.25, safeNum(rawD, 1.5));
   const supportPower = calcSupportPower(P, skillFaction);
@@ -1521,12 +1541,14 @@ export function updateCombatEffects(G, dt) {
 export function playerDash(G) {
   const { P } = G;
   if (!P || P.cdash > 0) return;
-  const kcMax = getKhinhCongMaxByRealm(P.lv || 1);
+  const kcProf = getKhinhCongProfile(P.lv || 1);
+  const kcMax = kcProf.max;
+  const dashCost = kcProf.dashCost || KHINH_CONG_DASH_COST;
   if (P.khinhCongMax !== kcMax) P.khinhCongMax = kcMax;
   if (P.khinhCong == null || !Number.isFinite(P.khinhCong)) P.khinhCong = kcMax;
-  if (P.khinhCong < KHINH_CONG_DASH_COST) return;
+  if (P.khinhCong < dashCost) return;
   const st = getDetailedStats(P);
-  P.khinhCong = Math.max(0, P.khinhCong - KHINH_CONG_DASH_COST);
+  P.khinhCong = Math.max(0, P.khinhCong - dashCost);
   P._lastDashAt = Date.now();
   P.cdash = +(0.48 * st.dashCdMult).toFixed(2);
   P.inv = 0.24;

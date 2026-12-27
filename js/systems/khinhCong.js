@@ -12,26 +12,32 @@ import { grantTeleportGrace } from '../services/antiCheat.js';
 import { getSelfPlayerId } from '../services/realtimeMultiplayer.js';
 import {
   getKhinhCongMaxByRealm,
+  getKhinhCongProfile,
   KHINH_CONG_FLY_DRAIN_PER_SEC,
   KHINH_CONG_REGEN_GROUND_MOVE,
   KHINH_CONG_REGEN_GROUND_IDLE,
 } from '../config/balanceConstants.js';
 
 export const KHINH_CONG_MAX = 100;
-export const KHINH_CONG_MIN_ACTIVATE = 22;
-export const KHINH_CONG_DRAIN_SEA = KHINH_CONG_FLY_DRAIN_PER_SEC;   // 7 / sec flight drain
-export const KHINH_CONG_DRAIN_LAND = KHINH_CONG_FLY_DRAIN_PER_SEC;  // 7 / sec flight drain
-export const KHINH_CONG_REGEN_LAND = KHINH_CONG_REGEN_GROUND_MOVE;  // +12 / sec moving on land
-export const KHINH_CONG_REGEN_MED = KHINH_CONG_REGEN_GROUND_IDLE;   // +16 / sec standing idle / meditating
+export const KHINH_CONG_MIN_ACTIVATE = 16;
+export const KHINH_CONG_DRAIN_SEA = KHINH_CONG_FLY_DRAIN_PER_SEC;   // fallback drain
+export const KHINH_CONG_DRAIN_LAND = KHINH_CONG_FLY_DRAIN_PER_SEC;  // fallback drain
+export const KHINH_CONG_REGEN_LAND = KHINH_CONG_REGEN_GROUND_MOVE;  // fallback move regen
+export const KHINH_CONG_REGEN_MED = KHINH_CONG_REGEN_GROUND_IDLE;   // fallback idle regen
 export const KHINH_CONG_SPEED_MULT = 1.62;
 export const KHINH_CONG_ALTITUDE = 32;
 export const KHINH_CONG_LIFT_DURATION_SEC = 0.18; // Smooth 0 -> 32px lift over 180ms!
 
+export function getKhinhCongMinActivate(P) {
+  const prof = getKhinhCongProfile(P?.lv || 1);
+  return Math.min(22, Math.max(12, Math.round(prof.max * 0.45)));
+}
+
 export function ensureKhinhCongState(P) {
   if (!P) return;
-  const targetMax = getKhinhCongMaxByRealm(P.lv || 1);
-  P.khinhCongMax = targetMax;
-  if (P.khinhCong == null || !Number.isFinite(P.khinhCong)) P.khinhCong = targetMax;
+  const prof = getKhinhCongProfile(P.lv || 1);
+  P.khinhCongMax = prof.max;
+  if (P.khinhCong == null || !Number.isFinite(P.khinhCong)) P.khinhCong = prof.max;
   P.khinhCong = Math.max(0, Math.min(P.khinhCongMax, P.khinhCong));
   if (typeof P.khinhCongActive !== 'boolean') P.khinhCongActive = false;
   if (P.khinhCongAlt == null || !Number.isFinite(P.khinhCongAlt)) P.khinhCongAlt = 0;
@@ -80,8 +86,9 @@ export function toggleKhinhCong(G, forceOff = false) {
     return false;
   }
 
-  if (P.khinhCong < KHINH_CONG_MIN_ACTIVATE) {
-    G.say(`💨 Năng lượng Khinh Công chưa đủ (${Math.floor(P.khinhCong)}/${KHINH_CONG_MIN_ACTIVATE})! Hãy đứng trên bờ hoặc thiền để hồi phục.`, 2.8);
+  const minActivate = getKhinhCongMinActivate(P);
+  if (P.khinhCong < minActivate) {
+    G.say(`💨 Năng lượng Khinh Công chưa đủ (${Math.floor(P.khinhCong)}/${minActivate})! Hãy đứng trên bờ hoặc thiền để hồi phục.`, 2.8);
     audio.playUI?.();
     return false;
   }
@@ -163,6 +170,7 @@ export function updateKhinhCong(G, dt) {
   const easedLift = 1 - Math.pow(1 - P.khinhCongLiftT, 3);
   P.khinhCongAlt = KHINH_CONG_ALTITUDE * easedLift;
 
+  const prof = getKhinhCongProfile(P.lv || 1);
   if (P.khinhCongActive) {
     if (G.dungeon || isFlyingMounted(P)) {
       P.khinhCongActive = false;
@@ -172,7 +180,7 @@ export function updateKhinhCong(G, dt) {
     const envDrainMult = (onOverworld && G.envState && Number.isFinite(G.envState.khinhCongDrainMult))
       ? G.envState.khinhCongDrainMult
       : 1.0;
-    const drain = (overWater ? KHINH_CONG_DRAIN_SEA : KHINH_CONG_DRAIN_LAND) * envDrainMult;
+    const drain = prof.drainPerSec * envDrainMult;
     P.khinhCong = Math.max(0, P.khinhCong - drain * dt);
 
     // Wind-mist visuals are rendered directly via soft 2-layer gradient in unifiedCharacterRenderer
@@ -187,11 +195,11 @@ export function updateKhinhCong(G, dt) {
       }
     }
   } else {
-    // Regenerate on dry land / safe maps: +12/s moving, +16/s standing idle or meditating
+    // Regenerate on dry land / safe maps using realm-scaled Khinh Công profile
     const overDeepSea = onOverworld && isPointInDeepSea(P.x, P.y, 0);
     if (!overDeepSea) {
       const isIdle = P.med || P.absorbing || P.animState === 'idle';
-      const rate = isIdle ? KHINH_CONG_REGEN_GROUND_IDLE : KHINH_CONG_REGEN_GROUND_MOVE;
+      const rate = isIdle ? prof.regenIdle : prof.regenMove;
       P.khinhCong = Math.min(P.khinhCongMax, P.khinhCong + rate * dt);
     }
   }

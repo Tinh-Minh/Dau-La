@@ -881,7 +881,7 @@ function drawMobileHUD(ctx, G, VW, VH, now) {
   const plateScale = VW <= 720 ? 0.76 : 0.84;
   const pwRaw = 328;
   const phRaw = 116;
-  const need = xpNeed(P.lv);
+  const need = xpNeed(P.lv, P);
 
   ctx.save();
   ctx.translate(left, top);
@@ -1364,7 +1364,7 @@ export function drawHUD(ctx, G, VW, VH, now) {
   }
   ctx.fillText(titleStr, bx, py + 19, bw);
 
-  const need = xpNeed(P.lv);
+  const need = xpNeed(P.lv, P);
   const pcShield = Math.max(0, Math.round(P.shieldHp || 0));
   drawJxBar(ctx, bx, py + 25, bw, 13, P.hp, P.mhp, '#ef5350', '#991b1b', `${Math.ceil(P.hp)} / ${P.mhp}${pcShield > 0 ? ` 🛡️${pcShield}` : ''}`, pcShield);
   drawJxBar(ctx, bx, py + 41, bw, 13, P.mp, P.mmp, '#42a5f5', '#0d47a1', `${Math.floor(P.mp)} / ${P.mmp}`);
@@ -1672,7 +1672,7 @@ export function syncSkillButtons(G, force = false) {
     return `${sk ? sk.id : '_'}:${cd}:${noMp}`;
   }).join(',');
   const wpnSig = P.eq?.weapon?.id || P.eq?.weapon?.weaponType || '';
-  const stateSig = `${cdSig}|${wpnSig}|${P.xp >= xpNeed(P.lv) && P.lv < MAX_LV ? 1 : 0}|${P.mounted ? 1 : 0}|${P.khinhCongActive ? 1 : 0}|${P.med ? 1 : 0}|${P.pot || 0}|${audio.muted ? 1 : 0}|${P.statPts || 0}|${G.controlMode}|${G.companions?.length || 0}|${G.compMode}`;
+  const stateSig = `${cdSig}|${wpnSig}|${P.xp >= xpNeed(P.lv, P) && P.lv < MAX_LV ? 1 : 0}|${P.mounted ? 1 : 0}|${P.khinhCongActive ? 1 : 0}|${P.med ? 1 : 0}|${P.pot || 0}|${audio.muted ? 1 : 0}|${P.statPts || 0}|${G.controlMode}|${G.companions?.length || 0}|${G.compMode}`;
   if (!force && stateSig === _lastSyncSkillSig) return;
   _lastSyncSkillSig = stateSig;
 
@@ -1732,7 +1732,7 @@ export function syncSkillButtons(G, force = false) {
         : 'Ô trống — Bấm K (Võ Học) để gắn chiêu';
     }
   }
-  const hideBreak = P.xp < xpNeed(P.lv) || P.lv >= MAX_LV;
+  const hideBreak = P.xp < xpNeed(P.lv, P) || P.lv >= MAX_LV;
   document.querySelectorAll('[data-k="u"]').forEach((el) => { el.hidden = hideBreak; });
   document.querySelectorAll('[data-k="mount"]').forEach((el) => {
     el.classList.toggle('mounted-on', !!P.mounted);

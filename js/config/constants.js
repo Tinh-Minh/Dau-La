@@ -1,5 +1,13 @@
-import { expForLevel } from './balanceConstants.js';
-export { expForLevel };
+import {
+  expForLevel,
+  REALMS_16,
+  REALM_LAYERS,
+  MAX_LEVEL,
+  ASCENSION_BOTTLENECK_LV,
+  getRealmInfo,
+  isBottleneckLevel,
+} from './balanceConstants.js';
+export { expForLevel, REALMS_16, REALM_LAYERS, ASCENSION_BOTTLENECK_LV, getRealmInfo, isBottleneckLevel };
 
 // Organic 10-Continent Great Ocean World Dimensions (Deterministic WORLD_SEED layout)
 export const COLS = 5;
@@ -26,29 +34,20 @@ export const GAP = CHASM_W;
 export const WW = WORLD_W;
 export const WH = WORLD_H;
 
-export const REALMS = [
-  'Luyện Khí', 'Trúc Cơ', 'Kim Đan', 'Nguyên Anh',
-  'Hóa Thần', 'Luyện Hư', 'Hợp Thể', 'Đại Thừa', 'Độ Kiếp Kỳ',
-  'Chân Tiên', 'Kim Tiên', 'Đại La Kim Tiên',
-];
-export const MAX_LV = 108; // 12 Đại Cảnh Giới × 9 tầng
+export const REALMS = REALMS_16.map((r) => r.name);
+export const MAX_LV = MAX_LEVEL; // Exact 16 Đại Cảnh Giới × 7 Tầng Nhỏ = 112 Cấp
 
 export const TIER_COLORS = ['#f4f4f4', '#ffd54a', '#b66dff', '#2d1b4e', '#ff3355', '#ffd700'];
 export const TIER_STROKE = ['#dcdcdc', '#ffe066', '#d8a6ff', '#ff4d6d', '#ff8fa3', '#fff4b8'];
 export const TIER_NAMES = ['Trắng (10–99 năm)', 'Vàng (100–999 năm)', 'Tím (1.000–9.999 năm)', 'Đen (Vạn năm+)', 'Đỏ (Thập Vạn Niên)', 'Vàng Kim (Bách Vạn Niên)'];
-export const SAFE_TIER_LIMIT = [1, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3];
+export const SAFE_TIER_LIMIT = [1, 2, 3, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5];
 
 export const SAVE_KEY = 'dau_tu_dai_luc_save_v2'; // Backward-compatible key with auto-migration
 
-export const realmLabel = (lv) => {
-  const clamped = Math.max(1, Math.min(MAX_LV, lv | 0 || 1));
-  const rIdx = Math.min(REALMS.length - 1, Math.floor((clamped - 1) / 9));
-  const floor = ((clamped - 1) % 9) + 1;
-  return `${REALMS[rIdx]} tầng ${floor}`;
-};
+export const realmLabel = (lv) => getRealmInfo(lv).label;
 
-export const realmIndex = (lv) => Math.min(REALMS.length - 1, Math.floor((Math.max(1, lv) - 1) / 9));
-export const xpNeed = (lv) => expForLevel(lv);
+export const realmIndex = (lv) => getRealmInfo(lv).realmIndex;
+export const xpNeed = (lv, playerOrMult = 1.0) => expForLevel(lv, playerOrMult);
 
 export const safeNum = (v, fallback = 0) => {
   const n = Number(v);

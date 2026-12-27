@@ -1902,8 +1902,8 @@ export function renderWorld(ctx, G, VW, VH, now) {
       renderQueue.push({
         y: feetY,
         draw: () => {
-          if ((e.lv || 1) >= 19 && (e.t === 'npc' || e.t === 'guard' || e.boss)) {
-            drawHighRealmAura(ctx, e.lv, exDraw, eyDraw, feetY, now, e.lv >= 82);
+          if ((e.lv || 1) >= 15 && (e.t === 'npc' || e.t === 'guard' || e.boss)) {
+            drawHighRealmAura(ctx, e.lv, exDraw, eyDraw, feetY, now, e.lv >= 64);
           }
           drawShadow(ctx, exDraw, feetY, sz * 0.3, sz * 0.11);
           assets.drawAnimatedEntity(ctx, e.sprite, exDraw, feetY, sz, sz, {

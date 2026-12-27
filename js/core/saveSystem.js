@@ -2,7 +2,8 @@ import { saveRepository } from '../services/saveRepository.js';
 import { EQUIP_SLOTS, migrateEquipment, migrateItem } from '../config/items.js';
 import { ringTierFromAge, safeNum } from '../config/constants.js';
 import { getFactionByIndex } from '../config/factions.js';
-import { normalizeLegacyPlayerDualStats, migrateDualCurrencyAndRebalanceV1 } from '../entities/player.js';
+import { normalizeLegacyPlayerDualStats, migrateDualCurrencyAndRebalanceV1, migrateRealmsAndTalentsV3 } from '../entities/player.js';
+import { getKhinhCongMaxByRealm } from '../config/balanceConstants.js';
 import { sanitizeCrossFactionSkills } from '../systems/skillLoadout.js';
 import { isPointInDeepSea, isPointInWater, findNearestSafeShore, getRegionAt } from '../config/worldData.js';
 import { getActiveSectId, ensureSectIdentityAndDisciples } from '../systems/discipleMastery.js';
@@ -190,6 +191,11 @@ export function buildSavePayload(G) {
       gold: P.gold,
       spiritCrystal: P.spiritCrystal || 0,
       balanceRebalanceVersion: P.balanceRebalanceVersion || 0,
+      realmSystemVersion: P.realmSystemVersion || 0,
+      innateTalent: P.innateTalent || null,
+      daoHeartBonus: Number(P.daoHeartBonus) || 0,
+      pillToxicity: Number(P.pillToxicity) || 0,
+      pillToxicityUpdatedAt: Number(P.pillToxicityUpdatedAt) || Date.now(),
       pot: P.pot,
       ar: P.ar,
       wp: P.wp,
@@ -320,13 +326,14 @@ function migrateSingleSaveData(data, slotIdx = 0) {
   data.P.warehouse = (data.P.warehouse || []).map((it) => migrateItem(it)).filter(Boolean);
   if (!data.P.attrs) {
     const lv = data.P.lv || 1;
-    const majorCount = Math.floor((lv - 1) / 9);
+    const majorCount = Math.floor((lv - 1) / 7);
     data.P.attrs = { str: 5, spi: 5, con: 5, agi: 5, men: 5 };
     data.P.statPts = 5 + Math.max(0, lv - 1) * 5 + majorCount * 15;
     data.P.spentPts = 0;
   }
   if (data.P.spiritCrystal == null) data.P.spiritCrystal = 0;
   migrateDualCurrencyAndRebalanceV1(data.P);
+  migrateRealmsAndTalentsV3(data.P);
   if (!data.P.name) data.P.name = 'Tu Sĩ';
   if (!Array.isArray(data.P.ownedMounts) || data.P.ownedMounts.length === 0) {
     data.P.ownedMounts = ['wind_wolf'];
@@ -341,7 +348,7 @@ function migrateSingleSaveData(data, slotIdx = 0) {
   if (data.P.marrowUsed == null) data.P.marrowUsed = 0;
   if (data.P.divineStatBonusCount == null) data.P.divineStatBonusCount = 0;
   if (!data.P.pillBuffs) data.P.pillBuffs = {};
-  if (data.P.ascended == null) data.P.ascended = (data.P.lv || 1) >= 82;
+  if (data.P.ascended == null) data.P.ascended = (data.P.lv || 1) >= 64;
   if (!data.hiddenDungeonsCleared) data.hiddenDungeonsCleared = {};
   if (!Array.isArray(data.thunderPillarsLit)) data.thunderPillarsLit = [];
   if (!data.portalStates || typeof data.portalStates !== 'object') data.portalStates = {};
@@ -413,8 +420,11 @@ function migrateSingleSaveData(data, slotIdx = 0) {
       data.P.y = safeShore.y;
     }
   }
-  if (data.P.khinhCong == null || !Number.isFinite(data.P.khinhCong)) data.P.khinhCong = 100;
-  if (data.P.khinhCongMax == null || !Number.isFinite(data.P.khinhCongMax)) data.P.khinhCongMax = 100;
+  const kcMax = getKhinhCongMaxByRealm(data.P.lv || 1);
+  if (data.P.khinhCongMax == null || !Number.isFinite(data.P.khinhCongMax)) data.P.khinhCongMax = kcMax;
+  else data.P.khinhCongMax = kcMax;
+  if (data.P.khinhCong == null || !Number.isFinite(data.P.khinhCong)) data.P.khinhCong = kcMax;
+  else data.P.khinhCong = Math.max(0, Math.min(kcMax, data.P.khinhCong));
   data.P.khinhCongActive = !!(data.playerRuntimeState ? data.playerRuntimeState.khinhCongActive : data.P.khinhCongActive);
   data.P.khinhCongAlt = data.P.khinhCongActive ? 28 : 0;
   data.P.med = !!(data.playerRuntimeState ? data.playerRuntimeState.meditating : data.P.med);

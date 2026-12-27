@@ -276,13 +276,13 @@ test('3C. Canonical Stats mathematical invariant: base + fromRealmAndStats + fro
     P.eq.pants = makeSetItem('SET_35', 'pants');
     recalcStats(P);
     const st = getDetailedStats(P);
-    assert.equal(st.mp.base + st.mp.fromRealmAndStats + st.mp.fromEquipAndSet, st.mp.total, `${fac.id} MP mismatch`);
-    assert.equal(st.hp.base + st.hp.fromRealmAndStats + st.hp.fromEquipAndSet, st.hp.total, `${fac.id} HP mismatch`);
-    assert.equal(st.physicalPower.base + st.physicalPower.fromRealmAndStats + st.physicalPower.fromEquipAndSet, st.physicalPower.total, `${fac.id} Phys mismatch`);
-    assert.equal(st.magicPower.base + st.magicPower.fromRealmAndStats + st.magicPower.fromEquipAndSet, st.magicPower.total, `${fac.id} Magic mismatch`);
-    assert.equal(st.physicalDef.base + st.physicalDef.fromRealmAndStats + st.physicalDef.fromEquipAndSet, st.physicalDef.total, `${fac.id} PDef mismatch`);
-    assert.equal(st.magicDef.base + st.magicDef.fromRealmAndStats + st.magicDef.fromEquipAndSet, st.magicDef.total, `${fac.id} MDef mismatch`);
-    assert.equal(st.guard.base + st.guard.fromRealmAndStats + st.guard.fromEquipAndSet, st.guard.total, `${fac.id} Guard mismatch`);
+    assert.equal(st.mp.base + st.mp.fromRealmAndStats + (st.mp.fromInnateAndDantian || 0) + st.mp.fromEquipAndSet, st.mp.total, `${fac.id} MP mismatch`);
+    assert.equal(st.hp.base + st.hp.fromRealmAndStats + (st.hp.fromInnateAndDantian || 0) + st.hp.fromEquipAndSet, st.hp.total, `${fac.id} HP mismatch`);
+    assert.equal(st.physicalPower.base + st.physicalPower.fromRealmAndStats + (st.physicalPower.fromInnateAndDantian || 0) + st.physicalPower.fromEquipAndSet, st.physicalPower.total, `${fac.id} Phys mismatch`);
+    assert.equal(st.magicPower.base + st.magicPower.fromRealmAndStats + (st.magicPower.fromInnateAndDantian || 0) + st.magicPower.fromEquipAndSet, st.magicPower.total, `${fac.id} Magic mismatch`);
+    assert.equal(st.physicalDef.base + st.physicalDef.fromRealmAndStats + (st.physicalDef.fromInnateAndDantian || 0) + st.physicalDef.fromEquipAndSet, st.physicalDef.total, `${fac.id} PDef mismatch`);
+    assert.equal(st.magicDef.base + st.magicDef.fromRealmAndStats + (st.magicDef.fromInnateAndDantian || 0) + st.magicDef.fromEquipAndSet, st.magicDef.total, `${fac.id} MDef mismatch`);
+    assert.equal(st.guard.base + st.guard.fromRealmAndStats + (st.guard.fromInnateAndDantian || 0) + st.guard.fromEquipAndSet, st.guard.total, `${fac.id} Guard mismatch`);
   }
 });
 

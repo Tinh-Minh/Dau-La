@@ -5,14 +5,25 @@ import { getMountById } from '../systems/mounts.js';
 import { MAX_LV, ringPowerMult } from '../config/constants.js';
 import {
   BALANCE_REBALANCE_VERSION,
+  REALM_SYSTEM_VERSION,
   calcCanonicalBaseHp,
   calcCanonicalBaseMp,
   calcCanonicalBasePower,
   calcCanonicalBaseDef,
   getKhinhCongMaxByRealm,
+  getKhinhCongProfile,
   computeCanonicalDaoHanh,
   migrateLegacyGoldToHaPham,
+  mapLegacyLevel108To112,
+  legacyExpNeedV2,
+  expForLevel,
+  isBottleneckLevel,
+  clampLevel,
 } from '../config/balanceConstants.js';
+import {
+  computeInnateAndDantianBonuses,
+  syncPillToxicityDetox,
+} from '../config/cultivationTalents.js';
 import { FACTIONS, FACTION_BY_ID, getFactionByIndex } from '../config/factions.js';
 import { EQUIP_SLOTS, createEmptyEquip, checkItemRequirements, itemPowerScore, getEnhancedItemStats, migrateWeaponMagicStats } from '../config/items.js';
 import { computeEquippedSetBonuses } from '../data/equipmentSets40.js';
@@ -73,6 +84,12 @@ export function createPlayer(name = 'Tu Sĩ', factionIdOrIdx = null) {
     gold: 160,
     spiritCrystal: 0,
     balanceRebalanceVersion: BALANCE_REBALANCE_VERSION,
+    realmSystemVersion: REALM_SYSTEM_VERSION,
+    innateTalent: null,
+    innateTalentPendingSync: false,
+    daoHeartBonus: 0,
+    pillToxicity: 0,
+    pillToxicityUpdatedAt: Date.now(),
     pot: 3,
     ar: 0, wp: 0,
     factionDef: 0,
@@ -93,8 +110,8 @@ export function createPlayer(name = 'Tu Sĩ', factionIdOrIdx = null) {
     activeMountId: 'wind_wolf',
     mounted: false,
     mountCombatLock: 0,
-    khinhCong: 100,
-    khinhCongMax: 100,
+    khinhCong: 35,
+    khinhCongMax: 35,
     khinhCongActive: false,
     khinhCongAlt: 0,
     ownedFurnaces: ['furnace_bronze'],
@@ -158,6 +175,45 @@ export function migrateDualCurrencyAndRebalanceV1(P, factionOverride = null) {
   return { migrated: true, prevGold, nextHaPham, P };
 }
 
+/**
+ * Idempotent 1-time safe migration onto 16 Realms × 7 Layers (MAX_LV = 112) & Cultivation Talents (Lock #3 & #5):
+ *   - Maps legacy 12×9 level onto 16×7 without dropping Major Realm title
+ *   - Preserves `P.ascended = true` for legacy Tiên Nhân (old lv >= 82)
+ *   - Scales `P.xp` proportionally to new slow Tu Vi curve (clamped at Tầng 7 Bottleneck!)
+ *   - Preserves 100% gear, currency, skills, mounts, disciples, and sect!
+ */
+export function migrateRealmsAndTalentsV3(P, factionOverride = null) {
+  if (!P || typeof P !== 'object') return { migrated: false, P };
+  if (Number(P.realmSystemVersion) >= REALM_SYSTEM_VERSION) {
+    if (!Number.isFinite(Number(P.pillToxicity))) P.pillToxicity = 0;
+    if (!Number.isFinite(Number(P.pillToxicityUpdatedAt))) P.pillToxicityUpdatedAt = Date.now();
+    if (!Number.isFinite(Number(P.daoHeartBonus))) P.daoHeartBonus = 0;
+    return { migrated: false, P };
+  }
+  const oldLv = Math.max(1, Math.floor(Number(P.lv) || 1));
+  const oldXp = Math.max(0, Number(P.xp) || 0);
+  const oldNeed = legacyExpNeedV2(oldLv);
+  const xpRatio = Math.max(0, Math.min(1, oldXp / Math.max(1, oldNeed)));
+
+  const newLv = clampLevel(mapLegacyLevel108To112(oldLv));
+  if (oldLv >= 82) P.ascended = true;
+  P.lv = newLv;
+  P.realmSystemVersion = REALM_SYSTEM_VERSION;
+  if (!Number.isFinite(Number(P.pillToxicity))) P.pillToxicity = 0;
+  P.pillToxicityUpdatedAt = Date.now();
+  if (!Number.isFinite(Number(P.daoHeartBonus))) P.daoHeartBonus = 0;
+
+  recalcStats(P, factionOverride);
+  const newNeed = expForLevel(newLv, P);
+  const scaledXp = Math.round(xpRatio * newNeed);
+  P.xp = isBottleneckLevel(newLv) ? Math.min(newNeed, scaledXp) : scaledXp;
+  P.hp = Math.min(P.mhp, Math.max(1, Number.isFinite(P.hp) ? P.hp : P.mhp));
+  P.mp = Math.min(P.mmp, Math.max(0, Number.isFinite(P.mp) ? P.mp : P.mmp));
+  P.khinhCongMax = getKhinhCongMaxByRealm(P.lv || 1);
+  P.khinhCong = Math.min(P.khinhCongMax, Math.max(0, Number.isFinite(P.khinhCong) ? P.khinhCong : P.khinhCongMax));
+  return { migrated: true, oldLv, newLv, oldXp, newXp: P.xp, P };
+}
+
 export function normalizeLegacyPlayerDualStats(P, factionOverride = null) {
   if (!P) return P;
   const fac = factionOverride || getPlayerFaction(P);
@@ -193,8 +249,8 @@ export function computeCanonicalPlayerStats(P, factionOverride = null) {
   const fac = factionOverride || getPlayerFaction(safeP);
   const bs = fac?.baseStats || {};
   const gr = fac?.statGrowth || {};
-  const lv = Math.max(1, finiteOr(safeP.lv, 1));
-  const realmIdx = Math.max(0, Math.floor((lv - 1) / 9));
+  const lv = clampLevel(finiteOr(safeP.lv, 1));
+  const realmIdx = Math.max(0, Math.floor((lv - 1) / 7));
   const a = safeP.attrs || { str: 5, spi: 5, con: 5, agi: 5, men: 5 };
   const str = finiteOr(a.str, 5);
   const spi = finiteOr(a.spi, 5);
@@ -262,19 +318,27 @@ export function computeCanonicalPlayerStats(P, factionOverride = null) {
   const equipCrit = Math.round((eqCrit + finiteOr(pb.crit, 0) + finiteOr(ss.crit, 0)) * 10) / 10;
   const equipSpd = Math.round(eqSpd + finiteOr(pb.spd, 0) + finiteOr(ss.spd, 0));
 
-  // STRICT ADDITIVE INVARIANT: base + fromRealmAndStats + fromEquipAndSet === total (for all core stats!)
+  // STRICT 4-PART ADDITIVE INVARIANT: base + fromRealmAndStats + fromInnateAndDantian + fromEquipAndSet === rawTotal
   const baseHp = calcBaseHp(lv, fac);
   const attrHp = Math.round(con * 12);
-  const hpRaw = baseHp + attrHp + equipHp;
-  const hpTotal = Math.max(40, Math.round(hpRaw * finiteOr(rb.hpMult, 1)));
-
   const baseMp = calcBaseMp(lv, fac);
   const attrMp = Math.round(spi * 7);
-  const mpTotal = Math.max(30, baseMp + attrMp + equipMp);
+
+  // Decoupled Innate Physique + Spirit Root + Dan Tian Stage bonuses
+  const innate = computeInnateAndDantianBonuses(safeP, baseHp, baseMp);
+
+  const innateHp = Math.round(finiteOr(innate.hpFlat, 0));
+  const hpRaw = baseHp + attrHp + innateHp + equipHp;
+  const hpTotal = Math.max(40, Math.round(hpRaw * finiteOr(rb.hpMult, 1)));
+
+  const innateMp = Math.round(finiteOr(innate.mpFlat, 0));
+  const mpRaw = baseMp + attrMp + innateMp + equipMp;
+  const mpTotal = Math.max(30, mpRaw);
 
   const physBase = Math.round(calcCanonicalBasePower(lv, fac, 'physical') + finiteOr(safeP.wp, 0) * 5);
   const physAttr = Math.round(str * 2.0);
-  const physRaw = physBase + physAttr + equipPhysPower;
+  const innatePhys = Math.round((physBase + physAttr) * finiteOr(innate.physPct, 0));
+  const physRaw = physBase + physAttr + innatePhys + equipPhysPower;
   const pillMult = safeP.pillBuffs && safeP.pillBuffs.atk ? finiteOr(safeP.pillBuffs.atk.mult, 1) : 1;
   const buffActiveMult = finiteOr(safeP.buff, 0) > 0 ? finiteOr(safeP.buffMult, 2.0) : 1;
   const physPartyMult = 1 + (finiteOr(safeP.partyBuffTimer, 0) > 0 ? finiteOr(safeP.partyBuffPct, 0) : 0) + sb.atkPct + (sb.physicalPowerPct || 0);
@@ -282,7 +346,8 @@ export function computeCanonicalPlayerStats(P, factionOverride = null) {
 
   const magicBase = Math.round(calcCanonicalBasePower(lv, fac, 'magic') + finiteOr(safeP.wp, 0) * 5);
   const magicAttr = Math.round(spi * 2.0);
-  const magicRaw = magicBase + magicAttr + equipMagicPower;
+  const innateMagic = Math.round((magicBase + magicAttr) * finiteOr(innate.magicPct, 0));
+  const magicRaw = magicBase + magicAttr + innateMagic + equipMagicPower;
   const magicPartyMult = 1 + (finiteOr(safeP.partyBuffTimer, 0) > 0 ? finiteOr(safeP.partyBuffPct, 0) : 0) + sb.atkPct + (sb.magicPowerPct || 0);
   const magicTotal = Math.max(1, Math.round(magicRaw * buffActiveMult * pillMult * magicPartyMult * finiteOr(rb.atkMult, 1)));
 
@@ -292,11 +357,15 @@ export function computeCanonicalPlayerStats(P, factionOverride = null) {
 
   const pDefBase = finiteOr(safeP.ar, 0) * 2 + facPDef;
   const pDefAttr = Math.floor(con * 0.35);
-  const pDefTotal = Math.max(1, Math.round((pDefBase + pDefAttr + equipPhysDef) * (1 + sb.defPct)));
+  const innatePDef = Math.round((pDefBase + pDefAttr) * finiteOr(innate.physDefPct, 0));
+  const pDefRaw = pDefBase + pDefAttr + innatePDef + equipPhysDef;
+  const pDefTotal = Math.max(1, Math.round(pDefRaw * (1 + sb.defPct)));
 
   const mDefBase = Math.round(finiteOr(safeP.ar, 0) * 1.6) + facMDef;
   const mDefAttr = Math.floor(spi * 0.30) + Math.floor(con * 0.15);
-  const mDefTotal = Math.max(1, Math.round((mDefBase + mDefAttr + equipMagicDef) * (1 + sb.defPct)));
+  const innateMDef = Math.round((mDefBase + mDefAttr) * finiteOr(innate.magicDefPct, 0));
+  const mDefRaw = mDefBase + mDefAttr + innateMDef + equipMagicDef;
+  const mDefTotal = Math.max(1, Math.round(mDefRaw * (1 + sb.defPct)));
 
   const guardBase = Math.round(lv * 6 + (finiteOr(safeP.ar, 0) + facDef * 0.5) * 12);
   const guardAttr = Math.round(con * 6);
@@ -306,15 +375,15 @@ export function computeCanonicalPlayerStats(P, factionOverride = null) {
   const pillCrit = safeP.pillBuffs && safeP.pillBuffs.crit ? finiteOr(safeP.pillBuffs.crit.pct, 0) : 0;
   const baseCrit = finiteOr(bs.critRate, 6);
   const critAttr = Math.round(((men - 5) * 0.75) * 10) / 10;
-  const critChance = Math.min(100, Math.max(0, Math.round((baseCrit + critAttr + equipCrit + pillCrit + sb.critRatePct) * 10) / 10));
+  const critChance = Math.min(100, Math.max(0, Math.round((baseCrit + critAttr + equipCrit + pillCrit + sb.critRatePct + finiteOr(innate.critRate, 0)) * 10) / 10));
 
   const baseCritDmg = finiteOr(bs.critDmg, 155);
   const critDmgAttr = Math.round((men - 5) * 1.5);
-  const critDmgEq = Math.round(eqCritDmg + finiteOr(ss.critDmg, 0));
+  const critDmgEq = Math.round(eqCritDmg + finiteOr(ss.critDmg, 0) + finiteOr(innate.critDmg, 0));
   const critDmg = Math.max(120, Math.round(baseCritDmg + critDmgAttr + critDmgEq));
 
   const baseLifeStealPct = Math.round(finiteOr(bs.lifeSteal, 0.02) * 1000) / 10;
-  const eqLifeStealPct = Math.round((eqLifeSteal + finiteOr(ss.lifeSteal, 0)) * 10) / 10;
+  const eqLifeStealPct = Math.round((eqLifeSteal + finiteOr(ss.lifeSteal, 0) + finiteOr(innate.lifeSteal, 0)) * 10) / 10;
   const lifeStealPct = Math.min(45, Math.max(0, Math.round((baseLifeStealPct + eqLifeStealPct + sb.lifestealPct * 100) * 10) / 10));
 
   const eqManaStealPct = Math.round((eqManaSteal + finiteOr(ss.manaSteal, 0)) * 10) / 10;
@@ -322,16 +391,27 @@ export function computeCanonicalPlayerStats(P, factionOverride = null) {
 
   const armorPen = Math.min(0.75, Math.max(0, finiteOr(bs.armorPen, 0.08) + (eqArmorPen + finiteOr(ss.armorPen, 0)) / 100 + sb.armorPenPct));
   const magicPen = Math.min(0.75, Math.max(0, finiteOr(bs.magicPen ?? bs.armorPen, 0.10) + (eqMagicPen + finiteOr(ss.magicPen, 0)) / 100 + sb.armorPenPct));
-  const cdrPct = Math.min(0.45, Math.max(0, (eqCdr + finiteOr(ss.cdr, 0)) / 100 + sb.cdrPct));
+  const cdrPct = Math.min(0.45, Math.max(0, (eqCdr + finiteOr(ss.cdr, 0) + finiteOr(innate.cdr, 0)) / 100 + sb.cdrPct));
   const attackSpeed = Math.min(2.6, Math.max(0.5, (finiteOr(bs.attackSpeed, 1.0) + eqAtkSpd + finiteOr(ss.attackSpeed, 0)) * (1 + sb.atkSpeedPct)));
-  const dodge = Math.min(55, Math.round((2 + agi * 0.45 + Math.max(0, (finiteOr(bs.moveSpeed, 155) - 155) * 0.12) + eqDodge + finiteOr(ss.dodge, 0)) * 10) / 10);
-  const hpRegen = Math.round((eqHpRegen + finiteOr(ss.hpRegen, 0)) * 10) / 10;
-  const mpRegen = Math.round((1.8 + spi * 0.18 + (finiteOr(bs.baseMP, 100) - 90) * 0.02 + eqMpRegen + finiteOr(ss.mpRegen, 0) + sb.mpRegenPerSec) * 10) / 10;
+  const dodge = Math.min(55, Math.round((2 + agi * 0.45 + Math.max(0, (finiteOr(bs.moveSpeed, 155) - 155) * 0.12) + eqDodge + finiteOr(ss.dodge, 0) + finiteOr(innate.dodge, 0)) * 10) / 10);
+  const hpRegen = Math.round(((eqHpRegen + finiteOr(ss.hpRegen, 0)) + hpTotal * finiteOr(innate.hpRegenPct, 0)) * 10) / 10;
+  const mpRegen = Math.round((1.8 + spi * 0.18 + (finiteOr(bs.baseMP, 100) - 90) * 0.02 + eqMpRegen + finiteOr(ss.mpRegen, 0) + sb.mpRegenPerSec + mpTotal * finiteOr(innate.mpRegenPct, 0)) * 10) / 10;
   const reflectPct = Math.min(0.45, Math.max(0, (eqReflect + finiteOr(ss.reflectPct, 0)) / 100));
-  const dmgReduction = Math.min(0.65, Math.max(0, finiteOr(bs.dmgReduction, 0.04) + (eqDmgRed + finiteOr(ss.dmgReduction, 0)) / 100 + sb.dmgReductionPct));
+  const dmgReduction = Math.min(0.65, Math.max(0, finiteOr(bs.dmgReduction, 0.04) + (eqDmgRed + finiteOr(ss.dmgReduction, 0)) / 100 + sb.dmgReductionPct + finiteOr(innate.dmgReduction, 0)));
   const dashCdMult = Math.max(0.55, 1 - agi * 0.008);
+
+  // 5 ACTIVE CULTIVATION STATS (v2.16.0 — every stat works in real combat & cultivation!)
+  const spiritSense = Math.max(5, Math.round(10 + realmIdx * 6 + men * 1.4 + finiteOr(innate.spiritSense, 0)));
+  const accuracyBonus = Math.min(35, Math.round(spiritSense * 0.14 * 10) / 10);
+  const daoHeart = Math.min(100, Math.max(5, Math.round(12 + realmIdx * 3.5 + men * 0.65 + finiteOr(safeP.daoHeartBonus, 0) + finiteOr(innate.daoHeart, 0))));
+  const critResist = Math.min(60, Math.max(0, Math.round((4 + realmIdx * 1.8 + con * 0.35 + men * 0.25 + finiteOr(innate.critResist, 0)) * 10) / 10));
+  const tenacity = Math.min(50, Math.max(0, Math.round((3 + realmIdx * 1.6 + con * 0.35 + agi * 0.20 + finiteOr(innate.tenacity, 0)) * 10) / 10));
+  const spiritPurity = Math.max(0, Math.round(finiteOr(innate.spiritPurity, 0) * 10) / 10);
+  const pillToxicity = Math.max(0, Math.min(100, Math.round(finiteOr(innate.pillToxicity, 0) * 10) / 10));
+
   const pillTrib = (safeP.pillBuffs && safeP.pillBuffs.tribResist ? safeP.pillBuffs.tribResist.pct : 0) + (safeP.pillBuffs && safeP.pillBuffs.breakthrough ? safeP.pillBuffs.breakthrough.pct : 0);
-  const tribResist = Math.min(80, Math.round(men * 0.7) + pillTrib);
+  const daoHeartTribBonus = Math.min(18, Math.round(daoHeart * 0.18));
+  const tribResist = Math.min(80, Math.round(men * 0.7) + pillTrib + daoHeartTribBonus);
 
   // Adaptive dominant channel (tie -> physical!)
   const dominantDamageType = magicTotal > physTotal ? 'magic' : 'physical';
@@ -349,13 +429,14 @@ export function computeCanonicalPlayerStats(P, factionOverride = null) {
     dominantDamageType,
     activeSets: setRes.activeSets,
     setCounts: setRes.counts,
-    hp: { base: baseHp, fromRealmAndStats: attrHp, fromEquipAndSet: equipHp, attr: attrHp, eq: equipHp, rawTotal: hpRaw, total: hpTotal },
-    mp: { base: baseMp, fromRealmAndStats: attrMp, fromEquipAndSet: equipMp, attr: attrMp, eq: equipMp, rawTotal: mpTotal, total: mpTotal },
-    physicalPower: { base: physBase, fromRealmAndStats: physAttr, fromEquipAndSet: equipPhysPower, attr: physAttr, eq: equipPhysPower, rawTotal: physRaw, total: physTotal },
-    magicPower: { base: magicBase, fromRealmAndStats: magicAttr, fromEquipAndSet: equipMagicPower, attr: magicAttr, eq: equipMagicPower, rawTotal: magicRaw, total: magicTotal },
-    physicalDef: { base: pDefBase, fromRealmAndStats: pDefAttr, fromEquipAndSet: equipPhysDef, attr: pDefAttr, eq: equipPhysDef, total: pDefTotal },
-    magicDef: { base: mDefBase, fromRealmAndStats: mDefAttr, fromEquipAndSet: equipMagicDef, attr: mDefAttr, eq: equipMagicDef, total: mDefTotal },
-    guard: { base: guardBase, fromRealmAndStats: guardAttr, fromEquipAndSet: guardEq, attr: guardAttr, eq: guardEq, total: guardTotal },
+    innate,
+    hp: { base: baseHp, fromRealmAndStats: attrHp, fromInnateAndDantian: innateHp, fromEquipAndSet: equipHp, attr: attrHp, eq: equipHp, rawTotal: hpRaw, total: hpTotal },
+    mp: { base: baseMp, fromRealmAndStats: attrMp, fromInnateAndDantian: innateMp, fromEquipAndSet: equipMp, attr: attrMp, eq: equipMp, rawTotal: mpRaw, total: mpTotal },
+    physicalPower: { base: physBase, fromRealmAndStats: physAttr, fromInnateAndDantian: innatePhys, fromEquipAndSet: equipPhysPower, attr: physAttr, eq: equipPhysPower, rawTotal: physRaw, total: physTotal },
+    magicPower: { base: magicBase, fromRealmAndStats: magicAttr, fromInnateAndDantian: innateMagic, fromEquipAndSet: equipMagicPower, attr: magicAttr, eq: equipMagicPower, rawTotal: magicRaw, total: magicTotal },
+    physicalDef: { base: pDefBase, fromRealmAndStats: pDefAttr, fromInnateAndDantian: innatePDef, fromEquipAndSet: equipPhysDef, attr: pDefAttr, eq: equipPhysDef, rawTotal: pDefRaw, total: pDefTotal },
+    magicDef: { base: mDefBase, fromRealmAndStats: mDefAttr, fromInnateAndDantian: innateMDef, fromEquipAndSet: equipMagicDef, attr: mDefAttr, eq: equipMagicDef, rawTotal: mDefRaw, total: mDefTotal },
+    guard: { base: guardBase, fromRealmAndStats: guardAttr, fromInnateAndDantian: 0, fromEquipAndSet: guardEq, attr: guardAttr, eq: guardEq, total: guardTotal },
     critChance,
     critDmg,
     lifeStealPct,
@@ -373,6 +454,19 @@ export function computeCanonicalPlayerStats(P, factionOverride = null) {
     dmgReduction,
     dashCdMult,
     tribResist,
+    spiritSense,
+    accuracyBonus,
+    daoHeart,
+    critResist,
+    tenacity,
+    spiritPurity,
+    pillToxicity,
+    dantianStage: innate.dantianStage,
+    expCostMultiplier: innate.expCostMultiplier,
+    tribulationDmgMultiplier: innate.tribulationDmgMultiplier,
+    xpGainMult: innate.xpGainMult,
+    elementalResonancePct: innate.elementalResonancePct,
+    chaosInstability: innate.chaosInstability,
     attackRange: finiteOr(bs.attackRange, fac.basicRange || 220),
   };
 }
@@ -473,6 +567,13 @@ export function recalcStats(P, factionOverride = null) {
   P.reflectEquipPct = c.reflectPct;
   P.dmgReduction = c.dmgReduction;
   P.activeSets = c.activeSets;
+  P._expCostMultiplier = c.expCostMultiplier;
+  P.spiritSense = c.spiritSense;
+  P.accuracyBonus = c.accuracyBonus;
+  P.daoHeart = c.daoHeart;
+  P.critResist = c.critResist;
+  P.tenacity = c.tenacity;
+  P.spiritPurity = c.spiritPurity;
   P.stats = {
     maxHP: c.hp.total,
     maxMP: c.mp.total,
@@ -495,6 +596,13 @@ export function recalcStats(P, factionOverride = null) {
     reflectPct: c.reflectPct,
     dmgReduction: c.dmgReduction,
     dominantDamageType: c.dominantDamageType,
+    spiritSense: c.spiritSense,
+    accuracyBonus: c.accuracyBonus,
+    daoHeart: c.daoHeart,
+    critResist: c.critResist,
+    tenacity: c.tenacity,
+    spiritPurity: c.spiritPurity,
+    pillToxicity: c.pillToxicity,
   };
 }
 
@@ -541,7 +649,8 @@ export function playerMoveSpeed(P) {
   if (P?.pillBuffs && P.pillBuffs.spd) baseSpd = Math.round(baseSpd * P.pillBuffs.spd.mult);
   if (P?.pillBuffs && P.pillBuffs.poison > 0) baseSpd = Math.round(baseSpd * 0.90);
   if (P?.khinhCongActive) {
-    return Math.round(baseSpd * 1.62);
+    const kcProf = getKhinhCongProfile(P.lv || 1);
+    return Math.round(baseSpd * (kcProf.speedMult || 1.12));
   }
   if (P?.mounted && P.activeMountId) {
     const mountDef = getMountById(P.activeMountId);
@@ -594,6 +703,20 @@ export function getDetailedStats(P) {
     hpRegen: c.hpRegen,
     mpRegen: c.mpRegen,
     tribResist: c.tribResist,
+    spiritSense: c.spiritSense,
+    accuracyBonus: c.accuracyBonus,
+    daoHeart: c.daoHeart,
+    critResist: c.critResist,
+    tenacity: c.tenacity,
+    spiritPurity: c.spiritPurity,
+    pillToxicity: c.pillToxicity,
+    dantianStage: c.dantianStage,
+    expCostMultiplier: c.expCostMultiplier,
+    tribulationDmgMultiplier: c.tribulationDmgMultiplier,
+    xpGainMult: c.xpGainMult,
+    elementalResonancePct: c.elementalResonancePct,
+    chaosInstability: c.chaosInstability,
+    innate: c.innate,
     moveSpd,
     activeSets: c.activeSets,
     daoHanh: computeDaoHanh(P),

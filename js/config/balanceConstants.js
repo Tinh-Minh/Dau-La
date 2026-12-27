@@ -12,6 +12,85 @@
 // ============================================================================
 
 export const BALANCE_REBALANCE_VERSION = 2;
+export const REALM_SYSTEM_VERSION = 3;
+export const REALM_LAYERS = 7;
+export const MAX_LEVEL = 112;                // Exact 16 Đại Cảnh Giới × 7 Tầng Nhỏ
+export const ASCENSION_BOTTLENECK_LV = 63;   // Độ Kiếp Tầng 7 -> Cửu Trọng Phi Thăng Lôi Kiếp -> Lv.64 Ngụy Tiên Tầng 1
+
+// Exact 16 Major Realms × 7 Layers (112 Levels)
+export const REALMS_16 = Object.freeze([
+  // Hạ Cảnh Giới (Lv.1–35)
+  { idx: 0,  name: 'Luyện Khí',        tierGroup: 'ha_gioi',     tierBadge: 'Hạ Giới',   minLv: 1,   maxLv: 7 },
+  { idx: 1,  name: 'Trúc Cơ',          tierGroup: 'ha_gioi',     tierBadge: 'Hạ Giới',   minLv: 8,   maxLv: 14 },
+  { idx: 2,  name: 'Kết Đan',          tierGroup: 'ha_gioi',     tierBadge: 'Hạ Giới',   minLv: 15,  maxLv: 21 },
+  { idx: 3,  name: 'Nguyên Anh',       tierGroup: 'ha_gioi',     tierBadge: 'Hạ Giới',   minLv: 22,  maxLv: 28 },
+  { idx: 4,  name: 'Hóa Thần',         tierGroup: 'ha_gioi',     tierBadge: 'Hạ Giới',   minLv: 29,  maxLv: 35 },
+  // Trung Cảnh Giới (Lv.36–56)
+  { idx: 5,  name: 'Luyện Hư',         tierGroup: 'trung_gioi',  tierBadge: 'Trung Giới',minLv: 36,  maxLv: 42 },
+  { idx: 6,  name: 'Hợp Thể',          tierGroup: 'trung_gioi',  tierBadge: 'Trung Giới',minLv: 43,  maxLv: 49 },
+  { idx: 7,  name: 'Đại Thừa',         tierGroup: 'trung_gioi',  tierBadge: 'Trung Giới',minLv: 50,  maxLv: 56 },
+  // Thượng Cảnh Giới (Lv.57–63)
+  { idx: 8,  name: 'Độ Kiếp',          tierGroup: 'thuong_gioi', tierBadge: 'Thượng Giới',minLv: 57, maxLv: 63 },
+  // Tiên Giới — Tiên Nhân (Lv.64–98)
+  { idx: 9,  name: 'Ngụy Tiên',        tierGroup: 'tien_gioi',   tierBadge: 'Tiên Giới', minLv: 64,  maxLv: 70 },
+  { idx: 10, name: 'Chân Tiên',        tierGroup: 'tien_gioi',   tierBadge: 'Tiên Giới', minLv: 71,  maxLv: 77 },
+  { idx: 11, name: 'Kim Tiên',         tierGroup: 'tien_gioi',   tierBadge: 'Tiên Giới', minLv: 78,  maxLv: 84 },
+  { idx: 12, name: 'Thái Ất Ngọc Tiên',tierGroup: 'tien_gioi',   tierBadge: 'Tiên Giới', minLv: 85,  maxLv: 91 },
+  { idx: 13, name: 'Đại La Kim Tiên',  tierGroup: 'tien_gioi',   tierBadge: 'Tiên Giới', minLv: 92,  maxLv: 98 },
+  // Tiên Giới — Đỉnh Cao (Lv.99–112)
+  { idx: 14, name: 'Tiên Đế',          tierGroup: 'dinh_cao',    tierBadge: 'Đỉnh Cao',  minLv: 99,  maxLv: 105 },
+  { idx: 15, name: 'Đạo Tổ',           tierGroup: 'dinh_cao',    tierBadge: 'Đỉnh Cao',  minLv: 106, maxLv: 112 },
+]);
+
+export function getRealmInfo(lv = 1) {
+  const clamped = clampLevel(lv);
+  const rIdx = Math.min(REALMS_16.length - 1, Math.floor((clamped - 1) / REALM_LAYERS));
+  const layer = ((clamped - 1) % REALM_LAYERS) + 1;
+  const def = REALMS_16[rIdx];
+  return {
+    lv: clamped,
+    realmIndex: rIdx,
+    realmName: def.name,
+    layer,
+    tierGroup: def.tierGroup,
+    tierBadge: def.tierBadge,
+    isBottleneck: clamped < MAX_LEVEL && layer === REALM_LAYERS,
+    isAscensionBottleneck: clamped === ASCENSION_BOTTLENECK_LV,
+    isAscensionGate: clamped === ASCENSION_BOTTLENECK_LV,
+    isImmortal: clamped >= 64,
+    label: `${def.name} Tầng ${layer}`,
+  };
+}
+
+export function isBottleneckLevel(lv = 1) {
+  const l = clampLevel(lv);
+  return l > 0 && l < MAX_LEVEL && (l % REALM_LAYERS === 0);
+}
+
+/**
+ * Realm-preserving migration from legacy 12×9 (Lv.1..108) -> canonical 16×7 (Lv.1..112):
+ *   - Old Lv.1..81 (9 mortal realms × 9 layers) preserves exact Major Realm 0..8 and maps layer 1..9 -> 1..7
+ *   - Old Lv.82..108 (Chân Tiên / Kim Tiên / Đại La Kim Tiên) preserves Immortal rank inside Lv.71..98!
+ */
+export function mapLegacyLevel108To112(oldLv = 1) {
+  const l = Math.max(1, Math.min(108, Math.floor(Number(oldLv) || 1)));
+  const oldRealm = Math.floor((l - 1) / 9); // 0..11
+  const oldLayer = ((l - 1) % 9) + 1;       // 1..9
+  const newLayer = Math.max(1, Math.min(7, Math.round(((oldLayer - 1) / 8) * 6) + 1));
+  if (oldRealm <= 8) {
+    // Luyện Khí (0) .. Độ Kiếp (8) -> exact same realm index in 16×7!
+    return oldRealm * REALM_LAYERS + newLayer;
+  }
+  // Old 9 (Chân Tiên) -> 10, Old 10 (Kim Tiên) -> 11, Old 11 (Đại La Kim Tiên) -> 13
+  const immortalRealmMap = { 9: 10, 10: 11, 11: 13 };
+  const targetRealm = immortalRealmMap[oldRealm] ?? 10;
+  return Math.min(MAX_LEVEL, targetRealm * REALM_LAYERS + newLayer);
+}
+
+export function legacyExpNeedV2(lv = 1) {
+  const l = Math.max(1, Math.floor(Number(lv) || 1));
+  return Math.round(80 + l * 45 + Math.pow(l, 2.15) * 3.8);
+}
 
 // ----------------------------------------------------------------------------
 // 1. DUAL-TIER SPIRIT STONES & DROP RULES
@@ -176,7 +255,7 @@ export function migrateLegacyGoldToHaPham(oldGold) {
 // ----------------------------------------------------------------------------
 export function clampLevel(lv) {
   const n = Math.floor(Number(lv) || 1);
-  return Math.max(1, Math.min(120, n));
+  return Math.max(1, Math.min(MAX_LEVEL, n));
 }
 
 export function calcCanonicalBaseHp(lv, fac = null) {
@@ -260,41 +339,109 @@ export function getCanonicalSkillManaCost(P, slotIdx = 0, skillDef = null) {
   return Math.max(4, Math.round(maxMp * pct));
 }
 
-// Khinh Công Pool by Realm Tier: 100 -> 120 -> 145 -> 170 -> 200
+// Progressive Khinh Công Profile by Realm & Minor Layer (16 Realms × 7 Layers):
+//   Luyện Khí (1–7):       pool 35 -> 50 (+2.5/layer), drain 14/s (~2.5–3.5s flight!), dash 18, speed ×1.12
+//   Trúc Cơ – Kết Đan:     pool 60 -> 90,  drain 11/s,   dash 16, speed ×1.22
+//   Nguyên Anh – Hóa Thần: pool 100 -> 130,drain 9/s,    dash 15, speed ×1.32
+//   Luyện Hư – Đại Thừa:   pool 140 -> 180,drain 7.5/s,  dash 14, speed ×1.42
+//   Độ Kiếp:               pool 190 -> 210,drain 6.5/s,  dash 13, speed ×1.50
+//   Ngụy Tiên -> Đại La:   pool 220 -> 280,drain 5.0->4.0/s, dash 12, speed ×1.65
+//   Tiên Đế – Đạo Tổ:      pool 290 -> 320,drain 3.5/s,  dash 10, speed ×1.85
 export const KHINH_CONG_FLY_DRAIN_PER_SEC = 7.0;
 export const KHINH_CONG_DASH_COST = 15;
 export const KHINH_CONG_REGEN_GROUND_MOVE = 12.0;
 export const KHINH_CONG_REGEN_GROUND_IDLE = 16.0;
 
-export function getKhinhCongMaxByRealm(lv = 1) {
+export function getKhinhCongProfile(lv = 1) {
   const l = clampLevel(lv);
-  const rIdx = Math.floor((l - 1) / 9); // 0..13
-  if (rIdx <= 1) return 100; // Luyện Khí / Trúc Cơ
-  if (rIdx <= 3) return 120; // Kim Đan / Nguyên Anh
-  if (rIdx <= 5) return 145; // Hóa Thần / Luyện Hư
-  if (rIdx <= 7) return 170; // Hợp Thể / Đại Thừa
-  return 200;                // Độ Kiếp / Chân Tiên / Kim Tiên / Đại La
+  if (l <= 7) {
+    const t = (l - 1) / 6;
+    return { max: Math.round((35 + t * 15) * 10) / 10, drainPerSec: 14.0, dashCost: 18, speedMult: 1.12, regenMove: 10.0, regenIdle: 14.0 };
+  }
+  if (l <= 21) {
+    const t = (l - 8) / 13;
+    return { max: Math.round(60 + t * 30), drainPerSec: 11.0, dashCost: 16, speedMult: 1.22, regenMove: 12.0, regenIdle: 16.0 };
+  }
+  if (l <= 35) {
+    const t = (l - 22) / 13;
+    return { max: Math.round(100 + t * 30), drainPerSec: 9.0, dashCost: 15, speedMult: 1.32, regenMove: 14.0, regenIdle: 19.0 };
+  }
+  if (l <= 56) {
+    const t = (l - 36) / 20;
+    return { max: Math.round(140 + t * 40), drainPerSec: 7.5, dashCost: 14, speedMult: 1.42, regenMove: 16.0, regenIdle: 22.0 };
+  }
+  if (l <= 63) {
+    const t = (l - 57) / 6;
+    return { max: Math.round(190 + t * 20), drainPerSec: 6.5, dashCost: 13, speedMult: 1.50, regenMove: 18.0, regenIdle: 25.0 };
+  }
+  if (l <= 98) {
+    const t = (l - 64) / 34;
+    return {
+      max: Math.round(220 + t * 60),
+      drainPerSec: Math.round((5.0 - t * 1.0) * 100) / 100,
+      dashCost: 12,
+      speedMult: 1.65,
+      regenMove: 21.0,
+      regenIdle: 29.0,
+    };
+  }
+  const t = (l - 99) / 13;
+  return { max: Math.round(290 + t * 30), drainPerSec: 3.5, dashCost: 10, speedMult: 1.85, regenMove: 25.0, regenIdle: 34.0 };
+}
+
+export function getKhinhCongMaxByRealm(lv = 1) {
+  return getKhinhCongProfile(lv).max;
+}
+
+// Piecewise-smooth slow-and-steady Tu Vi anchors (2.5x-3x slower, strictly < 300.000 DB safe!)
+//   Lv.1=220 | Lv.7=950 | Lv.21=7.500 | Lv.35=26.000 | Lv.56=75.000 | Lv.63=115.000 | Lv.112=278.000
+const EXP_ANCHORS = [
+  [1, 220],
+  [7, 950],
+  [14, 3400],
+  [21, 7500],
+  [28, 15200],
+  [35, 26000],
+  [42, 41000],
+  [49, 57000],
+  [56, 75000],
+  [63, 115000],
+  [77, 156000],
+  [91, 202000],
+  [105, 248000],
+  [112, 278000],
+];
+
+export function expForLevel(lv = 1, multOrPlayer = 1.0) {
+  const l = clampLevel(lv);
+  let base = 278000;
+  for (let i = 0; i < EXP_ANCHORS.length - 1; i++) {
+    const [x0, y0] = EXP_ANCHORS[i];
+    const [x1, y1] = EXP_ANCHORS[i + 1];
+    if (l >= x0 && l <= x1) {
+      const t = (l - x0) / Math.max(1, x1 - x0);
+      base = Math.round(y0 + (y1 - y0) * Math.pow(t, 1.08));
+      break;
+    }
+  }
+  let mult = 1.0;
+  if (typeof multOrPlayer === 'number' && Number.isFinite(multOrPlayer) && multOrPlayer > 0) {
+    mult = multOrPlayer;
+  } else if (multOrPlayer && typeof multOrPlayer === 'object') {
+    const m = Number(multOrPlayer._expCostMultiplier ?? multOrPlayer.stats?.expCostMultiplier);
+    if (Number.isFinite(m) && m > 0) mult = m;
+  }
+  const scaled = Math.round(base * mult);
+  return mult === 1.0 ? Math.min(295_000, scaled) : scaled;
 }
 
 /**
- * Canonical Tu Vi curve: `Math.round(80 + lv * 45 + Math.pow(lv, 2.15) * 3.8)`
- *   Lv.1 ~ 129 | Lv.50 ~ 19.476 | Lv.100 ~ 80.326 | Lv.120 ~ 117.785 (< 150.000)
- */
-export function expForLevel(lv = 1) {
-  const l = Math.max(1, Math.floor(Number(lv) || 1));
-  return Math.round(80 + l * 45 + Math.pow(l, 2.15) * 3.8);
-}
-
-/**
- * Canonical Đạo Hạnh (`< 250.000`, integer):
- *   Luyện Khí (Lv.1–9):    100 – 800
- *   Độ Kiếp (Lv.73–81):    20.000 – 52.000
- *   Đại Thừa / Chân Tiên:  52.000 – 130.000
+ * Canonical Đạo Hạnh (`< 250.000`, integer) aligned to 16 Realms × 7 Layers (Lv.1 -> Lv.112)
  */
 export function computeCanonicalDaoHanh(P, gearPowerSum = 0, enhSum = 0, ringScore = 0) {
   if (!P || typeof P !== 'object') return 100;
   const lv = clampLevel(P.lv || 1);
-  const rIdx = Math.floor((lv - 1) / 9);
+  const rIdx = Math.floor((lv - 1) / REALM_LAYERS);
   const a = P.attrs || {};
   const attrSum =
     (Number(a.str) || 5) +
@@ -303,7 +450,7 @@ export function computeCanonicalDaoHanh(P, gearPowerSum = 0, enhSum = 0, ringSco
     (Number(a.agi) || 5) +
     (Number(a.men) || 5);
   const lvScore = 65 + lv * 24 + Math.pow(lv, 2.02) * 3.05;
-  const realmBonus = rIdx * rIdx * 185;
+  const realmBonus = rIdx * rIdx * 175;
   const attrScore = Math.max(0, attrSum - 25) * 14 + 35;
   const gearScore = Math.round(Math.max(0, Number(gearPowerSum) || 0) * 1.65);
   const enhScore = Math.round(Math.max(0, Number(enhSum) || 0) * 120);
@@ -331,12 +478,12 @@ export const TRIBULATION_FAIL_COOLDOWN_SEC = 60;
  *   - Nguyên Anh (rIdx === 3):     6 bolts, 30%–38% MaxHP/bolt (+ final ×1.45)
  *   - Hóa Thần -> Chân Tiên (>=4): 9 bolts, 34%–46% MaxHP/bolt (+ final ×1.45)
  */
-export function getTribulationProfile(targetLv = 10, forceAscension = false) {
+export function getTribulationProfile(targetLv = 8, forceAscension = false) {
   const lv = clampLevel(targetLv);
-  const rIdx = Math.floor((lv - 1) / 9);
-  if (forceAscension || rIdx >= 4) {
+  const rIdx = Math.floor((lv - 1) / REALM_LAYERS);
+  if (forceAscension || lv >= 64 || rIdx >= 4) {
     return {
-      realmTier: 'hoa_than_plus',
+      realmTier: lv >= 64 ? 'ascension_immortal' : 'hoa_than_plus',
       totalWaves: 9,
       minPct: 0.34,
       maxPct: 0.46,
@@ -360,7 +507,7 @@ export function getTribulationProfile(targetLv = 10, forceAscension = false) {
   }
   if (rIdx === 2) {
     return {
-      realmTier: 'kim_dan',
+      realmTier: 'ket_dan',
       totalWaves: 5,
       minPct: 0.26,
       maxPct: 0.34,
@@ -378,7 +525,6 @@ export function getTribulationProfile(targetLv = 10, forceAscension = false) {
     finalMult: TRIBULATION_FINAL_BOLT_MULT,
     warningSec: TRIBULATION_WARNING_SEC,
     armorPen: TRIBULATION_ARMOR_PEN,
-    // Center shockwave on direct un-dodged hit guarantees standing still is strictly lethal (>100% MaxHP)!
     aftershockPct: 0.14,
   };
 }
@@ -452,10 +598,10 @@ export function calcBalancedMobDef(lv = 1, kind = 'normal') {
 export function calcBalancedMobXp(lv = 1, kind = 'normal') {
   const l = clampLevel(lv);
   const need = expForLevel(l);
-  // Smooth pacing: ~8-14 mobs early, ~35-55 mobs late; bosses grant substantial chunk
-  const div = Math.min(58, 9 + l * 0.42);
-  const base = Math.max(12, Math.round(need / div));
-  if (kind === 'boss') return Math.round(base * 6.5);
-  if (kind === 'elite') return Math.round(base * 2.4);
+  // 2.5x-3.0x slower steady progression so players truly experience all 7 layers per realm!
+  const div = Math.min(135, 22 + l * 1.05);
+  const base = Math.max(8, Math.round(need / div));
+  if (kind === 'boss') return Math.round(base * 6.0);
+  if (kind === 'elite') return Math.round(base * 2.2);
   return base;
 }

@@ -290,19 +290,19 @@ console.log('=== DUAL-TIER SPIRIT STONES, BOSS DIAMONDS, TRIBULATION & REBALANCE
 
     const tDet = getDetailedStats(tank);
     const dDet = getDetailedStats(dps);
-    // Strict additive invariant check
-    assert.equal(tDet.hp.base + tDet.hp.fromRealmAndStats + tDet.hp.fromEquipAndSet, tDet.hp.total, `Tank Lv.${lv} HP additive mismatch`);
-    assert.equal(dDet.mp.base + dDet.mp.fromRealmAndStats + dDet.mp.fromEquipAndSet, dDet.mp.total, `DPS Lv.${lv} MP additive mismatch`);
-    assert.equal(dDet.magicPower.base + dDet.magicPower.fromRealmAndStats + dDet.magicPower.fromEquipAndSet, dDet.magicPower.total, `DPS Lv.${lv} Magic additive mismatch`);
+    // Strict 4-part additive invariant check (v2.16.0: base + fromRealmAndStats + fromInnateAndDantian + fromEquipAndSet === total)
+    assert.equal(tDet.hp.base + tDet.hp.fromRealmAndStats + (tDet.hp.fromInnateAndDantian || 0) + tDet.hp.fromEquipAndSet, tDet.hp.total, `Tank Lv.${lv} HP additive mismatch`);
+    assert.equal(dDet.mp.base + dDet.mp.fromRealmAndStats + (dDet.mp.fromInnateAndDantian || 0) + dDet.mp.fromEquipAndSet, dDet.mp.total, `DPS Lv.${lv} MP additive mismatch`);
+    assert.equal(dDet.magicPower.base + dDet.magicPower.fromRealmAndStats + (dDet.magicPower.fromInnateAndDantian || 0) + dDet.magicPower.fromEquipAndSet, dDet.magicPower.total, `DPS Lv.${lv} Magic additive mismatch`);
 
-    // Hard bounds checks
+    // Hard bounds checks (v2.16.0: MAX_LV=112, Progressive Khinh Công 35..320, Slow Tu Vi < 300k)
     assert.ok(tDet.hp.total < 50_000, `Lv.${lv} Tank HP must be < 50.000, got ${tDet.hp.total}`);
     assert.ok(dDet.magicPower.total < 4_000, `Lv.${lv} DPS Magic Power must be < 4.000, got ${dDet.magicPower.total}`);
     assert.ok(dDet.mp.total < 6_000, `Lv.${lv} MP must be < 6.000, got ${dDet.mp.total}`);
     const kc = getKhinhCongMaxByRealm(lv);
-    assert.ok(kc >= 100 && kc <= 200, `Lv.${lv} Khinh Cong must be in [100,200], got ${kc}`);
+    assert.ok(kc >= 35 && kc <= 320, `Lv.${lv} Khinh Cong must be in [35,320], got ${kc}`);
     const xp = expForLevel(lv);
-    assert.ok(xp < 150_000, `Lv.${lv} Tu Vi must be < 150.000, got ${xp}`);
+    assert.ok(xp < 300_000, `Lv.${lv} Tu Vi must be < 300.000, got ${xp}`);
     const dhTank = computeDaoHanh(tank);
     const dhDps = computeDaoHanh(dps);
     assert.ok(dhTank < 250_000 && dhDps < 250_000, `Lv.${lv} Dao Hanh must be < 250.000`);

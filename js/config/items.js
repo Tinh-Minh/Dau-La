@@ -334,7 +334,7 @@ export function makeSetItem(setId, forcedSlot = null, tierOverride = null) {
   const t = tierOverride != null ? Math.max(0, Math.min(5, tierOverride | 0)) : Math.max(0, Math.min(5, setDef.tier | 0));
   const weaponType = s === 'weapon' ? (setDef.weaponType || (setDef.powerAlign === 'magic' ? 'staff_orb' : 'sword')) : null;
   const stats = buildSetPieceStats(setDef, s);
-  const reqLv = Math.max(1, Math.min(120, Number(setDef.minLv) || [1, 4, 10, 16, 22, 28][t]));
+  const reqLv = Math.max(1, Math.min(112, Number(setDef.minLv) || [1, 4, 10, 16, 22, 28][t]));
   const reqStats = {};
   if (t >= 1) {
     if (setDef.powerAlign === 'magic') reqStats.spi = 6 + t * 4;

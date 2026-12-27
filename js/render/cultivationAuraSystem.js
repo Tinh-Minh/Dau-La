@@ -181,20 +181,21 @@ const REALM_AURA_PROFILES = [
 ];
 
 /**
- * Resolve exact Rising Streak Aura profile based on player level (`1..108`) & ascended status.
- * Scales smoothly from Layer 1 -> Layer 9 inside every realm with ZERO oval haze or dense flame mass!
+ * Resolve exact Rising Streak Aura profile based on player level (`1..112`, 16 realms × 7 layers) & ascended status.
+ * Scales smoothly from Layer 1 -> Layer 7 inside every realm with ZERO oval haze or dense flame mass!
  */
 export function getCultivationAuraProfile(lv = 1, ascended = false) {
-  const safeLv = Math.max(1, Math.min(108, Number(lv) || 1));
-  const realmIdx = Math.floor((safeLv - 1) / 9); // 0..11
-  const layer = ((safeLv - 1) % 9) + 1;          // 1..9
-  const layerScale = 0.88 + (layer - 1) * 0.03;  // 0.88 -> 1.12 across layers 1..9
+  const safeLv = Math.max(1, Math.min(112, Number(lv) || 1));
+  const realmIdx = Math.floor((safeLv - 1) / 7); // 0..15
+  const layer = ((safeLv - 1) % 7) + 1;          // 1..7
+  const layerScale = 0.88 + (layer - 1) * 0.04;  // 0.88 -> 1.12 across layers 1..7
 
   let profIdx = 0;
-  if (ascended || realmIdx >= 8) profIdx = 6;
-  else if (realmIdx >= 6) profIdx = 5;
-  else if (realmIdx >= 4) profIdx = 4;
-  else profIdx = realmIdx;
+  if (ascended || realmIdx >= 9) profIdx = 6;
+  else if (realmIdx >= 7) profIdx = 5;
+  else if (realmIdx >= 5) profIdx = 4;
+  else if (realmIdx >= 3) profIdx = 3;
+  else profIdx = Math.min(3, realmIdx);
 
   const base = REALM_AURA_PROFILES[profIdx];
   return {

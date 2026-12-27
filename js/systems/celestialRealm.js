@@ -312,22 +312,22 @@ export function interactCelestialRealm(G) {
 export function openAscensionModal(G) {
   if (!G.P || G.D) return;
   const P = G.P;
-  const canRealAscend = P.lv >= 81;
+  const canRealAscend = P.lv >= 63;
   const alreadyAscended = !!P.ascended;
 
   const statusMsg = alreadyAscended
     ? `Đạo hữu đã chứng đạo <b>${realmLabel(P.lv)}</b> và mở khóa Cổng Thánh Thiên Giới. Có thể tự do đi lại giữa Hạ Giới và Tiên Giới!`
     : canRealAscend
-      ? 'Đạo hữu đã đạt <b>Độ Kiếp Kỳ tầng 9</b>! Vượt qua 9 đợt Đại Thiên Kiếp Phi Thăng để bước lên Thánh Thiên Giới (Chân Tiên → Đại La Kim Tiên).'
-      : `Yêu cầu đạt <b>Độ Kiếp Kỳ tầng 9 (cấp 81)</b> — hiện tại: cấp ${P.lv} (${realmLabel(P.lv)}) để độ Đại Thiên Kiếp Phi Thăng.`;
+      ? 'Đạo hữu đã đạt <b>Độ Kiếp Tầng 7 (Cấp 63)</b>! Vượt qua Cửu Trọng Phi Thăng Lôi Kiếp để bước lên Thánh Thiên Giới (Ngụy Tiên → Đạo Tổ).'
+      : `Yêu cầu đạt <b>Độ Kiếp Tầng 7 (Cấp 63)</b> — hiện tại: cấp ${P.lv} (${realmLabel(P.lv)}) để độ Cửu Trọng Phi Thăng Lôi Kiếp.`;
 
   let actionBtn = '';
   if (alreadyAscended) {
     actionBtn = `<button type="button" data-act="enter" class="ui-btn ui-btn-gold" style="width:100%;max-width:none">☁️ Bước Lên Thánh Thiên Giới</button>`;
   } else if (canRealAscend) {
-    actionBtn = `<button type="button" data-act="trib" class="ui-btn ui-btn-danger" style="width:100%;max-width:none">⚡ Khởi Động Đại Thiên Kiếp Phi Thăng (9 Đợt)</button>`;
+    actionBtn = `<button type="button" data-act="trib" class="ui-btn ui-btn-danger" style="width:100%;max-width:none">⚡ Khởi Động Cửu Trọng Phi Thăng Lôi Kiếp (9 Đợt)</button>`;
   } else {
-    actionBtn = `<button type="button" data-act="quick_test" class="ui-btn ui-btn-gold" style="width:100%;max-width:none">🌟 Trải Nghiệm Nhanh: Phi Thăng Lên Chân Tiên (Cấp 82)</button>`;
+    actionBtn = `<button type="button" data-act="quick_test" class="ui-btn ui-btn-gold" style="width:100%;max-width:none">🌟 Trải Nghiệm Nhanh: Phi Thăng Lên Ngụy Tiên (Cấp 64)</button>`;
   }
 
   openPage(G, {
@@ -354,7 +354,7 @@ export function openAscensionModal(G) {
               ? 'Cổng Tiên Giới đã mở vĩnh viễn. Nhấn bên dưới để bước lên Thánh Thiên Giới.'
               : canRealAscend
                 ? 'Chuẩn bị Đan kháng kiếp & Hồi Huyết trước khi kích hoạt 9 đợt Thiên Lôi.'
-                : 'Chưa đủ cấp 81? Bạn có thể dùng chế độ Trải Nghiệm Nhanh để nâng lên Chân Tiên tầng 1 & khám phá ngay 6 Vị Thần Tiên.'}
+                : 'Chưa đủ cấp 63? Bạn có thể dùng chế độ Trải Nghiệm Nhanh để nâng lên Ngụy Tiên Tầng 1 & khám phá ngay 6 Vị Thần Tiên.'}
           </div>
           ${actionBtn}
         </section>
@@ -372,9 +372,9 @@ export function openAscensionModal(G) {
         } else if (b.dataset.act === 'trib') {
           startTribulation(G, true);
         } else if (b.dataset.act === 'quick_test') {
-          if (P.lv < 82) {
-            const diff = 82 - P.lv;
-            P.lv = 82;
+          if (P.lv < 64) {
+            const diff = 64 - P.lv;
+            P.lv = 64;
             P.statPts = (P.statPts || 0) + diff * 5 + 60;
             recalcStats(P);
             P.hp = P.mhp;
