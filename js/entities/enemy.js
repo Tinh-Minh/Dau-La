@@ -88,6 +88,7 @@ export function resetOverworldMonstersToHome(enemies) {
 
 export function enforceCityMonsterBarrier(G, e) {
   if (!e || e.dead || G.dungeon || G.inCelestialRealm) return false;
+  if (e.arenaOpponent) return false; // Arena duelists fight legally inside Lôi Đài Thiên Thành!
   if (e.t === 'guard' || (e.t === 'npc' && !e.hostile)) return false;
 
   const hit = getBlockingCityRect(e.x, e.y, (e.r || 16) + 18);

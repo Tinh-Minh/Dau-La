@@ -25,11 +25,21 @@ import {
   drawSpiritRingsFront,
 } from './cultivationAuraSystem.js';
 
-function drawGroundShadow(ctx, x, y, rx, ry) {
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
+function drawGroundShadow(ctx, x, y, rx, ry, maxAlpha = 0.34) {
+  const safeRx = Math.max(4, rx);
+  const safeRy = Math.max(2, ry);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(1, safeRy / safeRx);
+  const grad = ctx.createRadialGradient(0, 0, safeRx * 0.08, 0, 0, safeRx);
+  grad.addColorStop(0, `rgba(12, 16, 22, ${maxAlpha.toFixed(3)})`);
+  grad.addColorStop(0.58, `rgba(12, 16, 22, ${(maxAlpha * 0.58).toFixed(3)})`);
+  grad.addColorStop(1, 'rgba(12, 16, 22, 0)');
+  ctx.fillStyle = grad;
   ctx.beginPath();
-  ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+  ctx.arc(0, 0, safeRx, 0, Math.PI * 2);
   ctx.fill();
+  ctx.restore();
 }
 
 /**
@@ -80,17 +90,21 @@ export function computeKhinhCongFlightTransform({
   facingX = 1,
   moving = false,
 } = {}) {
-  const baseAlt = Math.max(28, Math.min(36, Number(kcAlt) > 1 ? Number(kcAlt) : 32));
-  const hoverBob = Math.sin(now * 4.5) * 4.0;
+  const rawAlt = Number(kcAlt);
+  // Honor smooth 0 -> 32px 180ms lift when taking off; hover gently once airborne
+  const baseAlt = Number.isFinite(rawAlt) && rawAlt > 0 ? Math.min(36, rawAlt) : 32;
+  const liftFrac = Math.max(0, Math.min(1, baseAlt / 32));
+  const hoverBob = Math.sin(now * 4.2) * 3.2 * liftFrac;
   const altitudeY = baseAlt + hoverBob;
-  const shadowScale = 0.65;
-  const shadowAlpha = 0.26;
-  let leanRad;
-  if (Number.isFinite(Number(vx)) && Math.abs(Number(vx)) > 1) {
+  const shadowScale = 1 - 0.35 * liftFrac;
+  const shadowAlpha = 0.32 - 0.06 * liftFrac;
+  // Gentle aerodynamic glide lean (capped at <= 0.07 rad to eliminate 1st-second dive flicker!)
+  let leanRad = 0;
+  if (Number.isFinite(Number(vx)) && Math.abs(Number(vx)) > 8) {
     const ratio = Math.max(-1, Math.min(1, Number(vx) / Math.max(1, Number(maxSpeed) || 240)));
-    leanRad = ratio * 0.14;
-  } else {
-    leanRad = (facingX < 0 ? -1 : 1) * (moving ? 0.11 : 0.04);
+    leanRad = ratio * 0.07 * liftFrac;
+  } else if (moving) {
+    leanRad = (facingX < 0 ? -1 : 1) * 0.045 * liftFrac;
   }
   return { altitudeY, hoverBob, shadowScale, shadowAlpha, leanRad };
 }
@@ -122,32 +136,46 @@ export function computeMountedCompositeRules(activeMount, worldScale = 1.0) {
 
 function drawKhinhCongWindCloud(ctx, x, feetY, facingX, now, color = '#7DD3FC') {
   ctx.save();
-  ctx.translate(x, feetY + 4);
+  ctx.translate(x, feetY + 3);
   const dir = facingX < 0 ? -1 : 1;
-  // Soft layered cloud cushion directly under flying heels (0 ctx.shadowBlur!)
-  const drift = Math.sin(now * 6.5) * 2.8;
-  const grad = ctx.createRadialGradient(-dir * 3, 0, 2, -dir * 3, 0, 30);
-  grad.addColorStop(0, 'rgba(255, 255, 255, 0.78)');
-  grad.addColorStop(0.52, 'rgba(186, 230, 253, 0.44)');
-  grad.addColorStop(1, 'rgba(186, 230, 253, 0)');
-  ctx.fillStyle = grad;
-  ctx.beginPath();
-  ctx.ellipse(-dir * 4, 0, 28, 8.5, 0, 0, Math.PI * 2);
-  ctx.fill();
+  const sway = Math.sin(now * 4.6) * 2.4;
 
-  // Flowing spirit-wind slipstream ribbons trailing cleanly behind feet
-  ctx.strokeStyle = color;
+  // Soft 2-layer Xianxia gradient wind mist beneath feet (ZERO crude grey circle, ZERO 3 white dots!)
+  // Layer 1: Wide outer ethereal cyan-jade mist veil
+  ctx.save();
+  ctx.scale(1, 0.28);
+  const outerGrad = ctx.createRadialGradient(-dir * 5, 0, 2, -dir * 5, 0, 32);
+  outerGrad.addColorStop(0, 'rgba(186, 230, 253, 0.34)');
+  outerGrad.addColorStop(0.55, 'rgba(125, 211, 252, 0.18)');
+  outerGrad.addColorStop(1, 'rgba(125, 211, 252, 0)');
+  ctx.fillStyle = outerGrad;
+  ctx.beginPath();
+  ctx.arc(-dir * 5, 0, 32, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Layer 2: Soft curving dual mist wisps trailing organically behind heels (ZERO straight bar, ZERO dots!)
+  const trailLen = 34 + Math.sin(now * 5.2) * 3.5;
+  const ribGrad = ctx.createLinearGradient(dir * 10, 0, -dir * trailLen, 0);
+  ribGrad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+  ribGrad.addColorStop(0.32, 'rgba(224, 247, 250, 0.36)');
+  ribGrad.addColorStop(0.72, 'rgba(125, 211, 252, 0.16)');
+  ribGrad.addColorStop(1, 'rgba(125, 211, 252, 0)');
+  ctx.strokeStyle = ribGrad;
   ctx.lineCap = 'round';
-  for (let i = 0; i < 4; i++) {
-    const oy = -3 + i * 2.6;
-    const len = 18 + i * 6 + Math.sin(now * 9.5 + i * 1.9) * 3.5;
-    ctx.globalAlpha = 0.66 - i * 0.11;
-    ctx.lineWidth = i === 0 ? 2.0 : 1.4;
-    ctx.beginPath();
-    ctx.moveTo(-dir * (4 + i * 2.5), oy);
-    ctx.quadraticCurveTo(-dir * (12 + i * 4), oy + drift * 0.35, -dir * (4 + i * 2.5 + len), oy - 1);
-    ctx.stroke();
-  }
+  ctx.lineWidth = 3.2;
+  ctx.beginPath();
+  ctx.moveTo(dir * 8, 1);
+  ctx.bezierCurveTo(-dir * 4, -3 + sway * 0.4, -dir * 18, 4 - sway * 0.35, -dir * trailLen, -1);
+  ctx.stroke();
+
+  ctx.strokeStyle = color;
+  ctx.globalAlpha = 0.28;
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(dir * 4, -2);
+  ctx.quadraticCurveTo(-dir * 14, -4 - sway * 0.35, -dir * (trailLen * 0.85), -2);
+  ctx.stroke();
   ctx.restore();
 }
 
@@ -238,20 +266,12 @@ export function drawCharacterUnified(ctx, entity, {
   let riderTilt = 0;
   const mountRules = computeMountedCompositeRules(activeMount, worldScale);
 
-  // Under-mount ground aura hook (STRICTLY beneath mount body — NEVER drawn on dragon's back!)
+  // Under-mount ground aura hook (ONLY subtle aura streaks — NEVER hollow ring outlines overlaying the mount shadow!)
   const drawUnderMountGroundEffects = (c2, gx, gy) => {
     drawCultivationAuraBack(c2, gx, gy, entity.lv || 1, now, {
       ascended: !!entity.ascended,
-      scale: worldScale * 0.92,
+      scale: worldScale * 0.90,
       showAura: vis.showAura,
-    });
-    drawSpiritRingsBack(c2, entity.rings, gx, gy, now, {
-      scale: worldScale * 0.95,
-      showSpiritRings: vis.showSpiritRings,
-    });
-    drawSpiritRingsFront(c2, entity.rings, gx, gy, now, {
-      scale: worldScale * 0.95,
-      showSpiritRings: vis.showSpiritRings,
     });
   };
 

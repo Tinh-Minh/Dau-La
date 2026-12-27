@@ -24,6 +24,7 @@ import { computeDaoHanh } from '../entities/player.js';
 import { normalizeVisibilityPrefs } from '../render/cultivationAuraSystem.js';
 import { audio } from './audio.js';
 import { openPage, closeAllPages, isMobilePopupViewport, replaceChildrenAtomic } from './uiManager.js';
+import { getCanonicalCurrencies, formatCanonicalCurrency } from '../systems/currencyStore.js';
 
 export const PERSONAL_HUB_TABS = [
   { id: 'bag',          icon: '🎒', label: 'Bối Bao' },
@@ -124,10 +125,11 @@ export function openPersonalHubPage(G, cfg = {}) {
     const realmEl = existingHub.querySelector('.jx-inv-realm-pill');
     if (realmEl && realmEl.textContent !== realmText) realmEl.textContent = realmText;
 
+    const curMoney = getCanonicalCurrencies(P);
     const goldEl = existingHub.querySelector('[data-ui-gold]');
-    if (goldEl) goldEl.textContent = fmtNum(P.gold || 0);
+    if (goldEl) goldEl.textContent = formatCanonicalCurrency(curMoney.linhThach, false);
     const crysEl = existingHub.querySelector('[data-hub-crystal]');
-    if (crysEl) crysEl.textContent = fmtNum(P.spiritCrystal || 0);
+    if (crysEl) crysEl.textContent = formatCanonicalCurrency(curMoney.knb, false);
     const contribEl = existingHub.querySelector('[data-hub-contrib]');
     if (contribEl) contribEl.textContent = fmtNum(P.sectContrib || P.sect?.contrib || 0);
     const cpEl = existingHub.querySelector('[data-hub-cp]');
@@ -151,18 +153,19 @@ export function openPersonalHubPage(G, cfg = {}) {
       }
     });
 
-    // Preserve already-decoded full-body hero portrait node across Bối Bao <-> Nhân Vật!
+    // Preserve already-decoded full-body hero portrait node ONLY when BOTH src AND appearanceKey match!
     const contentEl = existingHub.querySelector('.jx-hub-content');
     const prevPortrait = contentEl ? contentEl.querySelector('img.jx-hero-portrait') : null;
     const prevPortraitSrc = prevPortrait ? prevPortrait.getAttribute('src') : null;
+    const prevAppKey = prevPortrait ? prevPortrait.getAttribute('data-appearance-key') : null;
 
     if (contentEl) {
       contentEl.className = `jx-hub-content${contentClass}`;
       replaceChildrenAtomic(contentEl, cfg.bodyHtml || '');
       contentEl.scrollTop = 0;
-      if (prevPortrait && prevPortraitSrc) {
+      if (prevPortrait && prevPortraitSrc && prevAppKey) {
         const nextPortrait = contentEl.querySelector('img.jx-hero-portrait');
-        if (nextPortrait && nextPortrait.getAttribute('src') === prevPortraitSrc) {
+        if (nextPortrait && nextPortrait.getAttribute('src') === prevPortraitSrc && nextPortrait.getAttribute('data-appearance-key') === prevAppKey) {
           prevPortrait.className = nextPortrait.className;
           prevPortrait.alt = nextPortrait.alt;
           nextPortrait.replaceWith(prevPortrait);
@@ -186,8 +189,8 @@ export function openPersonalHubPage(G, cfg = {}) {
       mobileTitle: cfg.mobileTitle || cfg.title || 'Cá Nhân',
       theme: 'parchment',
       preserveCustomBody: true,
-      footerLeftHtml: cfg.footerLeftHtml || '<span class="ui-hk-hint"><b>I</b> Bối Bao · <b>C</b> Nhân Vật · <b>K</b> Võ Học · <b>R</b> Thú Cưỡi · <b>B</b> Đột Phá · <b>ESC</b> Đóng</span>',
-      footerRightHtml: cfg.footerRightHtml || '<button type="button" class="ui-btn ui-btn-sec ui-btn-xs" data-page-close="1">Đóng (ESC)</button>',
+      footerLeftHtml: cfg.footerLeftHtml || '',
+      footerRightHtml: cfg.footerRightHtml || '<button type="button" class="ui-btn ui-btn-sec ui-btn-xs" data-page-close="1">Đóng</button>',
       reopen: cfg.reopen,
       onClose: cfg.onClose,
       onEsc: cfg.onEsc,
@@ -206,6 +209,7 @@ export function openPersonalHubPage(G, cfg = {}) {
     return `<button type="button" class="jx-vtab ${isAct ? 'active' : ''}" data-hub-tab="${t.id}" aria-selected="${isAct ? 'true' : 'false'}"><span class="vt-ico">${t.icon}</span><span class="vt-lbl">${t.label}</span>${badge}</button>`;
   }).join('');
 
+  const curMoneyInit = getCanonicalCurrencies(P);
   const wrappedBodyHtml = `
     <div class="jx-hub-root jx-inv-root" data-personal-hub="1" data-hub-active="${esc(activeTab)}">
       <header class="jx-inv-header jx-hub-header">
@@ -214,8 +218,8 @@ export function openPersonalHubPage(G, cfg = {}) {
           <span class="jx-inv-realm-pill">${esc(realmText)}</span>
         </div>
         <div class="jx-inv-currencies">
-          <span class="jx-curr-pill" title="Linh Thạch">🪙 <span data-ui-gold="1">${fmtNum(P.gold || 0)}</span> <span class="c-lbl">LT</span></span>
-          <span class="jx-curr-pill" title="Tiên Ngọc">💎 <span data-hub-crystal="1">${fmtNum(P.spiritCrystal || 0)}</span> <span class="c-lbl">Ngọc</span></span>
+          <span class="jx-curr-pill" title="Linh Thạch">🪙 <span data-ui-gold="1">${formatCanonicalCurrency(curMoneyInit.linhThach, false)}</span> <span class="c-lbl">LT</span></span>
+          <span class="jx-curr-pill" title="Tiên Ngọc">💎 <span data-hub-crystal="1">${formatCanonicalCurrency(curMoneyInit.knb, false)}</span> <span class="c-lbl">Ngọc</span></span>
           <span class="jx-curr-pill hide-mob" title="Cống Hiến Tông Môn">🏮 <span data-hub-contrib="1">${fmtNum(P.sectContrib || P.sect?.contrib || 0)}</span> <span class="c-lbl">C.Hiến</span></span>
           <span class="jx-curr-pill" title="Đạo Hạnh / Lực Chiến">⚡ <span data-hub-cp="1">${fmtNum(combatPower)}</span> <span class="c-lbl">ĐH</span></span>
         </div>
@@ -242,8 +246,8 @@ export function openPersonalHubPage(G, cfg = {}) {
     mobileTitle: cfg.mobileTitle || cfg.title || 'Cá Nhân',
     theme: 'parchment',
     bodyHtml: wrappedBodyHtml,
-    footerLeftHtml: cfg.footerLeftHtml || '<span class="ui-hk-hint"><b>I</b> Bối Bao · <b>C</b> Nhân Vật · <b>K</b> Võ Học · <b>R</b> Thú Cưỡi · <b>B</b> Đột Phá · <b>ESC</b> Đóng</span>',
-    footerRightHtml: cfg.footerRightHtml || '<button type="button" class="ui-btn ui-btn-sec ui-btn-xs" data-page-close="1">Đóng (ESC)</button>',
+    footerLeftHtml: cfg.footerLeftHtml || '',
+    footerRightHtml: cfg.footerRightHtml || '<button type="button" class="ui-btn ui-btn-sec ui-btn-xs" data-page-close="1">Đóng</button>',
     reopen: cfg.reopen,
     onClose: cfg.onClose,
     onEsc: cfg.onEsc,

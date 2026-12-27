@@ -10,7 +10,7 @@
 import { WORLD_W, WORLD_H } from '../config/constants.js';
 import { isPointInAnyWater } from '../config/worldData.js';
 import { pointInRect } from '../core/collision.js';
-import { guardMax } from '../entities/player.js';
+import { guardMax, resolveAdaptiveDamageChannel } from '../entities/player.js';
 import { audio } from '../core/audio.js';
 import { tryDamageRemotePlayers, tryDamageRemotePlayersOnSegment, canDealPvpDamageTo, dispatchPvpDamage } from '../services/realtimeMultiplayer.js';
 import { tryDamageSectGates, enforceOpenWorldSectBarrier } from './openWorldSect.js';
@@ -145,7 +145,7 @@ export function executeMobaSkill(G, s, i, aim, ctx) {
     }
   };
 
-  const skillDmgType = s.damageType || (sp.damageType === 'magic' ? 'magic' : 'physical');
+  const skillDmgType = ctx.skillDmgType || (s.damageType === 'true' ? 'true' : resolveAdaptiveDamageChannel(P).damageType);
   const buildCcEffect = () => {
     const cc = {};
     if (s.s > 0) cc.slow = s.s;

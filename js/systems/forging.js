@@ -6,8 +6,10 @@ import { chatService } from '../services/chatService.js';
 import {
   MAX_BAG, EQUIP_SLOTS, SLOTS, SLOT_ICONS, ITEM_COLORS, RARITY_NAMES,
   getEnhancedItemStats, getEnhanceMultiplier, countMaterialInBag, consumeMaterialFromBag,
-  makeItem, makeMaterial, addItemToBag, canAddItemToBag,
+  makeItem, makeSetItem, makeMaterial, addItemToBag, canAddItemToBag,
 } from '../config/items.js';
+import { EQUIPMENT_SETS_40, getSetsByTierOrLevel } from '../data/equipmentSets40.js';
+import { getCanonicalCurrencies, spendCanonicalGold } from './currencyStore.js';
 import { ensureEconomyState } from './economyEngine.js';
 import { spreadRumor } from './rumorEngine.js';
 import { recalcStats, computeDaoHanh } from '../entities/player.js';
@@ -130,7 +132,7 @@ export function attemptEnhance(P, item, useProtectCharm = false, rng = Math.rand
   if (haveStones < info.stonesCost) {
     return { ok: false, msg: `Cần ${info.stonesCost} Đá Cường Hóa (hiện có ${haveStones}).` };
   }
-  if ((P.gold || 0) < info.goldCost) {
+  if (getCanonicalCurrencies(P).linhThach < info.goldCost) {
     return { ok: false, msg: `Cần ${info.goldCost.toLocaleString('vi-VN')} Linh Thạch.` };
   }
 
@@ -144,7 +146,7 @@ export function attemptEnhance(P, item, useProtectCharm = false, rng = Math.rand
   }
 
   consumeMaterialFromBag(P, 'enhance_stone', info.stonesCost);
-  P.gold -= info.goldCost;
+  spendCanonicalGold(P, info.goldCost, 'forge_enhance');
 
   const roll = rng() * 100;
   const prevEnh = info.curEnh;
@@ -509,8 +511,8 @@ export function openForgeUI(G, preselectId = null) {
       else if (tabId === 'alchemy') G.openAlchemy?.();
     },
     bodyHtml,
-    footerLeftHtml: `<span class="ui-hk-hint">Vũ khí từ +4 trở lên kích hoạt hào quang rực rỡ trên nhân vật · <b>ESC</b> Đóng</span>`,
-    footerRightHtml: `<button type="button" class="ui-btn ui-btn-sec" data-page-close="1">Đóng (ESC)</button>`,
+    footerLeftHtml: '',
+    footerRightHtml: `<button type="button" class="ui-btn ui-btn-sec" data-page-close="1">Đóng</button>`,
     reopen: () => openForgeUI(G, forgeSelectedId),
     onClose: () => stopForgeAnim(),
     onMount: (pageEl) => {
@@ -534,10 +536,10 @@ export function openForgeUI(G, preselectId = null) {
         }
         const act = b.dataset.fgact;
         if (act === 'buy_stone') {
-          if (P.gold < 100) { forgeLastBanner = 'Không đủ 100 Linh Thạch!'; forgeLastOutcome = 'fail'; openForgeUI(G, forgeSelectedId); return; }
+          if (getCanonicalCurrencies(P).linhThach < 100) { forgeLastBanner = 'Không đủ 100 Linh Thạch!'; forgeLastOutcome = 'fail'; openForgeUI(G, forgeSelectedId); return; }
           const mat = makeMaterial('enhance_stone', 5);
           if (!canAddItemToBag(P, mat)) { forgeLastBanner = `Túi đồ đã đầy (${P.bag.length}/${MAX_BAG})!`; forgeLastOutcome = 'fail'; openForgeUI(G, forgeSelectedId); return; }
-          P.gold -= 100;
+          spendCanonicalGold(P, 100, 'forge_buy_stone');
           addItemToBag(P, mat);
           audio.playPickup();
           G.autoSave();
@@ -545,10 +547,10 @@ export function openForgeUI(G, preselectId = null) {
           return;
         }
         if (act === 'buy_charm') {
-          if (P.gold < 120) { forgeLastBanner = 'Không đủ 120 Linh Thạch!'; forgeLastOutcome = 'fail'; openForgeUI(G, forgeSelectedId); return; }
+          if (getCanonicalCurrencies(P).linhThach < 120) { forgeLastBanner = 'Không đủ 120 Linh Thạch!'; forgeLastOutcome = 'fail'; openForgeUI(G, forgeSelectedId); return; }
           const mat = makeMaterial('protect_charm', 1);
           if (!canAddItemToBag(P, mat)) { forgeLastBanner = `Túi đồ đã đầy (${P.bag.length}/${MAX_BAG})!`; forgeLastOutcome = 'fail'; openForgeUI(G, forgeSelectedId); return; }
-          P.gold -= 120;
+          spendCanonicalGold(P, 120, 'forge_buy_charm');
           addItemToBag(P, mat);
           audio.playPickup();
           G.autoSave();
@@ -645,8 +647,8 @@ export function repairItem(P, item) {
   const d = getItemDurability(item);
   if (d.cur >= d.max) return { ok: false, msg: `[${item.n}] vẫn còn nguyên vẹn (${d.cur}/${d.max}).` };
   const cost = Math.max(5, Math.round((d.max - d.cur) * 0.45));
-  if ((P.gold || 0) < cost) return { ok: false, msg: `Cần ${cost} LT để sửa [${item.n}].` };
-  P.gold -= cost;
+  if (getCanonicalCurrencies(P).linhThach < cost) return { ok: false, msg: `Cần ${cost} LT để sửa [${item.n}].` };
+  spendCanonicalGold(P, cost, 'forge_repair_one');
   item.durability = d.max;
   return { ok: true, cost, msg: `🛠️ Đã sửa [${item.n}] về ${d.max}/${d.max} độ bền (-${cost} LT).` };
 }
@@ -665,8 +667,8 @@ export function repairAllEquipped(P) {
     }
   }
   if (!repairedCount) return { ok: true, cost: 0, msg: 'Mọi trang bị đang mặc đều nguyên vẹn (100%).' };
-  if ((P.gold || 0) < totalCost) return { ok: false, msg: `Cần ${totalCost} LT để sửa ${repairedCount} món đang mặc.` };
-  P.gold -= totalCost;
+  if (getCanonicalCurrencies(P).linhThach < totalCost) return { ok: false, msg: `Cần ${totalCost} LT để sửa ${repairedCount} món đang mặc.` };
+  spendCanonicalGold(P, totalCost, 'forge_repair_all');
   for (const slot of EQUIP_SLOTS) {
     const it = P.eq[slot];
     if (!it) continue;
@@ -681,13 +683,13 @@ export function craftEquipmentFromBlueprint(P, bpId, clock = null, rng = Math.ra
   if (!P) return { ok: false, msg: 'Chưa có nhân vật.' };
   const bp = FORGE_BLUEPRINTS.find((b) => b.id === bpId);
   if (!bp) return { ok: false, msg: 'Không tìm thấy bản vẽ rèn.' };
-  if ((P.gold || 0) < bp.gold) return { ok: false, msg: `Cần ${bp.gold} LT để khai lô đúc phôi.` };
+  if (getCanonicalCurrencies(P).linhThach < bp.gold) return { ok: false, msg: `Cần ${bp.gold} LT để khai lô đúc phôi.` };
   for (const m of bp.mats) {
     const have = countMaterialInBag(P, m.kind);
     if (have < m.qty) return { ok: false, msg: `Thiếu nguyên liệu ${m.kind} (${have}/${m.qty}).` };
   }
   if ((P.bag || []).length >= MAX_BAG) return { ok: false, msg: `Túi đồ đã đầy (${MAX_BAG}/${MAX_BAG})! Hãy dọn bớt chỗ trước khi đúc trang bị.` };
-  P.gold -= bp.gold;
+  spendCanonicalGold(P, bp.gold, 'forge_craft');
   for (const m of bp.mats) consumeMaterialFromBag(P, m.kind, m.qty);
 
   ensureEconomyState(P);
@@ -697,7 +699,9 @@ export function craftEquipmentFromBlueprint(P, bpId, clock = null, rng = Math.ra
   if (roll > 0.90 - Math.min(0.20, forgeRep / 1000)) tier = Math.min(5, bp.baseTier + 2);
   else if (roll > 0.55 - Math.min(0.20, forgeRep / 1200)) tier = Math.min(5, bp.baseTier + 1);
 
-  const crafted = makeItem(tier, bp.slot);
+  const setPool = getSetsByTierOrLevel(P.lv || 10, tier);
+  const pickedSet = setPool[Math.floor(rng() * setPool.length)] || EQUIPMENT_SETS_40[0];
+  const crafted = makeSetItem(pickedSet.id, bp.slot, tier);
   const maker = P.name || 'Tu Sĩ';
   crafted.craftedBy = maker;
   crafted.durability = 100;

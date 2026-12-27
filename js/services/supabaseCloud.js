@@ -8,7 +8,7 @@ import { LocalStorageMarketAdapter, setMarketAdapter } from './marketService.js'
 import { LocalStorageChatAdapter, setChatAdapter, ingestIncomingChatMessage, getChatSessionLoginAt } from './chatService.js';
 import { setPrivateChatTransport } from './privateChatService.js';
 import { setSocialInteractionTransport } from '../systems/playerInteractionSystem.js';
-import { LocalStorageArenaAdapter, NPC_ARENA_MASTERS, setArenaAdapter } from './arenaService.js';
+import { LocalStorageArenaAdapter, NPC_ARENA_MASTERS, setArenaAdapter, isClonedPlaceholderBot, normalizeArenaHistoryEntry } from './arenaService.js';
 import { setAntiCheatReporter } from './antiCheat.js';
 import { setSmartSaveRpcTransport, recordSuccessfulCloudRpc } from '../core/smartSaveManager.js';
 import { initServerWorldClockSync } from '../core/worldClock.js';
@@ -612,45 +612,55 @@ export const HybridSupabaseArenaAdapter = {
 
   async listFighters(excludeUserId = null) {
     try {
-      const rows = await sbFetch('/rest/v1/arena_fighters?select=*&order=lv.asc&limit=40');
+      const rows = await sbFetch('/rest/v1/arena_fighters?select=*&order=dao_hanh.desc&limit=40');
       if (Array.isArray(rows) && rows.length > 0) {
+        const seen = new Set();
         const cloudSnaps = rows
-          .filter((r) => r.user_id !== excludeUserId)
+          .filter((r) => r && r.user_id !== excludeUserId)
           .map((r) => ({
             id: `snap_${r.user_id}`,
             userId: r.user_id,
-            name: r.name,
-            lv: r.lv,
-            realm: r.realm,
-            soulIdx: r.soul_idx,
-            soulName: r.soul_name,
-            sprite: r.sprite,
-            daoHanh: Number(r.dao_hanh),
-            hp: r.hp,
-            atk: r.atk,
-            wins: r.wins || 0,
+            name: String(r.name || 'Tu Sĩ').trim(),
+            lv: Math.max(1, Number(r.lv) || 1),
+            realm: r.realm || '',
+            soulIdx: Number(r.soul_idx) || 0,
+            soulName: r.soul_name || 'Tu Sĩ',
+            sprite: r.sprite || 'wander_sword_m',
+            daoHanh: Math.max(100, Number(r.dao_hanh) || 0),
+            hp: Math.max(120, Number(r.hp) || 0),
+            atk: Math.max(15, Number(r.atk) || 0),
+            wins: Number(r.wins) || 0,
             isPlayerSnapshot: true,
-          }));
-        return [...cloudSnaps, ...NPC_ARENA_MASTERS].sort((a, b) => (a.lv || 1) - (b.lv || 1));
+          }))
+          .filter((f) => {
+            if (isClonedPlaceholderBot(f)) return false;
+            const sig = `${f.userId}`;
+            if (seen.has(sig)) return false;
+            seen.add(sig);
+            return true;
+          });
+        const npcs = NPC_ARENA_MASTERS.slice().sort((a, b) => (a.lv || 1) - (b.lv || 1));
+        return [...cloudSnaps, ...npcs];
       }
     } catch { /* fallback */ }
     return LocalStorageArenaAdapter.listFighters(excludeUserId);
   },
 
   async recordMatchResult(entry) {
-    const res = await LocalStorageArenaAdapter.recordMatchResult(entry);
+    const clean = normalizeArenaHistoryEntry(entry) || entry;
+    const res = await LocalStorageArenaAdapter.recordMatchResult(clean);
     const token = getCloudToken();
-    if (token) {
+    if (token && clean) {
       sbFetch('/rest/v1/rpc/rpc_arena_record_match', {
         method: 'POST',
         body: {
           p_token: token,
-          p_mode: entry.mode || 'duel',
-          p_fighter_a: entry.fighterA || 'A',
-          p_fighter_b: entry.fighterB || 'B',
-          p_winner: entry.winner || 'A',
-          p_wager: entry.wager || 0,
-          p_payout: entry.payout || 0,
+          p_mode: clean.mode || 'duel',
+          p_fighter_a: clean.fighterA || clean.player || 'Tu Sĩ',
+          p_fighter_b: clean.fighterB || clean.opponent || 'Chủ Lôi Đài Thiên Thành',
+          p_winner: clean.winner || clean.fighterA || 'Tu Sĩ',
+          p_wager: clean.wager || 0,
+          p_payout: clean.payout || 0,
         },
       }).catch(() => {});
     }
@@ -661,15 +671,20 @@ export const HybridSupabaseArenaAdapter = {
     try {
       const rows = await sbFetch('/rest/v1/arena_matches?select=*&order=played_at.desc&limit=25');
       if (Array.isArray(rows) && rows.length > 0) {
-        return rows.map((r) => ({
-          mode: r.mode,
-          fighterA: r.fighter_a_name,
-          fighterB: r.fighter_b_name,
-          winner: r.winner_name,
-          wager: Number(r.wager_gold),
-          payout: Number(r.payout_gold),
-          ts: new Date(r.played_at).getTime(),
-        }));
+        return rows
+          .map((r) => normalizeArenaHistoryEntry({
+            type: r.mode === 'bet' ? 'bet' : 'duel',
+            mode: r.mode || 'duel',
+            player: r.fighter_a_name,
+            opponent: r.fighter_b_name,
+            fighterA: r.fighter_a_name,
+            fighterB: r.fighter_b_name,
+            winner: r.winner_name,
+            wager: Number(r.wager_gold) || 0,
+            payout: Number(r.payout_gold) || 0,
+            ts: new Date(r.played_at).getTime(),
+          }))
+          .filter(Boolean);
       }
     } catch { /* fallback */ }
     return LocalStorageArenaAdapter.getMatchHistory();

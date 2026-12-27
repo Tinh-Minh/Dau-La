@@ -43,6 +43,8 @@ import { openSectClaimPreview } from './openWorldSect.js';
 import { audio } from '../core/audio.js';
 import { openPage, closeAllPages, showToast, isMobilePopupViewport } from '../core/uiManager.js';
 import { openPersonalHubPage } from '../core/personalHubShell.js';
+import { getSetDefinition, computeEquippedSetBonuses } from '../data/equipmentSets40.js';
+import { addCanonicalGold, addCanonicalKnb } from './currencyStore.js';
 
 export const PAPERDOLL_LEFT_SLOTS = ['talisman', 'weapon', 'bracer', 'helm', 'armor', 'belt'];
 export const PAPERDOLL_RIGHT_SLOTS = ['ring', 'necklace', 'pendant', 'pants', 'boots', 'soulbone'];
@@ -162,7 +164,7 @@ export function executeLuyenKimSalvage(G) {
     return true;
   });
   if (count > 0) {
-    P.gold = (P.gold || 0) + goldGain;
+    addCanonicalGold(P, goldGain, 'luyen_kim_salvage');
     G.scheduleDebouncedSave?.('luyen_kim_salvage', 1200) || G.autoSave?.();
   }
   return { count, goldGain };
@@ -187,24 +189,40 @@ function buildDirectStatDiffRows(it, curEq) {
     return Number(st[key] || 0);
   };
   const STAT_KEYS = [
-    ['physicalPower', 'SM Vật Lý'],
-    ['magicPower', 'SM Ma Pháp'],
-    ['physicalDef', 'Giáp VL'],
-    ['magicDef', 'Kháng Phép'],
-    ['hp', 'Sinh lực'],
-    ['mp', 'Nội năng'],
-    ['guard', 'Cương khí'],
-    ['spd', 'Tốc độ'],
-    ['crit', 'Bạo kích %'],
+    ['physicalPower', 'SM Vật Lý', ''],
+    ['magicPower', 'SM Ma Pháp', ''],
+    ['physicalDef', 'Giáp Vật Lý', ''],
+    ['magicDef', 'Kháng Phép', ''],
+    ['hp', 'Sinh lực', ''],
+    ['mp', 'Nội năng', ''],
+    ['guard', 'Cương khí', ''],
+    ['crit', 'Tỉ Lệ Crit', '%'],
+    ['critDmg', 'ST Crit', '%'],
+    ['lifeSteal', 'Hút HP', '%'],
+    ['manaSteal', 'Hút MP', '%'],
+    ['armorPen', 'Xuyên Giáp', '%'],
+    ['magicPen', 'Xuyên Kháng', '%'],
+    ['cdr', 'Giảm Hồi Chiêu', '%'],
+    ['attackSpeed', 'Tốc Đánh', 'pct100'],
+    ['dodge', 'Né Tránh', '%'],
+    ['hpRegen', 'Hồi HP/s', ''],
+    ['mpRegen', 'Hồi MP/s', ''],
+    ['reflectPct', 'Phản ST', '%'],
+    ['dmgReduction', 'Giảm ST Nhận', '%'],
+    ['spd', 'Tốc độ', ''],
   ];
   const rows = [];
   for (let i = 0; i < STAT_KEYS.length; i++) {
-    const [k, label] = STAT_KEYS[i];
+    const [k, label, unit] = STAT_KEYS[i];
     const vNew = pick(stNew, k);
     const vOld = stOld ? pick(stOld, k) : 0;
     if (vNew === 0 && vOld === 0) continue;
     const diff = vNew - vOld;
-    const fmtVal = (v) => (k === 'crit' ? `${v > 0 ? '+' : ''}${Math.round(v * 10) / 10}%` : `${v > 0 ? '+' : ''}${Math.round(v)}`);
+    const fmtVal = (v) => {
+      if (unit === 'pct100') return `${v > 0 ? '+' : ''}${Math.round(v * 100)}%`;
+      if (unit === '%') return `${v > 0 ? '+' : ''}${Math.round(v * 10) / 10}%`;
+      return `${v > 0 ? '+' : ''}${Math.round(v * 10) / 10}`;
+    };
     let diffHtml = '';
     if (curEq) {
       if (diff > 0) diffHtml = `<span class="jx-diff-up">${fmtVal(diff)} ▲</span>`;
@@ -319,10 +337,26 @@ function renderFloatingPopover(G) {
     else deltaBanner = `<div class="jx-pop-delta-banner eq">= Lực Chiến tương đương đồ đang mặc</div>`;
   }
 
-  const wpnMeta = it.wtype && WEAPON_TYPE_META?.[it.wtype] ? ` · ${WEAPON_TYPE_META[it.wtype].name}` : '';
+  const wpnMeta = (it.weaponType || it.wtype) && WEAPON_TYPE_META?.[it.weaponType || it.wtype] ? ` · ${WEAPON_TYPE_META[it.weaponType || it.wtype].label || WEAPON_TYPE_META[it.weaponType || it.wtype].name}` : '';
   const statsHtml = isGear && _selected.source !== 'eq'
     ? buildDirectStatDiffRows(it, curEq)
     : buildDirectStatDiffRows(it, null);
+
+  let setBonusHtml = '';
+  if (it.setId) {
+    const setDef = getSetDefinition(it.setId);
+    if (setDef) {
+      const eqSetInfo = computeEquippedSetBonuses(P.eq);
+      const wornCount = eqSetInfo.counts[setDef.id] || 0;
+      const act2 = wornCount >= 2;
+      const act4 = wornCount >= 4;
+      setBonusHtml = `<div class="jx-pop-setbox" style="margin-top:6px;padding:6px 8px;border-radius:6px;background:#FFF7DF;border:1px solid #C89B4B;font-size:11px;line-height:1.45">
+        <div style="font-weight:800;color:#7C1D12">✦ ${esc(setDef.name)} (${wornCount}/4 món)</div>
+        <div style="color:${act2 ? '#146630' : '#6e5c45'};font-weight:${act2 ? '800' : '500'}">${act2 ? '✓' : '○'} (2/2): ${esc(setDef.bonus2?.label || '')}</div>
+        <div style="color:${act4 ? '#104B8C' : '#6e5c45'};font-weight:${act4 ? '800' : '500'}">${act4 ? '✓' : '○'} (4/4): ${esc(setDef.bonus4?.label || '')}</div>
+      </div>`;
+    }
+  }
 
   const reqHtml = req.reasons.length > 0
     ? `<div class="jx-pop-reqs">${req.reasons.map((r) => `<div class="${r.met ? 'met' : 'unmet'}">${r.met ? '✓' : '✕'} ${esc(r.label)} (Hiện: ${r.cur})</div>`).join('')}</div>`
@@ -376,6 +410,7 @@ function renderFloatingPopover(G) {
     <div class="jx-pop-body">
       ${deltaBanner}
       <div class="jx-pop-stats">${statsHtml}</div>
+      ${setBonusHtml}
       ${reqHtml}
     </div>
     <div class="jx-pop-actions">${actionsHtml}</div>
@@ -398,8 +433,9 @@ function renderQuickStatsOverlay(G) {
       <div class="jx-qs-item"><span>Kháng Phép</span><b>${fmtNum(st.magicDef?.total ?? st.def?.total)}</b></div>
       <div class="jx-qs-item"><span>Sinh Lực</span><b>${fmtNum(P.mhp)}</b></div>
       <div class="jx-qs-item"><span>Nội Năng</span><b>${fmtNum(P.mmp)}</b></div>
-      <div class="jx-qs-item"><span>Bạo Kích</span><b>${Math.round((st.crit || 0) * 100)}%</b></div>
-      <div class="jx-qs-item"><span>Tốc Độ</span><b>${Math.round(st.spd || 180)}</b></div>
+      <div class="jx-qs-item"><span>Tỉ Lệ Crit</span><b>${st.critChance}% (×${st.critDmg}%)</b></div>
+      <div class="jx-qs-item"><span>Hút HP / MP</span><b>${st.lifeStealPct}% / ${st.manaStealPct}%</b></div>
+      <div class="jx-qs-item"><span>Tốc Độ</span><b>${Math.round(st.moveSpd || 180)}</b></div>
       <div class="jx-qs-item"><span>Sức Mạnh</span><b>${P.attrs?.str ?? P.stats?.str ?? 0}</b></div>
       <div class="jx-qs-item"><span>Linh Lực</span><b>${P.attrs?.spi ?? P.stats?.int ?? 0}</b></div>
     </div>
@@ -445,8 +481,8 @@ function handleBagUseAction(G, idx) {
 
   if (isItemOpenableChest(it)) {
     const bonusGold = 80 + ((it.t || 0) + 1) * 65;
-    P.gold = (P.gold || 0) + bonusGold;
-    P.spiritCrystal = (P.spiritCrystal || 0) + ((it.t || 0) + 1) * 2;
+    addCanonicalGold(P, bonusGold, 'open_chest');
+    addCanonicalKnb(P, ((it.t || 0) + 1) * 2, 'open_chest');
     it.stack = (it.stack || 1) - 1;
     if (it.stack <= 0) { P.bag.splice(idx, 1); _selected = null; }
     audio.playLevelUp?.();
@@ -901,7 +937,7 @@ export function renderVisualInventory(G) {
           }
           const pr = it.price || 18;
           P.bag.splice(idx, 1);
-          P.gold = (P.gold || 0) + pr;
+          addCanonicalGold(P, pr, 'sell_bag_item');
           _selected = null;
           G.say(`🪙 Đã bán ${it.n} (+${pr} Linh Thạch).`, 2.2);
           saveInventoryChange(G, 'sell_item');

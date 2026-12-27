@@ -60,9 +60,9 @@ export function maybeDropLoot(G, enemy) {
     const tier = Math.min(5, Math.floor((enemy.lv || 1) / 6) + (enemy.boss ? 1 : 0));
     const it = Math.random() < 0.14
       ? makeConsumable(Math.random() < 0.5 ? 'hp_pill' : 'mp_pill', 1)
-      : makeItem(tier);
+      : makeItem(tier, null, null, { lv: enemy.lv || G.P?.lv || 10, setChance: enemy.boss ? 0.68 : 0.42 });
     addItemToBag(G.P, it);
-    G.say(`Nhặt được ${it.n} (${RARITY_NAMES[it.t]}) — Bấm Túi (I) để xem.`, 4);
+    G.say(`Nhặt được ${it.n}${it.setName ? ` [${it.setName}]` : ''} (${RARITY_NAMES[it.t]}) — Bấm Túi (I) để xem.`, 4);
     audio.playPickup();
   }
 }

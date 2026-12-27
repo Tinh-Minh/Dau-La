@@ -130,8 +130,10 @@ export function findAlphaValleyCuts(fullRgba, natW, natH, frameCount = 4) {
 }
 
 /**
- * Strips tiny detached neighbor-frame debris islands (`< 2.0%` of frame area) located near
- * the left or right boundary of a sliced cell (`cw × ch`), mutating a copy of `rgba`.
+ * Strips detached neighbor-frame edge-bleed debris islands (`< 14%` of frame area) that
+ * ACTUALLY TOUCH the left (`minX <= 2`) or right (`maxX >= cw - 3`) slice cut boundary!
+ * Strictly preserves floating class relics/weapons/orbs near the character body that do NOT
+ * touch the outer slice borders across all 23 classes.
  */
 export function stripEdgeDebris(srcRgba, cw, ch) {
   const out = new Uint8ClampedArray(srcRgba);
@@ -151,6 +153,8 @@ export function stripEdgeDebris(srcRgba, cw, ch) {
       visited[idx] = 1;
       let minX = x;
       let maxX = x;
+      let minY = y;
+      let maxY = y;
       const pixels = [];
       while (head < tail) {
         const cur = queue[head++];
@@ -159,42 +163,48 @@ export function stripEdgeDebris(srcRgba, cw, ch) {
         const cy = (cur - cx) / cw;
         if (cx < minX) minX = cx;
         if (cx > maxX) maxX = cx;
-        if (cx > 0) {
-          const n = cur - 1;
-          if (!visited[n] && out[n * 4 + 3] > ALPHA_THRESHOLD) { visited[n] = 1; queue[tail++] = n; }
-        }
-        if (cx + 1 < cw) {
-          const n = cur + 1;
-          if (!visited[n] && out[n * 4 + 3] > ALPHA_THRESHOLD) { visited[n] = 1; queue[tail++] = n; }
-        }
-        if (cy > 0) {
-          const n = cur - cw;
-          if (!visited[n] && out[n * 4 + 3] > ALPHA_THRESHOLD) { visited[n] = 1; queue[tail++] = n; }
-        }
-        if (cy + 1 < ch) {
-          const n = cur + cw;
-          if (!visited[n] && out[n * 4 + 3] > ALPHA_THRESHOLD) { visited[n] = 1; queue[tail++] = n; }
+        if (cy < minY) minY = cy;
+        if (cy > maxY) maxY = cy;
+        // 8-connected neighbors so thin diagonal weapons/ribbons stay connected to the hero body!
+        for (let dy = -1; dy <= 1; dy++) {
+          const ny = cy + dy;
+          if (ny < 0 || ny >= ch) continue;
+          for (let dx = -1; dx <= 1; dx++) {
+            if (dx === 0 && dy === 0) continue;
+            const nx = cx + dx;
+            if (nx < 0 || nx >= cw) continue;
+            const n = ny * cw + nx;
+            if (!visited[n] && out[n * 4 + 3] > ALPHA_THRESHOLD) {
+              visited[n] = 1;
+              queue[tail++] = n;
+            }
+          }
         }
       }
       totalOpaque += pixels.length;
-      components.push({ pixels, count: pixels.length, minX, maxX });
+      components.push({ pixels, count: pixels.length, minX, maxX, minY, maxY });
     }
   }
 
   if (components.length <= 1 || totalOpaque <= 0) return { rgba: out, removedPixels: 0 };
   components.sort((a, b) => b.count - a.count);
   const main = components[0];
-  const edgeMargin = Math.max(12, Math.round(cw * 0.16));
   let removedPixels = 0;
 
   for (let i = 1; i < components.length; i++) {
     const c = components[i];
     const frac = c.count / totalOpaque;
-    if (frac >= 0.02) continue;
-    const nearLeft = c.minX <= edgeMargin && c.maxX < main.minX - 3;
-    const nearRight = c.maxX >= (cw - 1 - edgeMargin) && c.minX > main.maxX + 3;
-    const tinyBorderSpeck = frac < 0.008 && (c.minX <= 10 || c.maxX >= cw - 11);
-    if (nearLeft || nearRight || tinyBorderSpeck) {
+    if (frac >= 0.14) continue;
+    // STRICT BOUNDARY-TOUCH GUARD: ONLY remove detached fragments touching left (`minX <= 2`) or right (`maxX >= cw - 3`) cut edge!
+    const touchesLeftCut = c.minX <= 2;
+    const touchesRightCut = c.maxX >= (cw - 3);
+    if (!touchesLeftCut && !touchesRightCut) continue;
+
+    // Additional separation check: fragment must lie primarily along the cut edge rather than spanning the torso center
+    const mainMidX = (main.minX + main.maxX) * 0.5;
+    const compMidX = (c.minX + c.maxX) * 0.5;
+    const outsideTorso = (touchesLeftCut && compMidX < mainMidX - cw * 0.12) || (touchesRightCut && compMidX > mainMidX + cw * 0.12);
+    if (outsideTorso || frac < 0.04) {
       for (let p = 0; p < c.pixels.length; p++) {
         const off = c.pixels[p] * 4;
         out[off] = 0;
@@ -438,17 +448,20 @@ export function getNormalizedSpriteSheet(img, {
       : new Set();
   }
 
-  // 4. Normalize body height across walk/idle frames (`0, 1, 2`) so feet & height stay rock-steady
-  const refHeights = walkFrames
-    .filter((idx) => idx >= 0 && idx < frameCount && rawFrames[idx] && !rawFrames[idx].empty)
-    .map((idx) => rawFrames[idx].visibleHeight)
-    .sort((a, b) => a - b);
-  const targetH = refHeights.length > 0 ? medianOfSorted(refHeights) : (rawFrames[0]?.visibleHeight || natH * 0.88);
+  // 4. UNIFORM BODY SCALE LOCKED TO FRAME 0 (Idle):
+  //    Applies ONE uniform `uniformBodyScale` (derived from Frame 0 Idle) across ALL 4 frames `[0, 1, 2, 3]`
+  //    on generous padded cells so Frame 3 (Attack with raised sword/staff) NEVER squashes or shrinks the hero body!
+  const idleFrameH = (rawFrames[0] && !rawFrames[0].empty && rawFrames[0].visibleHeight > 0)
+    ? rawFrames[0].visibleHeight
+    : (natH * 0.88);
+  const targetH = idleFrameH;
+  const uniformBodyScale = 1.0;
 
-  // Generous cell padding (>= 18% on each side) so weapons & wide lunges NEVER clip!
+  // Generous cell padding (>= 24% height, >= 48% width) so raised weapons & wide lunges NEVER clip!
   const maxSliceW = Math.max(...frameWidths, Math.ceil(natW / frameCount));
-  const cellW = Math.ceil(maxSliceW * 1.40);
-  const cellH = Math.ceil(natH * 1.16);
+  const maxVisH = Math.max(natH, ...rawFrames.map((r) => (r && !r.empty ? r.visibleHeight : natH)));
+  const cellW = Math.ceil(maxSliceW * 1.48);
+  const cellH = Math.ceil(maxVisH * 1.24);
   const anchorX = Math.round(cellW * 0.5);
   const anchorY = cellH - 4;
 
@@ -458,17 +471,14 @@ export function getNormalizedSpriteSheet(img, {
   if (!outCtx) return null;
   outCtx.clearRect(0, 0, cellW * frameCount, cellH);
 
-  const walkSet = new Set(walkFrames);
   const frameStats = [];
 
   for (let i = 0; i < frameCount; i++) {
     const m = rawFrames[i];
     const sw = frameWidths[i];
     const shouldFlip = flipSet.has(i);
-    const rawScale = m.visibleHeight > 0 ? (targetH / m.visibleHeight) : 1;
-    const scale = walkSet.has(i)
-      ? Math.max(0.84, Math.min(1.18, rawScale))
-      : Math.max(0.88, Math.min(1.12, rawScale));
+    // Lock uniformBodyScale === 1.0 across ALL frames [0, 1, 2, 3] so Attack Frame 3 matches Frame 0 body height 1:1!
+    const scale = uniformBodyScale;
 
     const dstW = sw * scale;
     const dstH = natH * scale;

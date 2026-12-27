@@ -8,6 +8,7 @@ import { getRegionalPriceBreakdown, getHotRegionSummary } from './economyEngine.
 import { getRegionAt } from '../config/worldData.js';
 import { audio } from '../core/audio.js';
 import { openPage, closeAllPages, getCommerceNavTabs, handleCommerceNavTab, showToast, getPageNavToken, bumpPageNavToken } from '../core/uiManager.js';
+import { getCanonicalCurrencies, addCanonicalGold, setCanonicalGold, spendCanonicalGold } from './currencyStore.js';
 import { escapeHtml } from '../core/sanitize.js';
 
 export async function claimPendingMarketPayouts(G, silent = false) {
@@ -15,7 +16,7 @@ export async function claimPendingMarketPayouts(G, silent = false) {
   const uid = G.user.id;
   const res = await marketService.claimPayouts(uid);
   if (res.ok && res.totalGold > 0) {
-    G.P.gold += res.totalGold;
+    addCanonicalGold(G.P, res.totalGold, 'market_payout');
     const summary = res.records.map((r) => `[${r.itemName}] (${r.buyerName} mua)`).join(', ');
     G.say(`💰 Nhận ${res.totalGold} Linh Thạch tiền bán hàng từ Chợ: ${summary}!`, 5.5);
     audio.playPickup();
@@ -302,10 +303,10 @@ export function openMarketAndTradeUI(G, initialTab = 'market') {
               showToast(`⚠ Túi đồ đã đầy (${G.P.bag.length}/${MAX_BAG})! Hãy dọn bớt ô trước khi mua.`, 'error', 3500);
               return;
             }
-            const res = await marketService.buyListing({ listingId: b.dataset.buy, buyerId: uid, buyerName: myName, buyerGold: G.P.gold });
+            const res = await marketService.buyListing({ listingId: b.dataset.buy, buyerId: uid, buyerName: myName, buyerGold: getCanonicalCurrencies(G.P).linhThach });
             if (!res.ok) { showToast(`⚠ ${res.error}`, 'error', 3500); return; }
-            if (res.serverGold != null) G.P.gold = Number(res.serverGold);
-            else G.P.gold -= res.price;
+            if (res.serverGold != null) setCanonicalGold(G.P, Number(res.serverGold), 'market_buy_server');
+            else spendCanonicalGold(G.P, res.price, 'market_buy');
             if (!addItemToBag(G.P, res.item)) G.P.bag.push(res.item);
             syncFurnaceOwnershipOnReceive(G.P, res.item);
             showToast(`✅ Mua thành công [${res.item.n}] giá ${res.price} LT!`, 'success', 3800);

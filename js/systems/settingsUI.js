@@ -46,62 +46,65 @@ export function openSettingsUI(G) {
     `).join('');
 
     const bodyHtml = isMob ? `
-      <div class="mob-settings-grid" style="grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto 1fr;gap:6px;height:100%">
-        <div class="mob-setting-card" style="gap:5px">
+      <div class="mob-settings-grid">
+        <div class="mob-setting-card">
           <div class="mob-setting-card-head">Âm Thanh &amp; Hiển Thị</div>
-          <div class="mob-setting-card-act" style="gap:4px">
-            <button type="button" class="ui-btn ui-btn-gold ui-btn-xs" id="setToggleCtrl" style="flex:1">${G.controlMode === 'pc' ? 'PC' : 'Mobile'}</button>
-            <button type="button" class="ui-btn ui-btn-sec ui-btn-xs" id="setToggleMute" style="flex:1">${isMuted ? 'Âm: Tắt' : 'Âm: Bật'}</button>
-            <button type="button" class="ui-btn ui-btn-sec ui-btn-xs" id="setFullscreenBtn">Toàn MH</button>
+          <div class="mob-setting-card-act">
+            <button type="button" class="ui-btn ui-btn-gold ui-btn-xs mob-set-btn" id="setToggleCtrl" style="flex:1">${G.controlMode === 'pc' ? 'PC' : 'Mobile'}</button>
+            <button type="button" class="ui-btn ui-btn-sec ui-btn-xs mob-set-btn" id="setToggleMute" style="flex:1">${isMuted ? 'Âm: Tắt' : 'Âm: Bật'}</button>
+            <button type="button" class="ui-btn ui-btn-sec ui-btn-xs mob-set-btn" id="setFullscreenBtn">Toàn MH</button>
           </div>
           <div class="mob-setting-card-act" style="gap:5px;align-items:center">
-            <span style="font-size:10px;font-weight:700;color:#3B1E06;white-space:nowrap">Tỉ lệ UI</span>
+            <span style="font-size:10.5px;font-weight:700;color:#3B1E06;white-space:nowrap">Tỉ lệ UI</span>
             <input type="range" id="setUiScaleRange" min="85" max="115" step="5" value="${scalePct}" aria-label="Tỉ lệ giao diện" style="flex:1;min-width:50px;accent-color:#8A4B0E;cursor:pointer">
-            <span id="setUiScaleVal" style="font-weight:800;font-size:10.5px;min-width:32px;color:#1D1409;text-align:right">${scalePct}%</span>
+            <span id="setUiScaleVal" style="font-weight:800;font-size:10.5px;min-width:34px;color:#1D1409;text-align:right">${scalePct}%</span>
           </div>
         </div>
 
-        <div class="mob-setting-card" style="gap:5px">
-          <div class="mob-setting-card-head" style="display:flex;justify-content:space-between;align-items:center">
+        <div class="mob-setting-card">
+          <div class="mob-setting-card-head" style="display:flex;justify-content:space-between;align-items:center;gap:6px">
             <span>Ẩn / Hiện Thực Lực</span>
-            <button type="button" class="ui-btn ui-btn-xs ${allHidden ? 'ui-btn-gold' : 'ui-btn-sec'}" id="setVisMasterBtn" style="padding:1px 6px;height:20px;font-size:9.5px">${allHidden ? 'Hiện Hết' : 'Ẩn Hết'}</button>
+            <button type="button" class="ui-btn ui-btn-xs mob-set-btn ${allHidden ? 'ui-btn-gold' : 'ui-btn-sec'}" id="setVisMasterBtn">${allHidden ? 'Hiện Hết' : 'Ẩn Tất Cả'}</button>
           </div>
-          <div class="mob-setting-card-act" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin-top:auto">
-            <button type="button" class="ui-btn ui-btn-xs ${vis.showRealm ? 'ui-btn-gold' : 'ui-btn-sec'}" data-vis-key="showRealm" style="height:22px;font-size:9.5px;padding:0 4px">${vis.showRealm ? 'Hiện' : 'Ẩn'} Tu Vi</button>
-            <button type="button" class="ui-btn ui-btn-xs ${vis.showSpiritRings ? 'ui-btn-gold' : 'ui-btn-sec'}" data-vis-key="showSpiritRings" style="height:22px;font-size:9.5px;padding:0 4px">${vis.showSpiritRings ? 'Hiện' : 'Ẩn'} Hồn Hoàn</button>
-            <button type="button" class="ui-btn ui-btn-xs ${vis.showAura ? 'ui-btn-gold' : 'ui-btn-sec'}" data-vis-key="showAura" style="height:22px;font-size:9.5px;padding:0 4px">${vis.showAura ? 'Hiện' : 'Ẩn'} Hào Quang</button>
-            <button type="button" class="ui-btn ui-btn-xs ${vis.showLevel ? 'ui-btn-gold' : 'ui-btn-sec'}" data-vis-key="showLevel" style="height:22px;font-size:9.5px;padding:0 4px">${vis.showLevel ? 'Hiện' : 'Ẩn'} Cấp Độ</button>
+          <div class="mob-setting-vis-grid">
+            <button type="button" class="ui-btn ui-btn-xs mob-set-btn ${vis.showRealm ? 'ui-btn-gold' : 'ui-btn-sec'}" data-vis-key="showRealm">${vis.showRealm ? 'Hiện' : 'Ẩn'} Tu Vi</button>
+            <button type="button" class="ui-btn ui-btn-xs mob-set-btn ${vis.showSpiritRings ? 'ui-btn-gold' : 'ui-btn-sec'}" data-vis-key="showSpiritRings">${vis.showSpiritRings ? 'Hiện' : 'Ẩn'} Hồn Hoàn</button>
+            <button type="button" class="ui-btn ui-btn-xs mob-set-btn ${vis.showAura ? 'ui-btn-gold' : 'ui-btn-sec'}" data-vis-key="showAura">${vis.showAura ? 'Hiện' : 'Ẩn'} Hào Quang</button>
+            <button type="button" class="ui-btn ui-btn-xs mob-set-btn ${vis.showLevel ? 'ui-btn-gold' : 'ui-btn-sec'}" data-vis-key="showLevel">${vis.showLevel ? 'Hiện' : 'Ẩn'} Cấp Độ</button>
           </div>
         </div>
 
-        <div class="mob-setting-card" style="gap:4px">
+        <div class="mob-setting-card">
           <div class="mob-setting-card-head">Đổi Mật Khẩu</div>
-          <div style="display:flex;flex-direction:column;gap:4px;flex:1;justify-content:center">
+          <div style="display:flex;flex-direction:column;gap:4px">
             <div style="display:flex;gap:3px;align-items:center">
-              <input id="setCurPwd" type="password" class="ui-input" autocomplete="current-password" placeholder="Mật khẩu hiện tại" style="flex:1;height:24px;min-height:24px;font-size:10.5px;padding:2px 6px">
-              <button type="button" class="ui-btn ui-btn-sec ui-btn-xs" data-pwd-eye="setCurPwd" style="min-height:24px;height:24px;padding:0 6px" aria-label="Hiện mật khẩu">👁</button>
+              <input id="setCurPwd" type="password" class="ui-input" autocomplete="current-password" placeholder="Mật khẩu hiện tại" style="flex:1;height:26px;min-height:26px;font-size:10.5px;padding:2px 6px">
+              <button type="button" class="ui-btn ui-btn-sec ui-btn-xs mob-set-eye" data-pwd-eye="setCurPwd" aria-label="Hiện mật khẩu">👁</button>
             </div>
             <div style="display:flex;gap:3px;align-items:center">
-              <input id="setNewPwd" type="password" class="ui-input" autocomplete="new-password" placeholder="Mật khẩu mới (>= 6 ký tự)" style="flex:1;height:24px;min-height:24px;font-size:10.5px;padding:2px 6px">
-              <button type="button" class="ui-btn ui-btn-sec ui-btn-xs" data-pwd-eye="setNewPwd" style="min-height:24px;height:24px;padding:0 6px" aria-label="Hiện mật khẩu mới">👁</button>
+              <input id="setNewPwd" type="password" class="ui-input" autocomplete="new-password" placeholder="Mật khẩu mới (>= 6 ký tự)" style="flex:1;height:26px;min-height:26px;font-size:10.5px;padding:2px 6px">
+              <button type="button" class="ui-btn ui-btn-sec ui-btn-xs mob-set-eye" data-pwd-eye="setNewPwd" aria-label="Hiện mật khẩu mới">👁</button>
             </div>
             <div style="display:flex;gap:3px;align-items:center">
-              <input id="setConfPwd" type="password" class="ui-input" autocomplete="new-password" placeholder="Xác nhận mật khẩu mới" style="flex:1;height:24px;min-height:24px;font-size:10.5px;padding:2px 6px">
-              <button type="button" class="ui-btn ui-btn-sec ui-btn-xs" data-pwd-eye="setConfPwd" style="min-height:24px;height:24px;padding:0 6px" aria-label="Hiện xác nhận">👁</button>
+              <input id="setConfPwd" type="password" class="ui-input" autocomplete="new-password" placeholder="Xác nhận mật khẩu mới" style="flex:1;height:26px;min-height:26px;font-size:10.5px;padding:2px 6px">
+              <button type="button" class="ui-btn ui-btn-sec ui-btn-xs mob-set-eye" data-pwd-eye="setConfPwd" aria-label="Hiện xác nhận">👁</button>
             </div>
           </div>
-          <div id="setPwdMsg" style="font-size:9.5px;font-weight:700;min-height:12px;line-height:1.2"></div>
-          <button type="button" class="ui-btn ui-btn-gold ui-btn-xs" id="setChangePwdBtn" style="width:100%">Đổi Mật Khẩu</button>
+          <div id="setPwdMsg" style="font-size:9.5px;font-weight:700;min-height:11px;line-height:1.15"></div>
+          <button type="button" class="ui-btn ui-btn-gold ui-btn-xs mob-set-btn" id="setChangePwdBtn" style="width:100%">Đổi Mật Khẩu</button>
         </div>
 
-        <div class="mob-setting-card" style="gap:5px;border-color:rgba(163,22,22,0.5)">
-          <div class="mob-setting-card-head">Tài Khoản</div>
+        <div class="mob-setting-card" style="border-color:rgba(163,22,22,0.5)">
+          <div class="mob-setting-card-head">Tài Khoản &amp; Tối Ưu</div>
           <div style="font-size:11.5px;font-weight:800;color:#3B1E06">${escapeHtml(G.P.name || 'Tu Sĩ')}</div>
           <div class="mob-setting-card-sub">${G.user ? `@${escapeHtml(G.user.username)}` : ''} · Ô ${(G.activeSlot ?? 0) + 1}/3</div>
-          <div id="setStatusMsg" style="font-size:10px;font-weight:700;color:#146630;min-height:13px"></div>
+          <div class="mob-setting-card-act">
+            <button type="button" class="ui-btn ${G.reduceFx ? 'ui-btn-gold' : 'ui-btn-sec'} ui-btn-xs mob-set-btn" id="setReduceFxBtn" style="flex:1">Giảm FX: ${G.reduceFx ? 'Bật' : 'Tắt'}</button>
+          </div>
+          <div id="setStatusMsg" style="font-size:10px;font-weight:700;color:#146630;min-height:12px"></div>
           <div class="mob-setting-card-act" style="margin-top:auto;gap:5px">
-            <button type="button" class="ui-btn ui-btn-sec ui-btn-xs" id="setSwitchCharBtn" style="flex:1">Đổi Nhân Vật</button>
-            <button type="button" class="ui-btn ui-btn-danger ui-btn-xs" id="setLogoutBtn" style="flex:1">Đăng Xuất</button>
+            <button type="button" class="ui-btn ui-btn-sec ui-btn-xs mob-set-btn" id="setSwitchCharBtn" style="flex:1">Đổi Nhân Vật</button>
+            <button type="button" class="ui-btn ui-btn-danger ui-btn-xs mob-set-btn" id="setLogoutBtn" style="flex:1">Đăng Xuất</button>
           </div>
         </div>
       </div>

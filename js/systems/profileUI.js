@@ -11,6 +11,7 @@ import { getReputationStatus, getRecentRumors } from './rumorEngine.js';
 import { openPage, closeAllPages, getCharacterNavTabs, handleCharacterNavTab, isMobilePopupViewport } from '../core/uiManager.js';
 import { openPersonalHubPage } from '../core/personalHubShell.js';
 import { escapeHtml } from '../core/sanitize.js';
+import { getCanonicalCurrencies, formatCanonicalCurrency, spendCanonicalGold } from './currencyStore.js';
 
 const ATTR_META = [
   { k: 'str', shortName: 'Sức Mạnh', name: 'Sức Mạnh (Lực Đạo)', desc: 'Tăng SM Vật Lý (+2.6/điểm) & sát thương đòn Vật Lý' },
@@ -212,7 +213,7 @@ export function openProfile(G, pendingAlloc = null) {
 
           <div class="prof-meta-card" style="margin:0">
             <div><b>Danh hiệu:</b> ${title} · <b>Giới tính:</b> ${G.gender === 'female' ? 'Nữ' : 'Nam'}</div>
-            <div><b>Võ Hồn / Phái:</b> <span style="color:#7C1D12;font-weight:800">${sp.n}</span> · <b>Hướng:</b> <span style="color:${sp.primaryPowerType === 'magic' ? '#521B8A' : '#8A3A00'};font-weight:800">${sp.powerTypeLabel || 'Vật Lý'}</span> · <b>Tầm:</b> ${sp.basicRangeLabel || 'Cận chiến'}</div>
+            <div><b>Võ Hồn / Phái:</b> <span style="color:#7C1D12;font-weight:800">${sp.n}</span> · <b>Hệ ST Chủ Đạo:</b> <span id="profDominantType" style="color:${st.dominantDamageType === 'magic' ? '#521B8A' : '#8A3A00'};font-weight:800">${st.dominantDamageType === 'magic' ? '✨ Ma Pháp (100%)' : '⚔️ Vật Lý (100%)'}</span> · <b>Tầm:</b> ${sp.basicRangeLabel || 'Cận chiến'}</div>
             <div><b>Thiên Phú Luyện Đan:</b> ${P.alchemyTalent === 'dan_de' ? '<span style="color:#c62828;font-weight:800">🔥 Đan Đế (Tốc +30%, Tỷ lệ cao)</span>' : 'Tu Sĩ Thường'} · <b>Đan Lô:</b> ${activeFurnace ? activeFurnace.name : 'Lò Đồng'}</div>
             <div class="prof-xp-wrap" style="margin-top:4px">
               <span>Tu Vi: ${Math.floor(P.xp)} / ${need} (${xpPct}%)</span>
@@ -259,17 +260,31 @@ export function openProfile(G, pendingAlloc = null) {
             </div>
             ${hasActivePillBuff ? `<div class="ui-status-banner ui-status-ok" style="margin-bottom:6px">🧪 <b>Buff Đan / Đan Lô đang hiệu lực:</b> ${activeBuffBadges.join(' · ')}</div>` : ''}
             <div class="ui-combat-grid">
-              <div class="ui-combat-cell"><span>Máu tối đa</span><span id="profStatHp">${st.hp.base} + ${st.hp.attr} + ${st.hp.eq} = <b>${st.hp.total}</b></span></div>
-              <div class="ui-combat-cell"><span>Nội Năng</span><span id="profStatMp">${st.mp.base} + ${st.mp.attr} + ${st.mp.eq} = <b>${st.mp.total}</b> (+${st.mpRegen}/s)</span></div>
-              <div class="ui-combat-cell"><span>SM Vật Lý</span><span id="profStatPhys">${st.physicalPower.base} + ${st.physicalPower.attr} + ${st.physicalPower.eq}${pb.atk && pb.atk.t > 0 ? ` ×${(pb.atk.mult || 1).toFixed(2)}` : ''} = <b style="color:#8A3A00">${st.physicalPower.total}</b></span></div>
-              <div class="ui-combat-cell"><span>SM Ma Pháp</span><span id="profStatMagic">${st.magicPower.base} + ${st.magicPower.attr} + ${st.magicPower.eq} = <b style="color:#521B8A">${st.magicPower.total}</b></span></div>
-              <div class="ui-combat-cell"><span>Giáp Vật Lý</span><span id="profStatPDef">${st.physicalDef.base} + ${st.physicalDef.attr} + ${st.physicalDef.eq} = <b>${st.physicalDef.total}</b></span></div>
-              <div class="ui-combat-cell"><span>Kháng Phép</span><span id="profStatMDef">${st.magicDef.base} + ${st.magicDef.attr} + ${st.magicDef.eq} = <b>${st.magicDef.total}</b></span></div>
-              <div class="ui-combat-cell"><span>Cương Khí</span><span id="profStatGuard">${st.guard.base} + ${st.guard.attr} + ${st.guard.eq} = <b>${st.guard.total}</b></span></div>
-              <div class="ui-combat-cell"><span>Bạo Kích</span><span id="profStatCrit"><b>${st.critChance}%</b> (ST ×${st.critDmg}%)</span></div>
+              <div class="ui-combat-cell"><span>Máu tối đa</span><span id="profStatHp">${st.hp.base} + ${st.hp.fromRealmAndStats} + ${st.hp.fromEquipAndSet} = <b>${st.hp.total}</b></span></div>
+              <div class="ui-combat-cell"><span>Nội Năng</span><span id="profStatMp">${st.mp.base} + ${st.mp.fromRealmAndStats} + ${st.mp.fromEquipAndSet} = <b>${st.mp.total}</b> (+${st.mpRegen}/s)</span></div>
+              <div class="ui-combat-cell"><span>SM Vật Lý</span><span id="profStatPhys">${st.physicalPower.base} + ${st.physicalPower.fromRealmAndStats} + ${st.physicalPower.fromEquipAndSet}${pb.atk && pb.atk.t > 0 ? ` ×${(pb.atk.mult || 1).toFixed(2)}` : ''} = <b style="color:#8A3A00">${st.physicalPower.total}</b></span></div>
+              <div class="ui-combat-cell"><span>SM Ma Pháp</span><span id="profStatMagic">${st.magicPower.base} + ${st.magicPower.fromRealmAndStats} + ${st.magicPower.fromEquipAndSet} = <b style="color:#521B8A">${st.magicPower.total}</b></span></div>
+              <div class="ui-combat-cell"><span>Giáp Vật Lý</span><span id="profStatPDef">${st.physicalDef.base} + ${st.physicalDef.fromRealmAndStats} + ${st.physicalDef.fromEquipAndSet} = <b>${st.physicalDef.total}</b></span></div>
+              <div class="ui-combat-cell"><span>Kháng Phép</span><span id="profStatMDef">${st.magicDef.base} + ${st.magicDef.fromRealmAndStats} + ${st.magicDef.fromEquipAndSet} = <b>${st.magicDef.total}</b></span></div>
+              <div class="ui-combat-cell"><span>Tỉ Lệ Crit / ST Crit</span><span id="profStatCrit"><b>${st.critChance}%</b> · <b>${st.critDmg}%</b></span></div>
+              <div class="ui-combat-cell"><span>Hút HP / Hút MP</span><span id="profStatLeech"><b style="color:#146630">${st.lifeStealPct}%</b> · <b style="color:#104B8C">${st.manaStealPct}%</b></span></div>
+              <div class="ui-combat-cell"><span>Cương Khí</span><span id="profStatGuard">${st.guard.base} + ${st.guard.fromRealmAndStats} + ${st.guard.fromEquipAndSet} = <b>${st.guard.total}</b></span></div>
               <div class="ui-combat-cell"><span>Né Tránh / Tốc</span><span id="profStatDodge"><b>${st.dodge}%</b> · <b>${st.moveSpd}</b> px/s</span></div>
+              <div class="ui-combat-cell"><span>Hệ ST Chủ Đạo</span><span id="profStatDominant"><b style="color:${st.dominantDamageType === 'magic' ? '#521B8A' : '#8A3A00'}">${st.dominantDamageType === 'magic' ? '✨ Ma Pháp' : '⚔️ Vật Lý'}</b></span></div>
               <div class="ui-combat-cell"><span>Kháng Kiếp / Kỹ Năng</span><span id="profStatTrib"><b>${st.tribResist}%</b> · <b>${(P.learnedSkills || []).length}/15</b></span></div>
             </div>
+            ${Array.isArray(st.activeSets) && st.activeSets.length > 0 ? `
+              <div id="profActiveSetsBox" style="margin-top:8px;padding:7px 9px;border-radius:6px;background:#FFF8E6;border:1px solid #C89B4B;font-size:11.5px;display:flex;flex-direction:column;gap:4px">
+                <div style="font-weight:800;color:#6B3C04">✦ Hiệu Ứng Bộ Trang Bị Đang Kích Hoạt (${st.activeSets.filter((x) => x.active2).length} bộ)</div>
+                ${st.activeSets.map((s) => `
+                  <div>
+                    <b style="color:#3B1E06">${escapeHtml(s.name)} (${s.count}/4):</b>
+                    <span style="color:${s.active2 ? '#146630' : '#7c6a52'};font-weight:${s.active2 ? '700' : '400'}"> [2/2] ${escapeHtml(s.bonus2Label)}</span>
+                    ${s.bonus4Label ? `<span style="color:${s.active4 ? '#104B8C' : '#7c6a52'};font-weight:${s.active4 ? '700' : '400'}"> · [4/4] ${escapeHtml(s.bonus4Label)}</span>` : ''}
+                  </div>
+                `).join('')}
+              </div>
+            ` : ''}
           </div>
         </div>
       </section>
@@ -284,7 +299,7 @@ export function openProfile(G, pendingAlloc = null) {
     title: 'Hồ Sơ & Thuộc Tính Nhân Vật',
     mobileTitle: 'Nhân Vật',
     bodyHtml,
-    footerLeftHtml: `<span class="ui-hk-hint"><b>C</b> Hồ Sơ · <b>I</b> Túi · <b>K</b> Võ Học · <b>R</b> Cưỡi Thú · <b>ESC</b> Đóng</span>`,
+    footerLeftHtml: '',
     footerRightHtml: `
       <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" data-ctrlmode="1">${G.controlMode === 'pc' ? '🖥 Chế độ PC' : '📱 Chế độ Mobile'}</button>
       <button type="button" class="ui-btn ui-btn-xs ui-btn-danger" data-logout="1">Đăng xuất</button>
@@ -338,21 +353,23 @@ export function openProfile(G, pendingAlloc = null) {
           setTxt('profStatPDef', curSt.physicalDef.total);
           setTxt('profStatMDef', curSt.magicDef.total);
         } else {
-          setHtml('profStatHp', `${curSt.hp.base} + ${curSt.hp.attr} + ${curSt.hp.eq} = <b>${curSt.hp.total}</b>`);
-          setHtml('profStatMp', `${curSt.mp.base} + ${curSt.mp.attr} + ${curSt.mp.eq} = <b>${curSt.mp.total}</b> (+${curSt.mpRegen}/s)`);
-          setHtml('profStatPhys', `${curSt.physicalPower.base} + ${curSt.physicalPower.attr} + ${curSt.physicalPower.eq}${curPb.atk && curPb.atk.t > 0 ? ` ×${(curPb.atk.mult || 1).toFixed(2)}` : ''} = <b style="color:#8A3A00">${curSt.physicalPower.total}</b>`);
-          setHtml('profStatMagic', `${curSt.magicPower.base} + ${curSt.magicPower.attr} + ${curSt.magicPower.eq} = <b style="color:#521B8A">${curSt.magicPower.total}</b>`);
-          setHtml('profStatPDef', `${curSt.physicalDef.base} + ${curSt.physicalDef.attr} + ${curSt.physicalDef.eq} = <b>${curSt.physicalDef.total}</b>`);
-          setHtml('profStatMDef', `${curSt.magicDef.base} + ${curSt.magicDef.attr} + ${curSt.magicDef.eq} = <b>${curSt.magicDef.total}</b>`);
-          setHtml('profStatGuard', `${curSt.guard.base} + ${curSt.guard.attr} + ${curSt.guard.eq} = <b>${curSt.guard.total}</b>`);
-          setHtml('profStatCrit', `<b>${curSt.critChance}%</b> (ST ×${curSt.critDmg}%)`);
+          setHtml('profStatHp', `${curSt.hp.base} + ${curSt.hp.fromRealmAndStats} + ${curSt.hp.fromEquipAndSet} = <b>${curSt.hp.total}</b>`);
+          setHtml('profStatMp', `${curSt.mp.base} + ${curSt.mp.fromRealmAndStats} + ${curSt.mp.fromEquipAndSet} = <b>${curSt.mp.total}</b> (+${curSt.mpRegen}/s)`);
+          setHtml('profStatPhys', `${curSt.physicalPower.base} + ${curSt.physicalPower.fromRealmAndStats} + ${curSt.physicalPower.fromEquipAndSet}${curPb.atk && curPb.atk.t > 0 ? ` ×${(curPb.atk.mult || 1).toFixed(2)}` : ''} = <b style="color:#8A3A00">${curSt.physicalPower.total}</b>`);
+          setHtml('profStatMagic', `${curSt.magicPower.base} + ${curSt.magicPower.fromRealmAndStats} + ${curSt.magicPower.fromEquipAndSet} = <b style="color:#521B8A">${curSt.magicPower.total}</b>`);
+          setHtml('profStatPDef', `${curSt.physicalDef.base} + ${curSt.physicalDef.fromRealmAndStats} + ${curSt.physicalDef.fromEquipAndSet} = <b>${curSt.physicalDef.total}</b>`);
+          setHtml('profStatMDef', `${curSt.magicDef.base} + ${curSt.magicDef.fromRealmAndStats} + ${curSt.magicDef.fromEquipAndSet} = <b>${curSt.magicDef.total}</b>`);
+          setHtml('profStatGuard', `${curSt.guard.base} + ${curSt.guard.fromRealmAndStats} + ${curSt.guard.fromEquipAndSet} = <b>${curSt.guard.total}</b>`);
+          setHtml('profStatCrit', `<b>${curSt.critChance}%</b> · <b>${curSt.critDmg}%</b>`);
+          setHtml('profStatLeech', `<b style="color:#146630">${curSt.lifeStealPct}%</b> · <b style="color:#104B8C">${curSt.manaStealPct}%</b>`);
+          setHtml('profStatDominant', `<b style="color:${curSt.dominantDamageType === 'magic' ? '#521B8A' : '#8A3A00'}">${curSt.dominantDamageType === 'magic' ? '✨ Ma Pháp' : '⚔️ Vật Lý'}</b>`);
           setHtml('profStatDodge', `<b>${curSt.dodge}%</b> · <b>${curSt.moveSpd}</b> px/s`);
           setHtml('profStatTrib', `<b>${curSt.tribResist}%</b> · <b>${(P.learnedSkills || []).length}/15</b>`);
         }
 
-        // Also update top-bar gold display in-place if reset spent Linh Thạch
+        // Also update top-bar gold display in-place via canonical currencyStore
         const goldEl = pageEl.querySelector('.ui-gold-pill, [data-ui-gold]');
-        if (goldEl && goldEl.dataset.uiGold != null) goldEl.textContent = (P.gold || 0).toLocaleString('vi-VN');
+        if (goldEl && goldEl.dataset.uiGold != null) goldEl.textContent = formatCanonicalCurrency(getCanonicalCurrencies(P).linhThach);
       };
 
       pageEl.onclick = (ev) => {
@@ -439,11 +456,11 @@ export function openProfile(G, pendingAlloc = null) {
             G.say('Bạn chưa cộng điểm tiềm năng nào để tẩy.', 2.5);
             return;
           }
-          if (P.gold < RESET_FEE) {
+          if (getCanonicalCurrencies(P).linhThach < RESET_FEE) {
             G.say(`Cần ${RESET_FEE} Linh Thạch để Tẩy Điểm!`, 3);
             return;
           }
-          P.gold -= RESET_FEE;
+          spendCanonicalGold(P, RESET_FEE, 'profile_reset_stats');
           P.statPts = (P.statPts || 0) + P.spentPts;
           P.spentPts = 0;
           P.attrs = { str: 5, spi: 5, con: 5, agi: 5, men: 5 };

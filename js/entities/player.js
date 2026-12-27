@@ -4,7 +4,8 @@ import { getActiveBuffModifiers } from '../systems/supportBuffSystem.js';
 import { getMountById } from '../systems/mounts.js';
 import { MAX_LV, ringPowerMult } from '../config/constants.js';
 import { FACTIONS, FACTION_BY_ID, getFactionByIndex } from '../config/factions.js';
-import { EQUIP_SLOTS, createEmptyEquip, checkItemRequirements, itemPowerScore, getEnhancedItemStats } from '../config/items.js';
+import { EQUIP_SLOTS, createEmptyEquip, checkItemRequirements, itemPowerScore, getEnhancedItemStats, migrateWeaponMagicStats } from '../config/items.js';
+import { computeEquippedSetBonuses } from '../data/equipmentSets40.js';
 
 export function safeNum(v, fallback = 0) {
   const n = Number(v);
@@ -161,6 +162,228 @@ export function normalizeLegacyPlayerDualStats(P, factionOverride = null) {
   return P;
 }
 
+export function computeCanonicalPlayerStats(P, factionOverride = null) {
+  const safeP = P || {};
+  const fac = factionOverride || getPlayerFaction(safeP);
+  const bs = fac?.baseStats || {};
+  const gr = fac?.statGrowth || {};
+  const lv = Math.max(1, finiteOr(safeP.lv, 1));
+  const realmIdx = Math.max(0, Math.floor((lv - 1) / 9));
+  const a = safeP.attrs || { str: 5, spi: 5, con: 5, agi: 5, men: 5 };
+  const str = finiteOr(a.str, 5);
+  const spi = finiteOr(a.spi, 5);
+  const con = finiteOr(a.con, 5);
+  const agi = finiteOr(a.agi, 5);
+  const men = finiteOr(a.men, 5);
+
+  let eqPhysPower = 0, eqMagicPower = 0, eqPhysDef = 0, eqMagicDef = 0;
+  let eqAtk = 0, eqSkillAtk = 0, eqDef = 0, eqHp = 0, eqMp = 0, eqGuard = 0, eqCrit = 0, eqSpd = 0;
+  let eqCritDmg = 0, eqLifeSteal = 0, eqManaSteal = 0, eqArmorPen = 0, eqMagicPen = 0;
+  let eqCdr = 0, eqAtkSpd = 0, eqDodge = 0, eqHpRegen = 0, eqMpRegen = 0, eqReflect = 0, eqDmgRed = 0;
+
+  if (safeP.eq && typeof safeP.eq === 'object') {
+    for (const s of EQUIP_SLOTS) {
+      const it = safeP.eq[s];
+      if (!it || !it.stats) continue;
+      const st = getEnhancedItemStats(it);
+      const pPwr = st.physicalPower != null ? finiteOr(st.physicalPower, 0) : finiteOr(st.atk, 0);
+      const mPwr = st.magicPower != null ? finiteOr(st.magicPower, 0) : finiteOr(st.skillAtk, 0);
+      const pDef = st.physicalDef != null ? finiteOr(st.physicalDef, 0) : finiteOr(st.def, 0);
+      const mDef = st.magicDef != null ? finiteOr(st.magicDef, 0) : Math.round(finiteOr(st.def, 0) * 0.85);
+      eqPhysPower += pPwr;
+      eqMagicPower += mPwr;
+      eqPhysDef += pDef;
+      eqMagicDef += mDef;
+      eqAtk += st.atk != null ? finiteOr(st.atk, 0) : pPwr;
+      eqSkillAtk += st.skillAtk != null ? finiteOr(st.skillAtk, 0) : mPwr;
+      eqDef += st.def != null ? finiteOr(st.def, 0) : Math.round((pDef + mDef) * 0.5);
+      eqHp += finiteOr(st.hp, 0);
+      eqMp += finiteOr(st.mp, 0);
+      eqGuard += finiteOr(st.guard, 0);
+      eqCrit += finiteOr(st.crit, 0);
+      eqCritDmg += finiteOr(st.critDmg, 0);
+      eqLifeSteal += finiteOr(st.lifeSteal, 0);
+      eqManaSteal += finiteOr(st.manaSteal, 0);
+      eqArmorPen += finiteOr(st.armorPen, 0);
+      eqMagicPen += finiteOr(st.magicPen, 0);
+      eqCdr += finiteOr(st.cdr, 0);
+      eqAtkSpd += finiteOr(st.attackSpeed, 0);
+      eqSpd += finiteOr(st.spd, 0);
+      eqDodge += finiteOr(st.dodge, 0);
+      eqHpRegen += finiteOr(st.hpRegen, 0);
+      eqMpRegen += finiteOr(st.mpRegen, 0);
+      eqReflect += finiteOr(st.reflectPct, 0);
+      eqDmgRed += finiteOr(st.dmgReduction, 0);
+    }
+  }
+
+  // Mix-and-Match 40 Equipment Sets Bonuses (stacks 2-piece & 4-piece across multiple sets simultaneously!)
+  const setRes = computeEquippedSetBonuses(safeP.eq);
+  const ss = setRes.totalStats;
+
+  const pb = getPassiveStatBonuses(safeP);
+  const sb = getActiveBuffModifiers(safeP);
+  const rb = getRootBonePenalties(safeP);
+
+  const equipPhysPower = Math.round(eqPhysPower + (safeP.relicHD ? 14 : 0) + finiteOr(pb.physicalPower ?? pb.atk, 0) + finiteOr(ss.physicalPower, 0) + finiteOr(safeP.bonusPhysicalPower, 0));
+  const equipMagicPower = Math.round(eqMagicPower + (safeP.relicHD ? 10 : 0) + finiteOr(pb.magicPower ?? pb.skillAtk, 0) + finiteOr(ss.magicPower, 0) + finiteOr(safeP.bonusMagicPower, 0));
+  const equipPhysDef = Math.round(eqPhysDef + finiteOr(pb.physicalDef ?? pb.def, 0) + finiteOr(ss.physicalDef, 0) + finiteOr(safeP.bonusPhysicalDef, 0));
+  const equipMagicDef = Math.round(eqMagicDef + finiteOr(pb.magicDef ?? Math.round(finiteOr(pb.def, 0) * 0.85), 0) + finiteOr(ss.magicDef, 0) + finiteOr(safeP.bonusMagicDef, 0));
+  const equipDefLegacy = Math.round(eqDef + finiteOr(pb.def, 0) + Math.round((finiteOr(ss.physicalDef, 0) + finiteOr(ss.magicDef, 0)) * 0.5));
+  const equipHp = Math.round(eqHp + finiteOr(pb.hp, 0) + finiteOr(ss.hp, 0));
+  const equipMp = Math.round(eqMp + finiteOr(pb.mp, 0) + finiteOr(ss.mp, 0));
+  const equipGuard = Math.round(eqGuard + finiteOr(pb.guard, 0) + finiteOr(ss.guard, 0));
+  const equipCrit = Math.round((eqCrit + finiteOr(pb.crit, 0) + finiteOr(ss.crit, 0)) * 10) / 10;
+  const equipSpd = Math.round(eqSpd + finiteOr(pb.spd, 0) + finiteOr(ss.spd, 0));
+
+  // STRICT ADDITIVE INVARIANT: base + fromRealmAndStats + fromEquipAndSet === total (for all core stats!)
+  const baseHp = calcBaseHp(lv, fac);
+  const attrHp = Math.round(con * 14);
+  const hpRaw = baseHp + attrHp + equipHp;
+  const hpTotal = Math.max(40, Math.round(hpRaw * finiteOr(rb.hpMult, 1)));
+
+  const baseMp = calcBaseMp(lv, fac);
+  const attrMp = Math.round(spi * 8);
+  const mpTotal = Math.max(30, baseMp + attrMp + equipMp);
+
+  const bPhys = finiteOr(bs.basePhysicalPower ?? bs.baseAtk, 15);
+  const gPhys = finiteOr(gr.physicalPower ?? gr.atk, 3.2);
+  const physBase = Math.round(bPhys + (lv - 1) * gPhys + realmIdx * realmIdx * (2.5 + gPhys * 0.35) + finiteOr(safeP.wp, 0) * 6);
+  const physAttr = Math.round(str * 2.6);
+  const physRaw = physBase + physAttr + equipPhysPower;
+  const pillMult = safeP.pillBuffs && safeP.pillBuffs.atk ? finiteOr(safeP.pillBuffs.atk.mult, 1) : 1;
+  const buffActiveMult = finiteOr(safeP.buff, 0) > 0 ? finiteOr(safeP.buffMult, 2.0) : 1;
+  const physPartyMult = 1 + (finiteOr(safeP.partyBuffTimer, 0) > 0 ? finiteOr(safeP.partyBuffPct, 0) : 0) + sb.atkPct + (sb.physicalPowerPct || 0);
+  const physTotal = Math.max(1, Math.round(physRaw * buffActiveMult * pillMult * physPartyMult * finiteOr(rb.atkMult, 1)));
+
+  const bMag = finiteOr(bs.baseMagicPower ?? bs.baseSkillAtk, 16);
+  const gMag = finiteOr(gr.magicPower ?? gr.skillAtk, 3.4);
+  const magicBase = Math.round(bMag + (lv - 1) * gMag + realmIdx * realmIdx * (2.6 + gMag * 0.36) + finiteOr(safeP.wp, 0) * 5);
+  const magicAttr = Math.round(spi * 2.8);
+  const magicRaw = magicBase + magicAttr + equipMagicPower;
+  const magicPartyMult = 1 + (finiteOr(safeP.partyBuffTimer, 0) > 0 ? finiteOr(safeP.partyBuffPct, 0) : 0) + sb.atkPct + (sb.magicPowerPct || 0);
+  const magicTotal = Math.max(1, Math.round(magicRaw * buffActiveMult * pillMult * magicPartyMult * finiteOr(rb.atkMult, 1)));
+
+  const facDef = Math.round(finiteOr(bs.baseDef, 8) + (lv - 1) * finiteOr(gr.def, 1.2));
+  const facPDef = Math.round(finiteOr(bs.physicalDef ?? bs.baseDef, 8) + (lv - 1) * finiteOr(gr.physicalDef ?? gr.def, 1.2));
+  const facMDef = Math.round(finiteOr(bs.magicDef ?? bs.baseDef, 8) + (lv - 1) * finiteOr(gr.magicDef ?? gr.def, 1.2));
+
+  const pDefBase = finiteOr(safeP.ar, 0) + facPDef;
+  const pDefAttr = Math.floor(con * 0.5);
+  const pDefTotal = Math.max(1, Math.round((pDefBase + pDefAttr + equipPhysDef) * (1 + sb.defPct)));
+
+  const mDefBase = Math.round(finiteOr(safeP.ar, 0) * 0.8) + facMDef;
+  const mDefAttr = Math.floor(spi * 0.45) + Math.floor(con * 0.25);
+  const mDefTotal = Math.max(1, Math.round((mDefBase + mDefAttr + equipMagicDef) * (1 + sb.defPct)));
+
+  const guardBase = Math.round(lv * 6 + (finiteOr(safeP.ar, 0) + facDef * 0.5) * 12);
+  const guardAttr = Math.round(con * 6);
+  const guardEq = Math.round(equipDefLegacy * 12 + equipGuard);
+  const guardTotal = Math.max(0, guardBase + guardAttr + guardEq);
+
+  const pillCrit = safeP.pillBuffs && safeP.pillBuffs.crit ? finiteOr(safeP.pillBuffs.crit.pct, 0) : 0;
+  const baseCrit = finiteOr(bs.critRate, 6);
+  const critAttr = Math.round(((men - 5) * 0.75) * 10) / 10;
+  const critChance = Math.min(100, Math.max(0, Math.round((baseCrit + critAttr + equipCrit + pillCrit + sb.critRatePct) * 10) / 10));
+
+  const baseCritDmg = finiteOr(bs.critDmg, 155);
+  const critDmgAttr = Math.round((men - 5) * 1.5);
+  const critDmgEq = Math.round(eqCritDmg + finiteOr(ss.critDmg, 0));
+  const critDmg = Math.max(120, Math.round(baseCritDmg + critDmgAttr + critDmgEq));
+
+  const baseLifeStealPct = Math.round(finiteOr(bs.lifeSteal, 0.02) * 1000) / 10;
+  const eqLifeStealPct = Math.round((eqLifeSteal + finiteOr(ss.lifeSteal, 0)) * 10) / 10;
+  const lifeStealPct = Math.min(45, Math.max(0, Math.round((baseLifeStealPct + eqLifeStealPct + sb.lifestealPct * 100) * 10) / 10));
+
+  const eqManaStealPct = Math.round((eqManaSteal + finiteOr(ss.manaSteal, 0)) * 10) / 10;
+  const manaStealPct = Math.min(35, Math.max(0, eqManaStealPct));
+
+  const armorPen = Math.min(0.75, Math.max(0, finiteOr(bs.armorPen, 0.08) + (eqArmorPen + finiteOr(ss.armorPen, 0)) / 100 + sb.armorPenPct));
+  const magicPen = Math.min(0.75, Math.max(0, finiteOr(bs.magicPen ?? bs.armorPen, 0.10) + (eqMagicPen + finiteOr(ss.magicPen, 0)) / 100 + sb.armorPenPct));
+  const cdrPct = Math.min(0.45, Math.max(0, (eqCdr + finiteOr(ss.cdr, 0)) / 100 + sb.cdrPct));
+  const attackSpeed = Math.min(2.6, Math.max(0.5, (finiteOr(bs.attackSpeed, 1.0) + eqAtkSpd + finiteOr(ss.attackSpeed, 0)) * (1 + sb.atkSpeedPct)));
+  const dodge = Math.min(55, Math.round((2 + agi * 0.45 + Math.max(0, (finiteOr(bs.moveSpeed, 155) - 155) * 0.12) + eqDodge + finiteOr(ss.dodge, 0)) * 10) / 10);
+  const hpRegen = Math.round((eqHpRegen + finiteOr(ss.hpRegen, 0)) * 10) / 10;
+  const mpRegen = Math.round((1.8 + spi * 0.18 + (finiteOr(bs.baseMP, 100) - 90) * 0.02 + eqMpRegen + finiteOr(ss.mpRegen, 0) + sb.mpRegenPerSec) * 10) / 10;
+  const reflectPct = Math.min(0.45, Math.max(0, (eqReflect + finiteOr(ss.reflectPct, 0)) / 100));
+  const dmgReduction = Math.min(0.65, Math.max(0, finiteOr(bs.dmgReduction, 0.04) + (eqDmgRed + finiteOr(ss.dmgReduction, 0)) / 100 + sb.dmgReductionPct));
+  const dashCdMult = Math.max(0.55, 1 - agi * 0.008);
+  const pillTrib = (safeP.pillBuffs && safeP.pillBuffs.tribResist ? safeP.pillBuffs.tribResist.pct : 0) + (safeP.pillBuffs && safeP.pillBuffs.breakthrough ? safeP.pillBuffs.breakthrough.pct : 0);
+  const tribResist = Math.min(80, Math.round(men * 0.7) + pillTrib);
+
+  // Adaptive dominant channel (tie -> physical!)
+  const dominantDamageType = magicTotal > physTotal ? 'magic' : 'physical';
+
+  return {
+    fac,
+    pb,
+    facDef,
+    equipAtkLegacy: Math.round(eqAtk + (safeP.relicHD ? 14 : 0) + finiteOr(pb.atk, 0) + finiteOr(ss.physicalPower, 0)),
+    equipSkillAtkLegacy: Math.round(eqSkillAtk + (safeP.relicHD ? 10 : 0) + finiteOr(pb.skillAtk, 0) + finiteOr(ss.magicPower, 0)),
+    equipDefLegacy,
+    equipGuard,
+    equipCrit,
+    equipSpd,
+    dominantDamageType,
+    activeSets: setRes.activeSets,
+    setCounts: setRes.counts,
+    hp: { base: baseHp, fromRealmAndStats: attrHp, fromEquipAndSet: equipHp, attr: attrHp, eq: equipHp, rawTotal: hpRaw, total: hpTotal },
+    mp: { base: baseMp, fromRealmAndStats: attrMp, fromEquipAndSet: equipMp, attr: attrMp, eq: equipMp, rawTotal: mpTotal, total: mpTotal },
+    physicalPower: { base: physBase, fromRealmAndStats: physAttr, fromEquipAndSet: equipPhysPower, attr: physAttr, eq: equipPhysPower, rawTotal: physRaw, total: physTotal },
+    magicPower: { base: magicBase, fromRealmAndStats: magicAttr, fromEquipAndSet: equipMagicPower, attr: magicAttr, eq: equipMagicPower, rawTotal: magicRaw, total: magicTotal },
+    physicalDef: { base: pDefBase, fromRealmAndStats: pDefAttr, fromEquipAndSet: equipPhysDef, attr: pDefAttr, eq: equipPhysDef, total: pDefTotal },
+    magicDef: { base: mDefBase, fromRealmAndStats: mDefAttr, fromEquipAndSet: equipMagicDef, attr: mDefAttr, eq: equipMagicDef, total: mDefTotal },
+    guard: { base: guardBase, fromRealmAndStats: guardAttr, fromEquipAndSet: guardEq, attr: guardAttr, eq: guardEq, total: guardTotal },
+    critChance,
+    critDmg,
+    lifeStealPct,
+    lifeSteal: lifeStealPct / 100,
+    manaStealPct,
+    manaSteal: manaStealPct / 100,
+    armorPen,
+    magicPen,
+    cdrPct,
+    attackSpeed,
+    dodge,
+    hpRegen,
+    mpRegen,
+    reflectPct,
+    dmgReduction,
+    dashCdMult,
+    tribResist,
+    attackRange: finiteOr(bs.attackRange, fac.basicRange || 220),
+  };
+}
+
+/**
+ * SINGLE ADAPTIVE DAMAGE CHANNEL RESOLVER:
+ *   - magic > phys   -> 100% 'magic'    (mitigated by Magic Resist / magicPen)
+ *   - phys >= magic  -> 100% 'physical' (mitigated by Armor / armorPen; tie -> physical!)
+ * NEVER returns or deals both Physical + Magic in a single hit!
+ */
+export function resolveAdaptiveDamageChannel(attacker) {
+  if (!attacker) {
+    return { damageType: 'physical', attackPower: 20, physPower: 20, magicPower: 0 };
+  }
+  let phys;
+  let magic;
+  if (attacker.stats && Number.isFinite(Number(attacker.stats.physPower)) && Number.isFinite(Number(attacker.stats.magicPower)) && attacker._useExplicitStats) {
+    phys = Math.max(0, Number(attacker.stats.physPower));
+    magic = Math.max(0, Number(attacker.stats.magicPower));
+  } else if (attacker.attrs || attacker.eq || attacker.factionId) {
+    const c = computeCanonicalPlayerStats(attacker);
+    phys = c.physicalPower.total;
+    magic = c.magicPower.total;
+  } else {
+    phys = Math.max(0, finiteOr(attacker.physicalPower ?? attacker.stats?.physPower ?? attacker.atk, 20));
+    magic = Math.max(0, finiteOr(attacker.magicPower ?? attacker.stats?.magicPower ?? 0, 0));
+  }
+  if (magic > phys) {
+    return { damageType: 'magic', attackPower: Math.max(1, magic), physPower: phys, magicPower: magic };
+  }
+  return { damageType: 'physical', attackPower: Math.max(1, phys), physPower: phys, magicPower: magic };
+}
+
 export function recalcStats(P, factionOverride = null) {
   if (!P) return;
   if (!P.attrs) P.attrs = { str: 5, spi: 5, con: 5, agi: 5, men: 5 };
@@ -171,160 +394,113 @@ export function recalcStats(P, factionOverride = null) {
     const idx = FACTIONS.indexOf(factionOverride);
     if (idx >= 0) P.soulIdx = idx;
   }
-  const fac = factionOverride || getPlayerFaction(P);
-  const bs = fac?.baseStats || {};
-  const gr = fac?.statGrowth || {};
-  const lv = Math.max(1, finiteOr(P.lv, 1));
+  // Safe 1-time migration for any legacy magic weapon still holding Physical Power
+  migrateWeaponMagicStats(P);
 
-  let eqAtk = 0, eqSkillAtk = 0, eqDef = 0, eqHp = 0, eqMp = 0, eqGuard = 0, eqCrit = 0, eqSpd = 0;
-  let eqPhysPower = 0, eqMagicPower = 0, eqPhysDef = 0, eqMagicDef = 0;
-  for (const s of EQUIP_SLOTS) {
-    const it = P.eq[s];
-    if (!it || !it.stats) continue;
-    const st = getEnhancedItemStats(it);
-    const pPwr = st.physicalPower != null ? st.physicalPower : (st.atk || 0);
-    const mPwr = st.magicPower != null ? st.magicPower : (st.skillAtk || 0);
-    const pDef = st.physicalDef != null ? st.physicalDef : (st.def || 0);
-    const mDef = st.magicDef != null ? st.magicDef : Math.round((st.def || 0) * 0.85);
-    eqPhysPower += pPwr;
-    eqMagicPower += mPwr;
-    eqPhysDef += pDef;
-    eqMagicDef += mDef;
-    eqAtk += st.atk ?? pPwr;
-    eqSkillAtk += st.skillAtk ?? mPwr;
-    eqDef += st.def ?? Math.round((pDef + mDef) * 0.5);
-    eqHp += st.hp || 0;
-    eqMp += st.mp || 0;
-    eqGuard += st.guard || 0;
-    eqCrit += st.crit || 0;
-    eqSpd += st.spd || 0;
-  }
+  const c = computeCanonicalPlayerStats(P, factionOverride);
+  P.passiveBonuses = c.pb;
+  P.factionDef = c.facDef;
 
-  const pb = getPassiveStatBonuses(P);
-  P.passiveBonuses = pb;
-  P.factionDef = Math.round(finiteOr(bs.baseDef, 8) + (lv - 1) * finiteOr(gr.def, 1.2));
+  P.we = c.equipAtkLegacy;
+  P.skillWe = c.equipSkillAtkLegacy;
+  P.eqPhysPower = c.physicalPower.fromEquipAndSet;
+  P.eqMagicPower = c.magicPower.fromEquipAndSet;
+  P.ae = c.equipDefLegacy;
+  P.eqPhysDef = c.physicalDef.fromEquipAndSet;
+  P.eqMagicDef = c.magicDef.fromEquipAndSet;
+  P.gb = c.equipGuard;
+  P.eqHp = c.hp.fromEquipAndSet;
+  P.eqMp = c.mp.fromEquipAndSet;
+  P.eqCrit = c.equipCrit;
+  P.eqSpd = c.equipSpd;
 
-  P.we = eqAtk + (P.relicHD ? 14 : 0) + (pb.atk || 0);
-  P.skillWe = eqSkillAtk + (P.relicHD ? 10 : 0) + (pb.skillAtk || 0);
-  P.eqPhysPower = eqPhysPower + (P.relicHD ? 14 : 0) + (pb.physicalPower || pb.atk || 0);
-  P.eqMagicPower = eqMagicPower + (P.relicHD ? 10 : 0) + (pb.magicPower || pb.skillAtk || 0);
-  P.ae = eqDef + (pb.def || 0);
-  P.eqPhysDef = eqPhysDef + (pb.physicalDef || pb.def || 0);
-  P.eqMagicDef = eqMagicDef + (pb.magicDef || Math.round((pb.def || 0) * 0.85));
-  P.gb = eqGuard + (pb.guard || 0);
-  P.eqHp = eqHp + (pb.hp || 0);
-  P.eqMp = eqMp + (pb.mp || 0);
-  P.eqCrit = eqCrit + (pb.crit || 0);
-  P.eqSpd = eqSpd + (pb.spd || 0);
-
-  const baseHp = calcBaseHp(lv, fac);
-  const attrHp = (P.attrs.con || 5) * 14;
-  const rb = getRootBonePenalties(P);
-  P.mhp = Math.max(40, Math.round((baseHp + attrHp + P.eqHp) * rb.hpMult));
-  P.maxHP = P.mhp;
-
-  const baseMp = calcBaseMp(lv, fac);
-  const attrMp = (P.attrs.spi || 5) * 8;
-  P.mmp = Math.max(30, Math.round(baseMp + attrMp + P.eqMp));
-  P.maxMP = P.mmp;
+  P.mhp = c.hp.total;
+  P.maxHP = c.hp.total;
+  P.mmp = c.mp.total;
+  P.maxMP = c.mp.total;
 
   P.hp = Math.min(Number.isFinite(P.hp) ? P.hp : P.mhp, P.mhp);
   P.mp = Math.min(Number.isFinite(P.mp) ? P.mp : P.mmp, P.mmp);
 
-  const gMax = guardMax(P);
+  const gMax = c.guard.total;
   if (P.gq == null || !Number.isFinite(P.gq)) P.gq = gMax;
   else P.gq = Math.min(P.gq, gMax);
 
-  // Sync canonical live dual stats directly onto P for combat, summons & UI
-  P.physicalPower = Math.round(playerPhysicalPower(P));
-  P.magicPower = Math.round(playerMagicPower(P));
-  P.physicalDef = Math.round(playerPhysicalDef(P));
-  P.magicDef = Math.round(playerMagicDef(P));
+  // Sync canonical live dual & adaptive stats directly onto P for combat, summons & UI
+  P.physicalPower = c.physicalPower.total;
+  P.magicPower = c.magicPower.total;
+  P.physicalDef = c.physicalDef.total;
+  P.magicDef = c.magicDef.total;
+  P.dominantDamageType = c.dominantDamageType;
   P.moveSpeed = playerMoveSpeed(P);
-  const sb = getActiveBuffModifiers(P);
-  P.attackSpeed = Math.min(2.4, finiteOr(bs.attackSpeed, 1.0) * (1 + sb.atkSpeedPct));
-  const men = finiteOr(P.attrs.men, 5);
-  P.critRate = Math.min(92, Math.round((finiteOr(bs.critRate, 6) + (men - 5) * 0.75 + (P.eqCrit || 0) + sb.critRatePct) * 10) / 10);
-  P.critDmg = Math.round(finiteOr(bs.critDmg, 155) + (men - 5) * 1.5);
+  P.attackSpeed = c.attackSpeed;
+  P.critRate = c.critChance;
+  P.critDmg = c.critDmg;
+  P.lifeSteal = c.lifeStealPct;
+  P.manaSteal = c.manaStealPct;
+  P.armorPen = c.armorPen;
+  P.magicPen = c.magicPen;
+  P.cdr = c.cdrPct;
+  P.hpRegen = c.hpRegen;
+  P.mpRegen = c.mpRegen;
+  P.reflectEquipPct = c.reflectPct;
+  P.dmgReduction = c.dmgReduction;
+  P.activeSets = c.activeSets;
+  P.stats = {
+    maxHP: c.hp.total,
+    maxMP: c.mp.total,
+    physPower: c.physicalPower.total,
+    magicPower: c.magicPower.total,
+    armor: c.physicalDef.total,
+    magicResist: c.magicDef.total,
+    critRate: c.critChance,
+    critDamage: c.critDmg,
+    lifeSteal: c.lifeStealPct,
+    manaSteal: c.manaStealPct,
+    armorPen: c.armorPen,
+    magicPen: c.magicPen,
+    cdr: c.cdrPct,
+    attackSpeed: c.attackSpeed,
+    moveSpeed: P.moveSpeed,
+    dodge: c.dodge,
+    hpRegen: c.hpRegen,
+    mpRegen: c.mpRegen,
+    reflectPct: c.reflectPct,
+    dmgReduction: c.dmgReduction,
+    dominantDamageType: c.dominantDamageType,
+  };
 }
 
 export function playerPhysicalPower(P) {
   if (!P) return 20;
-  const fac = getPlayerFaction(P);
-  const bs = fac?.baseStats || {};
-  const gr = fac?.statGrowth || {};
-  const lv = Math.max(1, finiteOr(P.lv, 1));
-  const strBonus = (P.attrs ? finiteOr(P.attrs.str, 5) : 5) * 2.6;
-  const realmIdx = Math.max(0, Math.floor((lv - 1) / 9));
-  const bPhys = finiteOr(bs.basePhysicalPower ?? bs.baseAtk, 15);
-  const gPhys = finiteOr(gr.physicalPower ?? gr.atk, 3.2);
-  const bonus = finiteOr(P.eqPhysPower ?? P.we, 0) + finiteOr(P.bonusPhysicalPower, 0);
-  const base = bPhys + (lv - 1) * gPhys + realmIdx * realmIdx * (2.5 + gPhys * 0.35) + finiteOr(P.wp, 0) * 6 + strBonus + bonus;
-  const pillMult = P.pillBuffs && P.pillBuffs.atk ? finiteOr(P.pillBuffs.atk.mult, 1) : 1;
-  const sb = getActiveBuffModifiers(P);
-  const partyMult = (1 + (finiteOr(P.partyBuffTimer, 0) > 0 ? finiteOr(P.partyBuffPct, 0) : 0) + sb.atkPct + (sb.physicalPowerPct || 0));
-  const out = base * (finiteOr(P.buff, 0) > 0 ? finiteOr(P.buffMult, 2.0) : 1) * pillMult * partyMult * finiteOr(getRootBonePenalties(P)?.atkMult, 1);
-  return Number.isFinite(out) ? Math.max(1, out) : 20;
+  return computeCanonicalPlayerStats(P).physicalPower.total;
 }
 
 export function playerMagicPower(P) {
   if (!P) return 20;
-  const fac = getPlayerFaction(P);
-  const bs = fac?.baseStats || {};
-  const gr = fac?.statGrowth || {};
-  const lv = Math.max(1, finiteOr(P.lv, 1));
-  const spiBonus = (P.attrs ? finiteOr(P.attrs.spi, 5) : 5) * 2.8;
-  const realmIdx = Math.max(0, Math.floor((lv - 1) / 9));
-  const bMag = finiteOr(bs.baseMagicPower ?? bs.baseSkillAtk, 16);
-  const gMag = finiteOr(gr.magicPower ?? gr.skillAtk, 3.4);
-  const bonus = finiteOr(P.eqMagicPower ?? P.skillWe, 0) + finiteOr(P.bonusMagicPower, 0);
-  const base = bMag + (lv - 1) * gMag + realmIdx * realmIdx * (2.6 + gMag * 0.36) + finiteOr(P.wp, 0) * 5 + spiBonus + bonus;
-  const pillMult = P.pillBuffs && P.pillBuffs.atk ? finiteOr(P.pillBuffs.atk.mult, 1) : 1;
-  const sb = getActiveBuffModifiers(P);
-  const partyMult = (1 + (finiteOr(P.partyBuffTimer, 0) > 0 ? finiteOr(P.partyBuffPct, 0) : 0) + sb.atkPct + (sb.magicPowerPct || 0));
-  const out = base * (finiteOr(P.buff, 0) > 0 ? finiteOr(P.buffMult, 2.0) : 1) * pillMult * partyMult * finiteOr(getRootBonePenalties(P)?.atkMult, 1);
-  return Number.isFinite(out) ? Math.max(1, out) : 20;
+  return computeCanonicalPlayerStats(P).magicPower.total;
 }
 
 export function playerPhysicalDef(P) {
   if (!P) return 10;
-  const fac = getPlayerFaction(P);
-  const bs = fac?.baseStats || {};
-  const gr = fac?.statGrowth || {};
-  const lv = Math.max(1, finiteOr(P.lv, 1));
-  const conBonus = Math.floor((P.attrs ? finiteOr(P.attrs.con, 5) : 5) * 0.5);
-  const facPDef = Math.round(finiteOr(bs.physicalDef ?? bs.baseDef, 8) + (lv - 1) * finiteOr(gr.physicalDef ?? gr.def, 1.2));
-  const sb = getActiveBuffModifiers(P);
-  const raw = (finiteOr(P.ar, 0) + facPDef + conBonus + finiteOr(P.eqPhysDef ?? P.ae, 0) + finiteOr(P.bonusPhysicalDef, 0));
-  return Math.max(1, Math.round(raw * (1 + sb.defPct)));
+  return computeCanonicalPlayerStats(P).physicalDef.total;
 }
 
 export function playerMagicDef(P) {
   if (!P) return 10;
-  const fac = getPlayerFaction(P);
-  const bs = fac?.baseStats || {};
-  const gr = fac?.statGrowth || {};
-  const lv = Math.max(1, finiteOr(P.lv, 1));
-  const spiBonus = Math.floor((P.attrs ? finiteOr(P.attrs.spi, 5) : 5) * 0.45);
-  const conBonus = Math.floor((P.attrs ? finiteOr(P.attrs.con, 5) : 5) * 0.25);
-  const facMDef = Math.round(finiteOr(bs.magicDef ?? bs.baseDef, 8) + (lv - 1) * finiteOr(gr.magicDef ?? gr.def, 1.2));
-  const sb = getActiveBuffModifiers(P);
-  const raw = (finiteOr(P.ar, 0) * 0.8 + facMDef + spiBonus + conBonus + finiteOr(P.eqMagicDef ?? Math.round(finiteOr(P.ae, 0) * 0.85), 0) + finiteOr(P.bonusMagicDef, 0));
-  return Math.max(1, Math.round(raw * (1 + sb.defPct)));
+  return computeCanonicalPlayerStats(P).magicDef.total;
 }
 
 export function playerAtk(P) {
   if (!P) return 20;
-  const fac = getPlayerFaction(P);
-  return fac?.primaryPowerType === 'magic' ? playerMagicPower(P) : playerPhysicalPower(P);
+  return resolveAdaptiveDamageChannel(P).attackPower;
 }
 
 export function playerSkillAtk(P, damageType = null) {
   if (!P) return 20;
   if (damageType === 'physical') return playerPhysicalPower(P);
   if (damageType === 'magic') return playerMagicPower(P);
-  const fac = getPlayerFaction(P);
-  return fac?.primaryPowerType === 'magic' ? playerMagicPower(P) : playerPhysicalPower(P);
+  return resolveAdaptiveDamageChannel(P).attackPower;
 }
 
 export function playerMoveSpeed(P) {
@@ -349,71 +525,50 @@ export function playerMoveSpeed(P) {
 }
 
 export function getDetailedStats(P) {
-  const fac = getPlayerFaction(P);
-  const bs = fac?.baseStats || {};
-  const gr = fac?.statGrowth || {};
-  const a = P.attrs || { str: 5, spi: 5, con: 5, agi: 5, men: 5 };
-  const lv = Math.max(1, finiteOr(P.lv, 1));
-  const baseHp = calcBaseHp(lv, fac);
-  const baseMp = calcBaseMp(lv, fac);
-  const realmIdx = Math.max(0, Math.floor((lv - 1) / 9));
-  const baseAtk = Math.round(finiteOr(bs.baseAtk, 15) + (lv - 1) * finiteOr(gr.atk, 3.4) + realmIdx * realmIdx * (2.6 + finiteOr(gr.atk, 3.4) * 0.35) + (P.wp || 0) * 6);
-  const attrAtk = Math.round(a.str * 2.4);
-  const eqAtk = Math.round(P.we || 0);
-  const attrDef = Math.floor(a.con * 0.35);
-  const facDef = Math.round(finiteOr(bs.baseDef, 8) + (lv - 1) * finiteOr(gr.def, 1.2));
-  const sb = getActiveBuffModifiers(P);
-  const totalDef = Math.round(((P.ar || 0) + facDef + attrDef + (P.ae || 0)) * (1 + sb.defPct));
-  const pillCrit = P.pillBuffs && P.pillBuffs.crit ? (P.pillBuffs.crit.pct || 0) : 0;
-  const baseCrit = finiteOr(bs.critRate, 6);
-  const critChance = Math.min(92, Math.round((baseCrit + (a.men - 5) * 0.75 + (P.eqCrit || 0) + pillCrit + sb.critRatePct) * 10) / 10);
-  const critDmg = Math.round(finiteOr(bs.critDmg, 155) + (a.men - 5) * 1.5);
-  const dodge = Math.min(42, Math.round((2 + a.agi * 0.45 + Math.max(0, (finiteOr(bs.moveSpeed, 155) - 155) * 0.12)) * 10) / 10);
-  const dashCdMult = Math.max(0.55, 1 - a.agi * 0.008);
-  const mpRegen = Math.round((1.8 + a.spi * 0.18 + (finiteOr(bs.baseMP, 100) - 90) * 0.02 + sb.mpRegenPerSec) * 10) / 10;
-  const pillTrib = (P.pillBuffs && P.pillBuffs.tribResist ? P.pillBuffs.tribResist.pct : 0) + (P.pillBuffs && P.pillBuffs.breakthrough ? P.pillBuffs.breakthrough.pct : 0);
-  const tribResist = Math.min(80, Math.round(a.men * 0.7) + pillTrib);
+  const c = computeCanonicalPlayerStats(P);
+  const fac = c.fac;
   const moveSpd = playerMoveSpeed(P);
-  const gMax = guardMax(P);
-
-  const physBase = Math.round(finiteOr(bs.basePhysicalPower ?? bs.baseAtk, 15) + (lv - 1) * finiteOr(gr.physicalPower ?? gr.atk, 3.2) + realmIdx * realmIdx * (2.5 + finiteOr(gr.physicalPower ?? gr.atk, 3.2) * 0.35) + (P.wp || 0) * 6);
-  const magicBase = Math.round(finiteOr(bs.baseMagicPower ?? bs.baseSkillAtk, 16) + (lv - 1) * finiteOr(gr.magicPower ?? gr.skillAtk, 3.4) + realmIdx * realmIdx * (2.6 + finiteOr(gr.magicPower ?? gr.skillAtk, 3.4) * 0.36) + (P.wp || 0) * 5);
-  const physDefBase = Math.round(finiteOr(bs.physicalDef ?? bs.baseDef, 8) + (lv - 1) * finiteOr(gr.physicalDef ?? gr.def, 1.2));
-  const magicDefBase = Math.round(finiteOr(bs.magicDef ?? bs.baseDef, 8) + (lv - 1) * finiteOr(gr.magicDef ?? gr.def, 1.2));
-  const physTotal = Math.round(playerPhysicalPower(P));
-  const magicTotal = Math.round(playerMagicPower(P));
-  const physDefTotal = Math.round(playerPhysicalDef(P));
-  const magicDefTotal = Math.round(playerMagicDef(P));
+  const defBase = Math.round((c.physicalDef.base + c.magicDef.base) * 0.5);
+  const defAttr = Math.round((c.physicalDef.attr + c.magicDef.attr) * 0.5);
+  const defEq = Math.round((c.physicalDef.eq + c.magicDef.eq) * 0.5);
+  const defTotal = Math.round((c.physicalDef.total + c.magicDef.total) * 0.5);
 
   return {
     factionId: fac.id,
     primaryPowerType: fac.primaryPowerType || 'physical',
-    powerTypeLabel: fac.powerTypeLabel || 'Vật Lý',
+    dominantDamageType: c.dominantDamageType,
+    powerTypeLabel: c.dominantDamageType === 'magic' ? 'Ma Pháp' : 'Vật Lý',
     roleTag: fac.roleTag || 'Đấu Tu',
-    hp: { base: baseHp, attr: a.con * 14, eq: P.eqHp || 0, total: P.mhp },
-    mp: { base: baseMp, attr: a.spi * 8, eq: P.eqMp || 0, total: P.mmp },
-    guard: { base: lv * 6 + ((P.ar || 0) + facDef * 0.5) * 12, attr: a.con * 6, eq: (P.ae || 0) * 12 + (P.gb || 0), total: gMax },
-    physicalPower: { base: physBase, attr: Math.round(a.str * 2.6), eq: Math.round(P.eqPhysPower ?? P.we ?? 0), total: physTotal },
-    magicPower: { base: magicBase, attr: Math.round(a.spi * 2.8), eq: Math.round(P.eqMagicPower ?? P.skillWe ?? 0), total: magicTotal },
-    physicalDef: { base: (P.ar || 0) + physDefBase, attr: Math.floor(a.con * 0.5), eq: Math.round(P.eqPhysDef ?? P.ae ?? 0), total: physDefTotal },
-    magicDef: { base: Math.round((P.ar || 0) * 0.8) + magicDefBase, attr: Math.floor(a.spi * 0.45) + Math.floor(a.con * 0.25), eq: Math.round(P.eqMagicDef ?? Math.round((P.ae || 0) * 0.85)), total: magicDefTotal },
-    atk: { base: physBase, attr: Math.round(a.str * 2.6), eq: Math.round(P.eqPhysPower ?? P.we ?? 0), total: Math.round(playerAtk(P)) },
-    skillAtk: { base: magicBase, attr: Math.round(a.spi * 2.8), eq: Math.round(P.eqMagicPower ?? P.skillWe ?? 0), total: Math.round(playerSkillAtk(P)) },
-    def: { base: (P.ar || 0) + facDef, attr: attrDef, eq: P.ae || 0, total: totalDef },
-    critChance,
-    critDmg,
-    armorPen: Math.min(0.75, finiteOr(bs.armorPen, 0.08) + sb.armorPenPct),
-    magicPen: Math.min(0.75, finiteOr(bs.magicPen ?? bs.armorPen, 0.10) + sb.armorPenPct),
-    lifeSteal: Math.min(0.65, finiteOr(bs.lifeSteal, 0.02) + sb.lifestealPct),
-    dmgReduction: Math.min(0.65, finiteOr(bs.dmgReduction, 0.04) + sb.dmgReductionPct),
-    attackSpeed: Math.min(2.4, finiteOr(bs.attackSpeed, 1.0) * (1 + sb.atkSpeedPct)),
-    cdrPct: sb.cdrPct,
-    attackRange: finiteOr(bs.attackRange, fac.basicRange || 220),
-    dodge,
-    dashCdMult,
-    mpRegen,
-    tribResist,
+    hp: c.hp,
+    mp: c.mp,
+    guard: c.guard,
+    physicalPower: c.physicalPower,
+    magicPower: c.magicPower,
+    physicalDef: c.physicalDef,
+    magicDef: c.magicDef,
+    atk: c.dominantDamageType === 'magic' ? c.magicPower : c.physicalPower,
+    skillAtk: c.magicPower,
+    def: { base: defBase, fromRealmAndStats: defAttr, fromEquipAndSet: defEq, attr: defAttr, eq: defEq, total: defTotal },
+    critChance: c.critChance,
+    critDmg: c.critDmg,
+    armorPen: c.armorPen,
+    magicPen: c.magicPen,
+    lifeSteal: c.lifeSteal,
+    lifeStealPct: c.lifeStealPct,
+    manaSteal: c.manaSteal,
+    manaStealPct: c.manaStealPct,
+    dmgReduction: c.dmgReduction,
+    reflectPct: c.reflectPct,
+    attackSpeed: c.attackSpeed,
+    cdrPct: c.cdrPct,
+    attackRange: c.attackRange,
+    dodge: c.dodge,
+    dashCdMult: c.dashCdMult,
+    hpRegen: c.hpRegen,
+    mpRegen: c.mpRegen,
+    tribResist: c.tribResist,
     moveSpd,
+    activeSets: c.activeSets,
     daoHanh: computeDaoHanh(P),
   };
 }

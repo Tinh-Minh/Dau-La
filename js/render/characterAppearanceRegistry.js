@@ -151,7 +151,8 @@ export function getCharacterVisualBundle(classIdOrEntity, genderOverride = null)
  */
 export function getCanonicalLocalPlayerAppearance(G) {
   const P = G?.P;
-  const classId = normalizeClassId(P?.factionId || P?.classId || P?.originalClassId || G?.sp?.id || G?.soulIdx || 0);
+  // Prioritize live active faction `G.sp.id` so Bối Bao / Kho Đồ / Hồ Sơ / Avatar HUD NEVER drift from map hero!
+  const classId = normalizeClassId(G?.sp?.id || P?.factionId || P?.classId || P?.originalClassId || P?.soulIdx || G?.soulIdx || 0);
   const gender = normalizeGender(P?.gender || G?.gender || 'male');
   return getCanonicalCharacterAppearance(classId, gender);
 }

@@ -199,8 +199,8 @@ function runStaticAndUnitAudit() {
   assert.ok(kcRight.altitudeY >= 26 && kcRight.altitudeY <= 40, `Khinh Công altitudeY out of range: ${kcRight.altitudeY}`);
   assert.equal(kcRight.shadowScale, 0.65);
   assert.equal(kcRight.shadowAlpha, 0.26);
-  assert.ok(kcRight.leanRad > 0.10 && kcRight.leanRad <= 0.145, `Khinh Công right lean invalid: ${kcRight.leanRad}`);
-  assert.ok(kcLeft.leanRad < -0.10 && kcLeft.leanRad >= -0.145, `Khinh Công left lean invalid: ${kcLeft.leanRad}`);
+  assert.ok(kcRight.leanRad >= 0.04 && kcRight.leanRad <= 0.08, `Khinh Công right lean invalid: ${kcRight.leanRad}`);
+  assert.ok(kcLeft.leanRad <= -0.04 && kcLeft.leanRad >= -0.08, `Khinh Công left lean invalid: ${kcLeft.leanRad}`);
 
   const dragon = MOUNTS.find((m) => m.id === 'celestial_dragon');
   const sword = MOUNTS.find((m) => m.id === 'sky_sword');

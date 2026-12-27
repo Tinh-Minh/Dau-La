@@ -908,7 +908,7 @@ export function openAlchemyUI(G) {
       else if (tabId === 'forge') G.openForge?.();
     },
     bodyHtml,
-    footerLeftHtml: `<span class="ui-hk-hint">Giữ <b>Space</b> hoặc nút <b>Tăng Lửa</b> để giữ kim trong vùng Hỏa Hầu Hoàn Hảo · <b>ESC</b> Đóng</span>`,
+    footerLeftHtml: `<span class="ui-hk-hint">Giữ <b>Space</b> hoặc nút <b>Tăng Lửa</b> để giữ kim trong vùng Hỏa Hầu Hoàn Hảo</span>`,
     footerRightHtml: `<button type="button" class="ui-btn ui-btn-sec" data-page-close="1">Đóng (ESC)</button>`,
     reopen: () => openAlchemyUI(G),
     onClose: () => stopAlchemyLoop(),

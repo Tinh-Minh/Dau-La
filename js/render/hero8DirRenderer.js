@@ -258,9 +258,9 @@ export function drawHero8Dir(ctx, {
       ctx.rect(-drawSize, -drawSize * 1.25, drawSize * 2, drawSize * 1.25 - 5);
       ctx.clip();
     } else if (mounted && mountedTuck) {
-      // Softly tuck lower boots (~9%) behind mount's dorsal ridge so rider seats naturally astride saddle!
+      // Softly tuck lower boots (~11%) behind mount's dorsal ridge so rider seats naturally astride saddle!
       ctx.beginPath();
-      ctx.rect(-drawSize * 1.1, -drawSize * 1.35, drawSize * 2.2, drawSize * 1.35 - Math.round(drawSize * 0.09));
+      ctx.rect(-drawSize * 1.1, -drawSize * 1.35, drawSize * 2.2, drawSize * 1.35 - Math.round(drawSize * 0.11));
       ctx.clip();
     }
 
@@ -270,10 +270,10 @@ export function drawHero8Dir(ctx, {
     if (meditating && medImg) {
       ctx.drawImage(medImg, -drawSize / 2, -drawSize, drawSize, drawSize);
     } else if (sheetImg && sheetImg.naturalWidth >= 4 && sheetImg.naturalHeight > 0) {
-      // Khinh Công uses clean glide pose Frame 1 (NEVER Frame 3 Attack, NEVER swaps to another sprite!)
+      // Khinh Công locks steady upright glide Frame 0 (NO 1st-second dive/stride flicker, NEVER Frame 3 Attack!)
       // Mounted uses steady seated Frame 0; Walk strictly runs [1, 0, 2, 0]; Attack uses Frame 3!
       const col = khinhCong
-        ? 1
+        ? 0
         : selectCharacterSheetFrame({
             animState: isMoving ? 'walk' : (isAtkPose ? 'attack' : 'idle'),
             attacking,

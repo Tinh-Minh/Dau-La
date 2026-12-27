@@ -10,7 +10,7 @@ import { calcSupportPower, getActiveBuffModifiers, tickSupportBuffs, applySuppor
 import { TIER_COLORS, WORLD_W, WORLD_H, ringPowerMult, ringCdFactor } from '../config/constants.js';
 import { isPointInWater, isPointInAnyWater } from '../config/worldData.js';
 import { pointInRect } from '../core/collision.js';
-import { guardMax, playerAtk, playerSkillAtk, getDetailedStats } from '../entities/player.js';
+import { guardMax, playerAtk, playerSkillAtk, getDetailedStats, resolveAdaptiveDamageChannel } from '../entities/player.js';
 import { audio } from '../core/audio.js';
 import { isFlyingMounted, canLandHere } from './mounts.js';
 import { damageEquippedDurability } from './forging.js';
@@ -91,16 +91,62 @@ export function regenGuard(target, dt) {
   }
 }
 
-export function rollPlayerCrit(P, dmg, critBonus = 0) {
+export function rollPlayerCrit(P, dmg, critBonus = 0, forceCrit = false) {
   const baseDmg = sanitizeDamage(dmg, 1);
   const st = P ? getDetailedStats(P) : { critChance: 5, critDmg: 150 };
-  const critChance = Math.min(98, safeNum(st?.critChance, 5) + safeNum(critBonus, 0));
-  const critDmg = Math.max(100, safeNum(st?.critDmg, 150));
-  const isCrit = Math.random() * 100 < critChance;
+  const rawCritChance = (P && P._useExplicitStats && Number.isFinite(Number(P.stats?.critRate)))
+    ? Number(P.stats.critRate)
+    : safeNum(st?.critChance, 5);
+  const rawCritDmg = (P && P._useExplicitStats && Number.isFinite(Number(P.stats?.critDamage)))
+    ? Number(P.stats.critDamage)
+    : safeNum(st?.critDmg, 150);
+  const critChance = Math.min(100, Math.max(0, rawCritChance + safeNum(critBonus, 0)));
+  const critDmg = Math.max(100, rawCritDmg);
+  const isCrit = Boolean(forceCrit) || (critChance >= 100 ? true : (Math.random() * 100 < critChance));
   return {
     dmg: isCrit ? sanitizeDamage(baseDmg * (critDmg / 100), 1) : baseDmg,
     isCrit,
+    critMultiplier: critDmg / 100,
   };
+}
+
+/**
+ * Applies real LifeSteal (`lifeSteal` <= 45%) & ManaSteal (`manaSteal` <= 35%) on ANY hit
+ * (Physical OR Magic, Basic Attack OR Skill, Normal OR Crit) when actualDealtDamage > 0.
+ */
+export function applyDamageLeech(G, P, actualDealtDamage) {
+  const dealt = Math.floor(Number(actualDealtDamage) || 0);
+  if (!P || dealt <= 0) return { healHp: 0, healMp: 0 };
+  const st = getDetailedStats(P);
+  const lsPct = Math.max(0, Math.min(45, (P._useExplicitStats && Number.isFinite(Number(P.stats?.lifeSteal))) ? Number(P.stats.lifeSteal) : safeNum(st.lifeStealPct, 0)));
+  const msPct = Math.max(0, Math.min(35, (P._useExplicitStats && Number.isFinite(Number(P.stats?.manaSteal))) ? Number(P.stats.manaSteal) : safeNum(st.manaStealPct, 0)));
+  const maxHp = Math.max(1, safeNum(P.mhp ?? P.maxHP, 100));
+  const maxMp = Math.max(1, safeNum(P.mmp ?? P.maxMP, 50));
+  let healHp = 0;
+  let healMp = 0;
+  if (lsPct > 0) {
+    const rawH = Math.floor(dealt * lsPct / 100);
+    if (rawH > 0) {
+      const prev = safeNum(P.hp, 0);
+      P.hp = Math.min(maxHp, prev + rawH);
+      healHp = Math.max(0, Math.round(P.hp - prev));
+      if (healHp > 0 && G && Array.isArray(G.FX)) {
+        G.FX.push({ k: 't', x: P.x - 10, y: P.y - 26, txt: `+${healHp} HP`, c: '#69f0ae', life: 0.7, m: 0.7 });
+      }
+    }
+  }
+  if (msPct > 0) {
+    const rawM = Math.floor(dealt * msPct / 100);
+    if (rawM > 0) {
+      const prevM = safeNum(P.mp, 0);
+      P.mp = Math.min(maxMp, prevM + rawM);
+      healMp = Math.max(0, Math.round(P.mp - prevM));
+      if (healMp > 0 && G && Array.isArray(G.FX)) {
+        G.FX.push({ k: 't', x: P.x + 12, y: P.y - 38, txt: `+${healMp} MP`, c: '#60a5fa', life: 0.7, m: 0.7 });
+      }
+    }
+  }
+  return { healHp, healMp };
 }
 
 function getCombatEnemies(G) {
@@ -252,7 +298,9 @@ export function playerAttack(G, aimOverride = null) {
     }
   }
   const maxHpBonus = (stAid && stAid.maxHpOnHitPct) ? P.mhp * stAid.maxHpOnHitPct : 0;
-  const rawA = (playerAtk(P) * (step === 2 ? 1.24 : 1.0) * stealthBonus * steroidMult) + maxHpBonus;
+  const adaptive = resolveAdaptiveDamageChannel(P);
+  const basicDamageType = adaptive.damageType; // STRICTLY 1 channel: 'magic' if magic > phys else 'physical'
+  const rawA = (adaptive.attackPower * (step === 2 ? 1.24 : 1.0) * stealthBonus * steroidMult) + maxHpBonus;
   P._forceNextCrit = forceCrit;
   P._thirdHitProc = thirdHitProc ? stAid : null;
   P.face = a;
@@ -288,7 +336,7 @@ export function playerAttack(G, aimOverride = null) {
   const basicEvent = buildBasicAttackEvent(G, {
     classId: sp.id,
     attackStyle: atkStyle,
-    damageType: sp.primaryPowerType === 'magic' ? 'magic' : 'physical',
+    damageType: basicDamageType,
     element: sp.element || '',
     mode: prof.mode || (isRanged ? 'ranged_slash' : 'melee_cleave'),
     shape: prof.shape || 'sword_wave',
@@ -319,12 +367,10 @@ export function playerAttack(G, aimOverride = null) {
     const atkCy = P.y + Math.sin(a) * Math.min(basicRange * 0.5, 90);
     const atkRad = Math.max(72, isRanged ? Math.min(96, basicRange * 0.32) : basicRange * 0.65);
     if (!isRanged) {
-      const { dmg: pvpBasicDmg, isCrit: pvpBasicCrit } = P._forceNextCrit
-        ? { dmg: sanitizeDamage(rawA * 1.65, 1), isCrit: true }
-        : rollPlayerCrit(P, Math.max(1, Math.round(rawA)));
+      const { dmg: pvpBasicDmg, isCrit: pvpBasicCrit } = rollPlayerCrit(P, Math.max(1, Math.round(rawA)), 0, !!P._forceNextCrit);
       tryDamageRemotePlayers(G, atkCx, atkCy, atkRad, pvpBasicDmg, {
         isSkill: false,
-        damageType: sp.damageType === 'magic' ? 'magic' : 'physical',
+        damageType: basicDamageType,
         isCrit: pvpBasicCrit,
         skillId: `basic_${sp.id}`,
         noScale: true,
@@ -350,9 +396,7 @@ export function playerAttack(G, aimOverride = null) {
     }
 
     for (const ang of angles) {
-      const { dmg, isCrit } = P._forceNextCrit
-        ? { dmg: sanitizeDamage(rawA * dmgMult * 1.65, 1), isCrit: true }
-        : rollPlayerCrit(P, Math.max(1, Math.round(rawA * dmgMult)));
+      const { dmg, isCrit } = rollPlayerCrit(P, Math.max(1, Math.round(rawA * dmgMult)), 0, !!P._forceNextCrit);
       G.shoot(handOx, handOy, ang, spd, dmg, 'p', stAid ? (stAid.color || prof.primary) : prof.primary, (prof.radius || 9) + (step === 2 ? 1.5 : 0) + (thirdHitProc ? 2.5 : 0), P.lv, thirdHitProc && stAid?.thirdHitEffect === 'freeze' ? 1.2 : 0, {
         shape: prof.shape,
         trail: prof.trail,
@@ -361,6 +405,7 @@ export function playerAttack(G, aimOverride = null) {
         explode: prof.explode ? (step === 2 ? prof.explode + 12 : prof.explode) : (thirdHitProc ? 48 : 0),
         life,
         isCrit,
+        damageType: basicDamageType,
         stackTag: stAid?.stackTag || null,
         stackApply: stAid?.stackTag ? 1 : 0,
       });
@@ -416,10 +461,8 @@ export function playerAttack(G, aimOverride = null) {
     if (dist < reach + e.r && g < arc) {
       const blockedSect = checkAnySectBarrierBlock(P, e, getAllOpenWorldSects(), G.user?.id || G._guestRtId);
       if (blockedSect) { emitBarrierBlockedFx(G, e.x, e.y, blockedSect.id); continue; }
-      const { dmg, isCrit } = P._forceNextCrit
-        ? { dmg: sanitizeDamage(rawA * 1.65, 1), isCrit: true }
-        : rollPlayerCrit(P, rawA);
-      const dealt = G.hurtEnemy(e, dmg, false, isCrit);
+      const { dmg, isCrit } = rollPlayerCrit(P, rawA, 0, !!P._forceNextCrit);
+      const dealt = G.hurtEnemy(e, dmg, false, isCrit, basicDamageType);
       if (stAid && stAid.lifeStealBonus > 0 && dealt > 0) {
         P.hp = Math.min(P.mhp, P.hp + Math.max(1, Math.round(dealt * stAid.lifeStealBonus)));
       }
@@ -516,8 +559,10 @@ export function castSkill(G, i, aimOverride = null) {
 
   const aim = resolveAimTarget(G, skillRange, aimOverride);
   const a = aim.angle;
-  const skillDmgType = s.damageType || (skillFaction?.primaryPowerType === 'magic' ? 'magic' : 'physical');
-  const A = Math.max(1, safeNum(playerSkillAtk(P, skillDmgType), 20));
+  // STRICT ADAPTIVE LAW: ALL offensive skills resolve 1 single damage channel via resolveAdaptiveDamageChannel(P)
+  const adaptiveSkill = resolveAdaptiveDamageChannel(P);
+  const skillDmgType = s.damageType === 'true' ? 'true' : adaptiveSkill.damageType;
+  const A = Math.max(1, safeNum(adaptiveSkill.attackPower, 20));
   const rawD = s.d ?? s.dmgMult;
   const skillPower = rawD === 0 ? 0 : Math.max(0.25, safeNum(rawD, 1.5));
   const supportPower = calcSupportPower(P, skillFaction);
@@ -648,7 +693,8 @@ export function castSkill(G, i, aimOverride = null) {
 
   const pDetStats = getDetailedStats(P);
   const baseArmorPen = safeNum(skillDmgType === 'magic' ? (pDetStats.magicPen ?? pDetStats.armorPen) : pDetStats.armorPen, 0.08) + safeNum(s.armorPenBonus, 0);
-  const baseLifeSteal = safeNum(s.lifesteal, 0) + safeNum(branch.lifesteal, 0) + safeNum(pDetStats.lifeSteal, 0) * 0.4;
+  // Base/gear/set lifeSteal & manaSteal run universally inside G.hurtEnemy -> applyDamageLeech; only skill-specific bonus lifesteal goes here!
+  const baseLifeSteal = safeNum(s.lifesteal, 0) + safeNum(branch.lifesteal, 0);
   const skillCritBonus = safeNum(s.critBonus, 0);
   const mech = s.mechanic || s.t;
   const maxW = G.dungeon ? (G.dungeon.w || 1200) : (G.inCelestialRealm ? 4200 : WORLD_W);
@@ -700,7 +746,7 @@ export function castSkill(G, i, aimOverride = null) {
 
   // Delegate directly to MOBA 14-Mechanic Engine for all 23 Factions!
   if (isMobaSkill && executeMobaSkill(G, s, i, aim, {
-    E, A, skillPower, pMult, supportPower,
+    E, A, skillPower, pMult, supportPower, skillDmgType,
     c, c2: (sig && sig.coreColor) || '#ffffff', glyph: (sig && sig.glyph) || '道',
     skillRange, applyHitExtras, applyLifeStealTotal, sanitizeDamage,
     castEvent: skillCastEvent,
@@ -1206,6 +1252,7 @@ export function castSkill(G, i, aimOverride = null) {
         explode: branch.bigBolt ? 96 : 68,
         life,
         isCrit,
+        damageType: skillDmgType,
         stackTag: s.stackTag || null,
         stackApply: s.stackApply || 0,
         stackDetonate: !!s.stackDetonate,
@@ -1225,6 +1272,7 @@ export function castSkill(G, i, aimOverride = null) {
         explode: 44,
         life,
         isCrit,
+        damageType: skillDmgType,
         stackTag: s.stackTag || null,
         stackApply: s.stackApply || 0,
         stackDetonate: !!s.stackDetonate,

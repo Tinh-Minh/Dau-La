@@ -364,15 +364,22 @@ export function stepMountAnim(state, mount, opts) {
 function drawDynamicMountShadow(ctx, x, feetY, mount, state) {
   const height = Math.max(0, (state.altitude || 0) + Math.max(0, -(state.bounceY || 0)));
   // Smooth scale from 1.0 at ground down to 0.52 at high altitude
-  const scale = Math.max(0.48, 1 - height * 0.011);
-  const alpha = Math.max(0.14, 0.34 - height * 0.0042);
-  const rx = (mount.drawW * 0.34) * scale;
-  const ry = (mount.type === 'flying' ? 8.5 : 10.5) * scale;
+  const scale = Math.max(0.50, 1 - height * 0.010);
+  const alpha = Math.max(0.18, 0.38 - height * 0.0040);
+  const rx = Math.max(14, (mount.drawW * 0.36) * scale);
+  const ry = Math.max(6, (mount.type === 'flying' ? 10.5 : 12.0) * scale);
 
+  // Soft solid radialGradient elliptical shadow (ZERO hollow ring, ZERO harsh border!)
   ctx.save();
-  ctx.fillStyle = `rgba(14, 18, 26, ${alpha.toFixed(3)})`;
+  ctx.translate(x, feetY + 2);
+  ctx.scale(1, ry / rx);
+  const grad = ctx.createRadialGradient(0, 0, rx * 0.12, 0, 0, rx);
+  grad.addColorStop(0, `rgba(10, 14, 22, ${alpha.toFixed(3)})`);
+  grad.addColorStop(0.56, `rgba(10, 14, 22, ${(alpha * 0.62).toFixed(3)})`);
+  grad.addColorStop(1, 'rgba(10, 14, 22, 0)');
+  ctx.fillStyle = grad;
   ctx.beginPath();
-  ctx.ellipse(x, feetY + 2, rx, ry, 0, 0, Math.PI * 2);
+  ctx.arc(0, 0, rx, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 }
