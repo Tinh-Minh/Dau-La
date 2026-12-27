@@ -23,7 +23,7 @@ import { realmLabel, xpNeed, MAX_LV } from '../config/constants.js';
 import { computeDaoHanh } from '../entities/player.js';
 import { normalizeVisibilityPrefs } from '../render/cultivationAuraSystem.js';
 import { audio } from './audio.js';
-import { openPage, closeAllPages, isMobilePopupViewport, replaceChildrenAtomic } from './uiManager.js';
+import { openPage, closeAllPages, isMobilePopupViewport, replaceChildrenAtomic, captureScrollPositions, restoreScrollPositions } from './uiManager.js';
 import { getCanonicalCurrencies, formatCanonicalCurrency, formatSpiritStones, SPIRIT_STONE_TOOLTIP } from '../systems/currencyStore.js';
 
 export const PERSONAL_HUB_TABS = [
@@ -119,6 +119,7 @@ export function openPersonalHubPage(G, cfg = {}) {
 
   if (existingHub) {
     // FAST PERSISTENT PATH: Keep .ui-page, .jx-hub-root, .jx-hub-header, .jx-inv-currencies & .jx-hub-vrail intact!
+    const isSameHubTab = existingHub.dataset.hubActive === activeTab;
     existingHub.dataset.hubActive = activeTab;
     const titleEl = existingHub.querySelector('.jx-inv-title');
     if (titleEl && titleEl.textContent !== titleText) titleEl.textContent = titleText;
@@ -160,22 +161,38 @@ export function openPersonalHubPage(G, cfg = {}) {
     const prevAppKey = prevPortrait ? prevPortrait.getAttribute('data-appearance-key') : null;
 
     if (contentEl) {
+      const nextBodyHtml = cfg.bodyHtml || '';
+      const keepScroll = isSameHubTab && !cfg.resetScroll;
       contentEl.className = `jx-hub-content${contentClass}`;
-      replaceChildrenAtomic(contentEl, cfg.bodyHtml || '');
-      contentEl.scrollTop = 0;
-      if (prevPortrait && prevPortraitSrc && prevAppKey) {
-        const nextPortrait = contentEl.querySelector('img.jx-hero-portrait');
-        if (nextPortrait && nextPortrait.getAttribute('src') === prevPortraitSrc && nextPortrait.getAttribute('data-appearance-key') === prevAppKey) {
-          prevPortrait.className = nextPortrait.className;
-          prevPortrait.alt = nextPortrait.alt;
-          nextPortrait.replaceWith(prevPortrait);
+      if (keepScroll && contentEl._lastBodyHtml === nextBodyHtml) {
+        // Exact same hub body markup -> skip full list redraw (0 mutations, 0 scroll jump, 0 flicker!)
+      } else {
+        const savedScrolls = keepScroll ? captureScrollPositions(contentEl) : null;
+        replaceChildrenAtomic(contentEl, nextBodyHtml);
+        contentEl._lastBodyHtml = nextBodyHtml;
+        if (prevPortrait && prevPortraitSrc && prevAppKey) {
+          const nextPortrait = contentEl.querySelector('img.jx-hero-portrait');
+          if (nextPortrait && nextPortrait.getAttribute('src') === prevPortraitSrc && nextPortrait.getAttribute('data-appearance-key') === prevAppKey) {
+            prevPortrait.className = nextPortrait.className;
+            prevPortrait.alt = nextPortrait.alt;
+            nextPortrait.replaceWith(prevPortrait);
+          }
+        }
+        if (savedScrolls) {
+          restoreScrollPositions(contentEl, savedScrolls);
+        } else {
+          contentEl.scrollTop = 0;
         }
       }
     }
 
     const overlaySlot = existingHub.querySelector('.jx-hub-overlay-slot');
     if (overlaySlot) {
-      replaceChildrenAtomic(overlaySlot, cfg.overlayHtml || '');
+      const nextOverlayHtml = cfg.overlayHtml || '';
+      if (overlaySlot._lastOverlayHtml !== nextOverlayHtml) {
+        replaceChildrenAtomic(overlaySlot, nextOverlayHtml);
+        overlaySlot._lastOverlayHtml = nextOverlayHtml;
+      }
     }
 
     existingHub._hubCtx = { G, activeTab, onHubTab: cfg.onHubTab, onClose: cfg.onClose };
@@ -256,6 +273,10 @@ export function openPersonalHubPage(G, cfg = {}) {
       if (hubRoot) {
         hubRoot._hubCtx = { G, activeTab, onHubTab: cfg.onHubTab, onClose: cfg.onClose };
         bindPersistentHubDelegation(hubRoot);
+        const initContent = hubRoot.querySelector('.jx-hub-content');
+        if (initContent) initContent._lastBodyHtml = cfg.bodyHtml || '';
+        const initOverlay = hubRoot.querySelector('.jx-hub-overlay-slot');
+        if (initOverlay) initOverlay._lastOverlayHtml = cfg.overlayHtml || '';
       }
       if (typeof cfg.onMount === 'function') {
         cfg.onMount(pageEl, helpers);

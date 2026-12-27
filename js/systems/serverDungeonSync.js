@@ -12,7 +12,7 @@
 // ============================================================================
 
 import { applyServerNowSample, getSyncedServerNow, syncServerClock } from '../core/worldClock.js';
-import { addItemToBag, makeItem, makeMaterial, makeRareSkillBook } from '../config/items.js';
+import { addItemToBag, makeItem, makeMaterial, makeRareSkillBook, materializeServerMobItemDrop } from '../config/items.js';
 import { pushLocalSystemMessage } from '../services/chatService.js';
 import { publishGameNotification, clearGameNotifications } from './notificationBus.js';
 import { audio } from '../core/audio.js';
@@ -1467,10 +1467,26 @@ export function applyServerDungeonDelta(G, delta, { fromBroadcast = false } = {}
 
   // Credit drops/XP/gold strictly from Server `rpc_dungeon_apply_action` payload (ZERO client double-drop!)
   if (!fromBroadcast && Array.isArray(delta.drops) && G.P) {
+    let anyLootAdded = false;
     for (const dr of delta.drops) {
       if (dr.xp > 0) G.gainXp?.(dr.xp);
-      const haPham = Math.max(0, Math.floor(Number(dr.haPham ?? dr.gold) || 0));
-      if (haPham > 0) addCanonicalGold(G.P, haPham, 'server_dungeon_mob_drop');
+      // Enforce hard client-side sanity cap mirroring Server law (normal mob <= 1, elite <= 5, boss 0)
+      const rawHa = Math.max(0, Math.floor(Number(dr.haPham ?? dr.gold) || 0));
+      const cappedHa = dr.isBoss ? 0 : (dr.isElite ? Math.min(5, rawHa) : Math.min(1, rawHa));
+      if (cappedHa > 0) addCanonicalGold(G.P, cappedHa, 'server_dungeon_mob_drop');
+      if (dr.itemDrop && typeof dr.itemDrop === 'object') {
+        const droppedItem = materializeServerMobItemDrop(dr.itemDrop, dr.level || G.P.lv || 1);
+        if (droppedItem && addItemToBag(G.P, droppedItem)) {
+          anyLootAdded = true;
+          if (droppedItem.dropCategory !== 'raw_material') {
+            G.say?.(`🎒 Nhặt được [${droppedItem.n}] từ quái Bí Cảnh!`, 3.2);
+          }
+        }
+      }
+    }
+    // Debounced batch save only — NEVER fire a DB RPC on every single mob kill!
+    if (anyLootAdded && typeof G.scheduleDebouncedSave === 'function') {
+      G.scheduleDebouncedSave('dungeon_mob_loot', 4000);
     }
   }
 

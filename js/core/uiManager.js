@@ -174,6 +174,52 @@ export function replaceChildrenAtomic(el, html) {
   el.replaceChildren(tpl.content);
 }
 
+const SCROLL_CANDIDATE_SELECTOR = '.ui-scroll, .ui-panel, .jx-grid-scroll, .ui-legacy-scroll, [data-scroll-key]';
+
+/**
+ * Capture scrollTop/scrollLeft of `rootEl` and every scrollable container inside it
+ * before a DOM update so scrolling lists NEVER jump back to top.
+ */
+export function captureScrollPositions(rootEl) {
+  if (!rootEl || typeof rootEl.querySelectorAll !== 'function') return null;
+  const byKey = new Map();
+  const byIdx = [];
+  const nodes = rootEl.querySelectorAll(SCROLL_CANDIDATE_SELECTOR);
+  for (let i = 0; i < nodes.length; i++) {
+    const n = nodes[i];
+    const top = n.scrollTop || 0;
+    const left = n.scrollLeft || 0;
+    byIdx.push({ top, left });
+    const key = n.getAttribute('data-scroll-key') || n.id || '';
+    if (key) byKey.set(key, { top, left });
+  }
+  return {
+    rootTop: rootEl.scrollTop || 0,
+    rootLeft: rootEl.scrollLeft || 0,
+    byKey,
+    byIdx,
+  };
+}
+
+/**
+ * Restore scroll positions synchronously right after a DOM update so the browser
+ * never paints a single frame at scrollTop=0.
+ */
+export function restoreScrollPositions(rootEl, saved) {
+  if (!rootEl || !saved || typeof rootEl.querySelectorAll !== 'function') return;
+  if (saved.rootTop) rootEl.scrollTop = saved.rootTop;
+  if (saved.rootLeft) rootEl.scrollLeft = saved.rootLeft;
+  const nodes = rootEl.querySelectorAll(SCROLL_CANDIDATE_SELECTOR);
+  for (let i = 0; i < nodes.length; i++) {
+    const n = nodes[i];
+    const key = n.getAttribute('data-scroll-key') || n.id || '';
+    const rec = (key && saved.byKey.has(key)) ? saved.byKey.get(key) : saved.byIdx[i];
+    if (!rec) continue;
+    if (rec.top > 0) n.scrollTop = rec.top;
+    if (rec.left > 0) n.scrollLeft = rec.left;
+  }
+}
+
 function ensurePersistentShell(root) {
   let pageEl = root.querySelector(':scope > .ui-page');
   if (pageEl && pageEl._uiHeader && pageEl._uiBody && pageEl._uiFooter) {
@@ -249,6 +295,9 @@ export function openPage(G, cfg) {
   const pageId = cfg.id || 'page';
   const showResOnMob = /^(bag|warehouse|commerce_|shop_|sect_|alchemy|forging|stall|auction|commission)/.test(pageId) || !!cfg.showResourcesOnMobile;
   const mobTitle = cfg.mobileTitle || cfg.title || '';
+
+  // Detect same-page re-render so we NEVER flicker or jump scroll back to top!
+  const isSamePage = Boolean(activePage && activePage.id === pageId && !root.hidden);
 
   // Reuse persistent `.ui-page` shell DOM node so backdrop & frame NEVER blink/re-animate!
   const pageEl = ensurePersistentShell(root);
@@ -332,15 +381,27 @@ export function openPage(G, cfg) {
     pageEl._uiCloseBtn.title = isMob ? 'Đóng' : 'Đóng (ESC)';
   }
 
-  // 4) Update Body atomically (unless caller already updated its own persistent shell in-place)
+  // 4) Update Body atomically with dirty-check + scroll preservation (ZERO jump-to-top, ZERO flicker!)
   const bodyEl = pageEl._uiBody;
   bodyEl.className = `ui-body ${cfg.bodyClass || ''}`.trim();
   if (!cfg.preserveCustomBody) {
-    replaceChildrenAtomic(bodyEl, cfg.bodyHtml || '');
-    bodyEl.scrollTop = 0;
-    bodyEl.querySelectorAll('.ui-panel, .ui-scroll').forEach((el) => {
-      el.scrollTop = 0;
-    });
+    const nextBodyHtml = cfg.bodyHtml || '';
+    const keepScroll = isSamePage && !cfg.resetScroll;
+    if (keepScroll && bodyEl._lastBodyHtml === nextBodyHtml) {
+      // Exact same body markup -> skip DOM replacement completely (0 mutations, 0 flicker!)
+    } else {
+      const savedScrolls = keepScroll ? captureScrollPositions(bodyEl) : null;
+      replaceChildrenAtomic(bodyEl, nextBodyHtml);
+      bodyEl._lastBodyHtml = nextBodyHtml;
+      if (savedScrolls) {
+        restoreScrollPositions(bodyEl, savedScrolls);
+      } else {
+        bodyEl.scrollTop = 0;
+        bodyEl.querySelectorAll('.ui-panel, .ui-scroll').forEach((el) => {
+          el.scrollTop = 0;
+        });
+      }
+    }
   }
 
   // 5) Update Footer atomically (keep hidden on Mobile unless explicit mobileFooterHtml exists)
@@ -456,6 +517,7 @@ export function closeAllPages(G = boundG) {
     const p = backdropEl.querySelector(':scope > .ui-page');
     if (p && p._uiBody) {
       p.onclick = null;
+      p._uiBody._lastBodyHtml = null;
       p._uiBody.replaceChildren();
     } else {
       backdropEl.replaceChildren();

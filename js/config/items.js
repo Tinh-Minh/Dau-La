@@ -1,5 +1,6 @@
 import { realmLabel } from './constants.js';
 import { THUONG, calcSellPrice } from './balanceConstants.js';
+import { MANUALS_300 } from './manuals300.js';
 import {
   EQUIPMENT_SETS_40,
   EQUIPMENT_SET_BY_ID,
@@ -531,10 +532,20 @@ export function makeMaterial(kind = 'enhance_stone', count = 1) {
     cargo_spice: { n: 'Hương Liệu Sa Mạc', t: 3, icon: 'ico_caravan_crate', price: 130, cargo: true, originRegion: 5, desc: 'Đặc sản Sa Mạc — bán rất được giá tại Thanh Vân và Rừng Cổ Thụ.' },
     cargo_demon_ink: { n: 'Mực Huyền Ma Vực', t: 4, icon: 'ico_caravan_crate', price: 180, cargo: true, originRegion: 6, desc: 'Đặc sản Ma Vực — thư sinh và Đan Sư các thành lớn trả giá cao.' },
     cargo_ice_amber: { n: 'Băng Phách Băng Vực', t: 4, icon: 'ico_caravan_crate', price: 195, cargo: true, originRegion: 8, desc: 'Đặc sản Băng Vực — mang về Hỏa Nham và Sa Mạc lời cực khủng.' },
+    // Canonical Low-Grade Raw Materials (Common/Inferior — 90% of 20% Mob Drop Pool; 100% stackable max 999)
+    raw_linh_grass:  { n: 'Cỏ Linh Khí Hạ Phẩm', t: 0, icon: 'ico_herb_100', price: 3, buyPrice: 10, stackable: true, maxStack: 999, quality: 'common', desc: 'Nguyên liệu thảo dược thô hạ phẩm rơi từ yêu quái. Dùng Luyện Đan hoặc bán lấy Linh Thạch Hạ Phẩm.' },
+    raw_wild_flower: { n: 'Hoa Dã Linh',          t: 0, icon: 'ico_herb_100', price: 3, buyPrice: 10, stackable: true, maxStack: 999, quality: 'common', desc: 'Nguyên liệu hoa linh thô thường phẩm. Dùng điều chế dược liệu tại Đan Đường hoặc bán Chợ.' },
+    raw_iron_ore:    { n: 'Quặng Sắt Thô',        t: 0, icon: 'ico_enhance_stone', price: 4, buyPrice: 14, stackable: true, maxStack: 999, quality: 'common', desc: 'Quặng sắt thô thường phẩm chưa tinh luyện. Dùng tại Lò Rèn hoặc bán lấy Linh Thạch Hạ Phẩm.' },
+    raw_beast_hide:  { n: 'Mảnh Da Yêu Thú',      t: 0, icon: 'ico_armor',    price: 5, buyPrice: 16, stackable: true, maxStack: 999, quality: 'common', desc: 'Da yêu thú thô hạ phẩm. Dùng rèn giáp sơ cấp tại Lò Rèn hoặc bán lấy Linh Thạch.' },
+    raw_beast_bone:  { n: 'Xương Yêu Thú Thô',    t: 0, icon: 'ico_beast_core', price: 5, buyPrice: 16, stackable: true, maxStack: 999, quality: 'common', desc: 'Xương thú thô thường phẩm. Nguyên liệu rèn vũ khí, luyện đan sơ cấp hoặc bán Chợ.' },
+    raw_spirit_wood: { n: 'Tàn Phiến Gỗ Linh',    t: 0, icon: 'ico_talisman', price: 6, buyPrice: 20, stackable: true, maxStack: 999, quality: 'common', desc: 'Mảnh gỗ chứa chút linh khí hạ phẩm. Dùng chế tác pháp khí sơ cấp hoặc bán lấy Linh Thạch.' },
+    raw_mineral_dust:{ n: 'Bụi Linh Khoáng',      t: 0, icon: 'ico_spirit_stone', price: 7, buyPrice: 22, stackable: true, maxStack: 999, quality: 'common', desc: 'Bụi khoáng linh khí mịn thường phẩm. Dùng phụ trợ Lò Rèn / Đan Đường hoặc bán Chợ.' },
   };
   const d = DEFS[kind] || DEFS.enhance_stone;
   const buyPrice = d.buyPrice || Math.max(5, d.price || 15);
   const sellPrice = d.buyPrice ? (d.price || calcSellPrice(buyPrice)) : calcSellPrice(buyPrice);
+  const isStackable = d.stackable !== false;
+  const maxStack = d.maxStack || 999;
   return {
     id: `mat_${kind}_${Math.random().toString(36).slice(2, 6)}`,
     n: d.n,
@@ -542,6 +553,9 @@ export function makeMaterial(kind = 'enhance_stone', count = 1) {
     kind,
     t: d.t,
     v: d.t + 1,
+    quality: d.quality || (d.t <= 0 ? 'common' : 'standard'),
+    stackable: isStackable,
+    maxStack,
     icon: d.icon,
     stack: count,
     desc: d.desc,
@@ -585,8 +599,9 @@ export const MAX_BAG = 125; // 5 pages × 25 slots
 export function canAddItemToBag(P, item, maxBag = MAX_BAG) {
   if (!P || !item) return false;
   const bag = Array.isArray(P.bag) ? P.bag : [];
-  if (item.s === 'consumable' || item.s === 'material') {
-    const existing = bag.find((b) => b && b.s === item.s && b.kind === item.kind && b.n === item.n);
+  if (item.stackable || item.s === 'consumable' || item.s === 'material') {
+    const maxStk = item.maxStack || 999;
+    const existing = bag.find((b) => b && b.s === item.s && b.kind === item.kind && b.n === item.n && (b.stack || 1) < maxStk);
     if (existing) return true;
   }
   return bag.length < maxBag;
@@ -595,16 +610,145 @@ export function canAddItemToBag(P, item, maxBag = MAX_BAG) {
 export function addItemToBag(P, item, maxBag = MAX_BAG) {
   if (!P || !item) return false;
   if (!P.bag) P.bag = [];
-  if (item.s === 'consumable' || item.s === 'material') {
-    const existing = P.bag.find((b) => b && b.s === item.s && b.kind === item.kind && b.n === item.n);
+  if (item.stackable || item.s === 'consumable' || item.s === 'material') {
+    const maxStk = item.maxStack || 999;
+    const addQty = Math.max(1, Math.floor(Number(item.stack) || 1));
+    const existing = P.bag.find((b) => b && b.s === item.s && b.kind === item.kind && b.n === item.n && (b.stack || 1) < maxStk);
     if (existing) {
-      existing.stack = (existing.stack || 1) + (item.stack || 1);
+      const nextStack = (existing.stack || 1) + addQty;
+      if (nextStack <= maxStk) {
+        existing.stack = nextStack;
+        return true;
+      }
+      const overflow = nextStack - maxStk;
+      existing.stack = maxStk;
+      if (P.bag.length >= maxBag) return true;
+      P.bag.push({ ...item, stack: overflow });
       return true;
     }
   }
   if (P.bag.length >= maxBag) return false;
   P.bag.push(item);
   return true;
+}
+
+// ============================================================================
+// CANONICAL 20% NORMAL MOB ITEM DROP SYSTEM (OVERWORLD + DUNGEON IDENTICAL)
+//   - 80% (r1 >= 0.20): returns null (ZERO item drop -> protects DB & bag!)
+//   - 20% (r1 < 0.20):
+//       * 90% (r2 < 0.90 -> 18.0% total): Low-grade raw material (stackable 999, common, 0 finished pills!)
+//       *  5% (r2 < 0.95 ->  1.0% total): Low-grade Common/Inferior non-weapon gear (t <= 1, NO set!)
+//       *  3% (r2 < 0.98 ->  0.6% total): Low-grade Common/Inferior weapon (t <= 1, NO set, magic 0 phys!)
+//       *  2% (r2 >= 0.98 -> 0.4% total): Low-tier beginner manual (tier 1, common, NO rare/high manuals!)
+// ============================================================================
+export const RAW_MOB_MATERIAL_KINDS = Object.freeze([
+  'raw_linh_grass',
+  'raw_wild_flower',
+  'raw_iron_ore',
+  'raw_beast_hide',
+  'raw_beast_bone',
+  'raw_spirit_wood',
+  'raw_mineral_dust',
+]);
+
+const LOW_GRADE_NON_WEAPON_SLOTS = Object.freeze([
+  'armor', 'helm', 'boots', 'belt', 'bracer', 'pants', 'ring', 'necklace',
+]);
+
+const LOW_TIER_MOB_MANUALS = Object.freeze(
+  (Array.isArray(MANUALS_300) ? MANUALS_300 : []).filter(
+    (m) => m && m.id && m.rarity === 'linh' && Number(m.minLv || 1) <= 10
+  )
+);
+
+export function makeLowTierManualItem(rng = Math.random) {
+  const pool = LOW_TIER_MOB_MANUALS.length > 0
+    ? LOW_TIER_MOB_MANUALS
+    : [{ id: 'manual_001', n: 'Tàn Quyển Dẫn Khí Quyết', icon: 'ico_scroll', desc: 'Công pháp sơ cấp hạ phẩm rơi từ yêu quái.' }];
+  const picked = pool[Math.floor(rng() * pool.length) % pool.length];
+  return {
+    id: `manual_drop_${picked.id}_${Math.random().toString(36).slice(2, 6)}`,
+    manualId: picked.id,
+    n: `${picked.n} (Sơ Cấp)`,
+    s: 'manual',
+    kind: 'manual',
+    t: 0,
+    v: 1,
+    tier: 1,
+    quality: 'common',
+    dropCategory: 'low_manual',
+    stackable: false,
+    icon: picked.icon || 'ico_scroll',
+    stack: 1,
+    buyPrice: 28,
+    sellPrice: 8,
+    price: 8,
+    desc: picked.desc || 'Công pháp sơ cấp hạ phẩm (tầng 1). Bấm Sử Dụng để lĩnh ngộ hoặc bán lấy Linh Thạch.',
+  };
+}
+
+export function materializeServerMobItemDrop(spec, lv = 1, rng = Math.random) {
+  if (!spec || typeof spec !== 'object') return null;
+  const cat = String(spec.category || '');
+  if (cat === 'raw_material') {
+    const kind = RAW_MOB_MATERIAL_KINDS.includes(spec.kind)
+      ? spec.kind
+      : RAW_MOB_MATERIAL_KINDS[Math.floor(rng() * RAW_MOB_MATERIAL_KINDS.length) % RAW_MOB_MATERIAL_KINDS.length];
+    const mat = makeMaterial(kind, Math.max(1, Math.min(3, Math.floor(Number(spec.qty) || 1))));
+    mat.dropCategory = 'raw_material';
+    mat.quality = 'common';
+    mat.stackable = true;
+    mat.maxStack = 999;
+    return mat;
+  }
+  if (cat === 'low_gear') {
+    const tier = Math.max(0, Math.min(1, Number(spec.tier) || 0));
+    const slot = LOW_GRADE_NON_WEAPON_SLOTS[Math.floor(rng() * LOW_GRADE_NON_WEAPON_SLOTS.length) % LOW_GRADE_NON_WEAPON_SLOTS.length];
+    const it = makeItem(tier, slot, null, { lv: Math.max(1, Math.min(20, Number(lv) || 1)), allowSet: false, setChance: 0 });
+    it.t = tier;
+    it.setId = null;
+    it.setName = null;
+    it.quality = 'common';
+    it.dropCategory = 'low_gear';
+    return it;
+  }
+  if (cat === 'low_weapon') {
+    const tier = Math.max(0, Math.min(1, Number(spec.tier) || 0));
+    const wType = WEAPON_TYPES[Math.floor(rng() * WEAPON_TYPES.length) % WEAPON_TYPES.length];
+    const it = makeItem(tier, 'weapon', wType, { lv: Math.max(1, Math.min(20, Number(lv) || 1)), allowSet: false, setChance: 0 });
+    it.t = tier;
+    it.setId = null;
+    it.setName = null;
+    it.quality = 'common';
+    it.dropCategory = 'low_weapon';
+    if (isMagicWeaponItem(it) && it.stats) {
+      it.stats.physicalPower = 0;
+      it.stats.atk = 0;
+    }
+    return it;
+  }
+  if (cat === 'low_manual') {
+    return makeLowTierManualItem(rng);
+  }
+  return null;
+}
+
+export function rollMobItemDrop(lv = 1, rng = Math.random) {
+  const r1 = rng();
+  if (r1 >= 0.20) return null; // STRICT 80% NO-DROP GATE!
+
+  const r2 = rng();
+  if (r2 < 0.90) {
+    const kind = RAW_MOB_MATERIAL_KINDS[Math.floor(rng() * RAW_MOB_MATERIAL_KINDS.length) % RAW_MOB_MATERIAL_KINDS.length];
+    return materializeServerMobItemDrop({ category: 'raw_material', kind, qty: 1 }, lv, rng);
+  }
+  if (r2 < 0.95) {
+    return materializeServerMobItemDrop({ category: 'low_gear', tier: r2 < 0.935 ? 0 : 1 }, lv, rng);
+  }
+  if (r2 < 0.98) {
+    return materializeServerMobItemDrop({ category: 'low_weapon', tier: r2 < 0.97 ? 0 : 1 }, lv, rng);
+  }
+  return materializeServerMobItemDrop({ category: 'low_manual', tier: 1 }, lv, rng);
 }
 
 export function syncFurnaceOwnershipOnReceive(P, item) {

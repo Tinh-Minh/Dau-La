@@ -498,24 +498,24 @@ export function settlePortalRewards(inst, {
     } else if (rank <= 3) {
       rewardTier = 'main_chest';
       itemRarity = rollDungeonRewardRarity(inst.tier, 'main_chest', rng);
-      killerBonusGold = killerQualified ? 300 * inst.tier : 0;
-      gold = 400 * inst.tier + killerBonusGold;
-      pills = 3 + inst.tier;
+      killerBonusGold = 0;
+      gold = 0; // Spirit Stones strictly capped & delivered via authoritative Server Boss Chests (`rpc_dungeon_claim_chest`)
+      pills = 1 + Math.min(3, inst.tier);
     } else if (killerQualified) {
       rewardTier = 'main_chest';
       itemRarity = rollDungeonRewardRarity(inst.tier, 'main_chest', rng);
-      gold = 350 * inst.tier;
-      pills = 2 + inst.tier;
+      gold = 0;
+      pills = 1 + Math.min(2, inst.tier);
     } else if (rank <= 10) {
       rewardTier = 'top_4_10';
       itemRarity = rollDungeonRewardRarity(inst.tier, 'top_4_10', rng);
-      gold = 260 * inst.tier;
-      pills = 2 + inst.tier;
+      gold = 0;
+      pills = 1;
     } else {
       rewardTier = 'top_11_40';
       itemRarity = rollDungeonRewardRarity(inst.tier, 'top_11_40', rng);
-      gold = 140 * inst.tier;
-      pills = 1 + inst.tier;
+      gold = 0;
+      pills = 1;
     }
 
     const row = {
