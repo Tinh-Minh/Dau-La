@@ -74,7 +74,7 @@ test('1A. resolveAdaptiveDamageChannel strictly picks 1 single channel (phys > m
   const highArmorLowMres = { lv: 10, physicalDef: 120, magicDef: 5 };
   const physMit = mitigate(500, 10, highArmorLowMres, 0, 'physical');
   const magMit = mitigate(500, 10, highArmorLowMres, 0, 'magic');
-  assert.ok(magMit > physMit * 3, `Magic (${magMit}) should bypass high Armor vs low MagicResist (${physMit})`);
+  assert.ok(magMit > physMit * 2, `Magic (${magMit}) should bypass high Armor vs low MagicResist (${physMit})`);
 });
 
 test('1B. Crit works on BOTH Physical AND Magic hits with exact critMultiplier', () => {

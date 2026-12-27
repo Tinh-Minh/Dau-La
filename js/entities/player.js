@@ -3,6 +3,16 @@ import { getPassiveStatBonuses } from '../systems/skillLoadout.js';
 import { getActiveBuffModifiers } from '../systems/supportBuffSystem.js';
 import { getMountById } from '../systems/mounts.js';
 import { MAX_LV, ringPowerMult } from '../config/constants.js';
+import {
+  BALANCE_REBALANCE_VERSION,
+  calcCanonicalBaseHp,
+  calcCanonicalBaseMp,
+  calcCanonicalBasePower,
+  calcCanonicalBaseDef,
+  getKhinhCongMaxByRealm,
+  computeCanonicalDaoHanh,
+  migrateLegacyGoldToHaPham,
+} from '../config/balanceConstants.js';
 import { FACTIONS, FACTION_BY_ID, getFactionByIndex } from '../config/factions.js';
 import { EQUIP_SLOTS, createEmptyEquip, checkItemRequirements, itemPowerScore, getEnhancedItemStats, migrateWeaponMagicStats } from '../config/items.js';
 import { computeEquippedSetBonuses } from '../data/equipmentSets40.js';
@@ -61,7 +71,8 @@ export function createPlayer(name = 'Tu Sĩ', factionIdOrIdx = null) {
     partyBuffPct: 0, partyBuffTimer: 0,
     rings: [null, null, null, null, null, null, null],
     gold: 160,
-    spiritCrystal: 10,
+    spiritCrystal: 0,
+    balanceRebalanceVersion: BALANCE_REBALANCE_VERSION,
     pot: 3,
     ar: 0, wp: 0,
     factionDef: 0,
@@ -113,23 +124,38 @@ export function createPlayer(name = 'Tu Sĩ', factionIdOrIdx = null) {
 }
 
 function calcBaseHp(lv, fac) {
-  const safeLv = Math.max(1, finiteOr(lv, 1));
-  const realmIdx = Math.max(0, Math.floor((safeLv - 1) / 9));
-  const bs = fac?.baseStats || {};
-  const gr = fac?.statGrowth || {};
-  const bHp = finiteOr(bs.baseHP, 160);
-  const gHp = finiteOr(gr.hp, 22);
-  return Math.round(bHp + (safeLv - 1) * gHp + realmIdx * realmIdx * (38 + gHp * 0.72));
+  return calcCanonicalBaseHp(lv, fac);
 }
 
 function calcBaseMp(lv, fac) {
-  const safeLv = Math.max(1, finiteOr(lv, 1));
-  const realmIdx = Math.max(0, Math.floor((safeLv - 1) / 9));
-  const bs = fac?.baseStats || {};
-  const gr = fac?.statGrowth || {};
-  const bMp = finiteOr(bs.baseMP, 100);
-  const gMp = finiteOr(gr.mp, 13);
-  return Math.round(bMp + (safeLv - 1) * gMp + realmIdx * realmIdx * (14 + gMp * 0.35));
+  return calcCanonicalBaseMp(lv, fac);
+}
+
+/**
+ * Idempotent 1-time safe migration for existing accounts onto Dual-Tier Spirit Stones
+ * & v2.15.0 Rebalanced Curves (Lock #2):
+ *   - Keeps exact gold as totalHaPham for <= 500.000 (<= 5.000 Thượng Phẩm)
+ *   - Smooth monotonic compression ONLY for excess above 500.000, hard cap 2.500.000 (25.000 Thượng)
+ *   - Preserves 100% Kim Cương (spiritCrystal), Level, Realm, Class, Gear, Skills!
+ */
+export function migrateDualCurrencyAndRebalanceV1(P, factionOverride = null) {
+  if (!P || typeof P !== 'object') return { migrated: false, P };
+  if (Number(P.balanceRebalanceVersion) >= BALANCE_REBALANCE_VERSION) {
+    return { migrated: false, P };
+  }
+  const prevGold = Math.max(0, Math.floor(Number(P.gold ?? P.linhThach) || 0));
+  const nextHaPham = migrateLegacyGoldToHaPham(prevGold);
+  P.gold = nextHaPham;
+  P.linhThach = nextHaPham;
+  // Preserve existing Kim Cương (spiritCrystal), level, realm, class, bag, eq, skills 100%
+  if (!Number.isFinite(Number(P.spiritCrystal))) P.spiritCrystal = 0;
+  P.balanceRebalanceVersion = BALANCE_REBALANCE_VERSION;
+  recalcStats(P, factionOverride);
+  P.hp = Math.min(P.mhp, Math.max(1, Number.isFinite(P.hp) ? P.hp : P.mhp));
+  P.mp = Math.min(P.mmp, Math.max(0, Number.isFinite(P.mp) ? P.mp : P.mmp));
+  P.khinhCongMax = getKhinhCongMaxByRealm(P.lv || 1);
+  P.khinhCong = Math.min(P.khinhCongMax, Math.max(0, Number.isFinite(P.khinhCong) ? P.khinhCong : P.khinhCongMax));
+  return { migrated: true, prevGold, nextHaPham, P };
 }
 
 export function normalizeLegacyPlayerDualStats(P, factionOverride = null) {
@@ -238,42 +264,38 @@ export function computeCanonicalPlayerStats(P, factionOverride = null) {
 
   // STRICT ADDITIVE INVARIANT: base + fromRealmAndStats + fromEquipAndSet === total (for all core stats!)
   const baseHp = calcBaseHp(lv, fac);
-  const attrHp = Math.round(con * 14);
+  const attrHp = Math.round(con * 12);
   const hpRaw = baseHp + attrHp + equipHp;
   const hpTotal = Math.max(40, Math.round(hpRaw * finiteOr(rb.hpMult, 1)));
 
   const baseMp = calcBaseMp(lv, fac);
-  const attrMp = Math.round(spi * 8);
+  const attrMp = Math.round(spi * 7);
   const mpTotal = Math.max(30, baseMp + attrMp + equipMp);
 
-  const bPhys = finiteOr(bs.basePhysicalPower ?? bs.baseAtk, 15);
-  const gPhys = finiteOr(gr.physicalPower ?? gr.atk, 3.2);
-  const physBase = Math.round(bPhys + (lv - 1) * gPhys + realmIdx * realmIdx * (2.5 + gPhys * 0.35) + finiteOr(safeP.wp, 0) * 6);
-  const physAttr = Math.round(str * 2.6);
+  const physBase = Math.round(calcCanonicalBasePower(lv, fac, 'physical') + finiteOr(safeP.wp, 0) * 5);
+  const physAttr = Math.round(str * 2.0);
   const physRaw = physBase + physAttr + equipPhysPower;
   const pillMult = safeP.pillBuffs && safeP.pillBuffs.atk ? finiteOr(safeP.pillBuffs.atk.mult, 1) : 1;
   const buffActiveMult = finiteOr(safeP.buff, 0) > 0 ? finiteOr(safeP.buffMult, 2.0) : 1;
   const physPartyMult = 1 + (finiteOr(safeP.partyBuffTimer, 0) > 0 ? finiteOr(safeP.partyBuffPct, 0) : 0) + sb.atkPct + (sb.physicalPowerPct || 0);
   const physTotal = Math.max(1, Math.round(physRaw * buffActiveMult * pillMult * physPartyMult * finiteOr(rb.atkMult, 1)));
 
-  const bMag = finiteOr(bs.baseMagicPower ?? bs.baseSkillAtk, 16);
-  const gMag = finiteOr(gr.magicPower ?? gr.skillAtk, 3.4);
-  const magicBase = Math.round(bMag + (lv - 1) * gMag + realmIdx * realmIdx * (2.6 + gMag * 0.36) + finiteOr(safeP.wp, 0) * 5);
-  const magicAttr = Math.round(spi * 2.8);
+  const magicBase = Math.round(calcCanonicalBasePower(lv, fac, 'magic') + finiteOr(safeP.wp, 0) * 5);
+  const magicAttr = Math.round(spi * 2.0);
   const magicRaw = magicBase + magicAttr + equipMagicPower;
   const magicPartyMult = 1 + (finiteOr(safeP.partyBuffTimer, 0) > 0 ? finiteOr(safeP.partyBuffPct, 0) : 0) + sb.atkPct + (sb.magicPowerPct || 0);
   const magicTotal = Math.max(1, Math.round(magicRaw * buffActiveMult * pillMult * magicPartyMult * finiteOr(rb.atkMult, 1)));
 
-  const facDef = Math.round(finiteOr(bs.baseDef, 8) + (lv - 1) * finiteOr(gr.def, 1.2));
-  const facPDef = Math.round(finiteOr(bs.physicalDef ?? bs.baseDef, 8) + (lv - 1) * finiteOr(gr.physicalDef ?? gr.def, 1.2));
-  const facMDef = Math.round(finiteOr(bs.magicDef ?? bs.baseDef, 8) + (lv - 1) * finiteOr(gr.magicDef ?? gr.def, 1.2));
+  const facPDef = calcCanonicalBaseDef(lv, fac, 'physical');
+  const facMDef = calcCanonicalBaseDef(lv, fac, 'magic');
+  const facDef = Math.round((facPDef + facMDef) * 0.5);
 
-  const pDefBase = finiteOr(safeP.ar, 0) + facPDef;
-  const pDefAttr = Math.floor(con * 0.5);
+  const pDefBase = finiteOr(safeP.ar, 0) * 2 + facPDef;
+  const pDefAttr = Math.floor(con * 0.35);
   const pDefTotal = Math.max(1, Math.round((pDefBase + pDefAttr + equipPhysDef) * (1 + sb.defPct)));
 
-  const mDefBase = Math.round(finiteOr(safeP.ar, 0) * 0.8) + facMDef;
-  const mDefAttr = Math.floor(spi * 0.45) + Math.floor(con * 0.25);
+  const mDefBase = Math.round(finiteOr(safeP.ar, 0) * 1.6) + facMDef;
+  const mDefAttr = Math.floor(spi * 0.30) + Math.floor(con * 0.15);
   const mDefTotal = Math.max(1, Math.round((mDefBase + mDefAttr + equipMagicDef) * (1 + sb.defPct)));
 
   const guardBase = Math.round(lv * 6 + (finiteOr(safeP.ar, 0) + facDef * 0.5) * 12);
@@ -421,6 +443,11 @@ export function recalcStats(P, factionOverride = null) {
 
   P.hp = Math.min(Number.isFinite(P.hp) ? P.hp : P.mhp, P.mhp);
   P.mp = Math.min(Number.isFinite(P.mp) ? P.mp : P.mmp, P.mmp);
+
+  // Sync realm-scaled Khinh Công pool (100 -> 120 -> 145 -> 170 -> 200)
+  P.khinhCongMax = getKhinhCongMaxByRealm(P.lv || 1);
+  if (P.khinhCong == null || !Number.isFinite(P.khinhCong)) P.khinhCong = P.khinhCongMax;
+  else P.khinhCong = Math.max(0, Math.min(P.khinhCongMax, P.khinhCong));
 
   const gMax = c.guard.total;
   if (P.gq == null || !Number.isFinite(P.gq)) P.gq = gMax;
@@ -574,16 +601,15 @@ export function getDetailedStats(P) {
 }
 
 export function computeDaoHanh(P) {
-  if (!P || typeof P !== 'object') return 1;
-  const a = P.attrs || {};
-  const lv = Math.max(1, safeNum(P.lv, 1));
-  const lvScore = lv * 260;
-  const attrSum = safeNum(a.str, 5) + safeNum(a.spi, 5) + safeNum(a.con, 5) + safeNum(a.agi, 5) + safeNum(a.men, 5);
-  const attrScore = attrSum * 32;
-  let gearScore = (safeNum(P.ar, 0) + safeNum(P.wp, 0)) * 75 + (P.relicHD ? 350 : 0);
+  if (!P || typeof P !== 'object') return 100;
+  let gearPowerSum = (safeNum(P.ar, 0) + safeNum(P.wp, 0)) * 28 + (P.relicHD ? 180 : 0);
+  let enhSum = 0;
   if (P.eq && typeof P.eq === 'object') {
     for (const s of EQUIP_SLOTS) {
-      if (P.eq[s]) gearScore += safeNum(itemPowerScore(P.eq[s]), 0) * 5;
+      if (P.eq[s]) {
+        gearPowerSum += safeNum(itemPowerScore(P.eq[s]), 0);
+        enhSum += Math.max(0, Math.min(15, safeNum(P.eq[s].enh, 0)));
+      }
     }
   }
   let ringScore = 0;
@@ -591,10 +617,9 @@ export function computeDaoHanh(P) {
     if (!r || typeof r !== 'object') continue;
     const mult = safeNum(ringPowerMult(r), 1);
     const tier = Math.max(0, safeNum(r.tier, 0));
-    ringScore += Math.round(280 * mult + tier * 220);
+    ringScore += Math.round(140 * mult + tier * 110);
   }
-  const total = safeNum(lvScore + attrScore + gearScore + ringScore, lv * 260);
-  return Math.max(1, Math.round(total));
+  return computeCanonicalDaoHanh(P, gearPowerSum, enhSum, ringScore);
 }
 
 export function unequipInvalidGear(P) {

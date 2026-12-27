@@ -11,17 +11,18 @@ import { getReputationStatus, getRecentRumors } from './rumorEngine.js';
 import { openPage, closeAllPages, getCharacterNavTabs, handleCharacterNavTab, isMobilePopupViewport } from '../core/uiManager.js';
 import { openPersonalHubPage } from '../core/personalHubShell.js';
 import { escapeHtml } from '../core/sanitize.js';
-import { getCanonicalCurrencies, formatCanonicalCurrency, spendCanonicalGold } from './currencyStore.js';
+import { getCanonicalCurrencies, formatCanonicalCurrency, formatSpiritStones, spendCanonicalGold } from './currencyStore.js';
+import { THUONG } from '../config/balanceConstants.js';
 
 const ATTR_META = [
-  { k: 'str', shortName: 'Sức Mạnh', name: 'Sức Mạnh (Lực Đạo)', desc: 'Tăng SM Vật Lý (+2.6/điểm) & sát thương đòn Vật Lý' },
-  { k: 'spi', shortName: 'Linh Lực', name: 'Linh Lực (Trí Tuệ)', desc: 'Tăng SM Ma Pháp (+2.8/điểm), Mana tối đa & Kháng Phép' },
+  { k: 'str', shortName: 'Sức Mạnh', name: 'Sức Mạnh (Lực Đạo)', desc: 'Tăng SM Vật Lý (+2.0/điểm) & sát thương đòn Vật Lý' },
+  { k: 'spi', shortName: 'Linh Lực', name: 'Linh Lực (Trí Tuệ)', desc: 'Tăng SM Ma Pháp (+2.0/điểm), Mana tối đa & Kháng Phép' },
   { k: 'con', shortName: 'Thể Chất', name: 'Thể Chất (Thể Phách)', desc: 'Tăng Máu tối đa, Giáp Vật Lý & Cương Khí Hộ Thể' },
   { k: 'agi', shortName: 'Thân Pháp', name: 'Thân Pháp (Tốc Độ)', desc: 'Tăng Tốc Độ chạy, Né Tránh & giảm hồi chiêu Lướt' },
   { k: 'men', shortName: 'Tinh Thần', name: 'Tinh Thần (Thần Thức)', desc: 'Tăng Tỷ Lệ Bạo Kích, ST Bạo Kích & Kháng Độ Kiếp' },
 ];
 
-const RESET_FEE = 80;
+const RESET_FEE = 2 * THUONG; // 2 Thượng Phẩm (200 Hạ Phẩm)
 
 function computePreviewStats(P, draft) {
   const draftSum = Object.values(draft).reduce((a, b) => a + b, 0);
@@ -174,7 +175,7 @@ export function openProfile(G, pendingAlloc = null) {
             <div style="display:flex;gap:4px">
               <button type="button" class="ui-btn ui-btn-xs ui-btn-gold" id="profConfirmBtn" data-confirm="1"${draftSum === 0 ? ' disabled' : ''}>Cộng (+${draftSum})</button>
               <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" id="profClearBtn" data-clear-draft="1"${draftSum === 0 ? ' disabled' : ''}>Hủy</button>
-              <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" id="profResetBtn" data-reset-stats="1">Tẩy (${RESET_FEE})</button>
+              <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" id="profResetBtn" data-reset-stats="1">Tẩy (${formatSpiritStones(RESET_FEE, { short: true })})</button>
             </div>
           </div>
         </section>
@@ -247,7 +248,7 @@ export function openProfile(G, pendingAlloc = null) {
           <div style="display:flex;gap:6px;flex-wrap:wrap">
             <button type="button" class="ui-btn ui-btn-xs ui-btn-gold" id="profConfirmBtn" data-confirm="1"${draftSum === 0 ? ' disabled' : ''}>Xác nhận (+${draftSum})</button>
             <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" id="profClearBtn" data-clear-draft="1"${draftSum === 0 ? ' disabled' : ''}>Hủy chọn</button>
-            <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" id="profResetBtn" data-reset-stats="1" title="Tẩy toàn bộ điểm đã cộng (${RESET_FEE} LT)">Tẩy Điểm (${RESET_FEE} LT)</button>
+            <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" id="profResetBtn" data-reset-stats="1" title="Tẩy toàn bộ điểm đã cộng (${formatSpiritStones(RESET_FEE)})">Tẩy Điểm (${formatSpiritStones(RESET_FEE, { short: true })})</button>
           </div>
         </div>
 

@@ -1,4 +1,5 @@
 import { realmLabel } from './constants.js';
+import { THUONG, calcSellPrice } from './balanceConstants.js';
 import {
   EQUIPMENT_SETS_40,
   EQUIPMENT_SET_BY_ID,
@@ -7,6 +8,10 @@ import {
   buildSetPieceStats,
   buildSetPieceName,
 } from '../data/equipmentSets40.js';
+
+// Canonical buy prices by tier (in totalHaPham: 100 = 1 Thượng Phẩm)
+// T0 Phàm: 60 Hạ | T1 Linh: 4 Thượng | T2 Huyền: 18 Thượng | T3 Địa: 120 Thượng | T4 Thiên: 420 Thượng | T5 Thần: 2.800 Thượng
+export const TIER_BASE_BUY_PRICES = Object.freeze([60, 4 * THUONG, 18 * THUONG, 120 * THUONG, 420 * THUONG, 2800 * THUONG]);
 
 // 11 RPG Equipment Slots (matching Xianxia Bag layout) + Consumable / Material
 export const EQUIP_SLOTS = [
@@ -345,6 +350,8 @@ export function makeSetItem(setId, forcedSlot = null, tierOverride = null) {
     visualId = `visual_wpn_${t}`;
     icon = (WEAPON_TYPE_META[weaponType] && WEAPON_TYPE_META[weaponType].icon) || visualId;
   }
+  const buyPrice = Math.round((TIER_BASE_BUY_PRICES[t] || 60) * 1.45);
+  const sellPrice = calcSellPrice(buyPrice, 0.30);
   return {
     id: `setit_${setDef.id}_${s}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
     n: buildSetPieceName(setDef, s),
@@ -364,7 +371,9 @@ export function makeSetItem(setId, forcedSlot = null, tierOverride = null) {
     setName: setDef.name,
     setGroup: setDef.group,
     setBracket: setDef.bracket,
-    price: Math.round((24 * (t + 1) + t * t * 18) * 1.35),
+    buyPrice,
+    sellPrice,
+    price: sellPrice,
   };
 }
 
@@ -411,6 +420,8 @@ export function makeItem(tier, forcedSlot = null, forcedWeaponType = null, opts 
     visualId = `visual_wpn_${t}`;
     icon = (WEAPON_TYPE_META[weaponType] && WEAPON_TYPE_META[weaponType].icon) || visualId;
   }
+  const buyPrice = TIER_BASE_BUY_PRICES[t] || 60;
+  const sellPrice = calcSellPrice(buyPrice, 0.30);
   return {
     id: `it_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
     n,
@@ -426,7 +437,9 @@ export function makeItem(tier, forcedSlot = null, forcedWeaponType = null, opts 
     stats,
     reqLv,
     reqStats,
-    price: 20 * (t + 1) + t * t * 14,
+    buyPrice,
+    sellPrice,
+    price: sellPrice,
   };
 }
 
@@ -461,13 +474,13 @@ export function getEnhancedItemStats(it) {
 
 export function makeMaterial(kind = 'enhance_stone', count = 1) {
   const DEFS = {
-    enhance_stone: { n: 'Đá Cường Hóa', t: 2, icon: 'ico_enhance_stone', price: 20, desc: 'Nguyên liệu cốt lõi để đập cường hóa trang bị (+1 → +15) tại Lò Rèn.' },
-    protect_charm: { n: 'Bùa Bảo Hộ', t: 4, icon: 'ico_protect_charm', price: 90, desc: 'Dùng khi đập +7 trở lên để bảo vệ trang bị không bị tụt cấp khi thất bại.' },
-    herb_100: { n: 'Linh Thảo Trăm Năm', t: 1, icon: 'ico_herb_100', price: 16, desc: 'Dược liệu trăm năm dùng để luyện đan cơ bản tại Đan Đường.' },
-    herb_1000: { n: 'Linh Thảo Ngàn Năm', t: 3, icon: 'ico_herb_1000', price: 65, desc: 'Linh dược ngàn năm chứa dược lực thuần hậu, dùng luyện đan trung-cao cấp.' },
-    herb_10000: { n: 'Tiên Thảo Vạn Năm', t: 5, icon: 'ico_herb_10000', price: 220, desc: 'Cực phẩm tiên thảo vạn năm — nguyên liệu luyện Tẩy Tủy Đan & Thần Đan.' },
-    beast_core: { n: 'Yêu Đan Hồn Thú', t: 2, icon: 'ico_beast_core', price: 42, desc: 'Nội đan kết tinh từ Hồn Thú, dùng làm dẫn dược tăng phẩm chất đan.' },
-    beast_hide: { n: 'Da Yêu Thú', t: 1, icon: 'ico_armor', price: 24, desc: 'Da thú linh dẻo dai săn từ Hồn Thú, rất được thợ rèn và thương nhân ưa chuộng.' },
+    enhance_stone: { n: 'Đá Cường Hóa', t: 2, icon: 'ico_enhance_stone', buyPrice: 15, price: calcSellPrice(15), desc: 'Nguyên liệu cốt lõi để đập cường hóa trang bị (+1 → +15) tại Lò Rèn.' },
+    protect_charm: { n: 'Bùa Bảo Hộ', t: 4, icon: 'ico_protect_charm', buyPrice: 4 * THUONG, price: calcSellPrice(4 * THUONG), desc: 'Dùng khi đập +7 trở lên để bảo vệ trang bị không bị tụt cấp khi thất bại.' },
+    herb_100: { n: 'Linh Thảo Trăm Năm', t: 1, icon: 'ico_herb_100', buyPrice: 15, price: calcSellPrice(15), desc: 'Dược liệu trăm năm dùng để luyện đan cơ bản tại Đan Đường.' },
+    herb_1000: { n: 'Linh Thảo Ngàn Năm', t: 3, icon: 'ico_herb_1000', buyPrice: 1 * THUONG, price: calcSellPrice(1 * THUONG), desc: 'Linh dược ngàn năm chứa dược lực thuần hậu, dùng luyện đan trung-cao cấp.' },
+    herb_10000: { n: 'Tiên Thảo Vạn Năm', t: 5, icon: 'ico_herb_10000', buyPrice: 8 * THUONG, price: calcSellPrice(8 * THUONG), desc: 'Cực phẩm tiên thảo vạn năm — nguyên liệu luyện Tẩy Tủy Đan & Thần Đan.' },
+    beast_core: { n: 'Yêu Đan Hồn Thú', t: 2, icon: 'ico_beast_core', buyPrice: 35, price: calcSellPrice(35), desc: 'Nội đan kết tinh từ Hồn Thú, dùng làm dẫn dược tăng phẩm chất đan.' },
+    beast_hide: { n: 'Da Yêu Thú', t: 1, icon: 'ico_armor', buyPrice: 24, price: calcSellPrice(24), desc: 'Da thú linh dẻo dai săn từ Hồn Thú, rất được thợ rèn và thương nhân ưa chuộng.' },
     beast_bone: { n: 'Xương Yêu Thú', t: 2, icon: 'ico_soulbone', price: 36, desc: 'Cốt thú chứa linh khí cô đặc, bán rất được giá tại Chợ Trời.' },
     sect_claim_flag: {
       n: 'Lá Cờ Chiếm Đất (Lập Sơn Môn)',
@@ -520,6 +533,8 @@ export function makeMaterial(kind = 'enhance_stone', count = 1) {
     cargo_ice_amber: { n: 'Băng Phách Băng Vực', t: 4, icon: 'ico_caravan_crate', price: 195, cargo: true, originRegion: 8, desc: 'Đặc sản Băng Vực — mang về Hỏa Nham và Sa Mạc lời cực khủng.' },
   };
   const d = DEFS[kind] || DEFS.enhance_stone;
+  const buyPrice = d.buyPrice || Math.max(5, d.price || 15);
+  const sellPrice = d.buyPrice ? (d.price || calcSellPrice(buyPrice)) : calcSellPrice(buyPrice);
   return {
     id: `mat_${kind}_${Math.random().toString(36).slice(2, 6)}`,
     n: d.n,
@@ -530,7 +545,9 @@ export function makeMaterial(kind = 'enhance_stone', count = 1) {
     icon: d.icon,
     stack: count,
     desc: d.desc,
-    price: d.price,
+    buyPrice,
+    sellPrice,
+    price: sellPrice,
     giftTag: d.giftTag || null,
     edible: !!d.edible,
     healHp: d.healHp || 0,
@@ -609,7 +626,9 @@ export function makeConsumable(kind = 'hp_pill', count = 1) {
       icon: 'ico_mp_pill',
       stack: count,
       desc: 'Đan phổ thông bán ngoài chợ: hồi cố định 35% Nội Năng tối đa.',
-      price: 16,
+      buyPrice: 15,
+      sellPrice: calcSellPrice(15),
+      price: calcSellPrice(15),
     };
   }
   if (kind === 'tuvi_pill') {
@@ -624,7 +643,9 @@ export function makeConsumable(kind = 'hp_pill', count = 1) {
       icon: 'ico_soul_crystal',
       stack: count,
       desc: 'Đan phổ thông bán ngoài chợ: tăng cố định +40 Tu Vi.',
-      price: 38,
+      buyPrice: 45,
+      sellPrice: calcSellPrice(45),
+      price: calcSellPrice(45),
     };
   }
   if (kind === 'xp_scroll') {
@@ -638,7 +659,9 @@ export function makeConsumable(kind = 'hp_pill', count = 1) {
       icon: 'ico_scroll',
       stack: count,
       desc: 'Nhận ngay +120 Tu Vi.',
-      price: 65,
+      buyPrice: 2 * THUONG,
+      sellPrice: calcSellPrice(2 * THUONG),
+      price: calcSellPrice(2 * THUONG),
     };
   }
   return {
@@ -652,7 +675,9 @@ export function makeConsumable(kind = 'hp_pill', count = 1) {
     icon: 'ico_hp_pill',
     stack: count,
     desc: 'Đan phổ thông bán ngoài chợ: hồi cố định 30% Sinh Lực tối đa.',
-    price: 14,
+    buyPrice: 12,
+    sellPrice: calcSellPrice(12),
+    price: calcSellPrice(12),
   };
 }
 
@@ -837,16 +862,17 @@ export const STOCK_CACHE = {};
 export function getCampItems(shopId) {
   const k = +shopId.slice(4) || 1;
   if (!STOCK_CACHE[shopId]) {
-    const tierBase = Math.min(5, Math.floor((k + 1) / 2));
+    const tierBase = Math.min(4, Math.floor((k + 1) / 2));
     STOCK_CACHE[shopId] = [0, 1, 2, 3, 4].map((i) =>
       makeItem(Math.min(5, tierBase + (i >= 3 ? 1 : 0)), EQUIP_SLOTS[(k * 3 + i * 2) % EQUIP_SLOTS.length])
     );
   }
   return STOCK_CACHE[shopId].map((it) => {
-    const cost = Math.round((it.price || 50) * 2.2 + 25 * k);
+    const cost = Math.max(25, Math.round(it.buyPrice || (TIER_BASE_BUY_PRICES[it.t || 0] || 60)));
     return {
       label: `${it.n} (${RARITY_NAMES[it.t]} · ${SLOTS[it.s]})`,
       cost,
+      sellPrice: it.sellPrice || calcSellPrice(cost, 0.30),
       sold: !!it.sold,
       item: it,
     };

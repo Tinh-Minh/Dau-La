@@ -18,6 +18,7 @@ import { publishGameNotification, clearGameNotifications } from './notificationB
 import { audio } from '../core/audio.js';
 import { saveNowMilestone } from '../core/smartSaveManager.js';
 import { playerPhysicalDef, playerMagicDef } from '../entities/player.js';
+import { addCanonicalGold, addCanonicalKnb, formatSpiritStones } from './currencyStore.js';
 import { getActiveBuffModifiers, recordSupportContribution } from './supportBuffSystem.js';
 
 let _transport = null; // { enterAndSync, applyAction, stepDungeonAi, getRoomSnapshot, syncPlayerCompanions, syncWorldZone, applyWorldHit }
@@ -680,17 +681,21 @@ export async function claimServerDungeonChest(G, chest) {
 
       // Grant server-rolled rewards into Bối Bao + milestone cloud save!
       const rw = res.rewards || {};
-      const gold = Math.max(0, Number(rw.gold) || 0);
+      const gold = Math.max(0, Math.floor(Number(rw.gold ?? rw.haPham) || 0));
+      const diamonds = Math.max(0, Math.floor(Number(rw.diamonds) || 0));
       const pills = Math.max(0, Number(rw.pills) || 0);
       const stones = Math.max(0, Number(rw.stones) || 0);
       const herbs = Math.max(0, Number(rw.herbs) || 0);
       const itemTier = Math.max(1, Number(rw.itemTier) || chest.tier || 1);
-      P.gold = (P.gold || 0) + gold;
+      if (gold > 0) addCanonicalGold(P, gold, 'dungeon_chest_claimed');
+      if (diamonds > 0 && (chest.chestType === 'boss' || chest.chestType === 'main_reward')) {
+        addCanonicalKnb(P, diamonds, 'dungeon_boss_chest_diamond');
+      }
       P.pot = (P.pot || 0) + pills;
       if (stones > 0) addItemToBag(P, makeMaterial('enhance_stone', stones));
       if (herbs > 0) addItemToBag(P, makeMaterial(chest.tier >= 4 ? 'herb_10000' : 'herb_1000', herbs));
       if (rw.protectCharm > 0) addItemToBag(P, makeMaterial('protect_charm', Number(rw.protectCharm)));
-      const gear = makeItem(itemTier);
+      const gear = makeItem(itemTier, null, null, { lv: P.lv || (itemTier * 20), setChance: chest.chestType === 'floor' ? 0.35 : 0.72 });
       const addedGear = addItemToBag(P, gear);
       if (rw.rareSkillDrop?.ok && rw.rareSkillDrop?.dropped && rw.rareSkillDrop?.skillId === 'summon_skeleton') {
         const book = makeRareSkillBook('summon_skeleton');
@@ -698,9 +703,10 @@ export async function claimServerDungeonChest(G, chest) {
       }
 
       if (Array.isArray(G.FX)) {
-        G.FX.push({ k: 'r', x: chest.x, y: chest.y, r: 52, c: '#ffd54a', life: 0.5, m: 0.5 });
+        G.FX.push({ k: 'r', x: chest.x, y: chest.y, r: 52, c: diamonds > 0 ? '#80d8ff' : '#ffd54a', life: 0.5, m: 0.5 });
       }
-      const lootMsg = `🎁 Mở ${chest.chestType === 'floor' ? 'Rương Báu' : 'Rương Boss'}! +${gold} LT, ${pills} Đan, ${addedGear ? gear.n : 'Túi đầy'}${stones > 0 ? `, ${stones} Đá CH` : ''}!`;
+      const diamTxt = diamonds > 0 ? `, 💎+${diamonds} Kim Cương!` : '';
+      const lootMsg = `🎁 Mở ${chest.chestType === 'floor' ? 'Rương Báu' : 'Rương Boss'}! +${formatSpiritStones(gold, { short: true })}${diamTxt}, ${pills} Đan, ${addedGear ? gear.n : 'Túi đầy'}${stones > 0 ? `, ${stones} Đá CH` : ''}!`;
       publishGameNotification(G, { eventKey: `chest_open:${chest.id}`, text: lootMsg, kind: 'success', durationMs: 4200 });
       audio.playPickup?.();
       G.checkQuestProgress?.('chest');
@@ -1459,11 +1465,12 @@ export function applyServerDungeonDelta(G, delta, { fromBroadcast = false } = {}
   const applied = applyServerDungeonState(G, delta, { fromBroadcast, isFullSnapshot: false });
   if (!applied) return false;
 
-  // Credit drops/XP/gold for kills confirmed on this actor's action call
+  // Credit drops/XP/gold strictly from Server `rpc_dungeon_apply_action` payload (ZERO client double-drop!)
   if (!fromBroadcast && Array.isArray(delta.drops) && G.P) {
     for (const dr of delta.drops) {
       if (dr.xp > 0) G.gainXp?.(dr.xp);
-      if (dr.gold > 0) G.P.gold = (G.P.gold || 0) + Number(dr.gold);
+      const haPham = Math.max(0, Math.floor(Number(dr.haPham ?? dr.gold) || 0));
+      if (haPham > 0) addCanonicalGold(G.P, haPham, 'server_dungeon_mob_drop');
     }
   }
 

@@ -1,5 +1,5 @@
 import { openPage, closeAllPages, showToast } from '../core/uiManager.js';
-import { addCanonicalGold, addCanonicalKnb } from './currencyStore.js';
+import { addCanonicalGold } from './currencyStore.js';
 import { rollNpcQuestReward } from '../config/manuals300.js';
 import { rollDivineManualDrop } from '../config/divineManuals50.js';
 import { grantRandomWorldManualDrop } from './manualDropPool.js';
@@ -519,7 +519,6 @@ export function grantNpcQuestBonusReward(G, areaLv = 1, rng = Math.random) {
     if (!P.ownedManuals.includes(r.manual.id)) P.ownedManuals.push(r.manual.id);
   } else if (r.type === 'currency') {
     if (r.gold) addCanonicalGold(P, r.gold, 'npc_quest_bonus');
-    if (r.spiritCrystal) addCanonicalKnb(P, r.spiritCrystal, 'npc_quest_bonus');
   } else if (r.type === 'pill') {
     addItemToBag(P, makeConsumable(r.kind, r.qty || 1));
   } else if (r.type === 'herb' || r.type === 'stone') {

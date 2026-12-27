@@ -6,6 +6,8 @@ import { createMountAnimState, stepMountAnim, drawAnimatedMount } from './mountA
 import { emitMountSummonAura } from './locomotion8Dir.js';
 import { openPage, closeAllPages, getCharacterNavTabs, handleCharacterNavTab, isMobilePopupViewport } from '../core/uiManager.js';
 import { openPersonalHubPage } from '../core/personalHubShell.js';
+import { canAffordSpiritStones, spendSpiritStones, spendCanonicalKnb, getCanonicalCurrencies, formatSpiritStones } from './currencyStore.js';
+import { THUONG, DIAMOND_SHOP_PRICES } from '../config/balanceConstants.js';
 
 export const MOUNTS = [
   // 5 Ground Mounts (Dưới Đất) — Group 1: 4-frame gallop sheet + bounce + pitch + squash/stretch + hoof FX
@@ -37,7 +39,8 @@ export const MOUNTS = [
     animSheet: 'anim_mount_jade_deer',
     tier: 2,
     speedBonus: 0.45,
-    price: 220,
+    price: 80 * THUONG, // 80 Thượng Phẩm
+    diamondPrice: 110,
     sprite: 'mount_jade_deer',
     drawW: 90, drawH: 76,
     seatOffsetX: -4, seatOffsetY: -25,
@@ -56,7 +59,8 @@ export const MOUNTS = [
     animSheet: 'anim_mount_flame_lion',
     tier: 3,
     speedBonus: 0.55,
-    price: 420,
+    price: 260 * THUONG, // 260 Thượng Phẩm
+    diamondPrice: 180,
     sprite: 'mount_flame_lion',
     drawW: 94, drawH: 74,
     seatOffsetX: -4, seatOffsetY: -24,
@@ -75,7 +79,8 @@ export const MOUNTS = [
     animSheet: 'anim_mount_thunder_tiger',
     tier: 4,
     speedBonus: 0.65,
-    price: 680,
+    price: 950 * THUONG, // 950 Thượng Phẩm
+    diamondPrice: 360,
     sprite: 'mount_thunder_tiger',
     drawW: 96, drawH: 72,
     seatOffsetX: -3, seatOffsetY: -23,
@@ -94,7 +99,8 @@ export const MOUNTS = [
     animSheet: 'anim_mount_chaos_qilin',
     tier: 5,
     speedBonus: 0.80,
-    price: 1100,
+    price: 3800 * THUONG, // 3.800 Thượng Phẩm
+    diamondPrice: DIAMOND_SHOP_PRICES.mountHigh,
     sprite: 'mount_chaos_qilin',
     drawW: 98, drawH: 78,
     seatOffsetX: -4, seatOffsetY: -26,
@@ -115,7 +121,8 @@ export const MOUNTS = [
     animSheet: 'anim_mount_spirit_crane',
     tier: 2,
     speedBonus: 0.50,
-    price: 360,
+    price: 180 * THUONG, // 180 Thượng Phẩm
+    diamondPrice: DIAMOND_SHOP_PRICES.mountMid,
     sprite: 'mount_spirit_crane',
     drawW: 100, drawH: 76,
     seatOffsetX: -2, seatOffsetY: -20,
@@ -133,7 +140,8 @@ export const MOUNTS = [
     animGroup: 'sword',
     tier: 3,
     speedBonus: 0.65,
-    price: 580,
+    price: 550 * THUONG, // 550 Thượng Phẩm
+    diamondPrice: 220,
     sprite: 'mount_sky_sword',
     drawW: 98, drawH: 48,
     seatOffsetX: 0, seatOffsetY: -12,
@@ -153,7 +161,8 @@ export const MOUNTS = [
     animSheet: 'anim_mount_ice_phoenix',
     tier: 4,
     speedBonus: 0.75,
-    price: 850,
+    price: 2200 * THUONG, // 2.200 Thượng Phẩm
+    diamondPrice: 520,
     sprite: 'mount_ice_phoenix',
     drawW: 108, drawH: 84,
     seatOffsetX: -2, seatOffsetY: -22,
@@ -172,7 +181,8 @@ export const MOUNTS = [
     animSheet: 'anim_mount_flame_phoenix',
     tier: 4,
     speedBonus: 0.85,
-    price: 1150,
+    price: 4800 * THUONG, // 4.800 Thượng Phẩm
+    diamondPrice: 680,
     sprite: 'mount_flame_phoenix',
     drawW: 110, drawH: 84,
     seatOffsetX: -2, seatOffsetY: -22,
@@ -190,7 +200,8 @@ export const MOUNTS = [
     animGroup: 'dragon',
     tier: 5,
     speedBonus: 1.00,
-    price: 1650,
+    price: 8500 * THUONG, // 8.500 Thượng Phẩm (Thần Thú cao cấp)
+    diamondPrice: DIAMOND_SHOP_PRICES.mountDragon,
     sprite: 'mount_celestial_dragon',
     drawW: 124, drawH: 88,
     seatOffsetX: 2, seatOffsetY: -18,
@@ -548,7 +559,7 @@ export function openMountsUI(G) {
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:auto">
             ${owned
               ? `<button type="button" class="ui-btn ui-btn-gold" data-mact="equip">${isActive && P.mounted ? 'Xuống Thú Cưỡi (R)' : 'Chọn & Cưỡi Ngay (R)'}</button>`
-              : `<button type="button" class="ui-btn ui-btn-gold" data-mact="buy">Mua (${curSel.price.toLocaleString('vi-VN')} Linh Thạch)</button>`
+              : `<button type="button" class="ui-btn ui-btn-gold" data-mact="buy">Mua (${formatSpiritStones(curSel.price, { short: true })})</button>${curSel.diamondPrice ? `<button type="button" class="ui-btn ui-btn-jade" data-mact="buy_kc">💎 Mua (${curSel.diamondPrice} KC)</button>` : ''}`
             }
             <button type="button" class="ui-btn ui-btn-sec" data-mact="unlock_all" title="Mở khóa thử nghiệm cả 10 thú cưỡi">✨ Mở thử 10 thú</button>
           </div>
@@ -592,15 +603,29 @@ export function openMountsUI(G) {
             return;
           }
           if (b.dataset.mact === 'buy') {
-            if (P.gold < curSel.price) {
-              G.say(`Không đủ Linh Thạch! Cần ${curSel.price} LT (hiện có ${P.gold} LT).`, 2.5);
+            if (!canAffordSpiritStones(P, curSel.price)) {
+              G.say(`Không đủ Linh Thạch! Cần ${formatSpiritStones(curSel.price)} (hiện có ${formatSpiritStones(P.gold || 0)}).`, 2.8);
               return;
             }
-            P.gold -= curSel.price;
+            spendSpiritStones(P, curSel.price, 'buy_mount');
             if (!P.ownedMounts.includes(curSel.id)) P.ownedMounts.push(curSel.id);
             P.activeMountId = curSel.id;
             audio.playBreakthrough();
             G.say(`Đã sở hữu thú cưỡi ${curSel.name}!`, 3);
+            G.autoSave();
+            render();
+            return;
+          }
+          if (b.dataset.mact === 'buy_kc' && curSel.diamondPrice > 0) {
+            if (getCanonicalCurrencies(P).knb < curSel.diamondPrice) {
+              G.say(`Không đủ ${curSel.diamondPrice} Kim Cương!`, 2.5);
+              return;
+            }
+            spendCanonicalKnb(P, curSel.diamondPrice, 'buy_mount_diamond');
+            if (!P.ownedMounts.includes(curSel.id)) P.ownedMounts.push(curSel.id);
+            P.activeMountId = curSel.id;
+            audio.playBreakthrough();
+            G.say(`💎 Đã sở hữu thú cưỡi ${curSel.name}!`, 3);
             G.autoSave();
             render();
             return;

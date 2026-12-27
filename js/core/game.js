@@ -85,7 +85,14 @@ import { SECT_W, SECT_H, getSectColliders, openSectModal, updateSectSystem } fro
 import { openFamilyModal } from '../systems/familySystem.js';
 import { spawnSpiritRingDrop } from '../entities/spiritRing.js';
 import { absorbGuard, mitigate, regenGuard, playerAttack, castSkill, playerDash, updateCombatEffects, applyDamageLeech } from '../systems/combat.js';
-import { addCanonicalGold, getCanonicalCurrencies } from '../systems/currencyStore.js';
+import { addCanonicalGold, getCanonicalCurrencies, rollMobLinhThachHaPhamDrop, formatSpiritStones } from '../systems/currencyStore.js';
+import {
+  rollEliteLinhThachHaPham,
+  rollWorldBossLinhThachHaPham,
+  MP_REGEN_PCT_OUT_OF_COMBAT,
+  MP_REGEN_PCT_IN_COMBAT,
+  COMBAT_RECENT_WINDOW_SEC,
+} from '../config/balanceConstants.js';
 import { interceptBulletByPlayerWalls } from '../systems/skillMechanicsEngine.js';
 import { getActiveBuffModifiers, getEnemyDebuffModifiers, recordSupportContribution, setSupportRealtimeHooks } from '../systems/supportBuffSystem.js';
 setSupportRealtimeHooks({ onDungeonSupportScore: queueServerDungeonSupportScore });
@@ -440,7 +447,26 @@ G.onEnemyKilled = (e) => {
   e.dead = 1;
   G.gainXP(e.xp || 20);
   sharePartyKillReward(G, e.xp || 20, e.t);
-  addCanonicalGold(G.P, Math.max(1, Math.round((e.xp || 20) * 0.08)), 'enemy_kill');
+  // ANTI-DOUBLE-DROP LOCK (#4): In 100 Dungeons, Spirit Stones are credited STRICTLY
+  // from Server `rpc_dungeon_apply_action` drops — NEVER double-credited on Client!
+  if (!G.dungeon?.isDungeon100) {
+    let haPhamDrop = 0;
+    if (e.boss) {
+      haPhamDrop = rollWorldBossLinhThachHaPham(e.lv || 15);
+    } else if (e.elite) {
+      const eTier = Math.max(1, Math.min(5, Math.ceil((e.lv || 1) / 22)));
+      haPhamDrop = rollEliteLinhThachHaPham(eTier);
+    } else {
+      // STRICT MOB LAW: 30% -> EXACTLY 1 Linh Thạch Hạ Phẩm (70% -> 0, NEVER >= 2!)
+      haPhamDrop = rollMobLinhThachHaPhamDrop();
+    }
+    if (haPhamDrop > 0) {
+      addCanonicalGold(G.P, haPhamDrop, e.boss ? 'world_boss_kill' : e.elite ? 'elite_kill' : 'enemy_kill_ha_pham');
+      if (Array.isArray(G.FX)) {
+        G.FX.push({ k: 't', x: e.x, y: e.y - 34, txt: `+${formatSpiritStones(haPhamDrop, { short: true })}`, c: '#ffd54f', life: 0.9, m: 0.9 });
+      }
+    }
+  }
   maybeDropLoot(G, e);
   notifyHiddenQuestEnemyKilled(G, e);
   const actLabel = e.boss ? 'Hạ Boss' : 'Đánh Quái';
@@ -2206,7 +2232,9 @@ function update(dt) {
   const envMpMult = (!dg && !inCel && !inHs && !inSc && G.envState && Number.isFinite(G.envState.mpRegenMult))
     ? G.envState.mpRegenMult
     : 1.0;
-  const mpRate = (P.med ? (inCapturedWild ? 22 + spiRegen : 14 + spiRegen) : (1.5 + spiRegen)) * envMpMult;
+  const inRecentCombat = (P._lastCombatAt || 0) > 0 && (Date.now() - P._lastCombatAt) < (COMBAT_RECENT_WINDOW_SEC * 1000);
+  const pctMpRegen = (P.mmp || 120) * (inRecentCombat ? MP_REGEN_PCT_IN_COMBAT : MP_REGEN_PCT_OUT_OF_COMBAT);
+  const mpRate = (P.med ? (inCapturedWild ? pctMpRegen * 2.4 + spiRegen : pctMpRegen * 1.7 + spiRegen) : (pctMpRegen + spiRegen * 0.45)) * envMpMult;
   P.mp = Math.min(P.mmp, P.mp + mpRate * dt);
   if (detRegen.hpRegen > 0 && P.hp > 0 && P.hp < P.mhp && !P.isSpectating) {
     P.hp = Math.min(P.mhp, P.hp + detRegen.hpRegen * dt);

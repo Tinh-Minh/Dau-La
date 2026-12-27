@@ -1,5 +1,5 @@
 import { audio } from './audio.js';
-import { getCanonicalCurrencies, formatCanonicalCurrency, subscribeCurrencyChanged } from '../systems/currencyStore.js';
+import { getCanonicalCurrencies, formatCanonicalCurrency, formatSpiritStones, SPIRIT_STONE_TOOLTIP, subscribeCurrencyChanged } from '../systems/currencyStore.js';
 
 /**
  * Centralized Full-Page UI Layer Manager for Đấu Tu Đại Lục.
@@ -95,10 +95,12 @@ export function initUIManager(G) {
   syncMobileViewportClass();
   subscribeCurrencyChanged((cur) => {
     if (!backdropEl) return;
-    const gStr = formatCanonicalCurrency(cur.linhThach, false);
+    const gStr = formatSpiritStones(cur.totalHaPham ?? cur.linhThach, { short: true });
     const cStr = formatCanonicalCurrency(cur.knb, false);
     backdropEl.querySelectorAll('[data-res-gold], [data-ui-gold], [data-canonical-gold]').forEach((el) => {
       if (el.textContent !== gStr) el.textContent = gStr;
+      const pill = el.closest('.ui-res-pill, .jx-curr-pill') || el;
+      if (pill) pill.title = SPIRIT_STONE_TOOLTIP;
     });
     backdropEl.querySelectorAll('[data-res-crys], [data-hub-crystal], [data-canonical-knb]').forEach((el) => {
       if (el.textContent !== cStr) el.textContent = cStr;
@@ -306,15 +308,15 @@ export function openPage(G, cfg) {
       const cur = getCanonicalCurrencies(G.P);
       const existingGold = resSlot.querySelector('[data-res-gold]');
       const existingCrys = resSlot.querySelector('[data-res-crys]');
-      const goldStr = formatCanonicalCurrency(cur.linhThach, false);
+      const goldStr = formatSpiritStones(cur.totalHaPham ?? cur.linhThach, { short: true });
       const crysStr = formatCanonicalCurrency(cur.knb, false);
       if (existingGold && existingCrys) {
         if (existingGold.textContent !== goldStr) existingGold.textContent = goldStr;
         if (existingCrys.textContent !== crysStr) existingCrys.textContent = crysStr;
       } else {
         replaceChildrenAtomic(resSlot, `<div class="ui-res-pills">
-          <span class="ui-res-pill" title="Linh Thạch"><img src="assets/sprites/ico_spirit_stone.png" width="16" height="16" alt="LT"><span data-res-gold="1">${goldStr}</span></span>
-          <span class="ui-res-pill" title="Hồn Tinh"><img src="assets/sprites/ico_soul_crystal.png" width="16" height="16" alt="HT"><span data-res-crys="1">${crysStr}</span></span>
+          <span class="ui-res-pill" title="${SPIRIT_STONE_TOOLTIP}"><img src="assets/sprites/ico_spirit_stone.png" width="16" height="16" alt="LT"><span data-res-gold="1">${goldStr}</span></span>
+          <span class="ui-res-pill" title="Kim Cương (Chỉ rơi 20% từ Rương Boss Bí Cảnh hoặc Nạp)"><img src="assets/sprites/ico_soul_crystal.png" width="16" height="16" alt="KC"><span data-res-crys="1">${crysStr}</span></span>
         </div>`);
       }
       pageEl._lastCustomResHtml = undefined;

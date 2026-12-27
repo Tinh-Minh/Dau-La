@@ -8,6 +8,13 @@ import { executeMobaSkill, updateMobaMechanics } from './skillMechanicsEngine.js
 import { castSummonSkeleton, updateSkeletonSummons, SKELETON_COOLDOWN_SEC } from './skeletonSummonSystem.js';
 import { calcSupportPower, getActiveBuffModifiers, tickSupportBuffs, applySupportPackageToAllies, applyEnemyDebuff } from './supportBuffSystem.js';
 import { TIER_COLORS, WORLD_W, WORLD_H, ringPowerMult, ringCdFactor } from '../config/constants.js';
+import {
+  calcDefenseMitigation,
+  getCanonicalSkillManaCost,
+  BASIC_ATTACK_MP_GAIN_ON_HIT,
+  KHINH_CONG_DASH_COST,
+  getKhinhCongMaxByRealm,
+} from '../config/balanceConstants.js';
 import { isPointInWater, isPointInAnyWater } from '../config/worldData.js';
 import { pointInRect } from '../core/collision.js';
 import { guardMax, playerAtk, playerSkillAtk, getDetailedStats, resolveAdaptiveDamageChannel } from '../entities/player.js';
@@ -60,8 +67,9 @@ export function mitigate(dmg, atkLv, target, armorPen = 0, damageType = 'physica
   const armorBreakFactor = (target && safeNum(target.armorBreak, 0) > 0) ? 0.65 : 1.0;
   const penFactor = Math.max(0.2, 1 - Math.max(0, Math.min(0.75, safeNum(armorPen, 0))));
   const def = rawDef * armorBreakFactor * penFactor;
-  const denom = Math.max(0.25, 1 + def * 0.14 + tLv * 0.02);
-  return sanitizeDamage((baseDmg * mult) / denom, 1);
+  // Canonical smooth mitigation: 100 / (100 + effDef) -> smooth 12%..62% reduction!
+  const defMult = calcDefenseMitigation(def);
+  return sanitizeDamage(baseDmg * mult * defMult, 1);
 }
 
 export function absorbGuard(target, dmg) {
@@ -463,6 +471,11 @@ export function playerAttack(G, aimOverride = null) {
       if (blockedSect) { emitBarrierBlockedFx(G, e.x, e.y, blockedSect.id); continue; }
       const { dmg, isCrit } = rollPlayerCrit(P, rawA, 0, !!P._forceNextCrit);
       const dealt = G.hurtEnemy(e, dmg, false, isCrit, basicDamageType);
+      if (dealt > 0) {
+        P._lastCombatAt = Date.now();
+        // Basic attack costs 0 MP and restores +2 MP on hit
+        P.mp = Math.min(P.mmp || 120, (P.mp || 0) + BASIC_ATTACK_MP_GAIN_ON_HIT);
+      }
       if (stAid && stAid.lifeStealBonus > 0 && dealt > 0) {
         P.hp = Math.min(P.mhp, P.hp + Math.max(1, Math.round(dealt * stAid.lifeStealBonus)));
       }
@@ -539,8 +552,9 @@ export function castSkill(G, i, aimOverride = null) {
   }
   const ring = P.rings[i];
   if ((P.cd[i] || 0) > 0) return { ok: false, code: 'COOLDOWN' };
-  if (P.mp < (s.c || 0)) {
-    G.say('Không đủ Nội Năng để thi triển chiêu này!', 1.8);
+  const skillMpCost = getCanonicalSkillManaCost(P, i, s);
+  if (P.mp < skillMpCost) {
+    G.say(`Không đủ Nội Năng (${Math.floor(P.mp)}/${skillMpCost} MP) để thi triển chiêu này!`, 1.8);
     return { ok: false, code: 'NO_MP' };
   }
   if (!dismountForCombat(G)) return { ok: false, code: 'DISMOUNT_BLOCKED' };
@@ -553,7 +567,8 @@ export function castSkill(G, i, aimOverride = null) {
   const pBuffMods = getActiveBuffModifiers(P);
   const cdrMult = Math.max(0.55, 1 - safeNum(pBuffMods.cdrPct, 0));
 
-  P.mp -= (s.c || 0);
+  P.mp = Math.max(0, P.mp - skillMpCost);
+  P._lastCombatAt = Date.now();
   P.cd[i] = +((s.cd || 4) * cdFactor * cdrMult).toFixed(2);
   P.med = false;
 
@@ -1505,9 +1520,14 @@ export function updateCombatEffects(G, dt) {
 
 export function playerDash(G) {
   const { P } = G;
-  if (!P || P.cdash > 0 || P.st < 24) return;
+  if (!P || P.cdash > 0) return;
+  const kcMax = getKhinhCongMaxByRealm(P.lv || 1);
+  if (P.khinhCongMax !== kcMax) P.khinhCongMax = kcMax;
+  if (P.khinhCong == null || !Number.isFinite(P.khinhCong)) P.khinhCong = kcMax;
+  if (P.khinhCong < KHINH_CONG_DASH_COST) return;
   const st = getDetailedStats(P);
-  P.st -= 24;
+  P.khinhCong = Math.max(0, P.khinhCong - KHINH_CONG_DASH_COST);
+  P._lastDashAt = Date.now();
   P.cdash = +(0.48 * st.dashCdMult).toFixed(2);
   P.inv = 0.24;
   P.dt = 0.18;

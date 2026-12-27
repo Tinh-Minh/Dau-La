@@ -2,7 +2,7 @@ import { saveRepository } from '../services/saveRepository.js';
 import { EQUIP_SLOTS, migrateEquipment, migrateItem } from '../config/items.js';
 import { ringTierFromAge, safeNum } from '../config/constants.js';
 import { getFactionByIndex } from '../config/factions.js';
-import { normalizeLegacyPlayerDualStats } from '../entities/player.js';
+import { normalizeLegacyPlayerDualStats, migrateDualCurrencyAndRebalanceV1 } from '../entities/player.js';
 import { sanitizeCrossFactionSkills } from '../systems/skillLoadout.js';
 import { isPointInDeepSea, isPointInWater, findNearestSafeShore, getRegionAt } from '../config/worldData.js';
 import { getActiveSectId, ensureSectIdentityAndDisciples } from '../systems/discipleMastery.js';
@@ -189,6 +189,7 @@ export function buildSavePayload(G) {
       rings: P.rings,
       gold: P.gold,
       spiritCrystal: P.spiritCrystal || 0,
+      balanceRebalanceVersion: P.balanceRebalanceVersion || 0,
       pot: P.pot,
       ar: P.ar,
       wp: P.wp,
@@ -325,6 +326,7 @@ function migrateSingleSaveData(data, slotIdx = 0) {
     data.P.spentPts = 0;
   }
   if (data.P.spiritCrystal == null) data.P.spiritCrystal = 0;
+  migrateDualCurrencyAndRebalanceV1(data.P);
   if (!data.P.name) data.P.name = 'Tu Sĩ';
   if (!Array.isArray(data.P.ownedMounts) || data.P.ownedMounts.length === 0) {
     data.P.ownedMounts = ['wind_wolf'];

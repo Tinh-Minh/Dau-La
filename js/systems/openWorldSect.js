@@ -84,7 +84,7 @@ function getSelfPlayerId(G) {
   return G?._guestRtId ? String(G._guestRtId).trim() : '';
 }
 
-export const SECT_CLAIM_GOLD_COST = 1000;
+export const SECT_CLAIM_GOLD_COST = 15000; // 150 Thượng Phẩm (lập Sơn Môn lộ thiên)
 export const SECT_DEFAULT_RADIUS = 1400;        // Grand 4-Tier Compound half-extent (>= 1300px!)
 export const SECT_COMPOUND_BASE_W = 2800;       // 2800px wide (grows +100px per Sect Level)
 export const SECT_COMPOUND_BASE_H = 2800;       // 2800px tall (grows +100px per Sect Level)

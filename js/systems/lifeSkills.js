@@ -8,6 +8,14 @@ import { MAX_BAG, makeMaterial, addItemToBag, canAddItemToBag, countMaterialInBa
 import { REGIONS, isPointInWater, getRegionAt } from '../config/worldData.js';
 import { assets } from '../core/assetLoader.js';
 import { audio } from '../core/audio.js';
+import {
+  addCanonicalGold,
+  spendSpiritStones,
+  canAffordSpiritStones,
+  formatSpiritStones,
+  rollOreLinhThachHaPhamDrop,
+} from './currencyStore.js';
+import { calcSellPrice } from '../config/balanceConstants.js';
 
 export const LIFE_SKILL_NAMES = {
   fishing: 'Câu Cá',
@@ -205,12 +213,12 @@ export function buyFishingRod(P, rodId, discount = 1.0, nowMs = Date.now()) {
     return { ok: false, error: `Túi đồ đã đầy (${MAX_BAG}/${MAX_BAG})! Hãy bán hoặc vứt bớt đồ cũ trước khi mua cần mới.` };
   }
   const cost = Math.max(1, Math.round(def.price * discount));
-  if ((P.gold || 0) < cost) return { ok: false, error: `Cần ${cost} Linh Thạch mua ${def.name}.` };
+  if (!canAffordSpiritStones(P, cost)) return { ok: false, error: `Cần ${formatSpiritStones(cost)} mua ${def.name}.` };
 
   const cRes = consumeShopStock(P, 'rod_shop', rodId, 1, def.maxStock || 2, def.restockSec || 240, nowMs);
   if (!cRes.ok) return { ok: false, error: cRes.error };
 
-  P.gold -= cost;
+  spendSpiritStones(P, cost, 'buy_fishing_rod');
   if (!Array.isArray(P.bag)) P.bag = [];
   const rodItem = {
     uid: `rod_${rodId}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
@@ -219,7 +227,7 @@ export function buyFishingRod(P, rodId, discount = 1.0, nowMs = Date.now()) {
     kind: 'fishing_rod',
     rodId: def.id,
     t: def.tier,
-    price: Math.max(10, Math.round(def.price * 0.45)),
+    price: calcSellPrice(def.price, 0.30),
     icon: 'ico_fishing_rod',
     stack: 1,
     desc: `${def.desc} · Mở Túi Đồ bấm "Trang bị" hoặc gắn vào Ô Sử Dụng Nhanh!`,
@@ -775,9 +783,17 @@ export function gatherFromNode(P, node, nowMs = Date.now(), rng = Math.random) {
   const cdSec = Math.max(8, 22 - (ls.lv - 1) * 1.4);
   node.cooldownMs = nowMs + cdSec * 1000;
   addItemToBag(P, item);
+  let spiritStonesHaPham = 0;
+  let luckyOre = false;
+  if (node.kind === 'ore') {
+    // STRICT ORE MINING LAW: 90% -> 2..3 Hạ Phẩm | 10% (nhân phẩm) -> 3..10 Hạ Phẩm!
+    spiritStonesHaPham = rollOreLinhThachHaPhamDrop(rng);
+    luckyOre = spiritStonesHaPham >= 4;
+    addCanonicalGold(P, spiritStonesHaPham, 'mine_ore_ha_pham');
+  }
   const prog = gainLifeSkillXp(P, 'gathering', 28);
   audio.playSwing?.();
-  return { ok: true, item, qty, leveledUp: prog.leveledUp, lv: prog.lv };
+  return { ok: true, item, qty, haPham: spiritStonesHaPham, luckyOre, leveledUp: prog.leveledUp, lv: prog.lv };
 }
 
 export function renderGatherNodes(ctx, vLeft, vRight, vTop, vBottom, now) {

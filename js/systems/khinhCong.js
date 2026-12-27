@@ -10,21 +10,28 @@ import { isFlyingMounted, getActiveMount } from './mounts.js';
 import { audio } from '../core/audio.js';
 import { grantTeleportGrace } from '../services/antiCheat.js';
 import { getSelfPlayerId } from '../services/realtimeMultiplayer.js';
+import {
+  getKhinhCongMaxByRealm,
+  KHINH_CONG_FLY_DRAIN_PER_SEC,
+  KHINH_CONG_REGEN_GROUND_MOVE,
+  KHINH_CONG_REGEN_GROUND_IDLE,
+} from '../config/balanceConstants.js';
 
 export const KHINH_CONG_MAX = 100;
 export const KHINH_CONG_MIN_ACTIVATE = 22;
-export const KHINH_CONG_DRAIN_SEA = 10.5;   // ~9.5s flight on full bar across 960px ocean strait
-export const KHINH_CONG_DRAIN_LAND = 4.5;
-export const KHINH_CONG_REGEN_LAND = 14.0;
-export const KHINH_CONG_REGEN_MED = 24.0;
+export const KHINH_CONG_DRAIN_SEA = KHINH_CONG_FLY_DRAIN_PER_SEC;   // 7 / sec flight drain
+export const KHINH_CONG_DRAIN_LAND = KHINH_CONG_FLY_DRAIN_PER_SEC;  // 7 / sec flight drain
+export const KHINH_CONG_REGEN_LAND = KHINH_CONG_REGEN_GROUND_MOVE;  // +12 / sec moving on land
+export const KHINH_CONG_REGEN_MED = KHINH_CONG_REGEN_GROUND_IDLE;   // +16 / sec standing idle / meditating
 export const KHINH_CONG_SPEED_MULT = 1.62;
 export const KHINH_CONG_ALTITUDE = 32;
 export const KHINH_CONG_LIFT_DURATION_SEC = 0.18; // Smooth 0 -> 32px lift over 180ms!
 
 export function ensureKhinhCongState(P) {
   if (!P) return;
-  if (P.khinhCongMax == null || !Number.isFinite(P.khinhCongMax)) P.khinhCongMax = KHINH_CONG_MAX;
-  if (P.khinhCong == null || !Number.isFinite(P.khinhCong)) P.khinhCong = P.khinhCongMax;
+  const targetMax = getKhinhCongMaxByRealm(P.lv || 1);
+  P.khinhCongMax = targetMax;
+  if (P.khinhCong == null || !Number.isFinite(P.khinhCong)) P.khinhCong = targetMax;
   P.khinhCong = Math.max(0, Math.min(P.khinhCongMax, P.khinhCong));
   if (typeof P.khinhCongActive !== 'boolean') P.khinhCongActive = false;
   if (P.khinhCongAlt == null || !Number.isFinite(P.khinhCongAlt)) P.khinhCongAlt = 0;
@@ -180,10 +187,11 @@ export function updateKhinhCong(G, dt) {
       }
     }
   } else {
-    // Regenerate on dry land / safe maps
+    // Regenerate on dry land / safe maps: +12/s moving, +16/s standing idle or meditating
     const overDeepSea = onOverworld && isPointInDeepSea(P.x, P.y, 0);
     if (!overDeepSea) {
-      const rate = (P.med || P.absorbing) ? KHINH_CONG_REGEN_MED : KHINH_CONG_REGEN_LAND;
+      const isIdle = P.med || P.absorbing || P.animState === 'idle';
+      const rate = isIdle ? KHINH_CONG_REGEN_GROUND_IDLE : KHINH_CONG_REGEN_GROUND_MOVE;
       P.khinhCong = Math.min(P.khinhCongMax, P.khinhCong + rate * dt);
     }
   }

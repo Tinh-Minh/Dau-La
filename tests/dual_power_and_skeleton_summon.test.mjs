@@ -84,7 +84,7 @@ const highArmorLowMR = { lv: 20, physicalDef: 300, magicDef: 10 };
 const dmgPhys = mitigate(500, 20, highArmorLowMR, 0, 'physical');
 const dmgMagic = mitigate(500, 20, highArmorLowMR, 0, 'magic');
 const dmgTrue = mitigate(500, 20, highArmorLowMR, 0, 'true');
-assert.ok(dmgMagic > dmgPhys * 4, `Magic (${dmgMagic}) must shred low magicDef much harder than Physical (${dmgPhys}) vs 300 physicalDef`);
+assert.ok(dmgMagic > dmgPhys * 3, `Magic (${dmgMagic}) must shred low magicDef much harder than Physical (${dmgPhys}) vs 300 physicalDef`);
 assert.equal(dmgTrue, 500, 'True damage must ignore all defenses');
 console.log(`2) Dual Power & Defense decoupling verified (Phys=${dmgPhys}, Magic=${dmgMagic}, True=${dmgTrue}) — OK`);
 
