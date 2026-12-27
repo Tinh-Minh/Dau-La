@@ -48,38 +48,29 @@ export function toHaPham(thuongPham = 0, haPham = 0) {
 }
 
 /**
- * Full dual-tier Spirit Stone formatter for Popups, Shops, Forges, Market, Trades:
- *   - `< 100`: `XX Hạ Phẩm` (short: `XX Hạ`)
- *   - `>= 100` exact multiple: `X Thượng Phẩm` (short: `X Thượng`)
- *   - `>= 100` with remainder: `X Thượng · Y Hạ`
+ * Full dual-tier Spirit Stone formatter for Popups, Shops, Forges, Market, Trades & HUD:
+ *   ALWAYS full Vietnamese — ZERO abbreviations (`Hạ`, `H`, `Th`, `LT`, `LTHP`, `LTTP`):
+ *   - `< 100`: `XX Linh Thạch Hạ Phẩm`
+ *   - `>= 100` exact multiple: `X Linh Thạch Thượng Phẩm`
+ *   - `>= 100` with remainder: `X Linh Thạch Thượng Phẩm · Y Linh Thạch Hạ Phẩm`
  */
-export function formatSpiritStones(totalHaPham, { short = false } = {}) {
+export function formatSpiritStones(totalHaPham) {
   const { thuongPham, haPham } = splitSpiritStones(totalHaPham);
   if (thuongPham === 0) {
-    return `${haPham.toLocaleString('vi-VN')} ${short ? 'Hạ' : 'Hạ Phẩm'}`;
+    return `${haPham.toLocaleString('vi-VN')} Linh Thạch Hạ Phẩm`;
   }
   const tpStr = thuongPham.toLocaleString('vi-VN');
   if (haPham === 0) {
-    return `${tpStr} ${short ? 'Thượng' : 'Thượng Phẩm'}`;
+    return `${tpStr} Linh Thạch Thượng Phẩm`;
   }
-  return `${tpStr} Thượng · ${haPham} Hạ`;
+  return `${tpStr} Linh Thạch Thượng Phẩm · ${haPham.toLocaleString('vi-VN')} Linh Thạch Hạ Phẩm`;
 }
 
 /**
- * Ultra-compact formatter strictly for the 336×118 Top-Left HUD strip so it NEVER
- * overflows into Kim Cương or the World Clock:
- *   - `< 100`:             `45H`
- *   - `100..99.999` exact: `43Th`
- *   - `100..99.999` rem:   `43Th·18H`
- *   - `>= 100.000` (>= 1.000 Thượng): `1.250Th`
+ * Full Vietnamese HUD formatter (never uses cryptic `Th·` or `H` abbreviations).
  */
 export function formatSpiritStonesHud(totalHaPham) {
-  const { thuongPham, haPham } = splitSpiritStones(totalHaPham);
-  if (thuongPham === 0) return `${haPham}H`;
-  if (thuongPham >= 1000 || haPham === 0) {
-    return `${thuongPham.toLocaleString('vi-VN')}Th`;
-  }
-  return `${thuongPham.toLocaleString('vi-VN')}Th·${haPham}H`;
+  return formatSpiritStones(totalHaPham);
 }
 
 export function getCanonicalCurrencies(P) {
@@ -140,22 +131,18 @@ export function spendSpiritStones(P, costInHaPham, reason = 'spend_spirit_stones
 export function syncAllCurrencyDomNodes(P) {
   if (typeof document === 'undefined' || !P) return;
   const cur = getCanonicalCurrencies(P);
-  const fullGold = formatSpiritStones(cur.totalHaPham, { short: true });
-  const hudGold = formatSpiritStonesHud(cur.totalHaPham);
+  const fullGold = formatSpiritStones(cur.totalHaPham);
   const fullKnb = formatCanonicalCurrency(cur.knb, false);
 
   document.querySelectorAll('[data-res-gold], [data-ui-gold], [data-canonical-gold]').forEach((el) => {
-    const isCompact = el.dataset.currencyCompact === '1';
-    const nextTxt = isCompact ? hudGold : fullGold;
-    if (el.textContent !== nextTxt) el.textContent = nextTxt;
+    if (el.textContent !== fullGold) el.textContent = fullGold;
     const pill = el.closest('.ui-res-pill, .jx-curr-pill') || el;
     if (pill && pill.getAttribute('title') !== SPIRIT_STONE_TOOLTIP) {
       pill.setAttribute('title', SPIRIT_STONE_TOOLTIP);
     }
   });
   document.querySelectorAll('[data-res-crys], [data-hub-crystal], [data-canonical-knb]').forEach((el) => {
-    const isCompact = el.dataset.currencyCompact === '1';
-    const nextTxt = isCompact ? formatCanonicalCurrency(cur.knb, true) : fullKnb;
+    const nextTxt = `${fullKnb} Kim Cương`;
     if (el.textContent !== nextTxt) el.textContent = nextTxt;
   });
 }

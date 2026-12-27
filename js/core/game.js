@@ -1569,8 +1569,8 @@ function getFactionStatBars(s) {
   const physPct = Math.min(100, Math.max(22, Math.round((physVal / 30) * 100)));
   const magPct = Math.min(100, Math.max(22, Math.round((magVal / 30) * 100)));
   return [
-    { label: 'SM Vật Lý', val: physPct, displayVal: `${physVal}`, col: '#B34700', statKey: 'phys' },
-    { label: 'SM Ma Pháp', val: magPct, displayVal: `${magVal}`, col: '#6A1E9C', statKey: 'magic' },
+    { label: 'Sức Mạnh Vật Lý', val: physPct, displayVal: `${physVal}`, col: '#B34700', statKey: 'phys' },
+    { label: 'Sức Mạnh Ma Pháp', val: magPct, displayVal: `${magVal}`, col: '#6A1E9C', statKey: 'magic' },
     { label: 'Sinh Tồn', val: sr ? sr.surv : 70, displayVal: `${sr ? sr.surv : 70}`, col: '#146630', statKey: 'surv' },
     { label: 'Khống Chế', val: sr ? sr.cc : 65, displayVal: `${sr ? sr.cc : 65}`, col: '#8E24AA', statKey: 'cc' },
     { label: 'Cơ Động', val: sr ? sr.mob : 60, displayVal: `${sr ? sr.mob : 60}`, col: '#104B8C', statKey: 'mob' },
@@ -1725,38 +1725,7 @@ let creatorFilter = 'all';
 let creatorTargetSlot = 0;
 let creatorSkillTab = 'active';
 
-function showTitleMenu(targetSlot = null) {
-  if (!G.user || G.user.isGuest || !G.user.id || G.user.id === 'guest_offline') {
-    showAuthScreen('login', { field: 'username', error: 'Vui lòng đăng nhập tài khoản để tạo nhân vật.' });
-    return false;
-  }
-  const existingSlots = Array.isArray(G.accountSlots) ? G.accountSlots : [null, null, null];
-  const usedCount = countUsedSlots(existingSlots);
-  if (!canCreateCharacter(existingSlots)) {
-    showCharacterSlotsScreen({ activeSlot: G.activeSlot || 0, slots: existingSlots });
-    return;
-  }
-
-  creatorTargetSlot = targetSlot != null ? clampSlotIndex(targetSlot) : firstEmptySlotIndex(existingSlots);
-  if (creatorTargetSlot < 0) creatorTargetSlot = 0;
-
-  ov.hidden = false;
-  ov.classList.remove('bag-mode', 'xianxia-modal');
-  ov.classList.add('creator-mode');
-  ov.querySelector('h1').textContent = 'Tạo Nhân Vật';
-  ov.querySelector('p').textContent = '';
-
-  const selectedSoul = SOULS[creatorSoulIdx] || SOULS[0];
-  const selBundle = getCharacterVisualBundle(selectedSoul.id, creatorGender);
-  const roleTag = getFactionRoleTag(selectedSoul);
-  const statBars = getFactionStatBars(selectedSoul);
-
-  const filters = [
-    ['all', `Tất cả (${SOULS.length})`],
-    ['legacy', 'Võ Hồn Cổ Điển'],
-    ['new', 'Phái Tân Lập'],
-  ];
-
+function buildCreatorFactionCardsHtml() {
   let factionCardsHtml = '';
   for (let i = 0; i < SOULS.length; i++) {
     if (creatorFilter === 'legacy' && i >= 6) continue;
@@ -1773,7 +1742,37 @@ function showTitleMenu(targetSlot = null) {
       <div class="c-desc">${escapeHtml(s.element || 'Linh')} · ${escapeHtml(fRole)}</div>
     </div>`;
   }
+  return factionCardsHtml;
+}
 
+function buildCreatorHeroInnerHtml(selectedSoul) {
+  const selBundle = getCharacterVisualBundle(selectedSoul.id, creatorGender);
+  const roleTag = getFactionRoleTag(selectedSoul);
+  const statBars = getFactionStatBars(selectedSoul);
+  const statBarsHtml = statBars.map((b) => `
+    <div class="creator-stat-bar-row" data-creator-stat="${b.statKey || ''}">
+      <span class="csb-lbl">${b.label}</span>
+      <div class="csb-track"><div class="csb-fill" style="width:${b.val}%;background:${b.col}"></div></div>
+      <span class="csb-val">${b.displayVal ?? b.val}</span>
+    </div>
+  `).join('');
+  return `
+    <div class="armed-hero-stage armed-hero-showcase">
+      <img class="ah-body" src="${selBundle.showcasePath}" alt="${escapeHtml(selectedSoul.n)}">
+    </div>
+    <div class="creator-class-title">${escapeHtml(selectedSoul.n)}</div>
+    <div class="creator-class-badges">
+      <span class="cc-badge elem">${escapeHtml(selectedSoul.element || 'Linh')}</span>
+      <span class="cc-badge ${selectedSoul.isSupportRole ? 'support' : 'role'}">${escapeHtml(roleTag)}</span>
+      <span class="cc-badge ${selectedSoul.primaryPowerType === 'magic' ? 'pwr-magic' : 'pwr-phys'}">Hướng: ${escapeHtml(selectedSoul.powerTypeLabel || (selectedSoul.primaryPowerType === 'magic' ? 'Ma Pháp' : 'Vật Lý'))}</span>
+    </div>
+    <p class="creator-class-lore">${escapeHtml(selectedSoul.d || '')}</p>
+    <div class="creator-stat-bars">${statBarsHtml}</div>
+    <button type="button" data-start="1" class="creator-start-btn">Bắt Đầu Hành Tẩu</button>
+  `;
+}
+
+function buildCreatorSkillsInnerHtml(selectedSoul) {
   const activeSkills = selectedSoul.sk || [];
   const passiveSkills = selectedSoul.passives || [];
   const showPassives = creatorSkillTab === 'passive' && passiveSkills.length > 0;
@@ -1792,7 +1791,7 @@ function showTitleMenu(targetSlot = null) {
           <span class="csc-role-tag${sk.ultimate ? ' ult' : isSupSk ? ' support' : ''}">${escapeHtml(roleLbl)}</span>
         </div>
         <div class="csc-desc">${escapeHtml(sk.desc || 'Kỹ năng đặc trưng môn phái.')}</div>
-        <div class="csc-meta${isSupSk ? ' is-support-meta' : ''}">${escapeHtml(dmgTxt)}${escapeHtml(shapeTxt)} · Hồi ${sk.cd}s · ${sk.c} NL</div>
+        <div class="csc-meta${isSupSk ? ' is-support-meta' : ''}">${escapeHtml(dmgTxt)}${escapeHtml(shapeTxt)} · Hồi ${sk.cd} giây · ${sk.c} Nội Năng</div>
       </div>
     </div>`;
   }).join('');
@@ -1810,13 +1809,122 @@ function showTitleMenu(targetSlot = null) {
     </div>
   `).join('');
 
-  const statBarsHtml = statBars.map((b) => `
-    <div class="creator-stat-bar-row" data-creator-stat="${b.statKey || ''}">
-      <span class="csb-lbl">${b.label}</span>
-      <div class="csb-track"><div class="csb-fill" style="width:${b.val}%;background:${b.col}"></div></div>
-      <span class="csb-val">${b.displayVal ?? b.val}</span>
+  return `
+    <div class="creator-skills-header">
+      <span>Bộ Kỹ Năng Môn Phái</span>
+      ${passiveSkills.length > 0 ? `
+        <div class="creator-skill-tabs">
+          <button type="button" data-sktab="active" class="${!showPassives ? '' : 'btn-sec'}">Chủ Động (${activeSkills.length})</button>
+          <button type="button" data-sktab="passive" class="${showPassives ? '' : 'btn-sec'}">Bị Động (${passiveSkills.length})</button>
+        </div>
+      ` : ''}
     </div>
-  `).join('');
+    <div class="creator-skills-scroll">
+      ${showPassives ? passiveCardsHtml : activeSkillCardsHtml}
+    </div>
+  `;
+}
+
+function renderFactionSelectorList(containerEl) {
+  const listEl = containerEl?.querySelector('.creator-faction-list');
+  if (!listEl) return;
+  const savedScroll = listEl.scrollTop;
+  listEl.innerHTML = buildCreatorFactionCardsHtml();
+  listEl.scrollTop = savedScroll;
+}
+
+function selectCreatorFactionInPlace(containerEl, nextSoulIdx) {
+  creatorSoulIdx = Math.max(0, Math.min(SOULS.length - 1, Number(nextSoulIdx) || 0));
+  creatorSkillTab = 'active';
+  const listEl = containerEl?.querySelector('.creator-faction-list');
+  if (listEl) {
+    // ZERO list innerHTML rebuild! Toggle .selected in-place so scrollTop NEVER jumps to top!
+    const prevTop = listEl.scrollTop;
+    listEl.querySelectorAll('.class-card.selected').forEach((el) => el.classList.remove('selected'));
+    const nextCard = listEl.querySelector(`.class-card[data-soul="${creatorSoulIdx}"]`);
+    if (nextCard) nextCard.classList.add('selected');
+    if (listEl.scrollTop !== prevTop) listEl.scrollTop = prevTop;
+  }
+  const selectedSoul = SOULS[creatorSoulIdx] || SOULS[0];
+  const heroCol = containerEl?.querySelector('.creator-hero-col');
+  if (heroCol) heroCol.innerHTML = buildCreatorHeroInnerHtml(selectedSoul);
+  const skillsCol = containerEl?.querySelector('.creator-skills-col');
+  if (skillsCol) skillsCol.innerHTML = buildCreatorSkillsInnerHtml(selectedSoul);
+}
+
+function updateCreatorGenderInPlace(containerEl, nextGender) {
+  creatorGender = nextGender === 'female' ? 'female' : 'male';
+  const listEl = containerEl?.querySelector('.creator-faction-list');
+  const savedScroll = listEl ? listEl.scrollTop : 0;
+  containerEl?.querySelectorAll('.gender-bar button[data-gen]').forEach((btn) => {
+    btn.classList.toggle('btn-sec', btn.dataset.gen !== creatorGender);
+  });
+  if (listEl) {
+    // Update portrait images in-place without rebuilding list DOM — preserves scrollTop 100%!
+    listEl.querySelectorAll('.class-card[data-soul]').forEach((card) => {
+      const s = SOULS[+card.dataset.soul];
+      const img = card.querySelector('img.ah-body');
+      if (s && img) {
+        const b = getCharacterVisualBundle(s.id, creatorGender);
+        if (img.getAttribute('src') !== b.showcasePath) img.setAttribute('src', b.showcasePath);
+      }
+    });
+    if (listEl.scrollTop !== savedScroll) listEl.scrollTop = savedScroll;
+  }
+  const selectedSoul = SOULS[creatorSoulIdx] || SOULS[0];
+  const heroCol = containerEl?.querySelector('.creator-hero-col');
+  if (heroCol) heroCol.innerHTML = buildCreatorHeroInnerHtml(selectedSoul);
+}
+
+function updateCreatorFilterInPlace(containerEl, nextFilter) {
+  creatorFilter = nextFilter || 'all';
+  containerEl?.querySelectorAll('.faction-filter-bar button[data-ffilter]').forEach((btn) => {
+    btn.classList.toggle('btn-sec', btn.dataset.ffilter !== creatorFilter);
+  });
+  renderFactionSelectorList(containerEl);
+  const listEl = containerEl?.querySelector('.creator-faction-list');
+  if (listEl) listEl.scrollTop = 0;
+}
+
+function updateCreatorSkillTabInPlace(containerEl, nextTab) {
+  creatorSkillTab = nextTab === 'passive' ? 'passive' : 'active';
+  const selectedSoul = SOULS[creatorSoulIdx] || SOULS[0];
+  const skillsCol = containerEl?.querySelector('.creator-skills-col');
+  if (skillsCol) skillsCol.innerHTML = buildCreatorSkillsInnerHtml(selectedSoul);
+}
+
+function showTitleMenu(targetSlot = null) {
+  if (!G.user || G.user.isGuest || !G.user.id || G.user.id === 'guest_offline') {
+    showAuthScreen('login', { field: 'username', error: 'Vui lòng đăng nhập tài khoản để tạo nhân vật.' });
+    return false;
+  }
+  const existingSlots = Array.isArray(G.accountSlots) ? G.accountSlots : [null, null, null];
+  if (!canCreateCharacter(existingSlots)) {
+    showCharacterSlotsScreen({ activeSlot: G.activeSlot || 0, slots: existingSlots });
+    return;
+  }
+
+  creatorTargetSlot = targetSlot != null ? clampSlotIndex(targetSlot) : firstEmptySlotIndex(existingSlots);
+  if (creatorTargetSlot < 0) creatorTargetSlot = 0;
+
+  ov.hidden = false;
+  ov.classList.remove('bag-mode', 'xianxia-modal');
+  ov.classList.add('creator-mode');
+  ov.querySelector('h1').textContent = 'Tạo Nhân Vật';
+  ov.querySelector('p').textContent = '';
+
+  const selectedSoul = SOULS[creatorSoulIdx] || SOULS[0];
+  const filters = [
+    ['all', `Tất cả (${SOULS.length})`],
+    ['legacy', 'Võ Hồn Cổ Điển'],
+    ['new', 'Phái Tân Lập'],
+  ];
+
+  // If the creator shell is ALREADY mounted, update in-place & preserve faction list scrollTop!
+  if (menu.querySelector(':scope > .creator-shell')) {
+    selectCreatorFactionInPlace(menu, creatorSoulIdx);
+    return;
+  }
 
   const html = `
     <div class="creator-shell">
@@ -1842,42 +1950,18 @@ function showTitleMenu(targetSlot = null) {
           <div class="faction-filter-bar">${filters.map(([k, lbl]) =>
             `<button type="button" data-ffilter="${k}" class="${creatorFilter === k ? '' : 'btn-sec'}">${lbl}</button>`
           ).join('')}</div>
-          <div class="class-grid faction-grid-23 creator-faction-list">${factionCardsHtml}</div>
+          <div class="class-grid faction-grid-23 creator-faction-list"></div>
         </section>
 
-        <section class="creator-hero-col">
-          <div class="armed-hero-stage armed-hero-showcase">
-            <img class="ah-body" src="${selBundle.showcasePath}" alt="${escapeHtml(selectedSoul.n)}">
-          </div>
-          <div class="creator-class-title">${escapeHtml(selectedSoul.n)}</div>
-          <div class="creator-class-badges">
-            <span class="cc-badge elem">${escapeHtml(selectedSoul.element || 'Linh')}</span>
-            <span class="cc-badge ${selectedSoul.isSupportRole ? 'support' : 'role'}">${escapeHtml(roleTag)}</span>
-            <span class="cc-badge ${selectedSoul.primaryPowerType === 'magic' ? 'pwr-magic' : 'pwr-phys'}">Hướng: ${escapeHtml(selectedSoul.powerTypeLabel || (selectedSoul.primaryPowerType === 'magic' ? 'Ma Pháp' : 'Vật Lý'))}</span>
-          </div>
-          <p class="creator-class-lore">${escapeHtml(selectedSoul.d || '')}</p>
-          <div class="creator-stat-bars">${statBarsHtml}</div>
-          <button type="button" data-start="1" class="creator-start-btn">Bắt Đầu Hành Tẩu</button>
-        </section>
+        <section class="creator-hero-col">${buildCreatorHeroInnerHtml(selectedSoul)}</section>
 
-        <section class="creator-skills-col">
-          <div class="creator-skills-header">
-            <span>Bộ Kỹ Năng Môn Phái</span>
-            ${passiveSkills.length > 0 ? `
-              <div class="creator-skill-tabs">
-                <button type="button" data-sktab="active" class="${!showPassives ? '' : 'btn-sec'}">Chủ Động (${activeSkills.length})</button>
-                <button type="button" data-sktab="passive" class="${showPassives ? '' : 'btn-sec'}">Bị Động (${passiveSkills.length})</button>
-              </div>
-            ` : ''}
-          </div>
-          <div class="creator-skills-scroll">
-            ${showPassives ? passiveCardsHtml : activeSkillCardsHtml}
-          </div>
-        </section>
+        <section class="creator-skills-col">${buildCreatorSkillsInnerHtml(selectedSoul)}</section>
       </div>
     </div>`;
 
   menu.innerHTML = html;
+  renderFactionSelectorList(menu);
+
   menu.onclick = async (e) => {
     const inp = document.getElementById('charNameInp');
     if (inp) creatorName = inp.value;
@@ -1885,22 +1969,21 @@ function showTitleMenu(targetSlot = null) {
     const card = e.target.closest('.class-card');
     if (card) {
       audio.unlock(); audio.playUI();
-      creatorSoulIdx = +card.dataset.soul;
-      creatorSkillTab = 'active';
-      showTitleMenu(creatorTargetSlot);
+      selectCreatorFactionInPlace(menu, +card.dataset.soul);
       return;
     }
     const b = e.target.closest('button');
     if (!b || b.disabled) return;
     audio.unlock(); audio.playUI();
-    if (b.dataset.gen) { creatorGender = b.dataset.gen; showTitleMenu(creatorTargetSlot); }
-    else if (b.dataset.ffilter) { creatorFilter = b.dataset.ffilter; showTitleMenu(creatorTargetSlot); }
-    else if (b.dataset.sktab) { creatorSkillTab = b.dataset.sktab; showTitleMenu(creatorTargetSlot); }
+    if (b.dataset.gen) { updateCreatorGenderInPlace(menu, b.dataset.gen); }
+    else if (b.dataset.ffilter) { updateCreatorFilterInPlace(menu, b.dataset.ffilter); }
+    else if (b.dataset.sktab) { updateCreatorSkillTabInPlace(menu, b.dataset.sktab); }
     else if (b.dataset.viewSlots) { await showPostLoginScreen(true); }
     else if (b.dataset.logout) { await authService.logout(); G.user = null; showAuthScreen('login'); }
     else if (b.dataset.start) startNewGame(creatorSoulIdx, creatorGender, creatorName, creatorTargetSlot);
   };
 }
+G.showTitleMenu = showTitleMenu;
 
 let rawAimInput = { active: false };
 

@@ -9,6 +9,7 @@ import {
   makeItem, makeSetItem, makeMaterial, addItemToBag, canAddItemToBag,
 } from '../config/items.js';
 import { EQUIPMENT_SETS_40, getSetsByTierOrLevel } from '../data/equipmentSets40.js';
+import { getEquipmentItemIconSrc } from '../render/equipmentSetIcons.js';
 import { getCanonicalCurrencies, spendCanonicalGold, canAffordSpiritStones, formatSpiritStones } from './currencyStore.js';
 import { ENHANCE_GOLD_COSTS_HA_PHAM, THUONG } from '../config/balanceConstants.js';
 import { ensureEconomyState } from './economyEngine.js';
@@ -398,7 +399,7 @@ export function openForgeUI(G, preselectId = null) {
 
   const statCompareHtml = curStats
     ? Object.entries(curStats).map(([k, v]) => {
-      const lbl = { atk: 'Công', skillAtk: 'Công Kỹ', def: 'Thủ', hp: 'HP', mp: 'Nội Năng', guard: 'Cương Khí', crit: 'Bạo Kích%', spd: 'Tốc Chạy' }[k] || k;
+      const lbl = { atk: 'Sức Mạnh Vật Lý', physicalPower: 'Sức Mạnh Vật Lý', skillAtk: 'Sức Mạnh Ma Pháp', magicPower: 'Sức Mạnh Ma Pháp', def: 'Giáp Vật Lý', physicalDef: 'Giáp Vật Lý', magicDef: 'Kháng Phép', hp: 'Sinh Mệnh', mp: 'Nội Năng', guard: 'Cương Khí', crit: 'Tỉ Lệ Chí Mạng%', critDmg: 'Sát Thương Chí Mạng%', spd: 'Tốc Chạy' }[k] || k;
       const nv = nextStats ? nextStats[k] : v;
       return `<div class="ui-combat-cell"><span>${lbl}</span><span><b>+${v}</b>${nv > v ? ` → <strong style="color:#146630">+${nv}</strong>` : ''}</span></div>`;
     }).join('')
@@ -411,7 +412,7 @@ export function openForgeUI(G, preselectId = null) {
       const enh = item.enh || 0;
       const active = selItem && item.id === selItem.id;
       return `<button type="button" class="ui-mount-card ${active ? 'selected' : ''}" data-fgsel="${item.id}" style="padding:7px 9px;margin-bottom:6px">
-        <img src="assets/sprites/${item.icon || SLOT_ICONS[item.s] || 'ico_chest'}.png" alt="${item.n}" style="width:38px;height:38px;image-rendering:pixelated">
+        <img src="${getEquipmentItemIconSrc(item)}" alt="${item.n}" style="width:38px;height:38px;object-fit:contain">
         <div style="min-width:0;flex:1">
           <div style="font-size:12.5px;font-weight:800;color:${col}">${item.n}${enh > 0 ? ` <span style="color:#b45309">+${enh}</span>` : ''}</div>
           <div style="font-size:11px;color:#6e4e2e">${SLOTS[item.s]} · ${RARITY_NAMES[item.t]}${equipped ? ' · <b>Đang mặc</b>' : ''}</div>
@@ -447,7 +448,7 @@ export function openForgeUI(G, preselectId = null) {
           <div class="ui-scroll" style="display:flex;flex-direction:column;gap:10px">
             <div class="fg-stage-box" style="min-height:190px;margin:0;border-radius:3px">
               <canvas id="forgeCanvas" width="320" height="180"></canvas>
-              <img class="fg-center-icon ${aura.cssClass}" src="assets/sprites/${selItem.icon || SLOT_ICONS[selItem.s] || 'ico_chest'}.png" alt="${selItem.n}">
+              <img class="fg-center-icon ${aura.cssClass}" src="${getEquipmentItemIconSrc(selItem)}" alt="${selItem.n}" style="object-fit:contain">
               <div class="fg-enh-badge">+${info.curEnh}</div>
               ${selItem.s === 'weapon' ? `<div class="fg-aura-tag">${aura.label}</div>` : ''}
             </div>
@@ -684,7 +685,7 @@ export function craftEquipmentFromBlueprint(P, bpId, clock = null, rng = Math.ra
   if (!P) return { ok: false, msg: 'Chưa có nhân vật.' };
   const bp = FORGE_BLUEPRINTS.find((b) => b.id === bpId);
   if (!bp) return { ok: false, msg: 'Không tìm thấy bản vẽ rèn.' };
-  if (getCanonicalCurrencies(P).linhThach < bp.gold) return { ok: false, msg: `Cần ${bp.gold} LT để khai lô đúc phôi.` };
+  if (getCanonicalCurrencies(P).linhThach < bp.gold) return { ok: false, msg: `Cần ${formatSpiritStones(bp.gold)} để khai lô đúc phôi.` };
   for (const m of bp.mats) {
     const have = countMaterialInBag(P, m.kind);
     if (have < m.qty) return { ok: false, msg: `Thiếu nguyên liệu ${m.kind} (${have}/${m.qty}).` };

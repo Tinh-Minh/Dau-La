@@ -1,5 +1,5 @@
 import { openPage, closeAllPages, showToast } from '../core/uiManager.js';
-import { addCanonicalGold } from './currencyStore.js';
+import { addCanonicalGold, formatSpiritStones } from './currencyStore.js';
 import { rollNpcQuestReward } from '../config/manuals300.js';
 import { rollDivineManualDrop } from '../config/divineManuals50.js';
 import { grantRandomWorldManualDrop } from './manualDropPool.js';
@@ -356,7 +356,7 @@ export function openBountyBoard(G) {
   for (const sq of SIDE_QUESTS) {
     const active = G.sideActive.find((a) => a.id === sq.id);
     const completed = G.sideDone.includes(sq.id);
-    const rewardTxt = `${sq.gold} LT · ${sq.xp} TV${sq.pot ? ` · ${sq.pot} Đan` : ''}${sq.itemTier != null ? ' · 1 Trang bị' : ''}`;
+    const rewardTxt = `${formatSpiritStones(sq.gold)} · ${sq.xp} Tu Vi${sq.pot ? ` · ${sq.pot} Đan` : ''}${sq.itemTier != null ? ' · 1 Trang bị' : ''}`;
     if (completed) {
       availCards.push(`<div class="ui-city-item" style="opacity:0.7;border-left:3px solid #69f0ae">
         <div class="ui-city-info">
@@ -436,7 +436,7 @@ export function openBountyBoard(G) {
             G.P.pot += def.pot || 0;
             if (def.itemTier != null && G.P.bag.length < 125) G.P.bag.push(makeItem(def.itemTier));
             const bonus = grantNpcQuestBonusReward(G, G.P.lv);
-            const msg = `Hoàn thành "${def.name}"! Nhận ${def.gold} LT, ${def.xp} Tu Vi${bonus?.reward?.label ? ` & ${bonus.reward.label}` : ''}`;
+            const msg = `Hoàn thành "${def.name}"! Nhận ${formatSpiritStones(def.gold)}, ${def.xp} Tu Vi${bonus?.reward?.label ? ` & ${bonus.reward.label}` : ''}`;
             showToast(msg, 'success', 4000);
             G.say(msg, 4.5);
             audio.playPickup();

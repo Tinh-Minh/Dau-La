@@ -17,6 +17,7 @@ import { MAX_LV, realmLabel, xpNeed } from '../config/constants.js';
 import { APPEARANCES } from '../config/souls.js';
 import { recalcStats, computeDaoHanh } from '../entities/player.js';
 import { getCanonicalLocalPlayerAppearance } from '../render/characterAppearanceRegistry.js';
+import { getEquipmentItemIconSrc } from '../render/equipmentSetIcons.js';
 import { getPlayerOutfitSprite, getPlayerWeaponSprite } from '../core/assetLoader.js';
 import { audio } from '../core/audio.js';
 import { openPage, closeAllPages, getCharacterNavTabs, handleCharacterNavTab, getCommerceNavTabs, handleCommerceNavTab, showToast, isMobilePopupViewport } from '../core/uiManager.js';
@@ -117,10 +118,10 @@ function matchesBagFilter(it) {
 function renderEquipSlotCell(P, slot, extraClass = '') {
   const it = P.eq ? P.eq[slot] : null;
   const col = it ? ITEM_COLORS[it.t] : '#a9936d';
-  const iconKey = it ? it.icon : SLOT_ICONS[slot];
+  const iconSrc = it ? getEquipmentItemIconSrc(it) : `assets/sprites/${SLOT_ICONS[slot]}.png`;
   const isSel = selectedRef && selectedRef.source === 'eq' && selectedRef.key === slot;
   return `<button type="button" class="ui-slot-btn ${extraClass} ${it ? 'filled' : 'empty'} ${isSel ? 'selected' : ''}" data-eqslot="${slot}" style="--rcol:${col}" title="${SLOTS[slot]}">
-    <img src="assets/sprites/${iconKey}.png" alt="${SLOTS[slot]}" class="${it ? '' : 'ghost-ico'}">
+    <img src="${iconSrc}" alt="${SLOTS[slot]}" class="${it ? '' : 'ghost-ico'}" style="object-fit:contain">
     ${it && it.enh > 0 ? `<span class="xx-enh-tag">+${it.enh}</span>` : ''}
     <span class="ui-slot-lbl">${SLOTS[slot]}</span>
   </button>`;
@@ -180,13 +181,13 @@ function renderInspectorHtml(G) {
       <button type="button" class="ui-btn ui-btn-gold" data-act="use_bag:${selectedRef.key}"${!req.ok ? ' disabled' : ''}>${primaryLabel}</button>
       ${canPin ? `<button type="button" class="ui-btn ui-btn-jade" data-act="pin_quick:${selectedRef.key}">📌 Ô Nhanh</button>` : ''}
       <button type="button" class="ui-btn ui-btn-sec" data-act="store_wh:${selectedRef.key}">Cất Kho</button>
-      <button type="button" class="ui-btn ui-btn-danger" data-act="sell_bag:${selectedRef.key}">Bán (${it.price || 18} LT)</button>
+      <button type="button" class="ui-btn ui-btn-danger" data-act="sell_bag:${selectedRef.key}">Bán (${formatSpiritStones(it.price || 18)})</button>
     `;
   }
 
   return `<div class="ui-inspector">
     <div class="ui-inspector-head" style="--rcol:${col}">
-      <img src="assets/sprites/${it.icon || SLOT_ICONS[it.s] || 'ico_chest'}.png" alt="${it.n}">
+      <img src="${getEquipmentItemIconSrc(it)}" alt="${it.n}" style="object-fit:contain">
       <div style="min-width:0;flex:1">
         <div style="font-size:14.5px;font-weight:800;color:${col}">${it.n}</div>
         <div style="font-size:11.5px;color:#6e4e2e;margin-top:2px">${RARITY_NAMES[it.t] || 'Phàm Phẩm'} · ${SLOTS[it.s] || 'Vật phẩm'}${it.stack > 1 ? ` · SL: ${it.stack}` : ''}</div>
@@ -292,7 +293,7 @@ function buildBagGridCells(P) {
     const isBetter = isGear && req.ok && itemPowerScore(it) > (cur ? itemPowerScore(cur) : 0);
     const isSel = selectedRef && selectedRef.source === 'bag' && selectedRef.key === idx;
     html += `<button type="button" class="ui-bag-cell filled ${isSel ? 'selected' : ''}" data-bagidx="${idx}" style="--rcol:${col}" title="${it.n}">
-      <img src="assets/sprites/${it.icon || SLOT_ICONS[it.s] || 'ico_chest'}.png" alt="${it.n}">
+      <img src="${getEquipmentItemIconSrc(it)}" alt="${it.n}" style="object-fit:contain">
       ${it.enh > 0 ? `<span class="xx-enh-tag">+${it.enh}</span>` : ''}
       ${it.stack > 1 ? `<span class="xx-stack">${it.stack}</span>` : ''}
       ${!req.ok ? `<span class="xx-badge-lock" title="Chưa đủ điều kiện">🔒</span>` : isBetter ? `<span class="xx-badge-up" title="Mạnh hơn đồ đang mặc">▲</span>` : ''}
@@ -343,7 +344,7 @@ function renderMobileInspectorHtml(G) {
 
   return `<div class="mob-inspector">
     <div class="ui-inspector-head" style="--rcol:${col}">
-      <img src="assets/sprites/${it.icon || SLOT_ICONS[it.s] || 'ico_chest'}.png" alt="${it.n}">
+      <img src="${getEquipmentItemIconSrc(it)}" alt="${it.n}" style="object-fit:contain">
       <div style="min-width:0;flex:1">
         <div style="font-size:12.5px;font-weight:800;color:${col};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${it.n}${it.enh > 0 ? ` +${it.enh}` : ''}</div>
         <div style="font-size:10.5px;color:#4D391F;display:flex;gap:6px;align-items:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
@@ -413,7 +414,7 @@ function renderBag(G) {
           const col = ITEM_COLORS[it.t] || '#3B3328';
           const isSel = selectedRef && selectedRef.source === 'warehouse' && selectedRef.key === idx;
           cells.push(`<button type="button" class="ui-bag-cell filled ${isSel ? 'selected' : ''}" data-whidx="${idx}" style="--rcol:${col}" title="${it.n}">
-            <img src="assets/sprites/${it.icon || SLOT_ICONS[it.s] || 'ico_chest'}.png" alt="${it.n}">
+            <img src="${getEquipmentItemIconSrc(it)}" alt="${it.n}" style="object-fit:contain">
             ${it.enh > 0 ? `<span class="xx-enh-tag">+${it.enh}</span>` : ''}
             ${it.stack > 1 ? `<span class="xx-stack">${it.stack}</span>` : ''}
           </button>`);
@@ -455,7 +456,7 @@ function renderBag(G) {
         const isBetter = isGear && req.ok && itemPowerScore(it) > (cur ? itemPowerScore(cur) : 0);
         const isSel = selectedRef && selectedRef.source === 'bag' && selectedRef.key === idx;
         cells.push(`<button type="button" class="ui-bag-cell filled ${isSel ? 'selected' : ''}" data-bagidx="${idx}" style="--rcol:${col}" title="${it.n}">
-          <img src="assets/sprites/${it.icon || SLOT_ICONS[it.s] || 'ico_chest'}.png" alt="${it.n}">
+          <img src="${getEquipmentItemIconSrc(it)}" alt="${it.n}" style="object-fit:contain">
           ${it.enh > 0 ? `<span class="xx-enh-tag">+${it.enh}</span>` : ''}
           ${it.stack > 1 ? `<span class="xx-stack">${it.stack}</span>` : ''}
           ${!req.ok ? `<span class="xx-badge-lock">🔒</span>` : isBetter ? `<span class="xx-badge-up">▲</span>` : ''}
@@ -521,7 +522,7 @@ function renderBag(G) {
         const col = ITEM_COLORS[it.t] || '#3B3328';
         const isSel = selectedRef && selectedRef.source === 'warehouse' && selectedRef.key === i;
         whCells.push(`<button type="button" class="ui-bag-cell filled ${isSel ? 'selected' : ''}" data-whidx="${i}" style="--rcol:${col}" title="${it.n}">
-          <img src="assets/sprites/${it.icon || SLOT_ICONS[it.s] || 'ico_chest'}.png" alt="${it.n}">
+          <img src="${getEquipmentItemIconSrc(it)}" alt="${it.n}" style="object-fit:contain">
           ${it.enh > 0 ? `<span class="xx-enh-tag">+${it.enh}</span>` : ''}
           ${it.stack > 1 ? `<span class="xx-stack">${it.stack}</span>` : ''}
         </button>`);
@@ -874,7 +875,7 @@ function renderBag(G) {
             } else if (it.kind === 'hp_pill') {
               const h = Math.round(P.mhp * 0.30);
               P.hp = Math.min(P.mhp, P.hp + h);
-              G.say(`Đã dùng ${it.n} (+${h} HP — Đan Chợ Hạ Phẩm).`, 2.5);
+              G.say(`Đã dùng ${it.n} (+${h} Sinh Mệnh — Đan Chợ Hạ Phẩm).`, 2.5);
               audio.playHeal();
             } else if (it.kind === 'mp_pill') {
               const m = Math.round(P.mmp * 0.35);
@@ -1041,7 +1042,7 @@ export function openShop(G, type = 'shop') {
         return true;
       },
     }));
-    items.push({ label: 'Hồi Huyết Đan x3 (vào Túi)', desc: 'Hồi 30% HP tức thì khi chiến đấu', cat: 'supply', icon: 'ico_hp_pill', color: '#4caf50', cost: 36, sold: false, buy: () => addItemToBag(P, makeConsumable('hp_pill', 3)) });
+    items.push({ label: 'Hồi Huyết Đan x3 (vào Túi)', desc: 'Hồi 30% Sinh Mệnh tức thì khi chiến đấu', cat: 'supply', icon: 'ico_hp_pill', color: '#4caf50', cost: 36, sold: false, buy: () => addItemToBag(P, makeConsumable('hp_pill', 3)) });
     items.push({ label: 'Tụ Khí Đan x3 (vào Túi)', desc: 'Hồi phục Nội Năng nhanh chóng', cat: 'supply', icon: 'ico_mp_pill', color: '#42a5f5', cost: 45, sold: false, buy: () => addItemToBag(P, makeConsumable('mp_pill', 3)) });
   } else if (inn) {
     items = [
@@ -1068,8 +1069,8 @@ export function openShop(G, type = 'shop') {
     items = [
       // TẦNG HẠ PHẨM (5 – 90 Hạ Phẩm — Tân Thủ & Dân Cày Hàng Ngày)
       { label: 'Đan Hồi Huyết nhanh (+1 phím H)', desc: 'Bổ sung trực tiếp vào bình thuốc phím H', cat: 'supply', icon: 'ico_hp_pill', color: '#ef9a9a', cost: 10, sold: false, buy: () => { P.pot++; return true; } },
-      { label: 'Hồi Huyết Đan (Sơ Cấp · 30% HP) x1', desc: 'Vào Túi Đồ · Dùng khi giao tranh', cat: 'supply', icon: 'ico_hp_pill', color: '#69f0ae', cost: 12, sold: false, buy: () => addItemToBag(P, makeConsumable('hp_pill', 1)) },
-      { label: 'Tụ Khí Đan (Sơ Cấp · 35% MP) x1', desc: 'Vào Túi Đồ · Hồi nhanh Nội Năng', cat: 'supply', icon: 'ico_mp_pill', color: '#42a5f5', cost: 15, sold: false, buy: () => addItemToBag(P, makeConsumable('mp_pill', 1)) },
+      { label: 'Hồi Huyết Đan (Sơ Cấp · 30% Sinh Mệnh) x1', desc: 'Vào Túi Đồ · Dùng khi giao tranh', cat: 'supply', icon: 'ico_hp_pill', color: '#69f0ae', cost: 12, sold: false, buy: () => addItemToBag(P, makeConsumable('hp_pill', 1)) },
+      { label: 'Tụ Khí Đan (Sơ Cấp · 35% Nội Năng) x1', desc: 'Vào Túi Đồ · Hồi nhanh Nội Năng', cat: 'supply', icon: 'ico_mp_pill', color: '#42a5f5', cost: 15, sold: false, buy: () => addItemToBag(P, makeConsumable('mp_pill', 1)) },
       { label: 'Linh Thảo Trăm Năm x2', desc: 'Dược liệu cơ bản cho Luyện Đan', cat: 'supply', icon: 'ico_herb_100', color: '#81c784', cost: 30, sold: false, buy: () => addItemToBag(P, makeMaterial('herb_100', 2)) },
       { label: 'Tụ Linh Đan (+40 Tu Vi)', desc: 'Vào Túi Đồ · Tăng nhanh Tu Vi', cat: 'supply', icon: 'ico_soul_crystal', color: '#ce93d8', cost: 45, sold: false, buy: () => addItemToBag(P, makeConsumable('tuvi_pill', 1)) },
       { label: 'Đá Cường Hóa x5', desc: 'Nguyên liệu rèn & đập đồ +1..+15 tại Lò Rèn (15 Hạ/viên)', cat: 'supply', icon: 'ico_enhance_stone', color: '#90caf9', cost: 75, sold: false, buy: () => addItemToBag(P, makeMaterial('enhance_stone', 5)) },

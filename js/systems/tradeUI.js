@@ -175,12 +175,12 @@ export function openMarketAndTradeUI(G, initialTab = 'market') {
             <section class="ui-panel" style="border-color:${myLocked ? 'rgba(105,240,174,0.65)' : 'rgba(212,175,55,0.28)'}">
               <div class="ui-panel-title" style="display:flex;justify-content:space-between">
                 <span>👤 Phía Bạn (${myLocked ? '🔒 Đã Khóa' : 'Chưa khóa'})</span>
-                <span style="color:#9A6300">~${myVal.toLocaleString('vi-VN')} LT</span>
+                <span style="color:#9A6300">~${formatSpiritStones(myVal)}</span>
               </div>
               <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
                 <label for="myGoldInp" style="font-size:12px;color:#524331">Góp Linh Thạch:</label>
                 <input type="number" id="myGoldInp" min="0" max="${G.P.gold}" value="${myOfferGold}" class="ui-input" style="width:100px" ${myLocked ? 'disabled' : ''}>
-                <span style="font-size:11.5px;color:#524331">/ ${G.P.gold.toLocaleString('vi-VN')} LT</span>
+                <span style="font-size:11.5px;color:#524331">/ ${formatSpiritStones(G.P.gold)}</span>
               </div>
               <div class="ui-scroll" style="display:flex;flex-direction:column;gap:6px">
                 ${G.P.bag.slice(0, 16).map((it, i) => {
@@ -191,7 +191,7 @@ export function openMarketAndTradeUI(G, initialTab = 'market') {
                       <input type="checkbox" data-mychk="${i}" ${myOfferIndices.has(i) ? 'checked' : ''} ${myLocked ? 'disabled' : ''}>
                       <span><b>${it.n}</b>${it.enh ? ` +${it.enh}` : ''}${(it.stack || 1) > 1 ? ` ×${it.stack}` : ''}</span>
                     </span>
-                    <span style="font-size:12px;color:#9A6300">${v} LT</span>
+                    <span style="font-size:12px;color:#9A6300">${formatSpiritStones(v)}</span>
                   </label>`;
                 }).join('') || '<div class="ui-inspector-empty">Túi đồ trống.</div>'}
               </div>
@@ -200,12 +200,12 @@ export function openMarketAndTradeUI(G, initialTab = 'market') {
             <section class="ui-panel" style="border-color:${partnerLocked ? 'rgba(105,240,174,0.65)' : 'rgba(212,175,55,0.28)'}">
               <div class="ui-panel-title" style="display:flex;justify-content:space-between">
                 <span>🧙 ${partner.name} (${partnerLocked ? '🔒 Đã Khóa' : 'Chờ bạn khóa'})</span>
-                <span style="color:#9A6300">~${pVal.toLocaleString('vi-VN')} LT</span>
+                <span style="color:#9A6300">~${formatSpiritStones(pVal)}</span>
               </div>
               <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
                 <label for="pGoldInp" style="font-size:12px;color:#524331">Yêu cầu Linh Thạch:</label>
                 <input type="number" id="pGoldInp" min="0" max="${partner.gold}" value="${partnerOfferGold}" class="ui-input" style="width:100px" ${myLocked ? 'disabled' : ''}>
-                <span style="font-size:11.5px;color:#524331">/ ${partner.gold.toLocaleString('vi-VN')} LT</span>
+                <span style="font-size:11.5px;color:#524331">/ ${formatSpiritStones(partner.gold)}</span>
               </div>
               <div class="ui-scroll" style="display:flex;flex-direction:column;gap:6px">
                 ${partner.items.map((it, i) => {
@@ -216,7 +216,7 @@ export function openMarketAndTradeUI(G, initialTab = 'market') {
                       <input type="checkbox" data-pchk="${i}" ${partnerOfferIndices.has(i) ? 'checked' : ''} ${myLocked ? 'disabled' : ''}>
                       <span><b>${it.n}</b>${it.enh ? ` +${it.enh}` : ''}${(it.stack || 1) > 1 ? ` ×${it.stack}` : ''}</span>
                     </span>
-                    <span style="font-size:12px;color:#9A6300">${v} LT</span>
+                    <span style="font-size:12px;color:#9A6300">${formatSpiritStones(v)}</span>
                   </label>`;
                 }).join('')}
               </div>
@@ -328,8 +328,8 @@ export function openMarketAndTradeUI(G, initialTab = 'market') {
             else spendCanonicalGold(G.P, res.price, 'market_buy');
             if (!addItemToBag(G.P, res.item)) G.P.bag.push(res.item);
             syncFurnaceOwnershipOnReceive(G.P, res.item);
-            showToast(`✅ Mua thành công [${res.item.n}] giá ${res.price} LT!`, 'success', 3800);
-            G.say(`✅ Mua thành công [${res.item.n}] từ ${res.sellerName} giá ${res.price} LT!`, 4.5);
+            showToast(`✅ Mua thành công [${res.item.n}] giá ${formatSpiritStones(res.price)}!`, 'success', 3800);
+            G.say(`✅ Mua thành công [${res.item.n}] từ ${res.sellerName} giá ${formatSpiritStones(res.price)}!`, 4.5);
             audio.playPickup();
             if (typeof G.saveNowMilestone === 'function') G.saveNowMilestone('market_trade');
             else G.autoSave();

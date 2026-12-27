@@ -114,7 +114,7 @@ test('1D. All 23 classes expose both SM Vật Lý and SM Ma Pháp for Character 
     assert.ok(Number(f.baseStats?.baseMagicPower) > 0, `${f.id} missing baseMagicPower`);
   }
   const gameSrc = fs.readFileSync(path.join(rootDir, 'js/core/game.js'), 'utf8');
-  assert.ok(gameSrc.includes("label: 'SM Vật Lý'") && gameSrc.includes("label: 'SM Ma Pháp'"), 'Creator must render both SM Vật Lý and SM Ma Pháp rows');
+  assert.ok(gameSrc.includes("label: 'Sức Mạnh Vật Lý'") && gameSrc.includes("label: 'Sức Mạnh Ma Pháp'"), 'Creator must render both Sức Mạnh Vật Lý and Sức Mạnh Ma Pháp rows');
 });
 
 // ---------------------------------------------------------------------------

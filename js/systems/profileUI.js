@@ -3,6 +3,7 @@ import { getDetailedStats, recalcStats, unequipInvalidGear } from '../entities/p
 import { resolvePlayerInnateTalent } from '../config/cultivationTalents.js';
 import { getPlayerOutfitSprite, getPlayerWeaponSprite } from '../core/assetLoader.js';
 import { getCanonicalLocalPlayerAppearance } from '../render/characterAppearanceRegistry.js';
+import { getEquipmentItemIconSrc } from '../render/equipmentSetIcons.js';
 import { ITEM_COLORS, EQUIP_SLOTS, SLOTS, SLOT_ICONS, MAX_BAG } from '../config/items.js';
 import { FURNACES_32_BY_ID } from '../config/furnaces.js';
 import { hasRootBoneInjury, getRootBonePenalties } from './rootBoneSystem.js';
@@ -16,11 +17,11 @@ import { getCanonicalCurrencies, formatCanonicalCurrency, formatSpiritStones, sp
 import { THUONG } from '../config/balanceConstants.js';
 
 const ATTR_META = [
-  { k: 'str', shortName: 'Sức Mạnh', name: 'Sức Mạnh (Lực Đạo)', desc: 'Tăng SM Vật Lý (+2.0/điểm) & sát thương đòn Vật Lý' },
-  { k: 'spi', shortName: 'Linh Lực', name: 'Linh Lực (Trí Tuệ)', desc: 'Tăng SM Ma Pháp (+2.0/điểm), Mana tối đa & Kháng Phép' },
-  { k: 'con', shortName: 'Thể Chất', name: 'Thể Chất (Thể Phách)', desc: 'Tăng Máu tối đa, Giáp Vật Lý & Cương Khí Hộ Thể' },
+  { k: 'str', shortName: 'Sức Mạnh', name: 'Sức Mạnh (Lực Đạo)', desc: 'Tăng Sức Mạnh Vật Lý (+2.0/điểm) & sát thương đòn Vật Lý' },
+  { k: 'spi', shortName: 'Linh Lực', name: 'Linh Lực (Trí Tuệ)', desc: 'Tăng Sức Mạnh Ma Pháp (+2.0/điểm), Nội Năng tối đa & Kháng Phép' },
+  { k: 'con', shortName: 'Thể Chất', name: 'Thể Chất (Thể Phách)', desc: 'Tăng Sinh Mệnh tối đa, Giáp Vật Lý & Cương Khí Hộ Thể' },
   { k: 'agi', shortName: 'Thân Pháp', name: 'Thân Pháp (Tốc Độ)', desc: 'Tăng Tốc Độ chạy, Né Tránh & giảm hồi chiêu Lướt' },
-  { k: 'men', shortName: 'Tinh Thần', name: 'Tinh Thần (Thần Thức)', desc: 'Tăng Tỷ Lệ Bạo Kích, ST Bạo Kích & Kháng Độ Kiếp' },
+  { k: 'men', shortName: 'Tinh Thần', name: 'Tinh Thần (Thần Thức)', desc: 'Tăng Tỉ Lệ Chí Mạng, Sát Thương Chí Mạng & Kháng Độ Kiếp' },
 ];
 
 const RESET_FEE = 2 * THUONG; // 2 Thượng Phẩm (200 Hạ Phẩm)
@@ -155,10 +156,10 @@ export function openProfile(G, pendingAlloc = null) {
     const eqCells = EQUIP_SLOTS.map((slot) => {
       const it = P.eq ? P.eq[slot] : null;
       const col = it ? ITEM_COLORS[it.t] : '#a9936d';
-      const ico = it ? it.icon : SLOT_ICONS[slot];
+      const icoSrc = it ? getEquipmentItemIconSrc(it) : `assets/sprites/${SLOT_ICONS[slot]}.png`;
       const isSel = selectedEqSlot === slot;
       return `<button type="button" class="ui-slot-btn ${it ? 'filled' : 'empty'} ${isSel ? 'selected' : ''}" data-prof-eq="${slot}" style="--rcol:${col}" title="${SLOTS[slot]}">
-        <img src="assets/sprites/${ico}.png" alt="${SLOTS[slot]}" class="${it ? '' : 'ghost-ico'}">
+        <img src="${icoSrc}" alt="${SLOTS[slot]}" class="${it ? '' : 'ghost-ico'}" style="object-fit:contain">
         ${it && it.enh > 0 ? `<span class="xx-enh-tag">+${it.enh}</span>` : ''}
         <span class="ui-slot-lbl">${SLOTS[slot]}</span>
       </button>`;
@@ -169,14 +170,14 @@ export function openProfile(G, pendingAlloc = null) {
         <section class="ui-panel mob-no-scroll">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-shrink:0">
             <span style="font-size:12px;font-weight:800;color:#3B1E06;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(P.name || 'Tu Sĩ')} · ${realmLabel(P.lv)}</span>
-            <span style="font-size:11.5px;font-weight:800;color:#875000;white-space:nowrap">ĐH <b id="profDaoHanh">${st.daoHanh.toLocaleString('vi-VN')}</b></span>
+            <span style="font-size:11.5px;font-weight:800;color:#875000;white-space:nowrap">Đạo Hạnh <b id="profDaoHanh">${st.daoHanh.toLocaleString('vi-VN')}</b></span>
           </div>
           <div class="mob-prof-stats-grid">
-            <div class="mob-prof-stat-chip"><span>HP</span><b id="profStatHp">${st.hp.total}</b></div>
-            <div class="mob-prof-stat-chip"><span>MP</span><b id="profStatMp">${st.mp.total}</b></div>
-            <div class="mob-prof-stat-chip"><span>SM Vật Lý</span><b id="profStatPhys" style="color:#8A3A00">${st.physicalPower.total}</b></div>
-            <div class="mob-prof-stat-chip"><span>SM Ma Pháp</span><b id="profStatMagic" style="color:#521B8A">${st.magicPower.total}</b></div>
-            <div class="mob-prof-stat-chip"><span>Giáp VL</span><b id="profStatPDef">${st.physicalDef.total}</b></div>
+            <div class="mob-prof-stat-chip"><span>Sinh Mệnh</span><b id="profStatHp">${st.hp.total}</b></div>
+            <div class="mob-prof-stat-chip"><span>Nội Năng</span><b id="profStatMp">${st.mp.total}</b></div>
+            <div class="mob-prof-stat-chip"><span>Sức Mạnh Vật Lý</span><b id="profStatPhys" style="color:#8A3A00">${st.physicalPower.total}</b></div>
+            <div class="mob-prof-stat-chip"><span>Sức Mạnh Ma Pháp</span><b id="profStatMagic" style="color:#521B8A">${st.magicPower.total}</b></div>
+            <div class="mob-prof-stat-chip"><span>Giáp Vật Lý</span><b id="profStatPDef">${st.physicalDef.total}</b></div>
             <div class="mob-prof-stat-chip"><span>Kháng Phép</span><b id="profStatMDef">${st.magicDef.total}</b></div>
           </div>
           <div style="font-size:10.5px;color:#3d240f;background:#FFFDF4;border:1px solid #C29F52;border-radius:4px;padding:3px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex-shrink:0" title="${escapeHtml(physDef.name)} | ${escapeHtml(rootElem.label)} ${escapeHtml(rootGrade.label)} | ${escapeHtml(dantian.name)}">
@@ -202,7 +203,7 @@ export function openProfile(G, pendingAlloc = null) {
           <div id="profMobEqBar" style="padding:4px 6px;border-radius:4px;background:#FFFDF4;border:1px solid #C29F52;flex-shrink:0">
             ${renderMobEqBar()}
           </div>
-          ${injured ? `<div style="padding:3px 6px;border-radius:4px;background:#FCE8E6;border:1px solid #A31616;color:#A31616;font-size:10.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex-shrink:0">⚠️ Thương Tổn Căn Cốt (HP ×${Math.round(rbPen.hpMult * 100)}%)</div>` : ''}
+          ${injured ? `<div style="padding:3px 6px;border-radius:4px;background:#FCE8E6;border:1px solid #A31616;color:#A31616;font-size:10.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex-shrink:0">⚠️ Thương Tổn Căn Cốt (Sinh Mệnh ×${Math.round(rbPen.hpMult * 100)}%)</div>` : ''}
           ${hasActivePillBuff ? `<div style="padding:3px 6px;border-radius:4px;background:#E6F5EA;border:1px solid #146630;color:#146630;font-size:10.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex-shrink:0">🧪 ${activeBuffBadges[0]}</div>` : ''}
         </section>
       </div>
@@ -227,7 +228,7 @@ export function openProfile(G, pendingAlloc = null) {
 
           <div class="prof-meta-card" style="margin:0">
             <div><b>Cảnh giới:</b> ${escapeHtml(realmLabel(P.lv))} (Tầng ${rInfo.layer}/7) · <b>Giới tính:</b> ${G.gender === 'female' ? 'Nữ' : 'Nam'}</div>
-            <div><b>Võ Hồn / Phái:</b> <span style="color:#7C1D12;font-weight:800">${sp.n}</span> · <b>Hệ ST Chủ Đạo:</b> <span id="profDominantType" style="color:${st.dominantDamageType === 'magic' ? '#521B8A' : '#8A3A00'};font-weight:800">${st.dominantDamageType === 'magic' ? '✨ Ma Pháp (100%)' : '⚔️ Vật Lý (100%)'}</span> · <b>Tầm:</b> ${sp.basicRangeLabel || 'Cận chiến'}</div>
+            <div><b>Võ Hồn / Phái:</b> <span style="color:#7C1D12;font-weight:800">${sp.n}</span> · <b>Hệ Sát Thương Chủ Đạo:</b> <span id="profDominantType" style="color:${st.dominantDamageType === 'magic' ? '#521B8A' : '#8A3A00'};font-weight:800">${st.dominantDamageType === 'magic' ? '✨ Ma Pháp (100%)' : '⚔️ Vật Lý (100%)'}</span> · <b>Tầm:</b> ${sp.basicRangeLabel || 'Cận chiến'}</div>
             <div><b>Thiên Phú Luyện Đan:</b> ${P.alchemyTalent === 'dan_de' ? '<span style="color:#c62828;font-weight:800">🔥 Đan Đế (Tốc +30%, Tỷ lệ cao)</span>' : 'Tu Sĩ Thường'} · <b>Đan Lô:</b> ${activeFurnace ? activeFurnace.name : 'Lò Đồng'}</div>
             <div class="prof-xp-wrap" style="margin-top:4px">
               <span>Tu Vi: ${Math.floor(P.xp).toLocaleString('vi-VN')} / ${need.toLocaleString('vi-VN')} (${xpPct}%)${rInfo.isBottleneck ? ' · ⚡ Bình Cảnh Tầng 7' : ''}</span>
@@ -296,14 +297,14 @@ export function openProfile(G, pendingAlloc = null) {
             </div>
             ${hasActivePillBuff ? `<div class="ui-status-banner ui-status-ok" style="margin-bottom:6px">🧪 <b>Buff Đan / Đan Lô đang hiệu lực:</b> ${activeBuffBadges.join(' · ')}</div>` : ''}
             <div class="ui-combat-grid">
-              <div class="ui-combat-cell"><span>Máu tối đa</span><span id="profStatHp">${st.hp.base} + ${st.hp.fromRealmAndStats} + ${st.hp.fromInnateAndDantian} + ${st.hp.fromEquipAndSet} = <b>${st.hp.total}</b></span></div>
-              <div class="ui-combat-cell"><span>Nội Năng</span><span id="profStatMp">${st.mp.base} + ${st.mp.fromRealmAndStats} + ${st.mp.fromInnateAndDantian} + ${st.mp.fromEquipAndSet} = <b>${st.mp.total}</b> (+${st.mpRegen}/s)</span></div>
-              <div class="ui-combat-cell"><span>SM Vật Lý</span><span id="profStatPhys">${st.physicalPower.base} + ${st.physicalPower.fromRealmAndStats} + ${st.physicalPower.fromInnateAndDantian} + ${st.physicalPower.fromEquipAndSet}${pb.atk && pb.atk.t > 0 ? ` ×${(pb.atk.mult || 1).toFixed(2)}` : ''} = <b style="color:#8A3A00">${st.physicalPower.total}</b></span></div>
-              <div class="ui-combat-cell"><span>SM Ma Pháp</span><span id="profStatMagic">${st.magicPower.base} + ${st.magicPower.fromRealmAndStats} + ${st.magicPower.fromInnateAndDantian} + ${st.magicPower.fromEquipAndSet} = <b style="color:#521B8A">${st.magicPower.total}</b></span></div>
+              <div class="ui-combat-cell"><span>Sinh Mệnh tối đa</span><span id="profStatHp">${st.hp.base} + ${st.hp.fromRealmAndStats} + ${st.hp.fromInnateAndDantian} + ${st.hp.fromEquipAndSet} = <b>${st.hp.total}</b></span></div>
+              <div class="ui-combat-cell"><span>Nội Năng</span><span id="profStatMp">${st.mp.base} + ${st.mp.fromRealmAndStats} + ${st.mp.fromInnateAndDantian} + ${st.mp.fromEquipAndSet} = <b>${st.mp.total}</b> (+${st.mpRegen}/giây)</span></div>
+              <div class="ui-combat-cell"><span>Sức Mạnh Vật Lý</span><span id="profStatPhys">${st.physicalPower.base} + ${st.physicalPower.fromRealmAndStats} + ${st.physicalPower.fromInnateAndDantian} + ${st.physicalPower.fromEquipAndSet}${pb.atk && pb.atk.t > 0 ? ` ×${(pb.atk.mult || 1).toFixed(2)}` : ''} = <b style="color:#8A3A00">${st.physicalPower.total}</b></span></div>
+              <div class="ui-combat-cell"><span>Sức Mạnh Ma Pháp</span><span id="profStatMagic">${st.magicPower.base} + ${st.magicPower.fromRealmAndStats} + ${st.magicPower.fromInnateAndDantian} + ${st.magicPower.fromEquipAndSet} = <b style="color:#521B8A">${st.magicPower.total}</b></span></div>
               <div class="ui-combat-cell"><span>Giáp Vật Lý</span><span id="profStatPDef">${st.physicalDef.base} + ${st.physicalDef.fromRealmAndStats} + ${st.physicalDef.fromInnateAndDantian} + ${st.physicalDef.fromEquipAndSet} = <b>${st.physicalDef.total}</b></span></div>
               <div class="ui-combat-cell"><span>Kháng Phép</span><span id="profStatMDef">${st.magicDef.base} + ${st.magicDef.fromRealmAndStats} + ${st.magicDef.fromInnateAndDantian} + ${st.magicDef.fromEquipAndSet} = <b>${st.magicDef.total}</b></span></div>
-              <div class="ui-combat-cell"><span>Tỉ Lệ Crit / ST Crit</span><span id="profStatCrit"><b>${st.critChance}%</b> · <b>${st.critDmg}%</b></span></div>
-              <div class="ui-combat-cell"><span>Hút HP / Hút MP</span><span id="profStatLeech"><b style="color:#146630">${st.lifeStealPct}%</b> · <b style="color:#104B8C">${st.manaStealPct}%</b></span></div>
+              <div class="ui-combat-cell"><span>Tỉ Lệ Chí Mạng / Sát Thương Chí Mạng</span><span id="profStatCrit"><b>${st.critChance}%</b> · <b>${st.critDmg}%</b></span></div>
+              <div class="ui-combat-cell"><span>Hút Sinh Mệnh / Hút Nội Năng</span><span id="profStatLeech"><b style="color:#146630">${st.lifeStealPct}%</b> · <b style="color:#104B8C">${st.manaStealPct}%</b></span></div>
               <div class="ui-combat-cell"><span>Thần Thức / Chính Xác</span><span id="profStatSense"><b>${st.spiritSense}</b> (+${st.accuracyBonus}%)</span></div>
               <div class="ui-combat-cell"><span>Tâm Cảnh / Kháng Kiếp</span><span id="profStatDaoHeart"><b>${st.daoHeart}</b> · <b>${st.tribResist}%</b></span></div>
               <div class="ui-combat-cell"><span>Kháng Chí Mạng</span><span id="profStatCritRes"><b>${st.critResist}%</b></span></div>
@@ -311,7 +312,7 @@ export function openProfile(G, pendingAlloc = null) {
               <div class="ui-combat-cell"><span>Độ Tinh Thuần / Đan Độc</span><span id="profStatPurity"><b>+${st.spiritPurity}%</b> · <b style="color:${st.pillToxicity >= 50 ? '#a31616' : '#146630'}">${st.pillToxicity}%</b></span></div>
               <div class="ui-combat-cell"><span>Né Tránh / Tốc</span><span id="profStatDodge"><b>${st.dodge}%</b> · <b>${st.moveSpd}</b> px/s</span></div>
               <div class="ui-combat-cell"><span>Cương Khí</span><span id="profStatGuard">${st.guard.base} + ${st.guard.fromRealmAndStats} + ${st.guard.fromEquipAndSet} = <b>${st.guard.total}</b></span></div>
-              <div class="ui-combat-cell"><span>Hệ ST / Khinh Khí</span><span id="profStatDominant"><b style="color:${st.dominantDamageType === 'magic' ? '#521B8A' : '#8A3A00'}">${st.dominantDamageType === 'magic' ? '✨ Phép' : '⚔️ Vật Lý'}</b> · <b>${khinhCur}/${khinhMax}</b></span></div>
+              <div class="ui-combat-cell"><span>Hệ Sát Thương / Khinh Khí</span><span id="profStatDominant"><b style="color:${st.dominantDamageType === 'magic' ? '#521B8A' : '#8A3A00'}">${st.dominantDamageType === 'magic' ? '✨ Ma Pháp' : '⚔️ Vật Lý'}</b> · <b>${khinhCur}/${khinhMax}</b></span></div>
             </div>
             ${Array.isArray(st.activeSets) && st.activeSets.length > 0 ? `
               <div id="profActiveSetsBox" style="margin-top:8px;padding:7px 9px;border-radius:6px;background:#FFF8E6;border:1px solid #C89B4B;font-size:11.5px;display:flex;flex-direction:column;gap:4px">

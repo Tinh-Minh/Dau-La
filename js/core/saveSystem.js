@@ -1,5 +1,5 @@
 import { saveRepository } from '../services/saveRepository.js';
-import { EQUIP_SLOTS, migrateEquipment, migrateItem } from '../config/items.js';
+import { EQUIP_SLOTS, migrateEquipment, migrateItem, migrateEquipmentSetNamesAndIconsV1 } from '../config/items.js';
 import { ringTierFromAge, safeNum } from '../config/constants.js';
 import { getFactionByIndex } from '../config/factions.js';
 import { normalizeLegacyPlayerDualStats, migrateDualCurrencyAndRebalanceV1, migrateRealmsAndTalentsV3 } from '../entities/player.js';
@@ -324,6 +324,7 @@ function migrateSingleSaveData(data, slotIdx = 0) {
   data.P.eq = migrateEquipment(data.P.eq);
   data.P.bag = (data.P.bag || []).map((it) => migrateItem(it)).filter(Boolean);
   data.P.warehouse = (data.P.warehouse || []).map((it) => migrateItem(it)).filter(Boolean);
+  migrateEquipmentSetNamesAndIconsV1(data.P);
   if (!data.P.attrs) {
     const lv = data.P.lv || 1;
     const majorCount = Math.floor((lv - 1) / 7);
