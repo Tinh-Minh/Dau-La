@@ -18,7 +18,7 @@ export const KHINH_CONG_DRAIN_LAND = 4.5;
 export const KHINH_CONG_REGEN_LAND = 14.0;
 export const KHINH_CONG_REGEN_MED = 24.0;
 export const KHINH_CONG_SPEED_MULT = 1.62;
-export const KHINH_CONG_ALTITUDE = 28;
+export const KHINH_CONG_ALTITUDE = 32;
 
 export function ensureKhinhCongState(P) {
   if (!P) return;

@@ -6,6 +6,8 @@
 // Includes ~0.04s elastic Rider Sync + Dynamic Ground Shadow (zero per-frame Canvas allocations).
 
 import { assets, shouldFlipSprite } from '../core/assetLoader.js';
+import { getMountNativeFacing } from '../render/characterAppearanceRegistry.js';
+import { getNormalizedMountImage } from '../render/spriteNormalizer.js';
 
 const DRAGON_STRIPS = 22;
 const SWORD_TRAIL_MAX = 22;
@@ -461,32 +463,64 @@ function drawSwordRibbonTrail(ctx, state, mount) {
 }
 
 /**
+ * Draws clean under-belly / behind-tail clouds for flying mounts (ZERO oval blob cutting across the body!).
+ */
+function drawMountUnderBellyCloud(ctx, x, feetY, mount, state, dir) {
+  if (!mount || mount.type !== 'flying') return;
+  const alt = Math.max(12, state.altitude || mount.altitude || 26);
+  const underY = feetY - alt + Math.round((mount.drawH || 80) * 0.08);
+  const tailX = x - dir * Math.round((mount.drawW || 100) * 0.24);
+  const drift = Math.sin(state.time * 4.5) * 2.5;
+  ctx.save();
+  // Soft translucent cloud wisps strictly underneath belly & trailing behind tail
+  const c1 = ctx.createRadialGradient(tailX, underY + drift * 0.4, 2, tailX, underY + drift * 0.4, 24);
+  c1.addColorStop(0, 'rgba(255, 250, 224, 0.48)');
+  c1.addColorStop(0.55, 'rgba(255, 228, 148, 0.20)');
+  c1.addColorStop(1, 'rgba(255, 228, 148, 0)');
+  ctx.fillStyle = c1;
+  ctx.beginPath();
+  ctx.ellipse(tailX, underY + drift * 0.4, 24, 7.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  const c2 = ctx.createRadialGradient(x - dir * 6, underY + 5 - drift * 0.3, 2, x - dir * 6, underY + 5 - drift * 0.3, 20);
+  c2.addColorStop(0, 'rgba(255, 255, 255, 0.36)');
+  c2.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = c2;
+  ctx.beginPath();
+  ctx.ellipse(x - dir * 6, underY + 5 - drift * 0.3, 20, 6, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+/**
  * Renders the animated mount + dynamic ground shadow + special group VFX.
  * Returns { riderX, riderFeetY, riderTilt } for immediate Rider Sync!
+ * Optionally calls `underMountHook(ctx, x, feetY)` right after ground shadow so
+ * ground Spirit Rings / Cultivation Aura sit STRICTLY BELOW THE MOUNT (never on its back!).
  */
-export function drawAnimatedMount(ctx, mount, state, x, feetY, facingX, moving = false) {
+export function drawAnimatedMount(ctx, mount, state, x, feetY, facingX, moving = false, underMountHook = null) {
   const dir = facingX < 0 ? -1 : 1;
   const group = getMountGroup(mount);
 
-  // 1. Dynamic Ground Shadow
+  // Layer 1A: Dynamic Ground Shadow (strictly on ground beneath mount)
   drawDynamicMountShadow(ctx, x, feetY, mount, state);
 
-  // 2. Subtle elemental ground/air halo
-  const totalLift = (state.altitude || 0) + Math.max(0, -(state.bounceY || 0));
-  ctx.save();
-  ctx.globalAlpha = 0.22 + Math.sin(state.time * 4.2) * 0.06;
-  ctx.fillStyle = mount.trailColor || '#ffd54a';
-  ctx.beginPath();
-  ctx.ellipse(x, feetY - totalLift - 6, mount.drawW * 0.34, 11, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
+  // Layer 1B: Optional ground-level Spirit Rings / Aura drawn UNDERNEATH the mount body!
+  if (typeof underMountHook === 'function') {
+    underMountHook(ctx, x, feetY);
+  }
 
-  // 3. Draw Mount according to its biological animation group
+  // Layer 2A: Clean under-belly / behind-tail cloud wisps for flying mounts (NO belly-cutting flat oval!)
+  drawMountUnderBellyCloud(ctx, x, feetY, mount, state, dir);
+
+  // Layer 2B: Draw Mount according to its biological animation group (all normalized to face RIGHT +1!)
   if (group === 'ground') {
     const sheetKey = mount.animSheet;
-    const sheetImg = sheetKey ? assets.getImage(sheetKey) : null;
-    const staticImg = assets.getImage(mount.sprite);
-    const flipX = shouldFlipSprite(sheetKey || mount.sprite, dir);
+    const rawSheet = sheetKey ? assets.getImage(sheetKey) : null;
+    const rawStatic = assets.getImage(mount.sprite);
+    const sheetImg = rawSheet ? getNormalizedMountImage(rawSheet, getMountNativeFacing(sheetKey), 4) : null;
+    const staticImg = rawStatic ? getNormalizedMountImage(rawStatic, getMountNativeFacing(mount.sprite), 1) : null;
+    const flipX = dir < 0;
 
     // Anchor at feet so squash/stretch and breathing plant cleanly on the ground!
     const anchorY = feetY + (state.bounceY || 0) + 4;
@@ -496,8 +530,8 @@ export function drawAnimatedMount(ctx, mount, state, x, feetY, facingX, moving =
     ctx.scale(flipX ? -state.squashX : state.squashX, state.squashY);
 
     if (sheetImg) {
-      const fw = sheetImg.naturalWidth / 4;
-      const fh = sheetImg.naturalHeight;
+      const fw = (sheetImg.naturalWidth || sheetImg.width) / 4;
+      const fh = sheetImg.naturalHeight || sheetImg.height;
       const frameIdx = moving ? (state.frame % 4) : 0;
       ctx.drawImage(sheetImg, frameIdx * fw, 0, fw, fh, -mount.drawW / 2, -mount.drawH, mount.drawW, mount.drawH);
     } else if (staticImg) {
@@ -506,9 +540,11 @@ export function drawAnimatedMount(ctx, mount, state, x, feetY, facingX, moving =
     ctx.restore();
   } else if (group === 'bird') {
     const sheetKey = mount.animSheet;
-    const sheetImg = sheetKey ? assets.getImage(sheetKey) : null;
-    const staticImg = assets.getImage(mount.sprite);
-    const flipX = shouldFlipSprite(sheetKey || mount.sprite, dir);
+    const rawSheet = sheetKey ? assets.getImage(sheetKey) : null;
+    const rawStatic = assets.getImage(mount.sprite);
+    const sheetImg = rawSheet ? getNormalizedMountImage(rawSheet, getMountNativeFacing(sheetKey), 4) : null;
+    const staticImg = rawStatic ? getNormalizedMountImage(rawStatic, getMountNativeFacing(mount.sprite), 1) : null;
+    const flipX = dir < 0;
 
     const centerY = feetY - (state.altitude || 26) - mount.drawH * 0.36;
     ctx.save();
@@ -517,8 +553,8 @@ export function drawAnimatedMount(ctx, mount, state, x, feetY, facingX, moving =
     if (flipX) ctx.scale(-1, 1);
 
     if (sheetImg) {
-      const fw = sheetImg.naturalWidth / 4;
-      const fh = sheetImg.naturalHeight;
+      const fw = (sheetImg.naturalWidth || sheetImg.width) / 4;
+      const fh = sheetImg.naturalHeight || sheetImg.height;
       const frameIdx = state.frame % 4;
       ctx.drawImage(sheetImg, frameIdx * fw, 0, fw, fh, -mount.drawW / 2, -mount.drawH / 2, mount.drawW, mount.drawH);
     } else if (staticImg) {
@@ -527,13 +563,14 @@ export function drawAnimatedMount(ctx, mount, state, x, feetY, facingX, moving =
     ctx.restore();
   } else if (group === 'dragon') {
     // 22-Strip Sine-Wave Mesh Deformation directly on ctx.drawImage (zero Canvas allocation)
-    const img = assets.getImage(mount.sprite);
-    const flipX = shouldFlipSprite(mount.sprite, dir);
+    const rawImg = assets.getImage(mount.sprite);
+    const img = rawImg ? getNormalizedMountImage(rawImg, getMountNativeFacing(mount.sprite), 1) : null;
+    const flipX = dir < 0;
     const centerY = feetY - (state.altitude || 32) - mount.drawH * 0.36;
 
     if (img) {
-      const sw = img.naturalWidth / DRAGON_STRIPS;
-      const sh = img.naturalHeight;
+      const sw = (img.naturalWidth || img.width) / DRAGON_STRIPS;
+      const sh = img.naturalHeight || img.height;
       const dw = mount.drawW / DRAGON_STRIPS;
       const dh = mount.drawH;
       const amp = moving ? 12.5 : 7.5;
@@ -544,7 +581,7 @@ export function drawAnimatedMount(ctx, mount, state, x, feetY, facingX, moving =
       if (flipX) ctx.scale(-1, 1);
 
       for (let i = 0; i < DRAGON_STRIPS; i++) {
-        // Dragon sprite faces RIGHT (+1): head is at right (i = N-1, progress = 0), tail at left (i = 0, progress = 1)
+        // Dragon sprite normalized to face RIGHT (+1): head at right (i = N-1, progress = 0), tail at left (i = 0, progress = 1)
         const progress = 1 - i / (DRAGON_STRIPS - 1);
         const waveAmp = amp * (0.14 + 0.86 * Math.pow(progress, 1.15));
         const offsetY = Math.sin(state.phase - progress * 5.2) * waveAmp;
@@ -565,8 +602,9 @@ export function drawAnimatedMount(ctx, mount, state, x, feetY, facingX, moving =
     // Draw rotating Trận Pháp rune ring around blade
     drawSwordFormationRing(ctx, x, centerY, state.time, mount, moving);
 
-    const img = assets.getImage(mount.sprite);
-    const flipX = shouldFlipSprite(mount.sprite, dir);
+    const rawImg = assets.getImage(mount.sprite);
+    const img = rawImg ? getNormalizedMountImage(rawImg, getMountNativeFacing(mount.sprite), 1) : null;
+    const flipX = dir < 0;
     ctx.save();
     ctx.translate(x, centerY);
     if (state.pitch) ctx.rotate(state.pitch);

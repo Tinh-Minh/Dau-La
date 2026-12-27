@@ -1,5 +1,5 @@
 // Registers every single pixel-art sprite, seamless ground tile, class x gender hero, weapon & walk sheet
-import { ALL_CHARACTER_SPRITE_KEYS, getCharacterVisualBundle } from '../render/characterAppearanceRegistry.js';
+import { ALL_CHARACTER_SPRITE_KEYS, getCanonicalCharacterAppearance, getMountNativeFacing } from '../render/characterAppearanceRegistry.js';
 
 const SPRITE_KEYS = [
   // 46 Unique Class × Gender Characters (v2.14.0 — 138 PNGs: 23 Factions × Male/Female × showcase/sheet/meditate)
@@ -235,7 +235,7 @@ export const WALK_SHEET_MAP = {
 };
 
 export function getClassHeroSprite(soulId, gender = 'male') {
-  return getCharacterVisualBundle(soulId, gender).showcaseKey;
+  return getCanonicalCharacterAppearance(soulId, gender).showcaseKey;
 }
 
 const FACTION_WEAPON_MAP = {
@@ -627,6 +627,9 @@ export const SPRITE_DEFAULT_FACING = {
 export function getSpriteDefaultFacing(spriteKey) {
   if (!spriteKey) return 1;
   if (spriteKey in SPRITE_DEFAULT_FACING) return SPRITE_DEFAULT_FACING[spriteKey];
+  if (spriteKey.startsWith('mount_') || spriteKey.startsWith('anim_mount_')) {
+    return getMountNativeFacing(spriteKey) === 'left' ? -1 : 1;
+  }
   if (
     spriteKey.startsWith('characters/') ||
     spriteKey.startsWith('outfit_') ||
@@ -634,8 +637,6 @@ export function getSpriteDefaultFacing(spriteKey) {
     spriteKey.startsWith('walk_hero_') ||
     spriteKey.startsWith('walk_outfit_') ||
     spriteKey.startsWith('khinh_cong_') ||
-    spriteKey.startsWith('mount_') ||
-    spriteKey.startsWith('anim_mount_') ||
     spriteKey.startsWith('visual_')
   ) {
     return 1;
@@ -648,18 +649,14 @@ export function shouldFlipSprite(spriteKey, desiredFacingX) {
   return want !== getSpriteDefaultFacing(spriteKey);
 }
 
-// v2.14: Canonical bespoke Class × Gender sprite (46 unique packs); legacy outfit fallback only when classId absent
-export function getPlayerOutfitSprite(P, gender = 'male', appearance = null, soulIdOverride = null) {
-  if (appearance && appearance.sprite) return appearance.sprite;
-  const classId = soulIdOverride || P?.factionId || P?.classId || null;
+// Single Source of Truth: ALWAYS returns the canonical `(classId, gender)` visual pack!
+// Legacy generic `appearance` overrides are intentionally ignored so class appearance NEVER drifts!
+export function getPlayerOutfitSprite(P, gender = 'male', _appearance = null, soulIdOverride = null) {
+  const classId = soulIdOverride || P?.factionId || P?.classId || P?.originalClassId || null;
   if (classId) {
-    return getCharacterVisualBundle(classId, gender).showcaseKey;
+    return getCanonicalCharacterAppearance(classId, gender).showcaseKey;
   }
-  const g = gender === 'female' ? 'female' : 'male';
-  const armor = P && P.eq ? P.eq.armor : null;
-  if (!armor) return `outfit_${g}_tier0`;
-  const outfitTier = Math.min(6, Math.max(1, (armor.t ?? 0) + 1));
-  return `outfit_${g}_tier${outfitTier}`;
+  return getCanonicalCharacterAppearance('lamnganthao', gender).showcaseKey;
 }
 
 export function getPlayerWeaponSprite(P, soulId) {

@@ -30,7 +30,7 @@ import {
 } from '../config/items.js';
 import { realmLabel } from '../config/constants.js';
 import { recalcStats, computeDaoHanh, getDetailedStats } from '../entities/player.js';
-import { getLocalPlayerVisualBundle } from '../render/characterAppearanceRegistry.js';
+import { getCanonicalLocalPlayerAppearance } from '../render/characterAppearanceRegistry.js';
 import { normalizeVisibilityPrefs, getCultivationAuraProfile } from '../render/cultivationAuraSystem.js';
 import { findDivineFurnaceHolder, findAnyFurnaceHolder, detachFurnaceOwnership } from './companionAlchemy.js';
 import { learnPillRecipe } from '../config/pillRecipes100.js';
@@ -575,7 +575,8 @@ export function renderVisualInventory(G) {
   if (!Array.isArray(P.warehouse)) P.warehouse = [];
   if (!P.eq) P.eq = {};
 
-  const showcaseKey = G.appearance?.sprite || getLocalPlayerVisualBundle(G).showcaseKey;
+  const canonicalApp = getCanonicalLocalPlayerAppearance(G);
+  const showcasePath = canonicalApp.showcasePath;
   const combatPower = computeCombatPower(P);
   const flashCls = _equipFlash ? ' flash' : '';
   _equipFlash = false;
@@ -649,7 +650,7 @@ export function renderVisualInventory(G) {
               <div class="jx-hero-figure-wrap">
                 <div class="jx-hero-array"></div>
                 ${pedestalStreaksHtml}
-                <img class="jx-hero-portrait${flashCls}" src="assets/sprites/${showcaseKey}.png" alt="${esc(sp?.n || 'Nhân vật')}">
+                <img class="jx-hero-portrait${flashCls}" src="${showcasePath}" data-appearance-key="${canonicalApp.appearanceKey}" alt="${esc(sp?.n || 'Nhân vật')}">
                 ${followerMiniHtml}
               </div>
 

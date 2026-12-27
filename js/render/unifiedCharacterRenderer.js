@@ -9,7 +9,8 @@
 // ============================================================================
 
 import { assets, getPlayerOutfitSprite, shouldFlipSprite } from '../core/assetLoader.js';
-import { getCharacterVisualBundle } from './characterAppearanceRegistry.js';
+import { getCanonicalCharacterAppearance, getMountNativeFacing } from './characterAppearanceRegistry.js';
+import { getNormalizedMountImage } from './spriteNormalizer.js';
 import { ITEM_COLORS } from '../config/items.js';
 import { realmLabel } from '../config/constants.js';
 import { getMountById } from '../systems/mounts.js';
@@ -51,47 +52,100 @@ export function formatCharacterOverheadLabel({
 }
 
 /**
- * Single Source of Truth for Hero Sprite Identity across ALL postures (normal / fly / meditate / mounted).
- * NEVER swaps the player's equipped outfit/appearance to an unrelated generic sprite!
+ * Single Source of Truth for Hero Sprite Identity across ALL postures (normal / fly / meditate / mounted / spectator).
+ * NEVER swaps the player's class appearance to a legacy generic sprite!
  */
 export function resolveUnifiedHeroSpriteKey(entity) {
-  if (!entity) return 'characters/lamnganthao/male_showcase';
+  if (!entity) return getCanonicalCharacterAppearance('lamnganthao', 'male').showcaseKey;
   const gender = entity.gender === 'female' ? 'female' : 'male';
-  if (entity.appearance && entity.appearance.sprite) return entity.appearance.sprite;
+  const classId = entity.classId || entity.factionId || entity.originalClassId || null;
+  if (classId) {
+    return getCanonicalCharacterAppearance(classId, gender).showcaseKey;
+  }
   if (typeof entity.outfitKey === 'string' && entity.outfitKey.startsWith('characters/')) {
     return entity.outfitKey;
   }
-  const classId = entity.classId || entity.factionId || null;
-  if (classId) {
-    return getCharacterVisualBundle(classId, gender).showcaseKey;
+  return getCanonicalCharacterAppearance('lamnganthao', gender).showcaseKey;
+}
+
+/**
+ * Pure helper computing Khinh Công flight visual metrics (altitude, shadow scale/alpha, lean angle).
+ * Exported for deterministic unit + E2E QA audits!
+ */
+export function computeKhinhCongFlightTransform({
+  kcAlt = 32,
+  now = 0,
+  vx = 0,
+  maxSpeed = 240,
+  facingX = 1,
+  moving = false,
+} = {}) {
+  const baseAlt = Math.max(28, Math.min(36, Number(kcAlt) > 1 ? Number(kcAlt) : 32));
+  const hoverBob = Math.sin(now * 4.5) * 4.0;
+  const altitudeY = baseAlt + hoverBob;
+  const shadowScale = 0.65;
+  const shadowAlpha = 0.26;
+  let leanRad;
+  if (Number.isFinite(Number(vx)) && Math.abs(Number(vx)) > 1) {
+    const ratio = Math.max(-1, Math.min(1, Number(vx) / Math.max(1, Number(maxSpeed) || 240)));
+    leanRad = ratio * 0.14;
+  } else {
+    leanRad = (facingX < 0 ? -1 : 1) * (moving ? 0.11 : 0.04);
   }
-  return entity.outfitKey || getPlayerOutfitSprite(entity, gender, entity.appearance || null);
+  return { altitudeY, hoverBob, shadowScale, shadowAlpha, leanRad };
+}
+
+/**
+ * Pure helper computing mounted rider composite rules (strict 4-layer order: NO character shadow/rings on dragon back!).
+ */
+export function computeMountedCompositeRules(activeMount, worldScale = 1.0) {
+  if (!activeMount) {
+    return {
+      isMounted: false,
+      riderScale: worldScale,
+      suppressRiderGroundShadow: false,
+      suppressRiderBackRings: false,
+      drawAuraUnderMount: false,
+      mountedTuck: false,
+    };
+  }
+  const baseRiderFactor = activeMount.standOn ? 0.82 : 0.80;
+  return {
+    isMounted: true,
+    riderScale: worldScale * baseRiderFactor,
+    suppressRiderGroundShadow: true,
+    suppressRiderBackRings: true,
+    drawAuraUnderMount: true,
+    mountedTuck: !activeMount.standOn,
+  };
 }
 
 function drawKhinhCongWindCloud(ctx, x, feetY, facingX, now, color = '#7DD3FC') {
   ctx.save();
-  ctx.translate(x, feetY + 3);
-  // Flowing translucent wind & spirit cloud ribbons directly beneath flying feet
-  const drift = Math.sin(now * 7.2) * 3;
-  const grad = ctx.createRadialGradient(0, 0, 2, 0, 0, 28);
-  grad.addColorStop(0, 'rgba(255, 255, 255, 0.72)');
-  grad.addColorStop(0.5, 'rgba(186, 230, 253, 0.42)');
+  ctx.translate(x, feetY + 4);
+  const dir = facingX < 0 ? -1 : 1;
+  // Soft layered cloud cushion directly under flying heels (0 ctx.shadowBlur!)
+  const drift = Math.sin(now * 6.5) * 2.8;
+  const grad = ctx.createRadialGradient(-dir * 3, 0, 2, -dir * 3, 0, 30);
+  grad.addColorStop(0, 'rgba(255, 255, 255, 0.78)');
+  grad.addColorStop(0.52, 'rgba(186, 230, 253, 0.44)');
   grad.addColorStop(1, 'rgba(186, 230, 253, 0)');
   ctx.fillStyle = grad;
   ctx.beginPath();
-  ctx.ellipse(-facingX * 4, 0, 26, 7.5, 0, 0, Math.PI * 2);
+  ctx.ellipse(-dir * 4, 0, 28, 8.5, 0, 0, Math.PI * 2);
   ctx.fill();
 
+  // Flowing spirit-wind slipstream ribbons trailing cleanly behind feet
   ctx.strokeStyle = color;
-  ctx.globalAlpha = 0.62;
-  ctx.lineWidth = 1.6;
   ctx.lineCap = 'round';
-  for (let i = 0; i < 3; i++) {
-    const oy = -2 + i * 3;
-    const len = 16 + i * 5 + Math.sin(now * 9 + i * 2) * 3;
+  for (let i = 0; i < 4; i++) {
+    const oy = -3 + i * 2.6;
+    const len = 18 + i * 6 + Math.sin(now * 9.5 + i * 1.9) * 3.5;
+    ctx.globalAlpha = 0.66 - i * 0.11;
+    ctx.lineWidth = i === 0 ? 2.0 : 1.4;
     ctx.beginPath();
-    ctx.moveTo(-facingX * (4 + i * 3), oy);
-    ctx.quadraticCurveTo(-facingX * (10 + i * 4), oy + drift * 0.35, -facingX * (4 + i * 3 + len), oy - 1);
+    ctx.moveTo(-dir * (4 + i * 2.5), oy);
+    ctx.quadraticCurveTo(-dir * (12 + i * 4), oy + drift * 0.35, -dir * (4 + i * 2.5 + len), oy - 1);
     ctx.stroke();
   }
   ctx.restore();
@@ -178,74 +232,115 @@ export function drawCharacterUnified(ctx, entity, {
     drawMeditationCushion(ctx, x, feetY, now, !!entity.absorbing);
   }
 
-  // Compute exact hero position (on ground, on mount, or Khinh Công flight)
+  // Compute exact hero position & 4-layer Mounted / Khinh Công composite rules
   let heroX = x;
   let heroFeetY = feetY;
   let riderTilt = 0;
+  const mountRules = computeMountedCompositeRules(activeMount, worldScale);
+
+  // Under-mount ground aura hook (STRICTLY beneath mount body — NEVER drawn on dragon's back!)
+  const drawUnderMountGroundEffects = (c2, gx, gy) => {
+    drawCultivationAuraBack(c2, gx, gy, entity.lv || 1, now, {
+      ascended: !!entity.ascended,
+      scale: worldScale * 0.92,
+      showAura: vis.showAura,
+    });
+    drawSpiritRingsBack(c2, entity.rings, gx, gy, now, {
+      scale: worldScale * 0.95,
+      showSpiritRings: vis.showSpiritRings,
+    });
+    drawSpiritRingsFront(c2, entity.rings, gx, gy, now, {
+      scale: worldScale * 0.95,
+      showSpiritRings: vis.showSpiritRings,
+    });
+  };
 
   if (activeMount) {
     if (mountAnim) {
-      const sync = drawAnimatedMount(ctx, activeMount, mountAnim, x, feetY, facingX, !!entity.moving);
+      const sync = drawAnimatedMount(ctx, activeMount, mountAnim, x, feetY, facingX, !!entity.moving, drawUnderMountGroundEffects);
       heroX = sync.riderX;
       heroFeetY = sync.riderFeetY;
       riderTilt = sync.riderTilt || 0;
     } else {
-      // Remote player mounted clean composite (mount sprite + rider seated directly on saddle!)
-      drawGroundShadow(ctx, x, feetY, 22, 8);
+      // Remote player mounted 4-layer composite (mount shadow + under-mount rings -> animated mount -> snug rider!)
+      const isFlyMount = !!(activeMount.canFly || activeMount.type === 'flying');
+      const baseAlt = isFlyMount ? (activeMount.altitude || 28) : 0;
+      const bob = isFlyMount ? (Math.sin(now * 5.0) * 5.0) : (entity.moving ? -Math.abs(Math.sin(animPhase * Math.PI)) * 6.0 : 0);
+      const liveAlt = baseAlt + (isFlyMount ? bob : 0);
+      const shScale = Math.max(0.48, 1 - liveAlt * 0.011);
+      ctx.save();
+      ctx.globalAlpha = Math.max(0.14, 0.32 - liveAlt * 0.004);
+      drawGroundShadow(ctx, x, feetY + 2, (activeMount.drawW || 96) * 0.34 * shScale, (isFlyMount ? 8.5 : 10.5) * shScale);
+      ctx.restore();
+      drawUnderMountGroundEffects(ctx, x, feetY);
+
       const mSprite = activeMount.sprite || 'mount_wind_wolf';
-      assets.drawAnimatedEntity(ctx, mSprite, x, feetY - (activeMount.altitude || 0), (activeMount.drawW || 86) * 0.9, (activeMount.drawH || 70) * 0.9, {
-        flipX: shouldFlipSprite(mSprite, facingX),
-        moving: !!entity.moving,
-        now,
-        phase: animPhase,
-      });
-      heroX = x + (activeMount.seatOffsetX || 0) * facingX;
-      heroFeetY = feetY + (activeMount.seatOffsetY || -20) - (activeMount.altitude || 0);
+      const rawMImg = assets.getImage(mSprite);
+      const mImg = rawMImg ? getNormalizedMountImage(rawMImg, getMountNativeFacing(mSprite), 1) : null;
+      const mTilt = isFlyMount ? ((facingX < 0 ? -1 : 1) * (entity.moving ? 0.06 : 0.02)) : 0;
+      if (mImg) {
+        const mw = activeMount.drawW || 96;
+        const mh = activeMount.drawH || 74;
+        const drawCenterY = isFlyMount ? (feetY - liveAlt - mh * 0.36) : (feetY + bob + 4 - mh * 0.5);
+        ctx.save();
+        ctx.translate(x, drawCenterY);
+        if (mTilt) ctx.rotate(mTilt);
+        if (facingX < 0) ctx.scale(-1, 1);
+        ctx.drawImage(mImg, -mw / 2, -mh / 2, mw, mh);
+        ctx.restore();
+      }
+      heroX = x + (activeMount.seatOffsetX || 0) * (facingX < 0 ? -1 : 1);
+      heroFeetY = feetY + (activeMount.seatOffsetY || -20) - liveAlt + (isFlyMount ? 0 : bob);
+      riderTilt = mTilt * 0.65;
     }
   } else if (kcAlt > 1 || kcActive) {
-    // Khinh Công Aerial Flight: hover same exact hero cleanly above ground with wind/cloud ribbon below!
-    const baseLift = kcAlt > 1 ? Math.max(24, kcAlt) : 28;
-    const hoverBob = Math.sin(now * 5.0) * 3.8;
-    const lift = baseLift + hoverBob;
-    const altRatio = Math.min(1, lift / 32);
+    // Khinh Công Aerial Flight: true altitude 28–36px + grounded separated shadow (~65%, alpha ~0.26) + velocity lean!
+    const kcTr = computeKhinhCongFlightTransform({
+      kcAlt,
+      now,
+      vx: entity.vx,
+      maxSpeed: entity.maxSpeed || 240,
+      facingX,
+      moving: !!entity.moving,
+    });
     ctx.save();
-    ctx.globalAlpha = 0.26 - altRatio * 0.10;
-    drawGroundShadow(ctx, x, feetY, 16 - altRatio * 5, 6 - altRatio * 2);
+    ctx.globalAlpha = kcTr.shadowAlpha;
+    drawGroundShadow(ctx, x, feetY, 18 * kcTr.shadowScale, 7 * kcTr.shadowScale);
     ctx.restore();
-    heroFeetY = feetY - lift;
-    riderTilt = facingX * (entity.moving ? 0.11 : 0.05);
+    heroFeetY = feetY - kcTr.altitudeY;
+    riderTilt = kcTr.leanRad;
     drawKhinhCongWindCloud(ctx, heroX, heroFeetY, facingX, now, classColor);
   } else {
     drawGroundShadow(ctx, x, feetY, med || extraLift > 4 ? 14 : 18, 7);
   }
 
-  // Layer 2: Ultra Instinct Cultivation Aura — BACK Layer (respecting `visibilityPrefs.showAura`)
-  drawCultivationAuraBack(ctx, heroX, heroFeetY, entity.lv || 1, now, {
-    ascended: !!entity.ascended,
-    scale: worldScale,
-    showAura: vis.showAura,
-  });
+  // Layer 2 & 3 (ONLY when NOT mounted — when mounted these are strictly drawn UNDER the mount in Layer 1!)
+  if (!mountRules.suppressRiderBackRings) {
+    drawCultivationAuraBack(ctx, heroX, heroFeetY, entity.lv || 1, now, {
+      ascended: !!entity.ascended,
+      scale: worldScale,
+      showAura: vis.showAura,
+    });
 
-  // Layer 3: Centered 2.5D Spirit Rings — BACK Arc (PI -> 2*PI, respecting `visibilityPrefs.showSpiritRings`)
-  drawSpiritRingsBack(ctx, entity.rings, heroX, heroFeetY, now, {
-    scale: worldScale,
-    showSpiritRings: vis.showSpiritRings,
-  });
+    drawSpiritRingsBack(ctx, entity.rings, heroX, heroFeetY, now, {
+      scale: worldScale,
+      showSpiritRings: vis.showSpiritRings,
+    });
 
-  // Pants luminous foot aura (subtle solid ring, no dashed lines)
-  const eqPants = entity.eq?.pants;
-  if (eqPants && vis.showSpiritRings) {
-    const pCol = eqPants.auraColor || ITEM_COLORS[eqPants.t] || '#69f0ae';
-    ctx.save();
-    ctx.translate(heroX, heroFeetY - 2);
-    ctx.scale(1, 0.36);
-    ctx.strokeStyle = pCol;
-    ctx.globalAlpha = 0.35 + Math.sin(now * 4.2) * 0.08;
-    ctx.lineWidth = 2.0;
-    ctx.beginPath();
-    ctx.arc(0, 0, 19 * worldScale, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
+    const eqPants = entity.eq?.pants;
+    if (eqPants && vis.showSpiritRings) {
+      const pCol = eqPants.auraColor || ITEM_COLORS[eqPants.t] || '#69f0ae';
+      ctx.save();
+      ctx.translate(heroX, heroFeetY - 2);
+      ctx.scale(1, 0.36);
+      ctx.strokeStyle = pCol;
+      ctx.globalAlpha = 0.35 + Math.sin(now * 4.2) * 0.08;
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.arc(0, 0, 19 * worldScale, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   const gripArgs = {
@@ -302,11 +397,12 @@ export function drawCharacterUnified(ctx, entity, {
     attacking: !!entity.attacking,
     casting: !!entity.casting,
     mounted: !!activeMount,
+    mountedTuck: mountRules.mountedTuck,
     meditating: med,
     khinhCong: kcActive,
     inShallowWater: !kcActive && !!entity.inShallowWater,
     weaponItem: isBespokeChar ? (entity.weaponItem || entity.eq?.weapon || null) : null,
-    worldScale: activeMount ? worldScale * 0.92 : worldScale,
+    worldScale: mountRules.riderScale,
     extraRot: extraRot + riderTilt,
     hitFlash: !!entity.hitFlash,
     alpha,
@@ -314,7 +410,7 @@ export function drawCharacterUnified(ctx, entity, {
   });
   if (!drewHero) {
     // Fallback STILL uses exact same `outfitKey` — NEVER swaps to generic khinh_cong_* sprite!
-    assets.drawAnimatedEntity(ctx, outfitKey, heroX, heroFeetY, 68, 68, {
+    assets.drawAnimatedEntity(ctx, outfitKey, heroX, heroFeetY, 68 * mountRules.riderScale, 68 * mountRules.riderScale, {
       flipX: shouldFlipSprite(outfitKey, facingX),
       moving: heroMoving,
       now,
@@ -336,18 +432,19 @@ export function drawCharacterUnified(ctx, entity, {
     drawGrippedWeapon(ctx, gripArgs);
   }
 
-  // Layer 7: Centered 2.5D Spirit Rings — FRONT Arc (0 -> PI, wrapping in front of legs!)
-  drawSpiritRingsFront(ctx, entity.rings, heroX, heroFeetY, now, {
-    scale: worldScale,
-    showSpiritRings: vis.showSpiritRings,
-  });
+  // Layer 7 & 8: Spirit Rings FRONT + Cultivation Aura FRONT (suppressed on saddle when mounted — drawn under mount!)
+  if (!mountRules.suppressRiderBackRings) {
+    drawSpiritRingsFront(ctx, entity.rings, heroX, heroFeetY, now, {
+      scale: worldScale,
+      showSpiritRings: vis.showSpiritRings,
+    });
 
-  // Layer 8: Ultra Instinct Cultivation Aura — FRONT Rising Needles & Embers
-  drawCultivationAuraFront(ctx, heroX, heroFeetY, entity.lv || 1, now, {
-    ascended: !!entity.ascended,
-    scale: worldScale,
-    showAura: vis.showAura,
-  });
+    drawCultivationAuraFront(ctx, heroX, heroFeetY, entity.lv || 1, now, {
+      ascended: !!entity.ascended,
+      scale: worldScale,
+      showAura: vis.showAura,
+    });
+  }
 
   // Layer 9: Guard Shield & Meditation Orbs
   if (typeof guardShieldFn === 'function') {

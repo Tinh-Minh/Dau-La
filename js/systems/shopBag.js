@@ -15,6 +15,7 @@ import { isItemQuickAssignable, pinBagItemToQuickSlot, syncQuickUseBar } from '.
 import { MAX_LV, realmLabel, xpNeed } from '../config/constants.js';
 import { APPEARANCES } from '../config/souls.js';
 import { recalcStats, computeDaoHanh } from '../entities/player.js';
+import { getCanonicalLocalPlayerAppearance } from '../render/characterAppearanceRegistry.js';
 import { getPlayerOutfitSprite, getPlayerWeaponSprite } from '../core/assetLoader.js';
 import { audio } from '../core/audio.js';
 import { openPage, closeAllPages, getCharacterNavTabs, handleCharacterNavTab, getCommerceNavTabs, handleCommerceNavTab, showToast, isMobilePopupViewport } from '../core/uiManager.js';
@@ -342,8 +343,8 @@ function renderBag(G) {
   const { P, sp } = G;
   const isMob = isMobilePopupViewport();
   const daoHanh = computeDaoHanh(P);
-  const heroSprite = getPlayerOutfitSprite(P, G.gender, G.appearance);
-  const wpnSprite = getPlayerWeaponSprite(P, sp.id);
+  const canonicalApp = getCanonicalLocalPlayerAppearance(G);
+  const heroShowcasePath = canonicalApp.showcasePath;
   const pantsCol = P.eq && P.eq.pants ? (P.eq.pants.auraColor || ITEM_COLORS[P.eq.pants.t] || '#69f0ae') : null;
   const outfitNames = [];
   if (P.eq && P.eq.armor) outfitNames.push(P.eq.armor.n);
@@ -555,8 +556,7 @@ function renderBag(G) {
                 <div class="xx-aura-ring"></div>
                 <div class="xx-paperdoll">
                   ${pantsCol ? `<div class="xx-pants-aura" style="--pcol:${pantsCol}"></div>` : ''}
-                  <img class="xx-hero-img" src="assets/sprites/${heroSprite}.png" alt="Nhân vật">
-                  <img class="xx-wpn-img ${getWeaponAuraProfile(P.eq && P.eq.weapon ? P.eq.weapon.enh : 0).cssClass}" src="assets/sprites/${wpnSprite}.png" alt="Vũ khí">
+                  <img class="xx-hero-img" src="${heroShowcasePath}" data-appearance-key="${canonicalApp.appearanceKey}" alt="Nhân vật">
                 </div>
                 <div class="xx-outfit-lbl" title="${outfitLabel}">${outfitLabel}</div>
                 <div class="xx-soul-tag">${sp.n}</div>
@@ -946,23 +946,18 @@ function renderBag(G) {
 
 export function openAppearancePicker(G, returnToInn = false) {
   const render = () => {
+    const maleApp = getCanonicalLocalPlayerAppearance({ ...G, gender: 'male', P: { ...(G.P || {}), gender: 'male' } });
+    const femaleApp = getCanonicalLocalPlayerAppearance({ ...G, gender: 'female', P: { ...(G.P || {}), gender: 'female' } });
     const bodyHtml = `
       <div class="ui-panel" style="height:100%">
-        <div class="ui-panel-title">✨ Chọn Y Phục Võ Hồn hoặc 8 Ngoại Hình Tự Do (Miễn Phí)</div>
+        <div class="ui-panel-title">✨ Đổi Giới Tính & Tạo Hình Bản Môn ${G.sp?.n || ''} (Miễn Phí)</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
-          <button type="button" class="ui-btn ${G.gender !== 'female' && G.appearanceIdx === -1 ? 'ui-btn-gold' : 'ui-btn-sec'}" data-gen="male">♂ Y phục Phái (Nam)</button>
-          <button type="button" class="ui-btn ${G.gender === 'female' && G.appearanceIdx === -1 ? 'ui-btn-gold' : 'ui-btn-sec'}" data-gen="female">♀ Y phục Phái (Nữ)</button>
+          <button type="button" class="ui-btn ${G.gender !== 'female' ? 'ui-btn-gold' : 'ui-btn-sec'}" data-gen="male">♂ Tạo Hình Nam (${G.sp?.n || 'Bản Môn'})</button>
+          <button type="button" class="ui-btn ${G.gender === 'female' ? 'ui-btn-gold' : 'ui-btn-sec'}" data-gen="female">♀ Tạo Hình Nữ (${G.sp?.n || 'Bản Môn'})</button>
         </div>
-        <div class="ui-scroll">
-          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px">
-            ${APPEARANCES.map((a, i) => {
-              const active = i === G.appearanceIdx;
-              return `<button type="button" class="ui-btn ${active ? 'ui-btn-gold' : 'ui-btn-sec'}" data-app="${i}" style="max-width:none;width:100%;justify-content:space-between">
-                <span>${active ? '✓ ' : ''}${a.n}</span>
-                <small style="opacity:0.8">${a.gender}</small>
-              </button>`;
-            }).join('')}
-          </div>
+        <div style="display:flex;gap:14px;justify-content:center;align-items:center;padding:8px">
+          <img src="${maleApp.showcasePath}" data-appearance-key="${maleApp.appearanceKey}" alt="Nam" style="height:128px;object-fit:contain;opacity:${G.gender !== 'female' ? '1' : '0.55'}">
+          <img src="${femaleApp.showcasePath}" data-appearance-key="${femaleApp.appearanceKey}" alt="Nữ" style="height:128px;object-fit:contain;opacity:${G.gender === 'female' ? '1' : '0.55'}">
         </div>
       </div>
     `;
@@ -970,7 +965,7 @@ export function openAppearancePicker(G, returnToInn = false) {
     openPage(G, {
       id: 'appearancePicker',
       icon: '✨',
-      title: 'Đổi Ngoại Hình & Giới Tính',
+      title: 'Đổi Giới Tính Tạo Hình Bản Môn',
       subtitle: `Giới tính hiện tại: ${G.gender === 'female' ? 'Nữ' : 'Nam'}`,
       theme: 'parchment',
       isSubPage: true,
@@ -984,19 +979,12 @@ export function openAppearancePicker(G, returnToInn = false) {
           audio.playUI();
           if (b.dataset.gen) {
             G.gender = b.dataset.gen;
+            if (G.P) G.P.gender = b.dataset.gen;
             G.appearanceIdx = -1;
             G.appearance = null;
             G.autoSave();
-            G.say(`Đã đổi sang y phục ${G.sp.n} (${G.gender === 'female' ? 'Nữ' : 'Nam'})!`, 3);
-            render();
-            return;
-          }
-          if (b.dataset.app != null) {
-            const idx = +b.dataset.app;
-            G.appearanceIdx = idx;
-            G.appearance = APPEARANCES[idx] || APPEARANCES[0];
-            G.autoSave();
-            G.say(`Đã đổi ngoại hình sang ${G.appearance.n}!`, 3);
+            G.broadcastAppearanceUpdate?.();
+            G.say(`Đã đổi sang tạo hình ${G.sp.n} (${G.gender === 'female' ? 'Nữ' : 'Nam'})!`, 3);
             render();
           }
         };
