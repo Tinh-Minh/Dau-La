@@ -1085,9 +1085,11 @@ export function stepSmoothServerMobInterpolation(ent, dt = 0.016, nowPerfMs = (t
     const activeMotion = ent.aiState === 'chase' || ent.aiState === 'return';
     let goalX = srvX;
     let goalY = srvY;
-    if (activeMotion && ageSec <= 0.28) {
-      goalX = srvX + (Number(ent.serverVx) || 0) * ageSec * 0.6;
-      goalY = srvY + (Number(ent.serverVy) || 0) * ageSec * 0.6;
+    if (activeMotion && ageSec <= 0.45) {
+      // Smoothly saturating lead (`0 -> 0.28s * 0.6`) with zero discontinuous snap-back at 0.28s!
+      const leadSec = Math.min(ageSec, 0.28) * 0.6;
+      goalX = srvX + (Number(ent.serverVx) || 0) * leadSec;
+      goalY = srvY + (Number(ent.serverVy) || 0) * leadSec;
     }
     dx = goalX - ent.x;
     dy = goalY - ent.y;
