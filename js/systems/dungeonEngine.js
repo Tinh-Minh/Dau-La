@@ -29,7 +29,7 @@ import {
   getAuthoritativeDungeonCount,
   getSyncedServerNow,
 } from './dungeonPortalScheduler.js';
-import { getSyncedWorldNowMs, getSyncedServerNow, computeAuthoritativeRemainingSec, WORLD_SEED } from '../core/worldClock.js';
+import { getSyncedWorldNowMs, computeAuthoritativeRemainingSec, WORLD_SEED } from '../core/worldClock.js';
 import { publishGameNotification, clearGameNotifications } from './notificationBus.js';
 import { assets } from '../core/assetLoader.js';
 import { audio } from '../core/audio.js';
