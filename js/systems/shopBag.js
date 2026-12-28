@@ -1024,6 +1024,11 @@ export function openShop(G, type = 'shop') {
   const inn = type === 'inn';
   const isCamp = typeof type === 'string' && type.startsWith('camp');
   const isMainShop = !inn && !isCamp;
+  if (isMainShop) {
+    if (typeof G.openTradeHub === 'function') return G.openTradeHub('shop');
+    import('./tradeHubShell.js').then((m) => m.openTradeHub(G, 'shop')).catch(() => {});
+    return;
+  }
 
   let items = [];
   if (isCamp) {

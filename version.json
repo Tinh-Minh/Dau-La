@@ -1,17 +1,19 @@
 {
-  "version": "2.16.14",
-  "build": "202612281815",
+  "version": "2.16.15",
+  "build": "202612281835",
   "channel": "stable",
   "shellVersion": 2,
-  "shellCache": "dtdl-shell-v75",
+  "shellCache": "dtdl-shell-v76",
   "runtimeCache": "dtdl-runtime-v23",
   "minShellVersion": 2,
-  "notes": "Đại Tu Hệ Thống Giao Diện Popup Chuẩn MMORPG (v2.16.14): Xây dựng Design System thống nhất `css/popupDesignSystem.css` tối ưu hiển thị 100% chữ tiếng Việt đầy đủ (0 viết tắt), giữ nguyên 100% chức năng/tab/nút (Zero Feature Loss), thanh điều hướng dọc trái `176px` trên PC & thanh tab ngang cuộn mượt trên Mobile, bảng chỉ số 1 cột `.dtdl-stat-list`, nút chi phí 2 tầng `.dtdl-btn-2tier`, và bảo toàn 100% chống nhảy `scrollTop` & chống nháy.",
+  "notes": "Tái Thiết Kế Trung Tâm Giao Thương 5 Mục Độc Lập (v2.16.15): Rút gọn còn đúng 5 tab qua sàn (`Tụ Bảo Các · Chợ Tự Do · Sạp Hàng · Đơn Hàng · Đấu Giá`), gỡ hoàn toàn tab `Giao Dịch` khỏi Trung Tâm Giao Thương (giữ nguyên Giao Dịch 1-1 tại chỗ khi bấm nhân vật ngoài bản đồ), khóa ma trận phân quyền tập trung `tradePermissionMatrix.js` + PostgreSQL `migration_033` (chặn vật phẩm thường phẩm lên Đấu Giá, chặn đồ khóa lên Sạp Hàng), và triệt tiêu 100% lỗi nhảy tab / race condition bằng token đơn điệu `_activeRenderToken`.",
   "changelog": [
-    "Xây dựng Design System Popup thống nhất (`css/popupDesignSystem.css`, `game.html`, `sw.js`): Khung tỷ lệ vàng `.dtdl-modal-shell` (PC `min(94vw,1160px) × min(90vh,780px)`, Tablet `96vw × 92vh`, Mobile `98vw × 94dvh`), `.dtdl-modal-header` + `.dtdl-currency-ribbon` ghim cố định nút Đóng (`×`), `.dtdl-nav-rail` cột dọc trái `176px` trên PC tự biến thành thanh tab ngang cuộn mượt trên Mobile, bảng chỉ số 1 cột `.dtdl-stat-list`, nút chi phí 2 tầng `.dtdl-btn-2tier`, và bố cục `.dtdl-master-detail` + `.dtdl-sticky-footer`.",
-    "Đồng bộ 100% chữ tiếng Việt đầy đủ không viết tắt trên toàn bộ 4 nhóm popup (`js/core/uiManager.js`, `js/core/personalHubShell.js`, `js/systems/profileUI.js`, `js/systems/forging.js`, `js/systems/alchemy.js`, `js/systems/inventoryUI.js`, `js/systems/shopBag.js`, `js/systems/tradeUI.js`, `js/systems/directTradeUI.js`, `js/systems/dungeonUI.js`): Xóa toàn bộ `short: true`, `15p`, `30ng`, `Đang trong BC`, gom Hồ Sơ thành 3 nhóm thẻ chỉ số 1 cột gọn gàng, nâng cấp nút chi phí Lò Rèn & Đan Đường lên 2 tầng."
+    "Tái kiến trúc Trung Tâm Giao Thương thành vỏ cố định 5 tab độc lập (`js/systems/tradeHubShell.js`, `js/systems/tradePermissionMatrix.js`, `css/popupDesignSystem.css`): `Tụ Bảo Các` (chỉ mua từ Hệ Thống), `Chợ Tự Do` (chỉ mua đồ giá cố định của người chơi khác), `Sạp Hàng` (treo bán đồ không khóa của mình, gỡ hàng, nhận tiền đã bán), `Đơn Hàng` (giao đơn kèm đếm số trong Bối Bao + tạo đơn thu mua ký quỹ), và `Đấu Giá` (chỉ vật phẩm quý hiếm từ Huyền Phẩm / 40 Bộ Trang Bị / Bí Kíp hiếm + đồng hồ đếm ngược trực tiếp).",
+    "Gỡ bỏ hoàn toàn tab thứ 6 `Giao Dịch` khỏi thanh điều hướng Trung Tâm Giao Thương (`js/core/uiManager.js`, `js/systems/tradeUI.js`) trong khi giữ nguyên 100% Giao Dịch 1-1 trực tiếp ngoài bản đồ (`js/systems/directTradeUI.js` + `js/systems/playerInteractionUI.js`) dùng chung ma trận kiểm tra khóa.",
+    "Áp dụng PostgreSQL `database/migration_033_trade_hub_5tabs_strict_rules.sql` lên Supabase Live (`iogyrqqdibtstzsltgny`): siết chặt `rpc_market_create_listing` chặn vật phẩm đã khóa/bảo vệ phía Server và chuẩn hóa thông báo tiếng Việt đầy đủ (`Linh Thạch Hạ Phẩm`).",
+    "Diệt tận gốc lỗi nhảy tab do async race condition (`_activeRenderToken` + `_activeTabId` + `ctx.isStale()` + cleanup registry), bảo toàn `scrollTop` khi thao tác trong cùng tab, giữ 100% chữ tiếng Việt đầy đủ không viết tắt."
   ],
-  "updatedAt": "2026-12-28T18:15:00+07:00",
+  "updatedAt": "2026-12-28T18:35:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",

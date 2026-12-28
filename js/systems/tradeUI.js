@@ -29,6 +29,13 @@ export async function claimPendingMarketPayouts(G, silent = false) {
 }
 
 export function openMarketAndTradeUI(G, initialTab = 'market') {
+  if (!G || !G.P || G.D) return;
+  const tab = initialTab === 'direct' ? 'market' : (initialTab || 'market');
+  if (typeof G.openTradeHub === 'function') return G.openTradeHub(tab);
+  import('./tradeHubShell.js').then((m) => m.openTradeHub(G, tab)).catch(() => {});
+}
+
+export function _legacyOpenMarketAndTradeUI(G, initialTab = 'market') {
   if (!G.P || G.D) return;
 
   let viewMode = initialTab === 'direct' ? 'direct' : 'market'; // 'market' (2-col Buy+Sell) | 'direct' (2-col Atomic)

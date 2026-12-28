@@ -582,23 +582,26 @@ export function handleCharacterNavTab(G, tabId) {
 export function getCommerceNavTabs(G) {
   const stallCount = (G && G.stall && G.stall.items) ? G.stall.items.length : 0;
   return [
-    { id: 'shop', icon: '🏮', label: 'Tụ Bảo' },
+    { id: 'shop', icon: '🏮', label: 'Tụ Bảo Các' },
+    { id: 'market', icon: '⚖️', label: 'Chợ Tự Do' },
     { id: 'stall', icon: '🏪', label: 'Sạp Hàng', badge: stallCount > 0 ? `${stallCount}/8` : '' },
     { id: 'commissions', icon: '📋', label: 'Đơn Hàng' },
     { id: 'auction', icon: '🏛️', label: 'Đấu Giá' },
-    { id: 'market', icon: '⚖️', label: 'Chợ' },
-    { id: 'direct', icon: '🤝', label: 'Giao Dịch' },
   ];
 }
 
 export function handleCommerceNavTab(G, tabId) {
   if (!G) return;
-  if (tabId === 'shop') G.openShop?.('shop');
-  else if (tabId === 'stall') G.openStall?.();
-  else if (tabId === 'commissions') G.openCommissions?.();
-  else if (tabId === 'auction') G.openAuction?.();
-  else if (tabId === 'market') G.openMarket?.('market');
-  else if (tabId === 'direct') G.openMarket?.('direct');
+  const normalized = tabId === 'direct' ? 'market' : tabId;
+  if (typeof G.openTradeHub === 'function') {
+    G.openTradeHub(normalized || 'shop');
+    return;
+  }
+  if (normalized === 'shop') G.openShop?.('shop');
+  else if (normalized === 'stall') G.openStall?.();
+  else if (normalized === 'commissions') G.openCommissions?.();
+  else if (normalized === 'auction') G.openAuction?.();
+  else G.openMarket?.('market');
 }
 
 const MAX_VISIBLE_TOASTS = 3;
