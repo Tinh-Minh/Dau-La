@@ -1451,6 +1451,8 @@ export function renderWorld(ctx, G, VW, VH, now) {
       if (Array.isArray(WATERFALLS)) {
         for (let wi = 0; wi < WATERFALLS.length; wi++) {
           const wf = WATERFALLS[wi];
+          // Lot 1B: Bản Giốc Waterfall in Thảo Nguyên is rendered by hand-painted `macro_r0_bangioc_waterfall` + live foam shimmer!
+          if (wf.id === 'wf_mtn_r0_bichvan' && assets.getImage('macro_r0_bangioc_waterfall')) continue;
           if (!isBoxInViewport(wf.x - 220, wf.x + 220, (wf.topY || wf.y) - 140, wf.y + 220, vLeft, vRight, vTop, vBottom, 80)) continue;
           renderQueue.push({
             y: wf.y + 8,

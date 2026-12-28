@@ -310,70 +310,51 @@ function paintHomesteadTerrain(ctx, ox, oy, w, h) {
   ctx.save();
   ctx.translate(-ox, -oy);
 
-  const t1 = assets.getImage('tile_grass_1');
-  const t2 = assets.getImage('tile_grass_2');
-  const tf = assets.getImage('tile_forest');
-  const step = 64;
-  const minX = Math.max(0, Math.floor(ox / step) * step);
-  const maxX = Math.min(HOMESTEAD_W, ox + w + step);
-  const minY = Math.max(0, Math.floor(oy / step) * step);
-  const maxY = Math.min(HOMESTEAD_H, oy + h + step);
+  // Lot 2A — Gia Viên Cá Nhân (2200×1600): Render hand-painted 256×256 CHUNKED_MAP ground (9×7 chunks)!
+  const chunkSz = 256;
+  const minTx = Math.max(0, Math.floor(ox / chunkSz));
+  const maxTx = Math.min(8, Math.floor((ox + w - 1) / chunkSz));
+  const minTy = Math.max(0, Math.floor(oy / chunkSz));
+  const maxTy = Math.min(6, Math.floor((oy + h - 1) / chunkSz));
 
-  for (let ty = minY; ty < maxY; ty += step) {
-    for (let tx = minX; tx < maxX; tx += step) {
-      const outsideFence = tx < 110 || tx >= HOMESTEAD_W - 110 || ty < 110 || ty >= HOMESTEAD_H - 110;
-      const hv = hash2d(tx / step, ty / step, 42);
-      const tile = outsideFence && tf ? tf : (hv < 0.62 ? t1 : t2);
-      if (tile) {
-        ctx.drawImage(tile, tx, ty, step, step);
-      } else {
-        ctx.fillStyle = outsideFence ? '#315838' : (hv < 0.5 ? '#4c8046' : '#568c4d');
-        ctx.fillRect(tx, ty, step, step);
+  let loadedChunks = 0;
+  let totalChunks = 0;
+  for (let ty = minTy; ty <= maxTy; ty++) {
+    for (let tx = minTx; tx <= maxTx; tx++) {
+      totalChunks++;
+      if (assets.getImage(`hs_chunk_${tx}_${ty}`)) loadedChunks++;
+    }
+  }
+
+  // Only paint procedural fallback underneath if chunks are still streaming in
+  if (loadedChunks < totalChunks) {
+    const t1 = assets.getImage('tile_grass_1');
+    const t2 = assets.getImage('tile_grass_2');
+    const step = 64;
+    const minX = Math.max(0, Math.floor(ox / step) * step);
+    const maxX = Math.min(HOMESTEAD_W, ox + w + step);
+    const minY = Math.max(0, Math.floor(oy / step) * step);
+    const maxY = Math.min(HOMESTEAD_H, oy + h + step);
+    for (let ty = minY; ty < maxY; ty += step) {
+      for (let tx = minX; tx < maxX; tx += step) {
+        const hv = hash2d(tx / step, ty / step, 42);
+        const tile = hv < 0.62 ? t1 : t2;
+        if (tile) ctx.drawImage(tile, tx, ty, step, step);
+        else { ctx.fillStyle = hv < 0.5 ? '#5c8c4c' : '#659654'; ctx.fillRect(tx, ty, step, step); }
       }
     }
   }
-  paintOrganicSanctuaryGrass(ctx, ox, oy, w, h, HOMESTEAD_W, HOMESTEAD_H, 211);
 
-  // Warm courtyard stone plaza & winding garden paths (using hand-painted flagstones!)
-  const hsStoneKey = assets.getImage('env_ground_city_flagstone') ? 'env_ground_city_flagstone' : 'tile_city_stone';
-  drawStonePathSegment(ctx, 1044, 445, 112, 995, 'tile_road_cobble');
-  drawStonePathSegment(ctx, 900, 560, 400, 250, hsStoneKey, 'rgba(182, 152, 104, 0.52)');
-  // West branch to Forge / Alchemy / Stove
-  drawStonePathSegment(ctx, 320, 650, 620, 74, 'tile_road_cobble');
-  drawStonePathSegment(ctx, 320, 495, 76, 225, 'tile_road_cobble');
-  drawStonePathSegment(ctx, 710, 495, 74, 215, 'tile_road_cobble');
-  // Branch to Farm Grid
-  drawStonePathSegment(ctx, 840, 860, 240, 72, 'tile_road_cobble');
-  // East branch to Coop & Koi Pond Pier
-  drawStonePathSegment(ctx, 1260, 650, 340, 74, 'tile_road_cobble');
-  drawStonePathSegment(ctx, 1520, 480, 76, 240, 'tile_road_cobble');
-  drawStonePathSegment(ctx, 1130, 986, 330, 74, 'tile_road_cobble');
-
-  // Farm Garden Earth Bed frame (soft warm mulch under the 24 plots)
-  ctx.save();
-  ctx.fillStyle = 'rgba(92, 64, 38, 0.42)';
-  ctx.strokeStyle = 'rgba(148, 108, 66, 0.72)';
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.roundRect(236, 868, 676, 366, 16);
-  ctx.fill();
-  ctx.stroke();
-  ctx.restore();
-
-  // Spirit Koi Pond
-  const pd = HS_LOCS.pond;
-  ctx.save();
-  ctx.fillStyle = '#788464';
-  ctx.beginPath(); ctx.ellipse(pd.x, pd.y, pd.rx + 18, pd.ry + 16, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#3394a8';
-  ctx.beginPath(); ctx.ellipse(pd.x, pd.y, pd.rx + 6, pd.ry + 5, 0, 0, Math.PI * 2); ctx.fill();
-  const pg = ctx.createRadialGradient(pd.x - 40, pd.y - 26, 20, pd.x, pd.y, pd.rx);
-  pg.addColorStop(0, '#3db8c8');
-  pg.addColorStop(0.6, '#1f7b91');
-  pg.addColorStop(1, '#124e63');
-  ctx.fillStyle = pg;
-  ctx.beginPath(); ctx.ellipse(pd.x, pd.y, pd.rx, pd.ry, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.restore();
+  // Draw crisp 256×256 hand-painted Gia Viên ground chunks seamlessly across 0..2200, 0..1600
+  for (let ty = minTy; ty <= maxTy; ty++) {
+    for (let tx = minTx; tx <= maxTx; tx++) {
+      const cImg = assets.getImage(`hs_chunk_${tx}_${ty}`);
+      if (!cImg) continue;
+      const drawW = Math.min(chunkSz, HOMESTEAD_W - tx * chunkSz);
+      const drawH = Math.min(chunkSz, HOMESTEAD_H - ty * chunkSz);
+      ctx.drawImage(cImg, tx * chunkSz, ty * chunkSz, drawW, drawH);
+    }
+  }
 
   ctx.restore();
 }
@@ -502,68 +483,39 @@ function buildSectScenery() {
 
 function buildHomesteadScenery() {
   const props = [];
-  // Bamboo Perimeter Fence (Top, Bottom with Gate opening, Left, Right)
-  for (let x = 155; x <= HOMESTEAD_W - 155; x += 96) {
-    props.push({ x, y: 138, w: 100, h: 62, sprite: 'prop_bamboo_fence_h' });
-    if (Math.abs(x - HS_LOCS.gate.x) > 95) {
-      props.push({ x, y: HOMESTEAD_H - 122, w: 100, h: 62, sprite: 'prop_bamboo_fence_h' });
-    }
-  }
-  for (let y = 185; y <= HOMESTEAD_H - 150; y += 84) {
-    props.push({ x: 118, y, w: 54, h: 86, sprite: 'prop_bamboo_fence_v' });
-    props.push({ x: HOMESTEAD_W - 118, y, w: 54, h: 86, sprite: 'prop_bamboo_fence_v' });
-  }
 
-  // Lush Hero Trees (Peach Blossom, Bamboo Grove, Ginkgo Gold, Weeping Willow, Ancient Pine, Luminous Spirit Tree)
-  const trees = [
-    [210, 245, 'env_tree_peach_blossom'], [420, 225, 'env_tree_bamboo_grove'], [655, 215, 'env_tree_ginkgo_gold'],
-    [1545, 215, 'env_tree_peach_blossom'], [1795, 235, 'env_tree_bamboo_grove'], [1995, 265, 'env_tree_spirit_luminous'],
-    [195, 760, 'env_tree_bamboo_grove'], [195, 1300, 'env_tree_maple_crimson'], [430, 1410, 'env_tree_weeping_willow'],
-    [775, 1410, 'env_tree_peach_blossom'], [1410, 1410, 'env_tree_weeping_willow'], [1845, 1380, 'env_tree_weeping_willow'],
-    [1995, 1180, 'env_tree_bamboo_grove'], [1995, 760, 'env_tree_peach_blossom'], [1960, 520, 'env_tree_bamboo_grove'],
-    [875, 420, 'env_tree_peach_blossom'], [1335, 420, 'env_tree_ginkgo_gold'], [1875, 860, 'env_tree_weeping_willow'],
+  // Lot 2A — 3 Bespoke Hand-Painted Gia Viên Y-Sort Focal Props (clean, open sightlines, zero clutter over paths/plots!)
+  // 1) Ảnh 7: Curved Bamboo Courtyard Fence & White-Flower Wooden Arch Gate at South Entrance (open center archway for free passage!)
+  props.push({ x: HS_LOCS.gate.x, y: 1515, w: 460, h: 230, sprite: 'hs_bamboo_courtyard_fence' });
+
+  // 2) Ảnh 8: Taihu Koi Pond Rockery with Mini Waterfall cascading into the North Rim of Koi Pond (1680, 860..900)
+  props.push({ x: 1685, y: 920, w: 300, h: 188, sprite: 'hs_koi_pond_rockery' });
+
+  // 3) Ảnh 9: Purple-Pink Wisteria Tea Arbor on the open East/NE meadow lawn (220px clear of Coop, 635px from House, 240px North of Rockery!)
+  props.push({ x: 1650, y: 695, w: 248, h: 248, sprite: 'hs_tea_wisteria_arbor', shadowRx: 74, shadowRy: 24 });
+
+  // Tasteful Outer-Perimeter Framing Trees ONLY (preserving 100% of the hand-painted courtyard, paths, farm & Koi pond!)
+  const perimeterTrees = [
+    [155, 205, 'env_tree_peach_blossom'], [615, 165, 'env_tree_ginkgo_gold'],
+    [1595, 165, 'env_tree_peach_blossom'], [2025, 225, 'env_tree_bamboo_grove'],
+    [140, 800, 'env_tree_bamboo_grove'], [140, 1420, 'env_tree_bamboo_grove'],
+    [2065, 520, 'env_tree_peach_blossom'], [2055, 1420, 'env_tree_ginkgo_gold'],
   ];
-  trees.forEach(([x, y, sp], idx) => {
+  perimeterTrees.forEach(([x, y, sp], idx) => {
     props.push({
-      x, y, w: 198, h: 200,
-      sprite: sp, sway: 0.034, phase: idx * 0.85, shadowRx: 56, shadowRy: 19, flipX: idx % 2 === 1,
+      x, y, w: 196, h: 198,
+      sprite: sp, sway: 0.032, phase: idx * 0.85, shadowRx: 54, shadowRy: 18, flipX: idx % 2 === 1,
     });
   });
 
-  // Handcrafted Homestead Paradise Vignettes: Octagonal Tea Pavilion, Wisteria Trellis, Taihu Rock, Tea Table, Reeds, Warm Lanterns!
-  props.push({ x: 1685, y: 785, w: 215, h: 226, sprite: 'env_octagonal_pavilion', shadowRx: 74, shadowRy: 25 });
-  props.push({ x: 1385, y: 635, w: 186, h: 180, sprite: 'env_wisteria_trellis', shadowRx: 62, shadowRy: 21 });
-  props.push({ x: 1340, y: 775, w: 112, h: 104, sprite: 'env_rock_taihu_moss', shadowRx: 38, shadowRy: 14 });
-  props.push({ x: 845, y: 775, w: 98, h: 70, sprite: 'env_tea_table_stone', shadowRx: 34, shadowRy: 12 });
-  props.push({ x: 1455, y: 895, w: 88, h: 82, sprite: 'env_reeds_tall', sway: 0.068, phase: 0.4 });
-  props.push({ x: 1915, y: 1075, w: 88, h: 82, sprite: 'env_reeds_tall', sway: 0.068, phase: 1.9, flipX: true });
-  props.push({ x: 1625, y: 1205, w: 88, h: 82, sprite: 'env_reeds_tall', sway: 0.068, phase: 3.1 });
-  props.push({ x: 960, y: 830, w: 94, h: 58, sprite: 'env_petal_carpet_pink' });
-  props.push({ x: 1245, y: 830, w: 94, h: 58, sprite: 'env_petal_carpet_pink', flipX: true });
-  props.push({ x: 920, y: 545, w: 94, h: 58, sprite: 'env_petal_carpet_pink' });
-  props.push({ x: 1280, y: 545, w: 94, h: 58, sprite: 'env_petal_carpet_pink', flipX: true });
-
-  // Warm Stone Lanterns at Gate, Courtyard & Koi Pond
+  // Symmetrical Warm Stone Lanterns lining the entrance, house stairs & Koi pond approach
   const lanterns = [
-    [995, 1435], [1205, 1435], [955, 535], [1245, 535], [1405, 945], [1545, 815],
+    [945, 1460], [1255, 1460], [925, 525], [1275, 525], [1425, 920],
   ];
   lanterns.forEach(([x, y], idx) => {
-    props.push({ x, y, w: 72, h: 94, sprite: 'env_stone_lantern_warm', shadowRx: 21, shadowRy: 8, flipX: idx % 2 === 1 });
+    props.push({ x, y, w: 68, h: 88, sprite: 'env_stone_lantern_warm', shadowRx: 20, shadowRy: 7, flipX: idx % 2 === 1 });
   });
 
-  // Wildflowers, ferns & moss mushrooms dotting the lawn naturally
-  for (let i = 0; i < 40; i++) {
-    const gx = 180 + hash2d(i, 11, 77) * (HOMESTEAD_W - 360);
-    const gy = 180 + hash2d(i, 19, 77) * (HOMESTEAD_H - 360);
-    if (gx > 225 && gx < 925 && gy > 845 && gy < 1250) continue; // keep farm clear
-    if (Math.hypot((gx - HS_LOCS.pond.x) / HS_LOCS.pond.rx, (gy - HS_LOCS.pond.y) / HS_LOCS.pond.ry) < 1.18) continue;
-    if (Math.abs(gx - 1100) < 120 && gy > 320 && gy < 1460) continue;
-    props.push({
-      x: gx, y: gy, w: 78, h: 56,
-      sprite: i % 4 === 0 ? 'env_wildflower_patch' : i % 4 === 1 ? 'env_bush_ferns' : i % 4 === 2 ? 'env_petal_carpet_pink' : 'env_moss_mushrooms',
-      flipX: i % 2 === 1,
-    });
-  }
   return props;
 }
 
@@ -993,9 +945,12 @@ export function renderHomesteadWorldRich(ctx, G, vLeft, vRight, vTop, vBottom, n
     const pl = plots[i];
     const soilImg = (pl.state === 'planted' && pl.watered) ? soilWatered : soilEmpty;
     if (soilImg) {
-      ctx.drawImage(soilImg, c.x - 52, c.y - 36, 104, 72);
+      ctx.save();
+      ctx.globalAlpha = 0.68;
+      ctx.drawImage(soilImg, c.x - 50, c.y - 34, 100, 68);
+      ctx.restore();
     } else {
-      ctx.fillStyle = pl.state === 'empty' ? '#6d4c41' : pl.watered ? '#3e2723' : '#5d4037';
+      ctx.fillStyle = pl.state === 'empty' ? 'rgba(109, 76, 65, 0.5)' : pl.watered ? 'rgba(62, 39, 35, 0.65)' : 'rgba(93, 64, 55, 0.55)';
       ctx.fillRect(c.x - 42, c.y - 30, 84, 60);
     }
 
@@ -1073,11 +1028,13 @@ export function renderHomesteadWorldRich(ctx, G, vLeft, vRight, vTop, vBottom, n
     localLabels.push({ x: HS_LOCS.house.x, y: houseFeetY - houseH - 10, text: `🏡 ${hDef.name} [E: Nghỉ & Quản Lý]`, color: '#ffd54f' });
   }
 
-  // Exit Gate
-  pushProp(localQueue, vl, vr, vt, vb, {
-    x: HS_LOCS.gate.x, y: HS_LOCS.gate.y + 42, w: 148, h: 162, sprite: 'prop_homestead_gate', shadowRx: 46, shadowRy: 16,
-  });
-  localLabels.push({ x: HS_LOCS.gate.x, y: HS_LOCS.gate.y - 126, text: '🚪 Cổng Rời Gia Viên [E]', color: '#a5d6a7' });
+  // Exit Gate (Lot 2A uses `hs_bamboo_courtyard_fence` arched bamboo gate at HS_LOCS.gate with open walkthrough!)
+  if (!assets.getImage('hs_bamboo_courtyard_fence')) {
+    pushProp(localQueue, vl, vr, vt, vb, {
+      x: HS_LOCS.gate.x, y: HS_LOCS.gate.y + 42, w: 148, h: 162, sprite: 'prop_homestead_gate', shadowRx: 46, shadowRy: 16,
+    });
+  }
+  localLabels.push({ x: HS_LOCS.gate.x, y: HS_LOCS.gate.y - 118, text: '🚪 Cổng Rời Gia Viên [E]', color: '#a5d6a7' });
 
   // Tier 2+: Outdoor Kitchen Stove & Spirit Chicken Coop + Roaming Spirit Chickens
   if (tier >= 2) {

@@ -188,7 +188,26 @@ export const ENV_SPRITE_SPECS = {
   tt_market_street_cluster:   { w: 232, h: 174, r: 0,  sway: 0,     fadeCanopy: false, shadowRx: 0,  shadowRy: 0,  light: { col: '#ffb74d', rad: 115, yOff: -86, baseAlpha: 0.28 } },
   tt_blacksmith_yard_cluster: { w: 196, h: 164, r: 0,  sway: 0,     fadeCanopy: false, shadowRx: 0,  shadowRy: 0,  light: { col: '#ff8a3d', rad: 108, yOff: -72, baseAlpha: 0.32 } },
   tt_spirit_vein_fountain:    { w: 162, h: 162, r: 0,  sway: 0,     fadeCanopy: false, shadowRx: 0,  shadowRy: 0,  light: { col: '#64f0ff', rad: 125, yOff: -80, baseAlpha: 0.34 } },
+  // Lot 1B — Thảo Nguyên Macro Dioramas (5 Artist Ecosystem Clusters)
+  macro_r0_terrace_village:    { w: 580, h: 435, r: 62, sway: 0,     fadeCanopy: false, shadowRx: 0,  shadowRy: 0,  ySortOffset: -130 },
+  macro_r0_flower_meadow_hill: { w: 450, h: 300, r: 40, sway: 0,     fadeCanopy: true,  shadowRx: 0,  shadowRy: 0,  ySortOffset: -72, petalDrop: true, light: { col: '#ffd28a', rad: 95, yOff: -110, baseAlpha: 0.24 } },
+  macro_r0_bangioc_waterfall:  { w: 540, h: 405, r: 54, sway: 0,     fadeCanopy: false, shadowRx: 0,  shadowRy: 0,  onWater: true, waterfallFoam: true },
+  macro_r0_dark_forest_grove:  { w: 480, h: 480, r: 42, sway: 0,     fadeCanopy: true,  shadowRx: 0,  shadowRy: 0,  ySortOffset: -115, light: { col: '#7affc2', rad: 115, yOff: -115, baseAlpha: 0.20 } },
+  macro_r0_fishing_cove:       { w: 490, h: 326, r: 0,  sway: 0,     fadeCanopy: false, shadowRx: 0,  shadowRy: 0,  onWater: true },
 };
+
+export const THAO_NGUYEN_MACRO_PLACEMENTS = [
+  // 1. Làng Ruộng Bậc Thang (r0_village_terrace, 384px from roads, 707px from buildings, outside Thiên Thành)
+  { sprite: 'macro_r0_terrace_village', x: 3480, y: 3260, opts: { regionId: 0, scale: 1.0 } },
+  // 2. Đồi Hoa Linh Điệp (r0_flower_hill, 2120px from roads, 617px from shrines)
+  { sprite: 'macro_r0_flower_meadow_hill', x: 6320, y: 2780, opts: { regionId: 0, scale: 1.0 } },
+  // 3. Thác Bản Giốc (exact headwaters of Sông Thanh Khê wf_mtn_r0_bichvan = 4450,1450)
+  { sprite: 'macro_r0_bangioc_waterfall', x: 4450, y: 1660, opts: { regionId: 0, scale: 1.0, onWater: true } },
+  // 4. Rừng Rậm Hắc Lâm (r0_dark_forest near Bandit Camp, compact root collider + canopy auto-fade)
+  { sprite: 'macro_r0_dark_forest_grove', x: 12460, y: 11420, opts: { regionId: 0, scale: 1.0 } },
+  // 5. Bến Chài Ven Biển (SE shoreline idx 74: 23536,19149 — NW half on beach, SE half on shallow ocean!)
+  { sprite: 'macro_r0_fishing_cove', x: 23536, y: 19300, opts: { regionId: 0, scale: 1.0, onWater: true, solid: false } },
+];
 
 function makePlacement(sprite, x, y, opts = {}) {
   const spec = ENV_SPRITE_SPECS[sprite] || { w: 96, h: 96, r: 0, sway: 0, fadeCanopy: false, shadowRx: 24, shadowRy: 9 };
@@ -211,6 +230,8 @@ function makePlacement(sprite, x, y, opts = {}) {
     goldenLeafDrop: Boolean(spec.goldenLeafDrop),
     crimsonLeafDrop: Boolean(spec.crimsonLeafDrop),
     incenseSmoke: Boolean(spec.incenseSmoke),
+    waterfallFoam: Boolean(spec.waterfallFoam),
+    ySortOffset: opts.ySortOffset != null ? opts.ySortOffset : (spec.ySortOffset || 0),
     light: spec.light || null,
     regionId: opts.regionId ?? 0,
   };
@@ -330,6 +351,18 @@ export function getWorldParadiseScenery() {
   for (let i = 0; i < thienThanhLandmarks.length; i++) {
     const [sp, x, y, opts] = thienThanhLandmarks[i];
     pushCity(sp, x, y, opts);
+  }
+
+  // =========================================================================
+  // 1B. THẢO NGUYÊN MACRO DIORAMAS (5 HAND-PAINTED ECOSYSTEM LANDMARKS)
+  //     Strictly outside Thiên Thành (0..1600, 0..1600), surface-locked!
+  // =========================================================================
+  for (let i = 0; i < THAO_NGUYEN_MACRO_PLACEMENTS.length; i++) {
+    const m = THAO_NGUYEN_MACRO_PLACEMENTS[i];
+    const item = makePlacement(m.sprite, m.x, m.y, m.opts);
+    // Register in props & placedSolid so nearby random river/road clutter won't overlap these hero dioramas!
+    props.push(item);
+    if (item.r > 0) placedSolid.push({ x: item.x, y: item.y + (item.ySortOffset || 0), r: Math.max(120, item.r) });
   }
 
   // =========================================================================

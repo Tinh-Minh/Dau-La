@@ -259,3 +259,4 @@ try {
   proc.kill();
   try { fs.rmSync(userDir, { recursive: true, force: true }); } catch {}
 }
+

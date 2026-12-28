@@ -381,7 +381,7 @@ function hexToRgba(hex, a) {
 // ============================================================================
 export function enqueueParadiseSceneryProps(ctx, G, renderQueue, lightQueue, vLeft, vRight, vTop, vBottom, now) {
   const bundle = getWorldParadiseScenery();
-  const visProps = querySceneryIndex(bundle.propsIndex, vLeft, vRight, vTop, vBottom, 240);
+  const visProps = querySceneryIndex(bundle.propsIndex, vLeft, vRight, vTop, vBottom, 420);
   const P = G && G.P;
   const clockInfo = getWorldClockInfo(G?.worldClock);
   const lanternBoost = 0.55 + (clockInfo.lanternAlpha || 0) * 1.15;
@@ -390,12 +390,13 @@ export function enqueueParadiseSceneryProps(ctx, G, renderQueue, lightQueue, vLe
 
   for (let i = 0; i < visProps.length; i++) {
     const p = visProps[i];
-    if (p.x < vLeft - 240 || p.x > vRight + 240 || p.y < vTop - 240 || p.y > vBottom + 240) continue;
+    if (p.x < vLeft - 420 || p.x > vRight + 420 || p.y < vTop - 420 || p.y > vBottom + 420) continue;
     const baseY = p.y;
+    const sortY = baseY + (p.ySortOffset || 0);
     const behind = Boolean(
       P && p.fadeCanopy &&
-      P.y < baseY - 4 && P.y > baseY - p.h * 0.85 &&
-      Math.abs(P.x - p.x) < p.w * 0.42
+      P.y < sortY - 4 && P.y > baseY - p.h * 0.92 &&
+      Math.abs(P.x - p.x) < p.w * 0.44
     );
 
     if (p.light) {
@@ -410,7 +411,7 @@ export function enqueueParadiseSceneryProps(ctx, G, renderQueue, lightQueue, vLe
     }
 
     renderQueue.push({
-      y: p.onWater ? baseY - 12000 : baseY, // Water islets/piers/lotuses stay cleanly behind walking heroes unless overhanging
+      y: p.onWater ? baseY - 12000 : sortY, // Water islets/piers/waterfall pools stay cleanly below walking heroes!
       draw: () => {
         if (p.shadowRx > 0) {
           drawSoftAtmosphericShadow(ctx, p.x, baseY - 2, p.shadowRx, p.shadowRy, sunShiftX, isNight);
@@ -428,9 +429,35 @@ export function enqueueParadiseSceneryProps(ctx, G, renderQueue, lightQueue, vLe
 
         const sway = p.sway > 0 ? Math.sin(now * 1.7 + p.x * 0.013 + p.y * 0.009) * p.sway : 0;
         ctx.save();
-        if (behind) ctx.globalAlpha = 0.62;
+        if (behind) ctx.globalAlpha = 0.65;
         assets.drawSwayingSprite(ctx, p.sprite, p.x, baseY + 4, p.w, p.h, p.flipX, sway);
         ctx.restore();
+
+        // Live animated plunge-pool foam & rising mist for Bản Giốc Waterfall diorama
+        if (p.waterfallFoam) {
+          ctx.save();
+          const poolY = baseY - p.h * 0.24;
+          for (let k = 0; k < 4; k++) {
+            const ph = (now * 0.9 + k * 0.25) % 1;
+            const rx = 28 + ph * 64;
+            const ry = 10 + ph * 22;
+            ctx.strokeStyle = `rgba(225, 252, 255, ${(0.52 * (1 - ph)).toFixed(2)})`;
+            ctx.lineWidth = 2.0;
+            ctx.beginPath();
+            ctx.ellipse(p.x - 18 + (k % 2) * 38, poolY + (k % 2) * 14, rx, ry, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          // Soft translucent waterfall mist puff
+          const mistPulse = 0.22 + 0.08 * Math.sin(now * 2.1);
+          const mg = ctx.createRadialGradient(p.x, poolY - 18, 12, p.x, poolY - 18, 118);
+          mg.addColorStop(0, `rgba(235, 252, 255, ${mistPulse.toFixed(2)})`);
+          mg.addColorStop(1, 'rgba(235, 252, 255, 0)');
+          ctx.fillStyle = mg;
+          ctx.beginPath();
+          ctx.ellipse(p.x, poolY - 18, 118, 52, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
 
         // Falling petals / autumn leaves under hero blossom/ginkgo/maple trees
         if (p.petalDrop || p.goldenLeafDrop || p.crimsonLeafDrop) {

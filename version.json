@@ -1,18 +1,18 @@
 {
-  "version": "2.17.1",
-  "build": "202612282348",
+  "version": "2.17.2",
+  "build": "202612282356",
   "channel": "stable",
   "shellVersion": 2,
-  "shellCache": "dtdl-shell-v80",
+  "shellCache": "dtdl-shell-v81",
   "runtimeCache": "dtdl-runtime-v23",
   "minShellVersion": 2,
-  "notes": "Tích Hợp Asset Đợt 1A — Thiên Thành Chuẩn CHUNKED_MAP (v2.17.1): Cắt nền quảng trường 1600×1600 thành 49 ô 256×256 sắc nét, tách nền sạch 5 công trình/cụm kiến trúc Đợt 1A (Cổng Thành 2 tầng lưu ly, Lôi Đài Bát Quái 4 trụ rồng, Thương Phố Lụa Đỏ, Sân Lò Rèn, Hồ Sen Linh Mạch phát sương lam); dọn sạch 100% cây hoang/liễu nước/thác/cỏ dại bên trong Thiên Thành theo `THIEN_THANH_SURFACE_WHITELIST` và khóa cứng vùng trống quanh 20 NPC, Spawn, Truyền Tống, Lôi Đài & 12 công trình.",
+  "notes": "Tích Hợp Asset Đợt 1B (Thảo Nguyên) & Đợt 2A (Gia Viên Cá Nhân) (v2.17.2): Tách nền sạch 5 Cụm Sinh Thái Thảo Nguyên (`macro_r0_terrace_village`, `macro_r0_flower_meadow_hill`, `macro_r0_bangioc_waterfall` kèm bọt sóng thác đổ, `macro_r0_dark_forest_grove` kèm tự mờ tán cây 0.65, `macro_r0_fishing_cove` khớp chính xác ranh cát–biển); cắt nền Gia Viên `2200×1600` thành 63 ô `256×256` (`CHUNKED_MAP`) cùng 3 công trình Y-Sort mới (Hàng Rào Trúc Cổng Vòm mở lối đi tự do, Hòn Non Bộ Thác Mini bờ Bắc Hồ Koi, Giàn Hoa Tử Đằng & Bàn Trà Đá) giữ nguyên 100% tọa độ `HS_LOCS`.",
   "changelog": [
-    "Xử lý & lưu trọn bộ 6 asset Đợt 1A vào `assets/sprites/ecosystems/thien_thanh/` cùng 49 chunk `256×256` (`chunks/chunk_0_0..6_6.png`), tẩy nền sạch 4/4 góc `alpha = 0`, khử viền hồng/xanh, giữ trọn làn sương lam phát sáng của Hồ Sen Linh Mạch và vá liền mạch góc dưới phải nền đá.",
-    "Dọn sạch 100% vật thể thiên nhiên sai ngữ cảnh trong `REGIONS[0].cityRect (0..1600, 0..1600)` tại `js/config/worldData.js` và `js/world/worldSceneryLayouts.js`; áp dụng `THIEN_THANH_SURFACE_WHITELIST` và `NO_PROP_EXCLUSION_ZONES` bảo vệ tuyệt đối 18 NPC + 2 NPC ẩn, Spawn `(460,460)`, Truyền Tống `(560,560)`, Lôi Đài `(780,740)` và 12 công trình.",
-    "Gắn đồng bộ 6 asset Đợt 1A vào Thiên Thành qua `assetLoader.js`, `worldParadiseArtPass.js` (`CHUNKED_MAP` 256×256), `arena.js` (Lôi Đài Bát Quái mới), `renderer.js` (Hồ Sen Linh Mạch Y-Sort) và `worldSceneryLayouts.js` (Sân Rèn, Thương Phố Đông, Cổng Thành Đông & Nam không kẹt va chạm)."
+    "Đợt 1B — Thảo Nguyên (`assets/sprites/ecosystems/thao_nguyen/`): Tẩy nền sạch 5 cụm Macro Diorama (4/4 góc `alpha = 0`, khử viền hồng/xanh, giữ trọn lá xanh & bướm), gắn đúng bề mặt sinh thái qua `js/world/worldSceneryLayouts.js`, `js/render/worldParadiseArtPass.js` và `js/render/renderer.js` (0 đè Thiên Thành, 0 chặn NPC/đường/cầu).",
+    "Đợt 2A — Gia Viên Cá Nhân (`assets/sprites/ecosystems/gia_vien/`): Vá liền góc dưới phải nền `map_homestead_ground_2200x1600.png`, cắt 63 chunk `256×256` (`9×7`), thay trọn nền procedural cũ trong `js/render/privateMaps.js` và lắp đồng bộ 3 prop Y-Sort (`hs_bamboo_courtyard_fence`, `hs_koi_pond_rockery`, `hs_tea_wisteria_arbor`) khớp 100% 10 điểm `HS_LOCS`.",
+    "Đăng ký toàn bộ 72 PNG mới vào `js/core/assetLoader.js` (`THAO_NGUYEN_MACRO_KEYS`, `HOMESTEAD_ECOSYSTEM_PROP_KEYS`, `HOMESTEAD_CHUNK_KEYS`, tự động `tileVersion++` khi tải chunk) và xác thực 8 góc Chrome CDP thực tế + hồi quy Đợt 1A (`0` lỗi HTTP/Console/Page)."
   ],
-  "updatedAt": "2026-12-28T23:48:00+07:00",
+  "updatedAt": "2026-12-28T23:56:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",

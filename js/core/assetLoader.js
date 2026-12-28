@@ -213,6 +213,13 @@ const SPRITE_KEYS = [
   'tt_city_wall_gate_ew', 'tt_arena_stage_grand', 'tt_market_street_cluster',
   'tt_blacksmith_yard_cluster', 'tt_spirit_vein_fountain',
   ...Array.from({ length: 7 }, (_, cy) => Array.from({ length: 7 }, (_, cx) => `tt_chunk_${cx}_${cy}`)).flat(),
+  // Lot 1B — Thảo Nguyên Macro Dioramas (5 Artist PNGs)
+  'macro_r0_terrace_village', 'macro_r0_flower_meadow_hill', 'macro_r0_bangioc_waterfall',
+  'macro_r0_dark_forest_grove', 'macro_r0_fishing_cove',
+  // Lot 2A — Gia Viên Cá Nhân Ecosystem Assets (1 Ground 2200×1600 + 63 Chunks 256×256 + 3 Y-Sort Props)
+  'map_homestead_ground_2200x1600',
+  'hs_bamboo_courtyard_fence', 'hs_koi_pond_rockery', 'hs_tea_wisteria_arbor',
+  ...Array.from({ length: 7 }, (_, cy) => Array.from({ length: 9 }, (_, cx) => `hs_chunk_${cx}_${cy}`)).flat(),
 ];
 
 export const THIEN_THANH_PROP_KEYS = [
@@ -227,6 +234,24 @@ export const THIEN_THANH_CHUNK_KEYS = Array.from({ length: 7 }, (_, cy) =>
   Array.from({ length: 7 }, (_, cx) => `tt_chunk_${cx}_${cy}`)
 ).flat();
 
+export const THAO_NGUYEN_MACRO_KEYS = [
+  'macro_r0_terrace_village',
+  'macro_r0_flower_meadow_hill',
+  'macro_r0_bangioc_waterfall',
+  'macro_r0_dark_forest_grove',
+  'macro_r0_fishing_cove',
+];
+
+export const HOMESTEAD_ECOSYSTEM_PROP_KEYS = [
+  'hs_bamboo_courtyard_fence',
+  'hs_koi_pond_rockery',
+  'hs_tea_wisteria_arbor',
+];
+
+export const HOMESTEAD_CHUNK_KEYS = Array.from({ length: 7 }, (_, cy) =>
+  Array.from({ length: 9 }, (_, cx) => `hs_chunk_${cx}_${cy}`)
+).flat();
+
 export const ECOSYSTEM_SPRITE_PATHS = {
   map_thien_thanh_ground_1600: 'ecosystems/thien_thanh/map_thien_thanh_ground_1600',
   tt_city_wall_gate_ew: 'ecosystems/thien_thanh/tt_city_wall_gate_ew',
@@ -238,6 +263,21 @@ export const ECOSYSTEM_SPRITE_PATHS = {
     THIEN_THANH_CHUNK_KEYS.map((k) => {
       const [, , cx, cy] = k.split('_');
       return [k, `ecosystems/thien_thanh/chunks/chunk_${cx}_${cy}`];
+    })
+  ),
+  macro_r0_terrace_village: 'ecosystems/thao_nguyen/macro_r0_terrace_village',
+  macro_r0_flower_meadow_hill: 'ecosystems/thao_nguyen/macro_r0_flower_meadow_hill',
+  macro_r0_bangioc_waterfall: 'ecosystems/thao_nguyen/macro_r0_bangioc_waterfall',
+  macro_r0_dark_forest_grove: 'ecosystems/thao_nguyen/macro_r0_dark_forest_grove',
+  macro_r0_fishing_cove: 'ecosystems/thao_nguyen/macro_r0_fishing_cove',
+  map_homestead_ground_2200x1600: 'ecosystems/gia_vien/map_homestead_ground_2200x1600',
+  hs_bamboo_courtyard_fence: 'ecosystems/gia_vien/hs_bamboo_courtyard_fence',
+  hs_koi_pond_rockery: 'ecosystems/gia_vien/hs_koi_pond_rockery',
+  hs_tea_wisteria_arbor: 'ecosystems/gia_vien/hs_tea_wisteria_arbor',
+  ...Object.fromEntries(
+    HOMESTEAD_CHUNK_KEYS.map((k) => {
+      const [, , cx, cy] = k.split('_');
+      return [k, `ecosystems/gia_vien/chunks/chunk_${cx}_${cy}`];
     })
   ),
 };
@@ -355,7 +395,7 @@ export function getClassWeaponSprite(soulId) {
 }
 
 const CORE_PREFIXES = [
-  'env_', 'tt_',
+  'env_', 'tt_', 'macro_', 'hs_',
   'hero_lnt_', 'hero_htc_', 'hero_hph_', 'hero_8dir_', 'hero_showcase_', 'wpn_',
   'guard_', 'wander_', 'evil_',
   'bldg_', 'ico_', 'skicon_',
@@ -375,6 +415,8 @@ const SECT_ASSET_KEYS = [
 ];
 
 const HOMESTEAD_ASSET_KEYS = [
+  ...HOMESTEAD_ECOSYSTEM_PROP_KEYS,
+  ...HOMESTEAD_CHUNK_KEYS,
   'house_tier_1', 'house_tier_2', 'house_tier_3', 'house_tier_4',
   'prop_homestead_gate', 'prop_cooking_stove', 'prop_spirit_coop', 'prop_garden_decor',
   'prop_bamboo_fence_h', 'prop_bamboo_fence_v', 'prop_farm_soil_empty', 'prop_farm_soil_watered',
@@ -481,7 +523,14 @@ class AssetLoader {
         clearTimeout(this.retryTimers[key]);
         delete this.retryTimers[key];
       }
-      if (key.startsWith('tile_') || key.startsWith('env_ground_') || key.startsWith('tt_chunk_') || key === 'map_thien_thanh_ground_1600') {
+      if (
+        key.startsWith('tile_') ||
+        key.startsWith('env_ground_') ||
+        key.startsWith('tt_chunk_') ||
+        key.startsWith('hs_chunk_') ||
+        key === 'map_thien_thanh_ground_1600' ||
+        key === 'map_homestead_ground_2200x1600'
+      ) {
         this._scheduleTileVersionBump();
       }
     };
