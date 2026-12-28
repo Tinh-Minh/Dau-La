@@ -710,7 +710,9 @@ G.hurtEnemy = (e, rawDmg, fromComp = false, isCrit = false, damageType = null) =
   const eDeb = getEnemyDebuffModifiers(e);
   const vulnMult = 1 + (eDeb.vulnerablePct || 0);
   const mit = mitigate(rawDmg * vulnMult, atkLv, e, penVal, resolvedDmgType);
-  const afterGuard = absorbGuard(e, mit);
+  // Regular non-boss PvE mobs must NOT swallow basic attacks down to 1 HP via guard regeneration!
+  const isRegularPveMob = Boolean(!e.boss && !e.elite && !e.arenaOpponent && !e.isPlayer);
+  const afterGuard = isRegularPveMob ? Math.max(Math.round(mit * 0.85), absorbGuard(e, mit)) : absorbGuard(e, mit);
   const d = Number.isFinite(afterGuard) ? Math.max(1, Math.round(afterGuard)) : 1;
   // Credit 25% of Support Vulnerability / Buff-Amplified damage directly to Support's contributionScore!
   if (eDeb.vulnerablePct > 0 && eDeb.vulnSourceId) {
@@ -891,12 +893,13 @@ G.enterDungeon = (id) => {
   G.saveNowMilestone('map_transition');
 };
 
-G.exitDungeon = (toCity = false) => {
+G.exitDungeon = (toCity = false, opts = {}) => {
   if (!G.dungeon) return;
   const wasDungeon100 = !!G.dungeon.isDungeon100;
   const dgId = G.dungeon.id;
   const dgName = G.dungeon.name;
-  const cleared = Array.isArray(G.dungeon.enemies) && G.dungeon.enemies.some((e) => e.boss && e.dead);
+  const isTimeoutExit = Boolean(opts && opts.timeout);
+  const cleared = !isTimeoutExit && Array.isArray(G.dungeon.enemies) && G.dungeon.enemies.some((e) => e.boss && e.dead);
   const cache = G.overworldCache;
   if (wasDungeon100) {
     leaveServerDungeonRoom();
@@ -916,13 +919,15 @@ G.exitDungeon = (toCity = false) => {
   G.pendingNpcInteract = null;
   G.groundRings = cache ? cache.rings : [];
   G.E = cache ? cache.E : [];
-  if (toCity) { G.P.x = 300; G.P.y = 390; }
+  if (toCity || isTimeoutExit) { G.P.x = 300; G.P.y = 390; }
   else if (cache) { G.P.x = cache.x; G.P.y = cache.y; }
   resetOverworldMonstersToHome(G.E);
   G.clearCrimeAndAggro();
   grantTeleportGrace(getSelfPlayerId(G), 3000);
   G.syncCompanions();
-  if (cleared && dgId) {
+  if (isTimeoutExit) {
+    G.say('⏰ Hết thời gian Bí Cảnh — đã tự động truyền tống về Thiên Thành!', 5.5);
+  } else if (cleared && dgId) {
     const st = closeAndSchedulePortalRespawn(G, dgId);
     if (st) {
       const mins = Math.max(1, Math.round(st.waitSec / 60));
@@ -2756,8 +2761,17 @@ function update(dt) {
       b.life = 0; hitSomething = true;
     } else if (b.own === 'p') {
       if (!freezeOverworldEntities) {
+        // Swept segment-to-circle collision from (prevBx, prevBy) -> (b.x, b.y) to eliminate fast-projectile tunneling!
+        const segDx = b.x - prevBx;
+        const segDy = b.y - prevBy;
+        const segLenSq = segDx * segDx + segDy * segDy;
+        const distToSeg = (px, py) => {
+          if (segLenSq <= 0.0001) return Math.hypot(px - b.x, py - b.y);
+          const t = Math.max(0, Math.min(1, ((px - prevBx) * segDx + (py - prevBy) * segDy) / segLenSq));
+          return Math.hypot(px - (prevBx + t * segDx), py - (prevBy + t * segDy));
+        };
         for (const e of G.E) {
-          if (!e.dead && Math.hypot(e.x - b.x, e.y - b.y) < e.r + b.r) {
+          if (!e.dead && distToSeg(e.x, e.y) <= e.r + b.r + 4) {
             let finalDmg = b.d;
             if (b.stackTag && b.stackDetonate && e.skillStacks && e.skillStacks[b.stackTag] > 0) {
               const cnt = e.skillStacks[b.stackTag];
@@ -2778,7 +2792,7 @@ function update(dt) {
         // Authoritative PvP / 1v1 Duel projectile contact check against valid remote players!
         if (!hitSomething && !inHs && !inSc && G.remotePlayers && G.remotePlayers.size > 0) {
           for (const rp of G.remotePlayers.values()) {
-            if (Math.hypot(rp.x - b.x, rp.y - b.y) <= 22 + b.r && canDealPvpDamageTo(G, rp).allowed) {
+            if (distToSeg(rp.x, rp.y) <= 22 + b.r + 3 && canDealPvpDamageTo(G, rp).allowed) {
               dispatchPvpDamage(G, {
                 targetUserId: rp.id,
                 rawDamage: Math.max(1, Math.round(b.d || 10)),

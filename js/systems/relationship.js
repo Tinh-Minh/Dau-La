@@ -457,7 +457,7 @@ export function openNpcInteractionModal(G, npc, primaryAction = null, primaryLab
           <div class="ui-panel-title">📜 ${hq.name}</div>
           <div style="font-size:12.5px;color:#524331;font-style:italic;margin-bottom:8px">"${hq.intro}"</div>
           <div style="font-size:12.5px;color:#1B5599">Điều kiện: <b>${hq.reqDesc}</b></div>
-          <div style="font-size:12px;color:#1E6B3A;margin-top:4px">Phần thưởng: ${hq.reward.gold} LT · ${hq.reward.xp} Tu Vi${hq.reward.title ? ` · Danh hiệu [${hq.reward.title}]` : ''}</div>
+          <div style="font-size:12px;color:#1E6B3A;margin-top:4px">Phần thưởng: ${hq.reward.gold} Linh Thạch Hạ Phẩm · ${hq.reward.xp} Tu Vi${hq.reward.title ? ` · Danh hiệu [${hq.reward.title}]` : ''}</div>
           ${manualBadge}
           ${riddleHtml}
           <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
@@ -556,7 +556,7 @@ export function openNpcInteractionModal(G, npc, primaryAction = null, primaryLab
               } else if (cRes.manualResult?.reason === 'already_claimed_globally') {
                 mTxt = `<br><span style="color:#A8201A">🔒 Công pháp độc nhất của vị này đã thuộc về ${cRes.manualResult.holder}.</span>`;
               }
-              feedbackHtml = `<b style="color:#1E6B3A">✓ Hoàn thành "${cRes.questName}"! +${cRes.gold} LT · +${cRes.xp} Tu Vi${cRes.title ? ` · Danh hiệu [${cRes.title}]` : ''}${cRes.itemAdded ? ` · ${cRes.itemAdded}` : ''}</b>${mTxt}`;
+              feedbackHtml = `<b style="color:#1E6B3A">✓ Hoàn thành "${cRes.questName}"! +${cRes.gold} Linh Thạch Hạ Phẩm · +${cRes.xp} Tu Vi${cRes.title ? ` · Danh hiệu [${cRes.title}]` : ''}${cRes.itemAdded ? ` · ${cRes.itemAdded}` : ''}</b>${mTxt}`;
             }
             render();
           };

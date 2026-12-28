@@ -104,12 +104,12 @@ export function openDungeon100Lobby(G, initialFilter = null, focusDungeonId = nu
         const nextTxt = st.isOpen
           ? `🟢 ĐANG MỞ · Còn ${timeTxt} · ${st.playerCount}/${st.maxPlayers} người`
           : st.status === 'closed_running'
-            ? `🔒 ĐÃ ĐÓNG (${st.closedReason === 'full' ? 'Đủ người' : 'Hết 15p'}) · ${st.playerCount}/${st.maxPlayers}`
+            ? `🔒 ĐÃ ĐÓNG (${st.closedReason === 'full' ? 'Đủ người' : 'Hết 15 phút'}) · ${st.playerCount}/${st.maxPlayers}`
             : `⏳ Sắp mở sau ${timeTxt}`;
         if (badgeEl.textContent !== nextTxt) badgeEl.textContent = nextTxt;
       }
       if (mobSubEl) {
-        const nextSub = `Bậc ${d.tier} · ${st.playerCount}/${st.maxPlayers} ng · ${st.isOpen ? `🟢 ${timeTxt}` : `⏳ ${timeTxt}`}`;
+        const nextSub = `Bậc ${d.tier} · ${st.playerCount}/${st.maxPlayers} người · ${st.isOpen ? `🟢 ${timeTxt}` : `⏳ ${timeTxt}`}`;
         if (mobSubEl.textContent !== nextSub) mobSubEl.textContent = nextSub;
       }
       if (detCountEl) {
@@ -172,7 +172,7 @@ export function openDungeon100Lobby(G, initialFilter = null, focusDungeonId = nu
             return `<button type="button" class="mob-md-row ${isSel ? 'selected' : ''}" data-d100-sel="${d.id}">
               <div class="mob-md-row-main">
                 <div class="mob-md-row-title">#${d.seq} ${escapeHtml(d.name)}</div>
-                <div class="mob-md-row-sub" data-d100-mob-sub="${d.seq}">Bậc ${d.tier} · ${st.playerCount}/${st.maxPlayers} ng · ${st.isOpen ? `🟢 ${timeTxt}` : `⏳ ${timeTxt}`}</div>
+                <div class="mob-md-row-sub" data-d100-mob-sub="${d.seq}">Bậc ${d.tier} · ${st.playerCount}/${st.maxPlayers} người · ${st.isOpen ? `🟢 ${timeTxt}` : `⏳ ${timeTxt}`}</div>
               </div>
               <span style="padding:2px 6px;border-radius:4px;font-size:10px;font-weight:800;background:${d.tierBg};color:${d.tierColor};border:1px solid ${d.tierColor};flex-shrink:0">B${d.tier}</span>
             </button>`;
@@ -290,7 +290,7 @@ export function openDungeon100Lobby(G, initialFilter = null, focusDungeonId = nu
         <div style="padding:8px 10px;border-radius:6px;background:#FFFDF4;border:1px solid #C29F52;font-size:11.5px;color:#1D1409;line-height:1.45">
           <b>🌀 Quy Tắc Cổng Mở 15 Phút &amp; Chia Quà Công Bằng:</b>
           Mọi Bí Cảnh mở cổng đúng <b>15 phút</b> theo giờ server — <b>đủ người (30/15/20/25/40) hoặc hết 15 phút lập tức đóng cổng</b>.
-          Điểm cống hiến = <code>ST gây ra + 25% Chống chịu + 35% Hồi máu</code> · AFK &lt;1% = 0 quà · Trảm Thủ cần ≥3% máu Boss · Top 1–3 + Trảm Thủ nhận tối đa 1 Rương Chính (<b>Cấp Thần khóa cứng 5% ở Bậc 4–5</b>).
+          Điểm cống hiến = <code>Sát Thương gây ra + 25% Chống chịu + 35% Hồi máu</code> · AFK &lt;1% = 0 quà · Trảm Thủ cần ≥3% máu Boss · Top 1–3 + Trảm Thủ nhận tối đa 1 Rương Chính (<b>Cấp Thần khóa cứng 5% ở Bậc 4–5</b>).
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:5px;align-items:center">
           ${filterBtns}

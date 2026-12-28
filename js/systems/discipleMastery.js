@@ -219,7 +219,7 @@ export function evaluatePersonalDiscipleEligibility(P, d) {
   const contribOk = contrib >= PERSONAL_DISCIPLE_RULES.minContribution;
   const goldOk = gold >= PERSONAL_DISCIPLE_RULES.goldCost;
   const cond4Ok = contribOk && goldOk;
-  const cond4Detail = `Cống hiến ${contrib.toLocaleString('vi-VN')}/${PERSONAL_DISCIPLE_RULES.minContribution.toLocaleString('vi-VN')} · Lễ phẩm ${gold.toLocaleString('vi-VN')}/${PERSONAL_DISCIPLE_RULES.goldCost.toLocaleString('vi-VN')} LT`;
+  const cond4Detail = `Cống hiến ${contrib.toLocaleString('vi-VN')}/${PERSONAL_DISCIPLE_RULES.minContribution.toLocaleString('vi-VN')} · Lễ phẩm ${gold.toLocaleString('vi-VN')}/${PERSONAL_DISCIPLE_RULES.goldCost.toLocaleString('vi-VN')} Linh Thạch Hạ Phẩm`;
 
   const underCap = currentPersonal < maxPersonal;
 
@@ -227,7 +227,7 @@ export function evaluatePersonalDiscipleEligibility(P, d) {
     { key: 'rank', label: '1. Bậc Nội Môn & thuộc Sơn Môn', ok: cond1Ok, detail: cond1Detail },
     { key: 'quality_lv', label: `2. Phẩm ≥ Linh Phẩm & Cấp ≥ ${minLv}`, ok: cond2Ok, detail: cond2Detail },
     { key: 'loyalty', label: `3. Độ Trung Thành ≥ ${PERSONAL_DISCIPLE_RULES.minLoyalty}/100`, ok: cond3Ok, detail: cond3Detail },
-    { key: 'contrib_gold', label: `4. Cống hiến ≥ 1.000 & 5.000 LT`, ok: cond4Ok, detail: cond4Detail },
+    { key: 'contrib_gold', label: `4. Cống hiến ≥ 1.000 & 5.000 Linh Thạch Hạ Phẩm`, ok: cond4Ok, detail: cond4Detail },
   ];
 
   const allMet = !alreadyPersonal && cond1Ok && cond2Ok && cond3Ok && cond4Ok && underCap;

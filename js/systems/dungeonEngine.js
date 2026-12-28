@@ -42,6 +42,7 @@ import {
   claimServerDungeonChest,
   hydrateServerChestsList,
   reportServerDungeonDeath,
+  forceExitDungeonOnTimeout,
 } from './serverDungeonSync.js';
 
 export const MAX_DUNGEON_REVIVES = 3;
@@ -50,15 +51,18 @@ let _lastDungeonHudSig = '';
 let _dungeonHudTickTimer = null;
 let _dungeonHudBoundG = null;
 
-export function hideDungeonHudBar() {
+export function hideDungeonHudBar(opts = null) {
   if (_dungeonHudTickTimer) {
     clearInterval(_dungeonHudTickTimer);
     _dungeonHudTickTimer = null;
   }
   _dungeonHudBoundG = null;
   if (typeof document === 'undefined') return;
+  const wasInDungeon = document.body?.classList?.contains('in-dungeon');
   document.body?.classList?.remove('in-dungeon');
-  clearGameNotifications();
+  if (wasInDungeon && !opts?.preserveBanner) {
+    clearGameNotifications();
+  }
   const el = document.getElementById('dungeonHudBar');
   if (el && !el.hidden) {
     el.hidden = true;
@@ -90,7 +94,7 @@ export function syncDungeonHudBar(G, VW, VH) {
   if (!_dungeonHudTickTimer && typeof setInterval === 'function') {
     _dungeonHudTickTimer = setInterval(() => {
       if (!_dungeonHudBoundG?.dungeon?.isDungeon100) {
-        hideDungeonHudBar();
+        hideDungeonHudBar({ preserveBanner: true });
         return;
       }
       syncDungeonHudBar(
@@ -115,6 +119,10 @@ export function syncDungeonHudBar(G, VW, VH) {
   const expMs = Number(dg.expiresAtMs || (dg.serverInstance?.expires_at ? Date.parse(dg.serverInstance.expires_at) : 0)) || (getSyncedServerNow() + 45 * 60 * 1000);
   if (!dg.expiresAtMs) dg.expiresAtMs = expMs;
   const remainingSec = computeAuthoritativeRemainingSec(expMs);
+  if (remainingSec <= 0 && !G._dungeonExiting) {
+    forceExitDungeonOnTimeout(G, { expired: true, force_exit: true, reason: 'DUNGEON_TIMEOUT' });
+    return null;
+  }
   const mmss = formatCountdownMMSS(remainingSec * 1000);
   const revLeft = Math.max(0, MAX_DUNGEON_REVIVES - (dg.revivesUsed || 0));
   const tier = dg.dungeonDef?.tier || 1;
@@ -1146,6 +1154,13 @@ export function updateDungeon100(G, dt) {
   const dg = G?.dungeon;
   if (!dg || !dg.isDungeon100 || !G.P) return;
   const P = G.P;
+
+  // HARD TIMEOUT GUARD: auto-kick player cleanly back to Thiên Thành immediately when countdown hits 00:00!
+  const authExpMs = Number(dg.expiresAtMs || (dg.serverInstance?.expires_at ? Date.parse(dg.serverInstance.expires_at) : 0));
+  if (authExpMs > 0 && computeAuthoritativeRemainingSec(authExpMs) <= 0) {
+    forceExitDungeonOnTimeout(G, { expired: true, force_exit: true, reason: 'DUNGEON_TIMEOUT' });
+    return;
+  }
 
   if (dg.transitionFlash > 0) dg.transitionFlash = Math.max(0, dg.transitionFlash - dt);
   if (dg.floorClearBanner && dg.floorClearBanner.timer > 0) {

@@ -8,6 +8,7 @@ import {
   getEnhancedItemStats, getEnhanceMultiplier, countMaterialInBag, consumeMaterialFromBag,
   makeItem, makeSetItem, makeMaterial, addItemToBag, canAddItemToBag,
 } from '../config/items.js';
+import { getFullStatLabel, formatSignedStatValue, getMaterialFullName } from '../config/statLabels.js';
 import { EQUIPMENT_SETS_40, getSetsByTierOrLevel } from '../data/equipmentSets40.js';
 import { getEquipmentItemIconSrc } from '../render/equipmentSetIcons.js';
 import { getCanonicalCurrencies, spendCanonicalGold, canAffordSpiritStones, formatSpiritStones } from './currencyStore.js';
@@ -353,8 +354,8 @@ function triggerForgeBurst(success) {
   forgeAnimState.active = true;
   forgeAnimState.t = 0;
   forgeAnimState.outcome = success ? 'success' : 'fail';
-  const cx = 130;
-  const cy = 78;
+  const cx = 180;
+  const cy = 102;
   if (success) {
     const pal = ['#ffd740', '#fff59d', '#ff9100', '#69f0ae'];
     for (let i = 0; i < 28; i++) {
@@ -397,11 +398,14 @@ export function openForgeUI(G, preselectId = null) {
     ? getEnhancedItemStats({ ...selItem, enh: info.nextEnh })
     : null;
 
+  // Preserve EVERY stat row on the item (do NOT merge/deduplicate keys) while translating 100% keys to full Vietnamese!
   const statCompareHtml = curStats
     ? Object.entries(curStats).map(([k, v]) => {
-      const lbl = { atk: 'Sức Mạnh Vật Lý', physicalPower: 'Sức Mạnh Vật Lý', skillAtk: 'Sức Mạnh Ma Pháp', magicPower: 'Sức Mạnh Ma Pháp', def: 'Giáp Vật Lý', physicalDef: 'Giáp Vật Lý', magicDef: 'Kháng Phép', hp: 'Sinh Mệnh', mp: 'Nội Năng', guard: 'Cương Khí', crit: 'Tỉ Lệ Chí Mạng%', critDmg: 'Sát Thương Chí Mạng%', spd: 'Tốc Chạy' }[k] || k;
+      const lbl = getFullStatLabel(k);
       const nv = nextStats ? nextStats[k] : v;
-      return `<div class="ui-combat-cell"><span>${lbl}</span><span><b>+${v}</b>${nv > v ? ` → <strong style="color:#146630">+${nv}</strong>` : ''}</span></div>`;
+      const curFmt = formatSignedStatValue(k, v);
+      const nextFmt = formatSignedStatValue(k, nv);
+      return `<div class="ui-combat-cell fg-stat-row"><span class="fg-stat-lbl">${lbl}</span><span class="fg-stat-val"><b>${curFmt}</b>${nv > v ? ` → <strong style="color:#146630">${nextFmt}</strong>` : ''}</span></div>`;
     }).join('')
     : '';
 
@@ -411,85 +415,96 @@ export function openForgeUI(G, preselectId = null) {
       const col = ITEM_COLORS[item.t] || '#3B3328';
       const enh = item.enh || 0;
       const active = selItem && item.id === selItem.id;
-      return `<button type="button" class="ui-mount-card ${active ? 'selected' : ''}" data-fgsel="${item.id}" style="padding:7px 9px;margin-bottom:6px">
-        <img src="${getEquipmentItemIconSrc(item)}" alt="${item.n}" style="width:38px;height:38px;object-fit:contain">
-        <div style="min-width:0;flex:1">
-          <div style="font-size:12.5px;font-weight:800;color:${col}">${item.n}${enh > 0 ? ` <span style="color:#b45309">+${enh}</span>` : ''}</div>
-          <div style="font-size:11px;color:#6e4e2e">${SLOTS[item.s]} · ${RARITY_NAMES[item.t]}${equipped ? ' · <b>Đang mặc</b>' : ''}</div>
+      return `<button type="button" class="ui-mount-card fg-item-card ${active ? 'selected' : ''}" data-fgsel="${item.id}">
+        <img src="${getEquipmentItemIconSrc(item)}" alt="${item.n}" class="fg-item-ico">
+        <div class="fg-item-meta">
+          <div class="fg-item-name" style="color:${col}">${item.n}${enh > 0 ? ` <span style="color:#b45309">+${enh}</span>` : ''}</div>
+          <div class="fg-item-sub">${SLOTS[item.s]} · ${RARITY_NAMES[item.t]}${equipped ? ' · <b>Đang mặc</b>' : ''}</div>
         </div>
       </button>`;
     }).join('');
 
   const bodyHtml = `
-    <div class="ui-cols-3">
-      <section class="ui-panel">
+    <div class="ui-cols-3 fg-layout-3">
+      <section class="ui-panel fg-col-left">
         <div class="ui-panel-title">
           <span>⚔️ Chọn Trang Bị (${list.length})</span>
         </div>
-        <div class="ui-scroll">${listHtml}</div>
-        <div style="display:flex;flex-direction:column;gap:6px;padding-top:6px;border-top:1px solid #d7be8f;font-size:12px">
-          <div style="display:flex;justify-content:space-between">
+        <div class="ui-scroll fg-equip-list">${listHtml}</div>
+        <div class="fg-mat-footer">
+          <div class="fg-mat-counts">
             <span>Đá Cường Hóa: <b>${stones}</b></span>
             <span>Bùa Bảo Hộ: <b>${charms}</b></span>
           </div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap">
-            <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" data-fgact="buy_stone">+5 Đá (75 Hạ)</button>
-            <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" data-fgact="buy_charm">+1 Bùa (4 Thượng)</button>
+          <div class="fg-buy-row">
+            <button type="button" class="ui-btn ui-btn-xs ui-btn-sec fg-cost-btn" data-fgact="buy_stone">
+              <span class="fg-btn-main">+5 Đá Cường Hóa</span>
+              <span class="fg-btn-cost">(75 Linh Thạch Hạ Phẩm)</span>
+            </button>
+            <button type="button" class="ui-btn ui-btn-xs ui-btn-sec fg-cost-btn" data-fgact="buy_charm">
+              <span class="fg-btn-main">+1 Bùa Bảo Hộ</span>
+              <span class="fg-btn-cost">(4 Linh Thạch Thượng Phẩm)</span>
+            </button>
           </div>
         </div>
       </section>
 
-      <section class="ui-panel">
+      <section class="ui-panel fg-col-center">
         <div class="ui-panel-title">
           <span>🔥 Đe Rèn &amp; Hào Quang Thần Binh</span>
           <span style="font-size:12px;color:#9a540c">Đạo Hạnh: <b>${computeDaoHanh(P).toLocaleString('vi-VN')}</b></span>
         </div>
         ${!selItem ? '<div style="font-size:13px;color:#7c5e3c;padding:24px;text-align:center">Hãy chọn 1 trang bị ở cột trái để cường hóa.</div>' : `
-          <div class="ui-scroll" style="display:flex;flex-direction:column;gap:10px">
-            <div class="fg-stage-box" style="min-height:190px;margin:0;border-radius:3px">
-              <canvas id="forgeCanvas" width="320" height="180"></canvas>
+          <div class="ui-scroll fg-center-scroll">
+            <div class="fg-stage-box">
+              <canvas id="forgeCanvas" width="360" height="205"></canvas>
               <img class="fg-center-icon ${aura.cssClass}" src="${getEquipmentItemIconSrc(selItem)}" alt="${selItem.n}" style="object-fit:contain">
               <div class="fg-enh-badge">+${info.curEnh}</div>
               ${selItem.s === 'weapon' ? `<div class="fg-aura-tag">${aura.label}</div>` : ''}
             </div>
-            <div style="text-align:center;font-size:14.5px;font-weight:800;color:${ITEM_COLORS[selItem.t]}">${selItem.n} +${info.curEnh}</div>
-            <div class="ui-combat-grid">${statCompareHtml}</div>
+            <div class="fg-sel-title" style="color:${ITEM_COLORS[selItem.t]}">${selItem.n} +${info.curEnh}</div>
+            <div class="ui-combat-grid fg-stat-grid">${statCompareHtml}</div>
             ${forgeLastBanner ? `<div class="fg-result-banner ${forgeLastOutcome}">${forgeLastBanner}</div>` : ''}
           </div>
         `}
       </section>
 
-      <aside class="ui-panel">
+      <aside class="ui-panel fg-col-right">
         <div class="ui-panel-title">📊 Tỷ Lệ &amp; Bùa Bảo Hộ</div>
         ${!selItem ? '<div style="font-size:12.5px;color:#7c5e3c">Chưa chọn trang bị.</div>' : info.isMax ? `
           <div class="ui-status-banner ui-status-ok">✨ Trang bị đã đạt cảnh giới <b>Thần Binh +15</b> tối đa!</div>
         ` : `
-          <div class="ui-scroll" style="display:flex;flex-direction:column;gap:10px;font-size:12.5px">
+          <div class="ui-scroll fg-rate-scroll">
             <div class="ui-combat-cell"><span>Mục tiêu</span><b>+${info.curEnh} → +${info.nextEnh}</b></div>
             <div class="ui-combat-cell"><span>Tỷ lệ thành công</span><b style="color:#b45309">${info.finalRate}%${info.pityBonus > 0 ? ` (+${info.pityBonus}% Chúc Phúc)` : ''}</b></div>
-            <div class="ui-combat-cell"><span>Đá Cường Hóa</span><b>${info.stonesCost} Đá (có ${stones})</b></div>
-            <div class="ui-combat-cell"><span>Phí Linh Thạch</span><b>${formatSpiritStones(info.goldCost, { short: true })}</b></div>
+            <div class="ui-combat-cell"><span>Đá Cường Hóa</span><b>${info.stonesCost} Đá Cường Hóa (có ${stones})</b></div>
+            <div class="ui-combat-cell"><span>Phí Linh Thạch</span><b>${formatSpiritStones(info.goldCost)}</b></div>
             <div class="ui-status-banner ${info.canUseCharm ? 'ui-status-warn' : 'ui-status-ok'}">
               <b>Nếu thất bại:</b> ${info.failLabel}
             </div>
 
             ${info.canUseCharm ? `
-              <label style="display:flex;align-items:flex-start;gap:8px;padding:9px;border-radius:3px;background:#fff8e8;border:1px solid #cbb07e;cursor:pointer">
+              <label class="fg-charm-toggle">
                 <input type="checkbox" id="fgCharmToggle" ${forgeUseCharm ? 'checked' : ''} ${charms < 1 ? 'disabled' : ''}>
-                <span>Dùng <b>1 Bùa Bảo Hộ</b> để chống tụt cấp nếu thất bại (đang có <b>${charms}</b>)</span>
+                <span>Dùng <b>1 Bùa Bảo Hộ</b> chống tụt cấp nếu thất bại (đang có <b>${charms}</b>)</span>
               </label>
             ` : ''}
-
-            <button type="button" class="ui-btn ui-btn-gold" data-fgact="enhance" style="max-width:none;width:100%;padding:11px">🔨 ĐẬP CƯỜNG HÓA (+${info.nextEnh})</button>
           </div>
+          <button type="button" class="ui-btn ui-btn-gold fg-enhance-cta" data-fgact="enhance">🔨 ĐẬP CƯỜNG HÓA (+${info.nextEnh})</button>
         `}
-        <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px;padding-top:8px;border-top:1px dashed #cbb07e">
-          <div style="display:flex;gap:6px;flex-wrap:wrap">
-            <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" data-fgact="repair_all">🛠️ Sửa Đồ Đang Mặc</button>
-            <button type="button" class="ui-btn ui-btn-xs ui-btn-jade" data-fgact="craft_wpn">⚔️ Đúc Vũ Khí (2 Đá + 1 Yêu Đan + 80 Hạ)</button>
-            <button type="button" class="ui-btn ui-btn-xs ui-btn-jade" data-fgact="craft_arm">🛡️ Đúc Giáp (2 Đá + 1 Yêu Đan + 70 Hạ)</button>
+        <div class="fg-craft-footer">
+          <button type="button" class="ui-btn ui-btn-xs ui-btn-sec fg-repair-btn" data-fgact="repair_all">🛠️ Sửa Toàn Bộ Trang Bị Đang Mặc</button>
+          <div class="fg-craft-grid">
+            <button type="button" class="ui-btn ui-btn-xs ui-btn-jade fg-cost-btn" data-fgact="craft_wpn">
+              <span class="fg-btn-main">⚔️ Đúc Vũ Khí</span>
+              <span class="fg-btn-cost">(2 Đá Cường Hóa + 1 Yêu Đan + 80 Linh Thạch Hạ Phẩm)</span>
+            </button>
+            <button type="button" class="ui-btn ui-btn-xs ui-btn-jade fg-cost-btn" data-fgact="craft_arm">
+              <span class="fg-btn-main">🛡️ Đúc Giáp</span>
+              <span class="fg-btn-cost">(2 Đá Cường Hóa + 1 Yêu Đan + 70 Linh Thạch Hạ Phẩm)</span>
+            </button>
           </div>
-          ${selItem ? `<div style="font-size:11px;color:#6e4e2e">Độ bền món chọn: <b>${getItemDurability(selItem).cur}/${getItemDurability(selItem).max}</b>${selItem.craftedBy ? ` · Chú tạo: <b>${selItem.craftedBy}</b>` : ''}</div>` : ''}
+          ${selItem ? `<div class="fg-durability-line">Độ bền món chọn: <b>${getItemDurability(selItem).cur}/${getItemDurability(selItem).max}</b>${selItem.craftedBy ? ` · Chú tạo: <b>${selItem.craftedBy}</b>` : ''}</div>` : ''}
         </div>
       </aside>
     </div>
@@ -538,7 +553,7 @@ export function openForgeUI(G, preselectId = null) {
         }
         const act = b.dataset.fgact;
         if (act === 'buy_stone') {
-          if (!canAffordSpiritStones(P, 75)) { forgeLastBanner = 'Không đủ 75 Hạ Phẩm!'; forgeLastOutcome = 'fail'; openForgeUI(G, forgeSelectedId); return; }
+          if (!canAffordSpiritStones(P, 75)) { forgeLastBanner = 'Không đủ 75 Linh Thạch Hạ Phẩm!'; forgeLastOutcome = 'fail'; openForgeUI(G, forgeSelectedId); return; }
           const mat = makeMaterial('enhance_stone', 5);
           if (!canAddItemToBag(P, mat)) { forgeLastBanner = `Túi đồ đã đầy (${P.bag.length}/${MAX_BAG})!`; forgeLastOutcome = 'fail'; openForgeUI(G, forgeSelectedId); return; }
           spendCanonicalGold(P, 75, 'forge_buy_stone');
@@ -549,7 +564,7 @@ export function openForgeUI(G, preselectId = null) {
           return;
         }
         if (act === 'buy_charm') {
-          if (!canAffordSpiritStones(P, 4 * THUONG)) { forgeLastBanner = 'Không đủ 4 Thượng Phẩm!'; forgeLastOutcome = 'fail'; openForgeUI(G, forgeSelectedId); return; }
+          if (!canAffordSpiritStones(P, 4 * THUONG)) { forgeLastBanner = 'Không đủ 4 Linh Thạch Thượng Phẩm!'; forgeLastOutcome = 'fail'; openForgeUI(G, forgeSelectedId); return; }
           const mat = makeMaterial('protect_charm', 1);
           if (!canAddItemToBag(P, mat)) { forgeLastBanner = `Túi đồ đã đầy (${P.bag.length}/${MAX_BAG})!`; forgeLastOutcome = 'fail'; openForgeUI(G, forgeSelectedId); return; }
           spendCanonicalGold(P, 4 * THUONG, 'forge_buy_charm');
@@ -652,7 +667,7 @@ export function repairItem(P, item) {
   if (!canAffordSpiritStones(P, cost)) return { ok: false, msg: `Cần ${formatSpiritStones(cost)} để sửa [${item.n}].` };
   spendCanonicalGold(P, cost, 'forge_repair_one');
   item.durability = d.max;
-  return { ok: true, cost, msg: `🛠️ Đã sửa [${item.n}] về ${d.max}/${d.max} độ bền (-${formatSpiritStones(cost, { short: true })}).` };
+  return { ok: true, cost, msg: `🛠️ Đã sửa [${item.n}] về ${d.max}/${d.max} độ bền (-${formatSpiritStones(cost)}).` };
 }
 
 export function repairAllEquipped(P) {
@@ -678,7 +693,7 @@ export function repairAllEquipped(P) {
     it.maxDurability = d.max;
     it.durability = d.max;
   }
-  return { ok: true, cost: totalCost, count: repairedCount, msg: `🛠️ Đã sửa ${repairedCount} trang bị đang mặc (-${formatSpiritStones(totalCost, { short: true })}).` };
+  return { ok: true, cost: totalCost, count: repairedCount, msg: `🛠️ Đã sửa ${repairedCount} trang bị đang mặc (-${formatSpiritStones(totalCost)}).` };
 }
 
 export function craftEquipmentFromBlueprint(P, bpId, clock = null, rng = Math.random) {
@@ -688,7 +703,7 @@ export function craftEquipmentFromBlueprint(P, bpId, clock = null, rng = Math.ra
   if (getCanonicalCurrencies(P).linhThach < bp.gold) return { ok: false, msg: `Cần ${formatSpiritStones(bp.gold)} để khai lô đúc phôi.` };
   for (const m of bp.mats) {
     const have = countMaterialInBag(P, m.kind);
-    if (have < m.qty) return { ok: false, msg: `Thiếu nguyên liệu ${m.kind} (${have}/${m.qty}).` };
+    if (have < m.qty) return { ok: false, msg: `Thiếu nguyên liệu ${getMaterialFullName(m.kind)} (${have}/${m.qty}).` };
   }
   if ((P.bag || []).length >= MAX_BAG) return { ok: false, msg: `Túi đồ đã đầy (${MAX_BAG}/${MAX_BAG})! Hãy dọn bớt chỗ trước khi đúc trang bị.` };
   spendCanonicalGold(P, bp.gold, 'forge_craft');

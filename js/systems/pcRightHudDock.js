@@ -200,7 +200,7 @@ export function initPcRightHudDock(G, dispatchAction) {
     dock.classList.toggle('is-solid', _dockAlphaMode === 'solid');
     dock.classList.toggle('is-ghost', _dockAlphaMode === 'ghost');
     const cb = dock.querySelector('#pcDockCollapseBtn');
-    if (cb) cb.textContent = _dockCollapsed ? '◀ N.Vụ' : '—';
+    if (cb) cb.textContent = _dockCollapsed ? '◀ Nhiệm Vụ' : '—';
     dock.querySelectorAll('[data-prd-tab]').forEach((t) => t.classList.toggle('active', t.dataset.prdTab === _activeTab));
   }
 
@@ -257,7 +257,7 @@ export function initPcRightHudDock(G, dispatchAction) {
           audio.playUI();
           _dockCollapsed = !_dockCollapsed;
           dock.classList.toggle('is-collapsed', _dockCollapsed);
-          b.textContent = _dockCollapsed ? '◀ N.Vụ' : '—';
+          b.textContent = _dockCollapsed ? '◀ Nhiệm Vụ' : '—';
           b.title = _dockCollapsed ? 'Mở lại bảng theo dõi' : 'Thu gọn bảng theo dõi';
           writePcHudStateV2({ dockCollapsed: _dockCollapsed });
           return;

@@ -193,7 +193,7 @@ export function acceptCommission(G, comId) {
   com.acceptedDay = ci.day;
   com.dueDay = ci.day + com.daysLimit;
   G.P.gold = (G.P.gold || 0) + com.deposit;
-  G.say(`📋 Đã nhận đơn [${com.title}] của ${com.npc}! Nhận trước tiền cọc +${com.deposit} LT (hạn ngày ${com.dueDay}).`, 4.5);
+  G.say(`📋 Đã nhận đơn [${com.title}] của ${com.npc}! Nhận trước tiền cọc +${com.deposit} Linh Thạch Hạ Phẩm (hạn ngày ${com.dueDay}).`, 4.5);
   audio.playPickup();
   G.autoSave();
   return { ok: true, com };
@@ -242,7 +242,7 @@ export function turnInCommission(G, comId) {
   P.reputation.merchant = Math.min(1000, (P.reputation.merchant || 0) + 8);
   adjustNpcSentiment(P, com.npc, 35, 'commission_done', `Hoàn thành đúng hạn [${com.title}]`, G.worldClock);
 
-  G.say(`✅ Giao đơn [${com.title}] thành công! +${remainingPay} LT · Uy tín ${com.repKey === 'alchemy' ? 'Đan Sư' : com.repKey === 'forging' ? 'Thợ Rèn' : 'Thương Nhân'} +${com.repGain}!`, 5);
+  G.say(`✅ Giao đơn [${com.title}] thành công! +${remainingPay} Linh Thạch Hạ Phẩm · Uy tín ${com.repKey === 'alchemy' ? 'Đan Sư' : com.repKey === 'forging' ? 'Thợ Rèn' : 'Thương Nhân'} +${com.repGain}!`, 5);
   audio.playPickup();
   G.autoSave();
   return { ok: true, pay: remainingPay };
@@ -266,15 +266,15 @@ export function openCommissionBoardUI(G) {
       return `<div class="ui-city-item" style="border-left:3px solid ${isAcc ? '#1e88e5' : '#d4af37'};flex-direction:column;align-items:stretch;gap:6px">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
           <div class="ui-city-name">${c.icon} ${c.title}</div>
-          <b style="color:#9A6300;font-size:12.5px">Thưởng: ${c.rewardGold} LT</b>
+          <b style="color:#9A6300;font-size:12.5px">Thưởng: ${c.rewardGold} Linh Thạch Hạ Phẩm</b>
         </div>
         <div class="ui-city-sub">${c.desc}</div>
         <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:#524331;flex-wrap:wrap;gap:6px">
-          <span>Người đặt: <b>${c.npc}</b> · Cọc: ${c.deposit} LT · Hạn: Ngày ${c.dueDay}</span>
+          <span>Người đặt: <b>${c.npc}</b> · Cọc: ${c.deposit} Linh Thạch Hạ Phẩm · Hạn: Ngày ${c.dueDay}</span>
           <span style="color:${chk.ok ? '#1b873f' : '#b71c1c'};font-weight:700">Tiến độ: ${chk.progress}</span>
         </div>
         <div style="display:flex;gap:6px;justify-content:flex-end">
-          ${!isAcc ? `<button type="button" data-acc="${c.id}" class="ui-btn ui-btn-xs ui-btn-sec">Nhận đơn (+${c.deposit} LT cọc)</button>` : ''}
+          ${!isAcc ? `<button type="button" data-acc="${c.id}" class="ui-btn ui-btn-xs ui-btn-sec">Nhận đơn (+${c.deposit} Linh Thạch Hạ Phẩm cọc)</button>` : ''}
           <button type="button" data-turn="${c.id}" class="ui-btn ui-btn-xs ${chk.ok ? 'ui-btn-jade' : 'ui-btn-sec'}" ${chk.ok ? '' : 'disabled'}>✓ Giao hàng</button>
         </div>
       </div>`;
@@ -330,7 +330,7 @@ export function openCommissionBoardUI(G) {
           } else if (b.dataset.turn) {
             const res = turnInCommission(G, b.dataset.turn);
             if (!res.ok) showToast(res.msg, 'error');
-            else showToast(`Hoàn thành đơn hàng! +${res.pay} LT`, 'success');
+            else showToast(`Hoàn thành đơn hàng! +${res.pay} Linh Thạch Hạ Phẩm`, 'success');
             render();
           }
         };

@@ -1051,16 +1051,16 @@ export function formatItemStats(it) {
   if (st.critDmg) lines.push(`Sát Thương Chí Mạng +${st.critDmg}%`);
   if (st.lifeSteal) lines.push(`Hút Sinh Mệnh +${st.lifeSteal}%`);
   if (st.manaSteal) lines.push(`Hút Nội Năng +${st.manaSteal}%`);
-  if (st.armorPen) lines.push(`Xuyên Giáp +${st.armorPen}%`);
-  if (st.magicPen) lines.push(`Xuyên Kháng +${st.magicPen}%`);
+  if (st.armorPen) lines.push(`Xuyên Giáp Vật Lý +${st.armorPen}%`);
+  if (st.magicPen) lines.push(`Xuyên Kháng Ma Pháp +${st.magicPen}%`);
   if (st.cdr) lines.push(`Giảm Hồi Chiêu +${st.cdr}%`);
-  if (st.attackSpeed) lines.push(`Tốc Đánh +${Math.round(st.attackSpeed * 100)}%`);
+  if (st.attackSpeed) lines.push(`Tốc Độ Đánh +${Math.round(st.attackSpeed * 100)}%`);
   if (st.dodge) lines.push(`Né Tránh +${st.dodge}%`);
   if (st.hpRegen) lines.push(`Hồi Sinh Mệnh +${st.hpRegen}/giây`);
   if (st.mpRegen) lines.push(`Hồi Nội Năng +${st.mpRegen}/giây`);
   if (st.reflectPct) lines.push(`Phản Sát Thương +${st.reflectPct}%`);
   if (st.dmgReduction) lines.push(`Giảm Sát Thương Nhận +${st.dmgReduction}%`);
-  if (st.spd) lines.push(`Tốc Độ +${st.spd}`);
+  if (st.spd) lines.push(`Tốc Độ Di Chuyển +${st.spd}`);
   if (it.setName) lines.push(`Bộ: ${it.setName}`);
   return lines;
 }

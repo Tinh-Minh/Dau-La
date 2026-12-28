@@ -273,7 +273,7 @@ export function openFamilyModal(G) {
                 <div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:3px"><span>Tâm trạng Đạo Lữ</span><b style="color:#c2185b">${fam.spouse.mood ?? 80}/100</b></div>
                 <div style="height:10px;background:#e6d5b2;border-radius:4px;overflow:hidden"><div style="width:${Math.min(100, fam.spouse.mood ?? 80)}%;height:100%;background:linear-gradient(90deg,#ec407a,#ffd54f)"></div></div>
                 <div style="font-size:12px;color:#1b5599;margin-top:6px">💭 Tâm nguyện: <i>"${fam.spouse.wish?.label || 'Cùng uống trà ngắm trăng'}"</i></div>
-                <button type="button" id="careSpouseBtn" class="ui-btn ui-btn-xs ui-btn-gold" style="margin-top:6px">🍵 Chiều Lòng Đạo Lữ (35 LT · +Tâm trạng & Hảo cảm)</button>
+                <button type="button" id="careSpouseBtn" class="ui-btn ui-btn-xs ui-btn-gold" style="margin-top:6px">🍵 Chiều Lòng Đạo Lữ (35 Linh Thạch Hạ Phẩm · +Tâm trạng & Hảo cảm)</button>
               </div>
               ${fam.children.length < MAX_CHILDREN ? `
                 <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
@@ -301,8 +301,8 @@ export function openFamilyModal(G) {
               <div style="font-size:12px;color:#9A6300;margin-top:2px">Võ công: ${(ch.learnedSkills || []).length}/${getMaxSkillsForQuality(ch.quality)} · Tâm trạng: <b>${ch.mood ?? 85}/100</b>${ch.isDeputy ? ' · ⛩️ Phó Tông Chủ' : ''}</div>
               <div style="font-size:11.5px;color:#524331;margin-top:2px">💭 Mong ước: <i>"${ch.wish?.label || 'Muốn đi chơi cùng cha mẹ'}"</i></div>
               <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
-                <button type="button" class="ui-btn ui-btn-xs ui-btn-sec ch-wish" data-id="${ch.id}">🎁 Thực Hiện Mong Ước (${ch.wish?.cost || 25} LT)</button>
-                ${st.nextStage ? `<button type="button" class="ui-btn ui-btn-xs ui-btn-sec ch-nurture" data-id="${ch.id}">🍼 Bồi Dưỡng (${ch.growthXp}/${st.xpNeeded} · 40 LT)</button>` : ''}
+                <button type="button" class="ui-btn ui-btn-xs ui-btn-sec ch-wish" data-id="${ch.id}">🎁 Thực Hiện Mong Ước (${ch.wish?.cost || 25} Linh Thạch Hạ Phẩm)</button>
+                ${st.nextStage ? `<button type="button" class="ui-btn ui-btn-xs ui-btn-sec ch-nurture" data-id="${ch.id}">🍼 Bồi Dưỡng (${ch.growthXp}/${st.xpNeeded} · 40 Linh Thạch Hạ Phẩm)</button>` : ''}
                 ${ch.stage !== 'infant' ? `<button type="button" class="ui-btn ui-btn-xs ui-btn-gold ch-uprealm" data-id="${ch.id}">🌟 Up Cảnh Giới (${Math.floor(ch.xp||0)}/${upCost.xpNeed})</button>` : ''}
                 ${ch.stage !== 'infant' ? `<button type="button" class="ui-btn ui-btn-xs ui-btn-jade ch-alchemy" data-id="${ch.id}">🔥 Luyện Đan</button>` : ''}
                 ${ch.stage !== 'infant' ? `<button type="button" class="ui-btn ui-btn-xs ui-btn-sec ch-teach" data-id="${ch.id}">📜 Truyền Công</button>` : ''}

@@ -1684,7 +1684,7 @@ export async function upgradeOpenWorldSectTerritory(G, sectId, upgradeType) {
   }
   const cost = spec.costFn(sect);
   if (getCanonicalCurrencies(P).linhThach < cost) {
-    return { ok: false, code: 'INSUFFICIENT_GOLD', error: `Không đủ Linh Thạch (cần ${cost.toLocaleString('vi-VN')} LT).` };
+    return { ok: false, code: 'INSUFFICIENT_GOLD', error: `Không đủ Linh Thạch (cần ${cost.toLocaleString('vi-VN')} Linh Thạch Hạ Phẩm).` };
   }
 
   let serverRes = null;
@@ -2158,7 +2158,7 @@ export function openUnifiedSectUI(G, opts = {}) {
               <div class="mob-hide" style="font-size:11.5px;color:#4D391F;line-height:1.4">${selDef.desc}</div>
               ${!readOnly ? `<div style="margin-top:auto;display:flex;gap:5px;padding-top:5px;border-top:1px solid #C29F52">
                 <button type="button" class="ui-btn ui-btn-jade" data-ow-fac-act="harvest:${selDef.key}" style="flex:1;max-width:none">🌾 Thu Hoạch (+${prod.amount})</button>
-                ${isLeader ? `<button type="button" class="ui-btn ui-btn-gold" data-ow-fac-act="upgrade:${selDef.key}" ${prod.level >= selDef.maxLv ? 'disabled' : ''} style="flex:1;max-width:none">${prod.level >= selDef.maxLv ? 'Tối đa' : `⬆ Nâng (${upgCost} LT)`}</button>` : ''}
+                ${isLeader ? `<button type="button" class="ui-btn ui-btn-gold" data-ow-fac-act="upgrade:${selDef.key}" ${prod.level >= selDef.maxLv ? 'disabled' : ''} style="flex:1;max-width:none">${prod.level >= selDef.maxLv ? 'Tối đa' : `⬆ Nâng (${upgCost} Linh Thạch Hạ Phẩm)`}</button>` : ''}
               </div>` : `<div style="margin-top:auto;font-size:11px;color:#104B8C;font-weight:700">👁️ Chế độ Xem Khách — không thể thu hoạch hoặc nâng cấp.</div>`}
             </div>
           </aside>
@@ -2459,7 +2459,7 @@ export function openUnifiedSectUI(G, opts = {}) {
             b.disabled = true;
             const tgt = b.dataset.owRepair;
             const r = await repairSectGates(G, sect.id, tgt);
-            showToast(r.ok ? `🛠️ Đã sửa phục hồi 100% HP (-${(r.gold_spent || 0).toLocaleString('vi-VN')} LT)!` : `⚠ ${r.error}`, r.ok ? 'success' : 'error');
+            showToast(r.ok ? `🛠️ Đã sửa phục hồi 100% HP (-${(r.gold_spent || 0).toLocaleString('vi-VN')} Linh Thạch Hạ Phẩm)!` : `⚠ ${r.error}`, r.ok ? 'success' : 'error');
             render();
           };
         });
@@ -2485,7 +2485,7 @@ export function openUnifiedSectUI(G, opts = {}) {
           if (!btn) return;
           btn.disabled = true;
           const res = await upgradeOpenWorldSectTerritory(G, sect.id, btn.dataset.owUpg);
-          showToast(res.ok ? `✅ Nâng cấp thành công (-${res.cost.toLocaleString('vi-VN')} LT)!` : `⚠ ${res.error}`, res.ok ? 'success' : 'error');
+          showToast(res.ok ? `✅ Nâng cấp thành công (-${res.cost.toLocaleString('vi-VN')} Linh Thạch Hạ Phẩm)!` : `⚠ ${res.error}`, res.ok ? 'success' : 'error');
           render();
         };
       },

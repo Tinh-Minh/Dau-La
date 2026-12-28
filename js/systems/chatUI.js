@@ -74,7 +74,7 @@ export function openFullChatPage(G, initialChannel = 'world', initialPartner = n
         cardHtml = `<div class="ui-city-item" style="margin-top:6px;border-left:3px solid ${col};background:#F3E7C9">
           <div class="ui-city-info">
             <div class="ui-city-name" style="color:${col}">[${escapeHtml(c.itemName)}${c.enh ? ` +${c.enh}` : ''}]</div>
-            <div class="ui-city-sub">Giá rao: <b style="color:#9A6300">${(c.price || 0).toLocaleString('vi-VN')} LT</b></div>
+            <div class="ui-city-sub">Giá rao: <b style="color:#9A6300">${(c.price || 0).toLocaleString('vi-VN')} Linh Thạch Hạ Phẩm</b></div>
           </div>
           ${isMine
             ? '<span style="font-size:11.5px;color:#524331">Của bạn</span>'
@@ -205,7 +205,7 @@ export function openFullChatPage(G, initialChannel = 'world', initialPartner = n
             return `<div class="ui-city-item" style="border-left:3px solid ${col}">
               <div class="ui-city-info">
                 <div class="ui-city-name" style="color:${col}">${escapeHtml(it.n)}${it.enh ? ` +${it.enh}` : ''}${(it.stack || 1) > 1 ? ` ×${it.stack}` : ''}</div>
-                <div class="ui-city-sub">TT gợi ý: ${ref} LT</div>
+                <div class="ui-city-sub">TT gợi ý: ${ref} Linh Thạch Hạ Phẩm</div>
               </div>
               <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">
                 <input type="number" min="1" value="${ref}" id="fc_p_${i}" class="ui-input" style="width:72px;padding:4px 6px;font-size:12px;text-align:right">
@@ -444,10 +444,10 @@ export function openFullChatPage(G, initialChannel = 'world', initialPartner = n
               channel: 'trade',
               senderId: myUid,
               sender: myName,
-              text: `Rao bán [${it.n}] giá ${price} LT!`,
+              text: `Rao bán [${it.n}] giá ${price} Linh Thạch Hạ Phẩm!`,
               itemCard: { listingId: res.listing.id, itemName: it.n, tier: it.t || 0, enh: it.enh || 0, price, slot: it.s },
             });
-            showToast(`📤 Đã rao bán [${it.n}] (${price} LT) lên kênh Mua Bán!`, 'success', 3500);
+            showToast(`📤 Đã rao bán [${it.n}] (${price} Linh Thạch Hạ Phẩm) lên kênh Mua Bán!`, 'success', 3500);
             G.autoSave();
             if (G.refreshChat) G.refreshChat();
             else render();
@@ -467,8 +467,8 @@ export function openFullChatPage(G, initialChannel = 'world', initialPartner = n
             if (!addItemToBag(G.P, res.item)) G.P.bag.push(res.item);
             syncFurnaceOwnershipOnReceive(G.P, res.item);
             audio.playPickup();
-            showToast(`✅ Đã mua [${res.item.n}] giá ${res.price} LT!`, 'success', 3800);
-            G.say(`✅ Đã mua [${res.item.n}] từ kênh Chat giá ${res.price} LT!`, 4.5);
+            showToast(`✅ Đã mua [${res.item.n}] giá ${res.price} Linh Thạch Hạ Phẩm!`, 'success', 3800);
+            G.say(`✅ Đã mua [${res.item.n}] từ kênh Chat giá ${res.price} Linh Thạch Hạ Phẩm!`, 4.5);
             G.autoSave();
             if (G.refreshChat) G.refreshChat();
             else render();
@@ -582,7 +582,7 @@ export function initWorldChatUI(G) {
       const isMine = m.senderId === uid;
       cardHtml = `<div class="chat-item-card" style="border-color:${col}">
         <span style="color:${col};font-weight:700">[${escapeHtml(c.itemName)}${c.enh ? ` +${c.enh}` : ''}]</span>
-        <span class="cic-price">${c.price} LT</span>
+        <span class="cic-price">${c.price} Linh Thạch Hạ Phẩm</span>
         ${isMine ? '<span class="cic-own">Của bạn</span>' : `<button data-chatbuy="${c.listingId}" class="btn-mini">Mua ngay</button>`}
       </div>`;
     }
@@ -728,7 +728,7 @@ export function initWorldChatUI(G) {
       const ref = getMarketPrice(it) * (it.stack || 1);
       return `<div class="attach-row">
         <span>${escapeHtml(it.n)}</span>
-        <input type="number" id="ca_p_${i}" value="${ref}" min="1" class="price-inp"> LT
+        <input type="number" id="ca_p_${i}" value="${ref}" min="1" class="price-inp"> Linh Thạch Hạ Phẩm
         <button data-postitem="${i}" class="btn-mini">Rao</button>
       </div>`;
     }).join('');
@@ -825,7 +825,7 @@ export function initWorldChatUI(G) {
         channel: 'trade',
         senderId: uid,
         sender: myName,
-        text: `Rao bán [${it.n}] giá ${price} LT!`,
+        text: `Rao bán [${it.n}] giá ${price} Linh Thạch Hạ Phẩm!`,
         itemCard: { listingId: res.listing.id, itemName: it.n, tier: it.t || 0, enh: it.enh || 0, price, slot: it.s },
       });
       attachOpen = false;
@@ -848,7 +848,7 @@ export function initWorldChatUI(G) {
       if (!addItemToBag(G.P, res.item)) G.P.bag.push(res.item);
       syncFurnaceOwnershipOnReceive(G.P, res.item);
       audio.playPickup();
-      G.say(`✅ Đã mua [${res.item.n}] từ kênh Chat giá ${res.price} LT!`, 4.5);
+      G.say(`✅ Đã mua [${res.item.n}] từ kênh Chat giá ${res.price} Linh Thạch Hạ Phẩm!`, 4.5);
       G.autoSave();
       G.refreshChat();
     }

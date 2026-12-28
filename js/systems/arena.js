@@ -83,7 +83,7 @@ export function startPlayerArenaDuel(G, fighterDef, wager = 0) {
   const cap = maxBetForLevel(P.lv);
   wager = Math.max(0, Math.round(wager || 0));
   if (wager > cap) {
-    G.say(`⚠ Mức cược tối đa theo cảnh giới hiện tại là ${cap} LT!`, 3.5);
+    G.say(`⚠ Mức cược tối đa theo cảnh giới hiện tại là ${cap} Linh Thạch Hạ Phẩm!`, 3.5);
     return false;
   }
   const curGold = getCanonicalCurrencies(P).linhThach;
@@ -149,7 +149,7 @@ export function startPlayerArenaDuel(G, fighterDef, wager = 0) {
   A.opponent = opp;
   G.E.push(opp);
   syncArenaSurrenderButton(G, true);
-  G.say(`⚔ Lôi Đài Khai Chiến! ${P.name} vs ${oppBaseName}${wager > 0 ? ` (Cược ${wager} LT)` : ' (Giao hữu)'}!`, 4.5);
+  G.say(`⚔ Lôi Đài Khai Chiến! ${P.name} vs ${oppBaseName}${wager > 0 ? ` (Cược ${wager} Linh Thạch Hạ Phẩm)` : ' (Giao hữu)'}!`, 4.5);
   audio.playSkill();
   return true;
 }
@@ -169,11 +169,11 @@ export function finishPlayerArenaDuel(G, playerWon, surrendered = false) {
     if (A.wager > 0) {
       payout = Math.round(A.wager * 2 * (1 - ARENA_FEE_RATE));
       addCanonicalGold(P, payout, 'arena_duel_win');
-      G.say(`🏆 CHIẾN THẮNG LÔI ĐÀI trước ${oppName}! Nhận ${payout} LT (đã trừ 5% phí) & +15 Danh Vọng!`, 5.5);
+      G.say(`🏆 CHIẾN THẮNG LÔI ĐÀI trước ${oppName}! Nhận ${payout} Linh Thạch Hạ Phẩm (đã trừ 5% phí) & +15 Danh Vọng!`, 5.5);
     } else {
       payout = 35 + P.lv * 3;
       addCanonicalGold(P, payout, 'arena_duel_friendly');
-      G.say(`🏆 CHIẾN THẮNG Giao Hữu trước ${oppName}! Thưởng ${payout} LT & +15 Danh Vọng!`, 5);
+      G.say(`🏆 CHIẾN THẮNG Giao Hữu trước ${oppName}! Thưởng ${payout} Linh Thạch Hạ Phẩm & +15 Danh Vọng!`, 5);
     }
     chatService.postSystemNotice(`🏆 ${P.name} đã đánh bại ${oppName} trên Lôi Đài Thiên Thành!`);
     audio.playPickup();
@@ -236,7 +236,7 @@ export function placeSpectatorBet(G, side, amount) {
   if (!A || A.mode !== 'bet_open' || !P) return { ok: false, error: 'Kèo đặt cược đã đóng.' };
   const cap = maxBetForLevel(P.lv);
   const amt = Math.round(amount);
-  if (amt < 10 || amt > cap) return { ok: false, error: `Mức cược hợp lệ: 10 – ${cap} LT (theo cảnh giới).` };
+  if (amt < 10 || amt > cap) return { ok: false, error: `Mức cược hợp lệ: 10 – ${cap} Linh Thạch Hạ Phẩm (theo cảnh giới).` };
   const curGold = getCanonicalCurrencies(P).linhThach;
   if (curGold < amt) return { ok: false, error: `Không đủ ${amt} Linh Thạch.` };
   if (A.bet) return { ok: false, error: 'Bạn đã đặt cược trận này rồi.' };
@@ -245,7 +245,7 @@ export function placeSpectatorBet(G, side, amount) {
   const odds = side === 'A' ? A.odds.oddsA : A.odds.oddsB;
   A.bet = { side, amount: amt, odds };
   audio.playPickup();
-  G.say(`🎲 Đã cược ${amt} LT vào cửa ${side === 'A' ? A.specA.name : A.specB.name} (tỷ lệ ${odds}×)!`, 4);
+  G.say(`🎲 Đã cược ${amt} Linh Thạch Hạ Phẩm vào cửa ${side === 'A' ? A.specA.name : A.specB.name} (tỷ lệ ${odds}×)!`, 4);
   G.autoSave();
   return { ok: true };
 }
@@ -366,7 +366,7 @@ export function updateArena(G, dt) {
           G.say(`🎉 THẮNG CƯỢC! ${winner.name} thắng Lôi Đài — bạn nhận ${winGold} Linh Thạch!`, 6);
           audio.playPickup();
         } else {
-          G.say(`💸 Trận đấu kết thúc: ${winner.name} thắng! Rất tiếc bạn đoán sai kèo (-${A.bet.amount} LT).`, 5);
+          G.say(`💸 Trận đấu kết thúc: ${winner.name} thắng! Rất tiếc bạn đoán sai kèo (-${A.bet.amount} Linh Thạch Hạ Phẩm).`, 5);
         }
       } else {
         G.say(`⚔ Trận biểu diễn kết thúc: ${winner.name} giành chiến thắng!`, 4);
@@ -517,11 +517,11 @@ export function openArenaModal(G) {
           </div>
         </div>
         ${A.bet
-          ? `<div class="ui-status-banner ui-status-ok">✅ Bạn đã cược <b>${A.bet.amount} LT</b> vào cửa <b>${A.bet.side}</b> (ăn ${A.bet.odds}×). Đóng trang để xem trận đấu trực tiếp trên Lôi Đài!</div>`
+          ? `<div class="ui-status-banner ui-status-ok">✅ Bạn đã cược <b>${A.bet.amount} Linh Thạch Hạ Phẩm</b> vào cửa <b>${A.bet.side}</b> (ăn ${A.bet.odds}×). Đóng trang để xem trận đấu trực tiếp trên Lôi Đài!</div>`
           : `<div style="padding:12px;border-radius:3px;background:#F3E7C9;border:1px solid rgba(255,217,125,0.3);display:flex;flex-direction:column;gap:10px">
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px">
-                <label for="betAmt">Tiền cược (10 – ${betCap} LT):</label>
-                <input type="number" id="betAmt" class="ui-input" min="10" max="${Math.min(myGold, betCap)}" value="${Math.min(50, myGold)}" style="width:120px"> LT
+                <label for="betAmt">Tiền cược (10 – ${betCap} Linh Thạch Hạ Phẩm):</label>
+                <input type="number" id="betAmt" class="ui-input" min="10" max="${Math.min(myGold, betCap)}" value="${Math.min(50, myGold)}" style="width:120px"> Linh Thạch Hạ Phẩm
               </div>
               <div style="display:flex;gap:8px;flex-wrap:wrap">
                 <button type="button" class="ui-btn ui-btn-gold" data-bet="A">🎲 Cược Cửa A (${A.odds.oddsA}×)</button>
@@ -541,14 +541,14 @@ export function openArenaModal(G) {
             return `<div class="ui-city-item">
               <div class="ui-city-info">
                 <div class="ui-city-name" style="font-size:12px">[${tStr}] ⚔ PK: ${h.player} vs ${h.opponent}</div>
-                <div class="ui-city-sub">${h.won ? `<span style="color:#1E6B3A">Thắng (+${h.payout} LT)</span>` : '<span style="color:#A8201A">Thua</span>'}</div>
+                <div class="ui-city-sub">${h.won ? `<span style="color:#1E6B3A">Thắng (+${h.payout} Linh Thạch Hạ Phẩm)</span>` : '<span style="color:#A8201A">Thua</span>'}</div>
               </div>
             </div>`;
           }
           return `<div class="ui-city-item">
             <div class="ui-city-info">
               <div class="ui-city-name" style="font-size:12px">[${tStr}] 🎲 ${h.match}</div>
-              <div class="ui-city-sub"><b>${h.winner}</b> thắng${h.betAmt ? (h.payout > 0 ? ` · <span style="color:#9A6300">Ăn +${h.payout} LT</span>` : ` · Thua -${h.betAmt} LT`) : ''}</div>
+              <div class="ui-city-sub"><b>${h.winner}</b> thắng${h.betAmt ? (h.payout > 0 ? ` · <span style="color:#9A6300">Ăn +${h.payout} Linh Thạch Hạ Phẩm</span>` : ` · Thua -${h.betAmt} Linh Thạch Hạ Phẩm`) : ''}</div>
             </div>
           </div>`;
         }).join('')
@@ -560,7 +560,7 @@ export function openArenaModal(G) {
           <div class="ui-panel-title">🏆 Bảng Cao Thủ &amp; Thách Đấu PK</div>
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;padding:6px 8px;border-radius:3px;background:rgba(255,255,255,0.05)">
             <label for="duelWager">Cược PK (0 = Giao hữu):</label>
-            <input type="number" id="duelWager" class="ui-input" min="0" max="${Math.min(myGold, betCap)}" value="0" style="width:92px"> LT
+            <input type="number" id="duelWager" class="ui-input" min="0" max="${Math.min(myGold, betCap)}" value="0" style="width:92px"> Linh Thạch Hạ Phẩm
           </div>
           <div class="ui-scroll">${fightersHtml}</div>
         </section>
@@ -584,7 +584,7 @@ export function openArenaModal(G) {
       id: 'arena',
       icon: '⚔️',
       title: 'Lôi Đài Tỉ Thí & Đặt Cược Thiên Thành',
-      subtitle: `Danh Vọng: ${A.fame || 0} · Giới hạn cược cảnh giới: ${betCap} LT · Phí sàn 5%`,
+      subtitle: `Danh Vọng: ${A.fame || 0} · Giới hạn cược cảnh giới: ${betCap} Linh Thạch Hạ Phẩm · Phí sàn 5%`,
       theme: 'ink',
       bodyHtml,
       footerLeftHtml: '',

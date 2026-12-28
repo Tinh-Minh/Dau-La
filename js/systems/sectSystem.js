@@ -318,7 +318,7 @@ export function updateSectSystem(G, dt) {
   if (sect.shopStock.length > 0 && now - (sect.lastShopSaleAt || 0) >= 45000) {
     const res = processSectShopSales(sect);
     if (res.sold && G.say) {
-      G.say(`🏪 Cửa Hàng ${sect.name}: khách qua đường mua ${res.qty}× ${res.itemName} (+${res.earned} LT vào quỹ phái)!`, 3);
+      G.say(`🏪 Cửa Hàng ${sect.name}: khách qua đường mua ${res.qty}× ${res.itemName} (+${res.earned} Linh Thạch Hạ Phẩm vào quỹ phái)!`, 3);
     }
   }
 
