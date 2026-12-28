@@ -1295,6 +1295,20 @@ export function initSupabaseCloud() {
         timeoutMs: 6500,
       });
     },
+    async changeFloor({ instanceId, targetFloor, floorConfig = null }) {
+      const token = getCloudToken();
+      if (!token || !instanceId) return { ok: false, code: 'NO_TOKEN', error: 'Chưa đăng nhập tài khoản trực tuyến.' };
+      return sbFetch('/rest/v1/rpc/rpc_dungeon_change_floor', {
+        method: 'POST',
+        body: {
+          p_instance_id: String(instanceId),
+          p_target_floor: Number(targetFloor),
+          p_floor_config: floorConfig || null,
+          p_token: token,
+        },
+        timeoutMs: 9000,
+      });
+    },
     async syncWorldZone(zoneId, zoneSpawns = []) {
       return sbFetch('/rest/v1/rpc/rpc_world_sync_zone', {
         method: 'POST',

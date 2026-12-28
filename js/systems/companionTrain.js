@@ -1,5 +1,5 @@
 // Hệ Thống Treo Máy Đệ Tử & Con Cái Tự Train (Auto-Grind), Chế Độ Lệnh & Up Cảnh Giới — Giai đoạn 4 (v19)
-import { castLearnedSkillInCombat } from './skillTeaching.js';
+import { castLearnedSkillInCombat, hydrateCompanionLearnedSkills } from './skillTeaching.js';
 import { getActiveBuffModifiers } from './supportBuffSystem.js';
 import { getChildSprite } from './familySystem.js';
 import { canUnitFollowPlayer } from './discipleMastery.js';
@@ -83,6 +83,7 @@ export function getDeployableUnits(P) {
   if (P.sect && P.sect.founded && Array.isArray(P.sect.disciples)) {
     for (const d of P.sect.disciples) {
       if (d && d.deployed && canUnitFollowPlayer(P, d, 'disciple').ok) {
+        hydrateCompanionLearnedSkills(d);
         list.push({
           id: d.id,
           nm: d.name,
@@ -99,6 +100,7 @@ export function getDeployableUnits(P) {
   if (P.family && Array.isArray(P.family.children)) {
     for (const ch of P.family.children) {
       if (ch && ch.deployed && canUnitFollowPlayer(P, ch, 'child').ok) {
+        hydrateCompanionLearnedSkills(ch);
         list.push({
           id: ch.id,
           nm: ch.name,

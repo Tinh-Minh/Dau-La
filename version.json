@@ -1,19 +1,18 @@
 {
-  "version": "2.16.11",
-  "build": "202612281500",
+  "version": "2.16.12",
+  "build": "202612281530",
   "channel": "stable",
   "shellVersion": 2,
-  "shellCache": "dtdl-shell-v72",
+  "shellCache": "dtdl-shell-v73",
   "runtimeCache": "dtdl-runtime-v22",
   "minShellVersion": 2,
-  "notes": "4 Sửa Lỗi Thực Chiến (v2.16.11): (1) Tự động đá khỏi Bí Cảnh về Thiên Thành khi hết giờ Timeout cả Server PostgreSQL (`migration_031`) lẫn Client; (2) Sửa tận gốc lỗi đánh thường nhiều phát mới tính 1 damage (Micro-Batch Queue + Optimistic Feedback + chống rớt gói `state_seq` & chống hồi máu ngược từ snapshot cũ + sửa góc đánh cận chiến áp sát, chống đạn xuyên quái & bỏ Cương Khí nuốt damage quái thường); (3) Quét sạch 100% viết tắt & key tiếng Anh thô toàn game qua `statLabels.js` (giữ nguyên toàn bộ dòng chỉ số Lò Rèn); (4) Nâng chiều cao & cân lại tỷ lệ UI Lò Rèn trên PC và Mobile.",
+  "notes": "Cập Nhật Tổng Hợp (v2.16.12): (1) Bỏ ép nhảy tầng Bí Cảnh & tách xa Rương Boss khỏi Cửa Xuống Tầng (>= 260px, thực tế 405px); (2) Bỏ hoàn toàn Cửa Ra Ngoài ở Tầng 1 & thêm Cửa Quay Về Tầng Trước (N -> N-1) 2 chiều bảo toàn rương chưa mở và chống farm lại Boss (PostgreSQL `migration_032`); (3) Nối đủ hiệu ứng VFX Lô 1–4 cho kỹ năng truyền công của Đệ Tử / Con Cái (tự hydrate save cũ, không tốn MP/CD chủ nhân, đồng bộ Multiplayer); (4) Xuất bảng kiểm kê chỉ-đọc 100% 593 kỹ năng chủ động + 100 tâm pháp bị động ngoài 23 Class (`NON_CLASS_SKILLS_VFX_AUDIT_LIST.md`).",
   "changelog": [
-    "Khóa cứng Timeout Bí Cảnh Server + Client (`database/migration_031_dungeon_timeout_and_batch_hits.sql`, `js/systems/serverDungeonSync.js`, `js/systems/dungeonEngine.js`, `js/core/game.js`): Hết giờ lập tức từ chối sát thương/mở rương trên PostgreSQL (`DUNGEON_TIMEOUT` / `force_exit: true`) và tự động truyền tống về Thiên Thành trong < 100ms kèm thông báo rõ ràng.",
-    "Sửa tận gốc Hit-Reg Đánh Thường (`js/systems/serverDungeonSync.js`, `js/systems/combat.js`, `js/core/game.js`): Micro-Batch Queue (`hitCount: 1..8`, `165ms`), phản hồi sát thương tức thì + Anti-HP-Rollback Guard, không còn nuốt kết quả `rpc_dungeon_apply_action` khi `step_ai` tăng `state_seq`; mở rộng góc cận chiến áp sát (`dist <= e.r + 36`), va chạm đoạn thẳng chống đạn xuyên quái, và ngăn Cương Khí quái thường nuốt sát thương về 1.",
-    "100% Tiếng Việt đầy đủ & 0 key tiếng Anh thô (`js/config/statLabels.js`, `js/systems/forging.js`, `js/systems/mounts.js`, `js/systems/shopBag.js`, `js/systems/tradeUI.js`, `js/systems/directTradeUI.js`, `js/systems/pcRightHudDock.js`, `js/systems/dungeonUI.js` và 16 module giao diện): Dịch chuẩn toàn bộ `magicPen`, `manaSteal`, `armorPen`, `lifeSteal`... (giữ nguyên số dòng chỉ số Lò Rèn), xóa sạch `75 Hạ`, `4 Thượng`, `KC`, `LT`, `N.Vụ`, `Giá TT`, `Đá CH`.",
-    "Đại tu tỷ lệ & chiều cao giao diện Lò Rèn (`css/ui-pages.css`, `js/systems/forging.js`): PC `1080×634` (tỷ lệ `1.70`), bỏ cắt chữ phụ đề, ghim cố định nút `ĐẬP CƯỜNG HÓA`, nút mua/đúc 2 dòng gọn gàng và bố cục 3 cột chuẩn trên Mobile ngang `800×360`."
+    "Cổng Bí Cảnh 2 chiều & Rương Boss tách xa 405px (`database/migration_032_dungeon_manual_floor_and_back_portal.sql`, `js/systems/dungeonEngine.js`, `js/systems/serverDungeonSync.js`, `js/services/supabaseCloud.js`, `js/systems/story.js`): Hủy tự nhảy tầng sau khi hạ Boss, mở Cửa Xuống Tầng N+1 cách Rương Boss 405px; hủy 100% cửa thoát Tầng 1 (Server từ chối EXIT_PORTAL_DISABLED_ON_FLOOR_1); thêm Cửa Về Tầng N-1 trên tầng >= 2 giữ nguyên rương chưa nhặt và chống respawn Boss; mở Cửa Hoàn Thành Bí Cảnh sau khi hạ Boss tầng cuối.",
+    "VFX đầy đủ cho Đệ Tử / Con Cái dùng kỹ năng truyền công (`js/systems/skillTeaching.js`, `js/render/skillVfxEngine.js`, `js/entities/companion.js`, `js/systems/companionTrain.js`, `js/services/realtimeMultiplayer.js`): Tự lưu và tự động bổ sung `vfxRecipeId`/`factionId`/`mechanicType` cho cả save cũ, phát đúng hoạt ảnh Lô 1–4 từ tọa độ Đệ Tử/Con (`casterType: 'companion'`, `compcast_*`), 0 ảnh hưởng MP/CD/buff của nhân vật chính và đồng bộ Realtime sang người chơi khác.",
+    "Kiểm kê chỉ-đọc 100% kỹ năng ngoài 23 Class (`NON_CLASS_SKILLS_VFX_AUDIT_LIST.md`): Quét đủ 593 kỹ năng chủ động (3 CÓ VFX RIÊNG, 590 VFX CHUNG, 0 CHƯA CÓ VFX) + 100 tâm pháp bị động, không sửa bất kỳ file kỹ năng ngoài Class nào."
   ],
-  "updatedAt": "2026-12-28T15:00:00+07:00",
+  "updatedAt": "2026-12-28T15:30:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",

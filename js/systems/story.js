@@ -59,7 +59,11 @@ export function markQuestReady(G) {
 
 export function getQuestObjective(G) {
   if (G.inCelestialRealm) return null;
-  if (G.dungeon) return G.dungeon.exit;
+  if (G.dungeon) {
+    if (G.dungeon.nextFloorGate?.open) return G.dungeon.nextFloorGate;
+    if (G.dungeon.finalExitGate?.open) return G.dungeon.finalExitGate;
+    return G.dungeon.bossRoom ? { x: G.dungeon.bossRoom.cx, y: G.dungeon.bossRoom.cy } : (G.dungeon.exit || null);
+  }
   if (G.done) return null;
   const q = MAIN_QUESTS[G.qi];
   if (!q) return null;
@@ -115,10 +119,10 @@ export function interact(G) {
     return;
   }
 
-  // 1. Dungeon Next-Floor Gate & Exit Portal
+  // 1. Dungeon Chests, Manual Next-Floor Gate, Return-to-Previous-Floor Gate & Final Exit Gate
   if (G.dungeon) {
     if (tryInteractDungeon100(G)) return;
-    if (Math.hypot(G.P.x - G.dungeon.exit.x, G.P.y - G.dungeon.exit.y) < 76) {
+    if (G.dungeon.exit && Math.hypot(G.P.x - G.dungeon.exit.x, G.P.y - G.dungeon.exit.y) < 76) {
       G.exitDungeon();
       return;
     }
@@ -690,8 +694,24 @@ export function findClickableNpcAt(G, wx, wy, zoom = 1) {
     return best;
   }
 
-  // 4. Dungeon Exit Portal
+  // 4. Dungeon Interactive Portals & Chests (Floor 1 has ZERO overworld exit portal!)
   if (G.dungeon) {
+    for (const ch of (G.dungeon.chests || [])) {
+      if (!ch || ch.opened || ch.status === 'claimed') continue;
+      consider('dungeon_interact', ch, ch.x, ch.y, objHitR, ch.chestType === 'floor' ? 'Rương Báu' : 'Rương Boss', 52);
+    }
+    if (G.dungeon.nextFloorGate?.open) {
+      const ng = G.dungeon.nextFloorGate;
+      consider('dungeon_interact', ng, ng.x, ng.y, objHitR + 12, ng.label || `Cửa Xuống Tầng ${G.dungeon.floor + 1}`, 62);
+    }
+    if (G.dungeon.floor >= 2 && G.dungeon.prevFloorGate?.open) {
+      const pg = G.dungeon.prevFloorGate;
+      consider('dungeon_interact', pg, pg.x, pg.y, objHitR + 12, pg.label || `Cửa Về Tầng ${G.dungeon.floor - 1}`, 62);
+    }
+    if (G.dungeon.isFinalFloor && G.dungeon.finalExitGate?.open) {
+      const fg = G.dungeon.finalExitGate;
+      consider('dungeon_interact', fg, fg.x, fg.y, objHitR + 12, fg.label || 'Cửa Hoàn Thành Bí Cảnh', 62);
+    }
     if (G.dungeon.exit) {
       consider('dungeon_exit', G.dungeon.exit, G.dungeon.exit.x, G.dungeon.exit.y, objHitR, 'Cổng Rời Bí Cảnh', 40);
     }
@@ -793,6 +813,9 @@ export function interactWithClickableTarget(G, target) {
     }
     case 'celestial_return':
       exitCelestialRealm(G, false);
+      return true;
+    case 'dungeon_interact':
+      tryInteractDungeon100(G);
       return true;
     case 'dungeon_exit':
       G.exitDungeon();

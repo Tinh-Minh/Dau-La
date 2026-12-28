@@ -58,11 +58,23 @@ export const MOBA_MECHANIC_TYPES = [
 let _castEventSeq = 0;
 
 /**
+ * Preload Lot 1–4 bespoke PNG VFX sprites for any faction classId (used by both Player & Companions).
+ */
+export function preloadSkillVfxForClass(classId) {
+  if (!classId) return;
+  try { preloadLot1VfxForClass(classId); } catch { /* ignore */ }
+  try { preloadLot2VfxForClass(classId); } catch { /* ignore */ }
+  try { preloadLot3VfxForClass(classId); } catch { /* ignore */ }
+  try { preloadLot4VfxForClass(classId); } catch { /* ignore */ }
+}
+
+/**
  * Build ONE immutable `SkillCastEvent` in 100% World Coordinates.
- * Used identically by BOTH Local Caster AND Remote Viewer (`playSkillVfx`)!
+ * Used identically by BOTH Local Caster, Companions AND Remote Viewer (`playSkillVfx`)!
  */
 export function buildSkillCastEvent(G, params = {}) {
   const P = G?.P;
+  const casterType = String(params.casterType || 'player').slice(0, 16);
   const casterUserId = String(params.casterUserId || params.casterId || params.fromId || G?.user?.id || G?._guestRtId || 'local');
   const ox = Math.round(Number(params.originX ?? P?.x) || 0);
   const oy = Math.round(Number(params.originY ?? P?.y) || 0);
@@ -83,11 +95,13 @@ export function buildSkillCastEvent(G, params = {}) {
   const safeAngle = Number.isFinite(computedAngle) ? +computedAngle.toFixed(4) : 0;
 
   _castEventSeq += 1;
-  const castId = String(params.castId || `cast_${casterUserId.slice(0, 8)}_${Date.now().toString(36)}_${_castEventSeq}`);
+  const castPrefix = casterType === 'companion' ? 'compcast' : 'cast';
+  const castId = String(params.castId || `${castPrefix}_${casterUserId.slice(0, 10)}_${Date.now().toString(36)}_${_castEventSeq}`);
   const mechanicType = String(params.mechanicType || params.kind || 'cone_slash').slice(0, 32);
 
   return {
     castId,
+    casterType,
     casterUserId,
     casterId: casterUserId,
     fromId: casterUserId,
@@ -1285,7 +1299,10 @@ export function playSkillVfx(G, rawEvent, { isRemote = false } = {}) {
 
   const record = {
     castId: ev.castId,
+    casterType: ev.casterType || 'player',
     casterUserId: ev.casterUserId,
+    casterId: ev.casterId || ev.casterUserId,
+    classId: ev.classId || null,
     skillId: ev.skillId,
     vfxRecipeId: ev.vfxRecipeId || null,
     mechanicType: ev.mechanicType,
@@ -1302,6 +1319,12 @@ export function playSkillVfx(G, rawEvent, { isRemote = false } = {}) {
     isRemote: Boolean(isRemote),
   };
   G._lastPlayedSkillVfx = record;
+  if (record.casterType === 'companion') {
+    G._lastCompanionSkillVfx = record;
+    if (!Array.isArray(G._companionVfxLog)) G._companionVfxLog = [];
+    G._companionVfxLog.push(record);
+    if (G._companionVfxLog.length > 40) G._companionVfxLog.shift();
+  }
   if (isRemote) {
     G._lastRemoteSkillVfx = record;
     if (!Array.isArray(G._remoteVfxLog)) G._remoteVfxLog = [];

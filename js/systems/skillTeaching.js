@@ -2,6 +2,10 @@ import { openPage, showToast } from '../core/uiManager.js';
 import { MANUALS_300_BY_ID } from '../config/manuals300.js';
 import { DIVINE_MANUALS_BY_ID, isDivineManual, DIVINE_TEACH_BLOCK_MSG } from '../config/divineManuals50.js';
 import { SOULS } from '../config/souls.js';
+import { FACTIONS, FACTION_BY_ID } from '../config/factions.js';
+import { resolveSkillDef } from './skillLoadout.js';
+import { buildSkillCastEvent, playSkillVfx, preloadSkillVfxForClass } from '../render/skillVfxEngine.js';
+import { broadcastSkillVfx } from '../services/realtimeMultiplayer.js';
 import { audio } from '../core/audio.js';
 
 export const SECRET_MANUALS = [
@@ -33,6 +37,125 @@ export function getMaxSkillsForQuality(qualityId = 'mortal') {
   return 2;
 }
 
+const SECRET_MANUAL_MECHANICS = {
+  man_sword_qi: 'line_pierce',
+  man_flame_palm: 'aoe_detonate_burst',
+  man_thunder_drop: 'multi_wave_or_execute',
+  man_jade_heal: 'heal',
+  man_immortal_slash: 'line_pierce',
+};
+
+function mapFallbackMechanicForTaughtSkill(skillDef) {
+  if (!skillDef) return 'cone_slash';
+  if (skillDef.mechanicType || skillDef.mechanic) return String(skillDef.mechanicType || skillDef.mechanic);
+  if (SECRET_MANUAL_MECHANICS[skillDef.id]) return SECRET_MANUAL_MECHANICS[skillDef.id];
+  const t = String(skillDef.type || skillDef.t || 'aoe').toLowerCase();
+  if (t === 'heal' || t === 'buff') return 'heal';
+  if (t === 'dash') return 'blink_backstab';
+  if (t === 'proj' || t === 'bolt' || t === 'line') return 'line_pierce';
+  return 'aoe_detonate_burst';
+}
+
+/**
+ * Resolve complete VFX metadata for any skill taught to a Disciple / Adult Child
+ * (supports BOTH new imparted skills AND legacy saves missing `vfxRecipeId` / `factionId`!).
+ */
+export function resolveTaughtSkillVfxMeta(skill) {
+  if (!skill) return null;
+  let canonical = null;
+  let factionObj = null;
+  let slotIndex = Number.isInteger(skill.slotIndex) ? skill.slotIndex : null;
+
+  // 1. Direct lookup by canonical `skillId` / `factionSkillId` / `id`
+  const directKey = skill.skillId || skill.factionSkillId || skill.id;
+  if (directKey) {
+    canonical = resolveSkillDef(null, directKey);
+    if (canonical && canonical.factionId && FACTION_BY_ID[canonical.factionId]) {
+      factionObj = FACTION_BY_ID[canonical.factionId];
+      if (slotIndex == null && Array.isArray(factionObj.sk)) {
+        const idx = factionObj.sk.findIndex((s) => s.id === canonical.id);
+        if (idx >= 0) slotIndex = idx;
+      }
+    }
+  }
+
+  // 2. Parse legacy imparted ID format `soul_<factionId>_<idx>`
+  if (!canonical && typeof skill.id === 'string') {
+    const m = /^soul_([a-z0-9_]+)_(\d+)$/i.exec(skill.id);
+    if (m) {
+      const f = FACTION_BY_ID[m[1]];
+      const idx = Number(m[2]);
+      if (f && Array.isArray(f.sk) && f.sk[idx]) {
+        factionObj = f;
+        canonical = f.sk[idx];
+        slotIndex = idx;
+      }
+    }
+  }
+
+  // 3. Fallback lookup by skill name across all 23 Factions (heals legacy saves!)
+  if (!canonical && skill.name) {
+    const targetName = String(skill.name).trim().toLowerCase();
+    for (const f of FACTIONS) {
+      if (!Array.isArray(f.sk)) continue;
+      const idx = f.sk.findIndex((s) => String(s.n || '').trim().toLowerCase() === targetName);
+      if (idx >= 0) {
+        factionObj = f;
+        canonical = f.sk[idx];
+        slotIndex = idx;
+        break;
+      }
+    }
+  }
+
+  const factionId = skill.factionId || canonical?.factionId || factionObj?.id || null;
+  const vfxRecipeId = skill.vfxRecipeId || canonical?.vfxRecipeId || null;
+  const mechanicType = skill.mechanicType || canonical?.mechanic || mapFallbackMechanicForTaughtSkill(canonical || skill);
+  const elemColor = skill.elemColor || skill.color || canonical?.color || factionObj?.c || '#ffd54f';
+  const elemColor2 = skill.elemColor2 || canonical?.color2 || factionObj?.c2 || '#ffffff';
+  const range = Math.max(80, Math.min(720, Math.round(Number(skill.range ?? canonical?.range ?? canonical?.r) || 220)));
+  const radius = Math.max(48, Math.min(340, Math.round(Number(skill.radius ?? canonical?.aoeRadius ?? canonical?.r) || 140)));
+
+  return {
+    skillId: canonical?.id || skill.skillId || skill.id,
+    factionId,
+    slotIndex,
+    vfxRecipeId,
+    mechanicType,
+    elemColor,
+    elemColor2,
+    glyph: skill.glyph || canonical?.glyph || factionObj?.glyph || '道',
+    range,
+    radius,
+    width: Math.max(24, Math.min(240, Math.round(Number(skill.width ?? canonical?.width) || 64))),
+    coneAngle: Math.max(30, Math.min(360, Math.round(Number(skill.coneAngle ?? canonical?.coneAngle ?? canonical?.coneDeg) || 105))),
+    fanCount: Math.max(1, Math.min(12, Math.round(Number(skill.fanCount ?? canonical?.fanCount) || 5))),
+    waveCount: Math.max(0, Math.min(8, Math.round(Number(skill.waveCount ?? canonical?.waveCount) || (skill.id === 'man_thunder_drop' ? 3 : 0)))),
+    waveSpan: Math.max(0, Math.min(440, Math.round(Number(skill.waveSpan ?? canonical?.waveSpan) || (skill.id === 'man_thunder_drop' ? 220 : 0)))),
+    waveRadius: Math.max(0, Math.min(200, Math.round(Number(skill.waveRadius ?? canonical?.waveRadius) || 95))),
+    durationMs: Math.max(300, Math.min(8000, Math.round(Number(skill.durationMs ?? (canonical?.duration ? canonical.duration * 1000 : 560)) || 560))),
+  };
+}
+
+/**
+ * Automatically hydrate & preload VFX metadata for legacy Companion / Disciple / Child saves.
+ */
+export function hydrateCompanionLearnedSkills(unit) {
+  if (!unit || !Array.isArray(unit.learnedSkills)) return;
+  for (const sk of unit.learnedSkills) {
+    if (!sk) continue;
+    const meta = resolveTaughtSkillVfxMeta(sk);
+    if (!meta) continue;
+    if (!sk.skillId && meta.skillId) sk.skillId = meta.skillId;
+    if (!sk.factionId && meta.factionId) sk.factionId = meta.factionId;
+    if (sk.slotIndex == null && meta.slotIndex != null) sk.slotIndex = meta.slotIndex;
+    if (!sk.vfxRecipeId && meta.vfxRecipeId) sk.vfxRecipeId = meta.vfxRecipeId;
+    if (!sk.mechanicType && meta.mechanicType) sk.mechanicType = meta.mechanicType;
+    if (!sk.elemColor2 && meta.elemColor2) sk.elemColor2 = meta.elemColor2;
+    if (meta.factionId) preloadSkillVfxForClass(meta.factionId);
+  }
+}
+
 export function getPlayerTeachableSkills(G) {
   const soul = SOULS[G.soulIdx || 0] || SOULS[0];
   const out = [];
@@ -40,11 +163,21 @@ export function getPlayerTeachableSkills(G) {
     soul.sk.forEach((s, idx) => {
       out.push({
         id: `soul_${soul.id}_${idx}`,
+        skillId: s.id,
+        factionId: soul.id,
+        slotIndex: idx,
+        vfxRecipeId: s.vfxRecipeId || null,
+        mechanicType: s.mechanic || (s.t === 'heal' ? 'heal' : (s.t === 'proj' ? 'line_pierce' : 'aoe_detonate_burst')),
         name: s.n,
-        type: s.t === 'heal' ? 'heal' : (s.t === 'proj' ? 'proj' : 'aoe'),
+        type: s.t === 'heal' ? 'heal' : (s.t === 'proj' || s.t === 'bolt' ? 'proj' : 'aoe'),
         dmgMult: Math.max(1.2, s.d || 1.8),
         range: s.range || s.r || 180,
-        color: soul.c || '#ffd54f',
+        radius: s.aoeRadius || s.r || 140,
+        width: s.width || 64,
+        coneAngle: s.coneAngle || 105,
+        color: s.color || soul.c || '#ffd54f',
+        elemColor2: s.color2 || soul.c2 || '#ffffff',
+        glyph: s.glyph || soul.glyph || '道',
         cd: Math.max(2.5, (s.cd || 5) * 0.85),
         source: `Hồn Kỹ Võ Hồn (${soul.n})`,
       });
@@ -103,13 +236,25 @@ export function teachSkillToUnit(G, unit, skillDef) {
     return { ok: false, error: `Cần ${mpCost} Nội Năng để truyền thụ linh khí!` };
   }
   G.P.mp -= mpCost;
+  const vfxMeta = resolveTaughtSkillVfxMeta(skillDef) || {};
+  if (vfxMeta.factionId) preloadSkillVfxForClass(vfxMeta.factionId);
   unit.learnedSkills.push({
     id: skillDef.id,
+    skillId: vfxMeta.skillId || skillDef.skillId || skillDef.id,
+    factionId: vfxMeta.factionId || skillDef.factionId || null,
+    slotIndex: vfxMeta.slotIndex ?? skillDef.slotIndex ?? null,
+    vfxRecipeId: vfxMeta.vfxRecipeId || skillDef.vfxRecipeId || null,
+    mechanicType: vfxMeta.mechanicType || skillDef.mechanicType || null,
     name: skillDef.name,
     type: skillDef.type,
     dmgMult: skillDef.dmgMult,
-    range: skillDef.range,
-    color: skillDef.color,
+    range: vfxMeta.range || skillDef.range,
+    radius: vfxMeta.radius || skillDef.radius || 140,
+    width: vfxMeta.width || skillDef.width || 64,
+    coneAngle: vfxMeta.coneAngle || skillDef.coneAngle || 105,
+    color: vfxMeta.elemColor || skillDef.color,
+    elemColor2: vfxMeta.elemColor2 || skillDef.elemColor2 || '#ffffff',
+    glyph: vfxMeta.glyph || skillDef.glyph || '道',
     cd: skillDef.cd,
     masteryXp: 0,
   });
@@ -132,7 +277,7 @@ export function gainSkillMastery(unit, skillId, xp = 12) {
   return getMasteryTier(sk.masteryXp);
 }
 
-// Execute a learned skill in REAL combat with distinct VFX!
+// Execute a learned skill in REAL combat with full Lot 1–4 / MOBA VFX originating from Companion!
 export function castLearnedSkillInCombat(G, fighter, target, skill) {
   if (!G || !fighter || !skill) return false;
   const mastery = getMasteryTier(Number(skill.masteryXp) || 0);
@@ -144,14 +289,72 @@ export function castLearnedSkillInCombat(G, fighter, target, skill) {
   const mMult = Number.isFinite(Number(mastery?.mult)) ? Number(mastery.mult) : 1.0;
   const rawDmg = Math.round(baseAtk * dmgMult * mMult);
   const dmg = Number.isFinite(rawDmg) ? Math.max(1, rawDmg) : 18;
-  const col = skill.color || '#ffd54f';
+
+  const meta = resolveTaughtSkillVfxMeta(skill) || {
+    skillId: skill.id,
+    factionId: null,
+    vfxRecipeId: null,
+    mechanicType: mapFallbackMechanicForTaughtSkill(skill),
+    elemColor: skill.color || '#ffd54f',
+    elemColor2: '#ffffff',
+    glyph: '道',
+    range: skill.range || 200,
+    radius: 140,
+    width: 64,
+    coneAngle: 105,
+    fanCount: 5,
+    waveCount: 0,
+    waveSpan: 0,
+    waveRadius: 95,
+    durationMs: 560,
+  };
+  if (meta.factionId) preloadSkillVfxForClass(meta.factionId);
+  const col = meta.elemColor || skill.color || '#ffd54f';
+
+  // Helper: trigger full canonical VFX strictly from Companion's world coordinates (NEVER overwrites player state!)
+  const emitCompanionSkillVfx = (tx, ty) => {
+    const ox = Number(fighter.x) || 0;
+    const oy = Number(fighter.y) || 0;
+    const aimAngle = Math.atan2(ty - oy, tx - ox);
+    fighter.facingX = tx < ox ? -1 : 1;
+    fighter.atkAnim = 0.28;
+    const castEv = buildSkillCastEvent(G, {
+      casterType: 'companion',
+      casterId: String(fighter.id || 'companion'),
+      casterUserId: `comp_${String(fighter.id || 'unit')}`,
+      classId: meta.factionId || G.sp?.id || 'lamnganthao',
+      skillId: meta.skillId || skill.id,
+      vfxRecipeId: meta.vfxRecipeId || null,
+      mechanicType: meta.mechanicType || 'cone_slash',
+      originX: ox,
+      originY: oy,
+      targetX: tx,
+      targetY: ty,
+      aimAngle,
+      range: meta.range,
+      radius: meta.radius,
+      width: meta.width,
+      coneAngle: meta.coneAngle,
+      elemColor: col,
+      elemColor2: meta.elemColor2,
+      glyph: meta.glyph,
+      fanCount: meta.fanCount,
+      waveCount: meta.waveCount,
+      waveSpan: meta.waveSpan,
+      waveRadius: meta.waveRadius,
+      durationMs: meta.durationMs,
+    });
+    playSkillVfx(G, castEv, { isRemote: false });
+    try { broadcastSkillVfx(G, castEv); } catch { /* offline-safe */ }
+    return castEv;
+  };
 
   if (skill.type === 'heal') {
     const healAmt = Math.round((G.P.mhp || 200) * 0.14 + (fighter.lv || 10) * 3);
     G.P.hp = Math.min(G.P.mhp, G.P.hp + healAmt);
+    emitCompanionSkillVfx(G.P.x, G.P.y);
     if (Array.isArray(G.FX)) {
-      G.FX.push({ k: 'r', x: G.P.x, y: G.P.y, r: 65, c: col, life: 0.6, m: 0.6 });
-      G.FX.push({ k: 't', x: fighter.x, y: fighter.y - 26, txt: `${skill.name}! +${healAmt}`, c: col, life: 0.9, m: 0.9 });
+      G.FX.push({ k: 't', x: fighter.x, y: fighter.y - 28, txt: `${skill.name}! +${healAmt}`, c: col, life: 0.9, m: 0.9 });
     }
     gainSkillMastery(fighter.sourceUnit, skill.id, 10);
     return true;
@@ -159,19 +362,17 @@ export function castLearnedSkillInCombat(G, fighter, target, skill) {
 
   if (!target) return false;
   const ang = Math.atan2(target.y - fighter.y, target.x - fighter.x);
+  emitCompanionSkillVfx(target.x, target.y);
 
   if (skill.type === 'proj' && typeof G.shoot === 'function') {
     G.shoot(fighter.x, fighter.y, ang, 380, dmg, 'p', col, 7, fighter.lv || 10);
     if (Array.isArray(G.FX)) {
-      G.FX.push({ k: 't', x: fighter.x, y: fighter.y - 26, txt: `⚡ ${skill.name}`, c: col, life: 0.85, m: 0.85 });
+      G.FX.push({ k: 't', x: fighter.x, y: fighter.y - 28, txt: `⚡ ${skill.name}`, c: col, life: 0.85, m: 0.85 });
     }
   } else {
-    // AOE / Slash burst hitting nearby enemies around target
-    const r = Math.min(185, Math.max(95, (skill.range || 140) * 0.7));
+    const r = Math.min(185, Math.max(95, (meta.range || skill.range || 140) * 0.7));
     if (Array.isArray(G.FX)) {
-      G.FX.push({ k: 'r', x: target.x, y: target.y, r, c: col, life: 0.55, m: 0.55 });
-      G.FX.push({ k: 'a', x: fighter.x, y: fighter.y, a: ang, life: 0.22, m: 0.22, c: col });
-      G.FX.push({ k: 't', x: fighter.x, y: fighter.y - 26, txt: `⚔️ ${skill.name}`, c: col, life: 0.85, m: 0.85 });
+      G.FX.push({ k: 't', x: fighter.x, y: fighter.y - 28, txt: `⚔️ ${skill.name}`, c: col, life: 0.85, m: 0.85 });
     }
     if (typeof G.hurtEnemy === 'function') {
       const enemies = Array.isArray(G.E) ? G.E : [target];

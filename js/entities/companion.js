@@ -1,4 +1,4 @@
-import { castLearnedSkillInCombat } from '../systems/skillTeaching.js';
+import { castLearnedSkillInCombat, hydrateCompanionLearnedSkills } from '../systems/skillTeaching.js';
 import { getActiveBuffModifiers } from '../systems/supportBuffSystem.js';
 import { getChildSprite } from '../systems/familySystem.js';
 // Companion AI: Tiểu Nguyệt (support healer/ranged) & Lục Uyên (melee assassin if spared)
@@ -154,6 +154,7 @@ export function syncDeployedRetinue(G) {
   if (P.sect && Array.isArray(P.sect.disciples)) {
     for (const d of P.sect.disciples) {
       if (d.deployed) {
+        hydrateCompanionLearnedSkills(d);
         desired.push({
           id: d.id, nm: d.name, sprite: d.sprite, lv: d.lv || 10,
           atk: d.atk || 35, mhp: d.hp || 260, sourceUnit: d, kind: 'disciple',
@@ -164,6 +165,7 @@ export function syncDeployedRetinue(G) {
   if (P.family && Array.isArray(P.family.children)) {
     for (const ch of P.family.children) {
       if (ch.stage === 'adult' && ch.deployed) {
+        hydrateCompanionLearnedSkills(ch);
         desired.push({
           id: ch.id, nm: ch.name, sprite: getChildSprite(ch), lv: ch.lv || 15,
           atk: ch.atk || 48, mhp: ch.hp || 340, sourceUnit: ch, kind: 'child',
