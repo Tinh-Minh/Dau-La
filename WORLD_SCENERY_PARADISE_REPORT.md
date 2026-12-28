@@ -66,3 +66,4 @@ Ngoài 36 sprite vẽ tay và bố cục cảnh quan chính, hệ thống đã c
 - **`tests/world_scenery_art_pass_audit.test.mjs`:** **PASS** (`36 PNGs`, `0 orphans`, `10.098 world props`, `6.006 decals`, `0 NPC/spawn/portal/chest collisions`).
 - **Kiểm thử hồi quy trọng tâm:** **PASS** toàn bộ `world_craft_dioramas`, `map_sea_anim.overnight`, `terraced_sect_water_roads`, `ota_shell_security`, `unique_46_characters_audit` (`138/138 PNGs`), `skills_lot4_and_grand_138_audit` (`138/138 skills`), và `personal_hub_nav_forge_alchemy` (`0` lỗi).
 - **Khóa cách ly (`git diff --name-only main`):** `0` thay đổi tại toàn bộ tệp bị khóa (`assets/sprites/characters/**`, `assets/sprites/vfx/**`, `assets/sprites/items/sets/**`, `skillVfxLot1..4.js`, `factions.js`, `serverDungeonSync.js`, `dungeonEngine.js`, `database/**`, `hud.js`, `companion*.js`).
+

@@ -208,7 +208,39 @@ const SPRITE_KEYS = [
   'env_ancient_sword_stone', 'env_guardian_lion_statue', 'env_prayer_banners',
   'env_dungeon_ruin_pillar', 'env_spirit_crystal_glow', 'env_coastal_shells_fire',
   'env_ground_meadow_rich', 'env_ground_city_flagstone', 'env_ground_beach_sand', 'env_ground_dungeon_rune',
+  // Lot 1A — Thiên Thành Ecosystem Assets (6 Artist PNGs + 49 256×256 Ground Chunks)
+  'map_thien_thanh_ground_1600',
+  'tt_city_wall_gate_ew', 'tt_arena_stage_grand', 'tt_market_street_cluster',
+  'tt_blacksmith_yard_cluster', 'tt_spirit_vein_fountain',
+  ...Array.from({ length: 7 }, (_, cy) => Array.from({ length: 7 }, (_, cx) => `tt_chunk_${cx}_${cy}`)).flat(),
 ];
+
+export const THIEN_THANH_PROP_KEYS = [
+  'tt_city_wall_gate_ew',
+  'tt_arena_stage_grand',
+  'tt_market_street_cluster',
+  'tt_blacksmith_yard_cluster',
+  'tt_spirit_vein_fountain',
+];
+
+export const THIEN_THANH_CHUNK_KEYS = Array.from({ length: 7 }, (_, cy) =>
+  Array.from({ length: 7 }, (_, cx) => `tt_chunk_${cx}_${cy}`)
+).flat();
+
+export const ECOSYSTEM_SPRITE_PATHS = {
+  map_thien_thanh_ground_1600: 'ecosystems/thien_thanh/map_thien_thanh_ground_1600',
+  tt_city_wall_gate_ew: 'ecosystems/thien_thanh/tt_city_wall_gate_ew',
+  tt_arena_stage_grand: 'ecosystems/thien_thanh/tt_arena_stage_grand',
+  tt_market_street_cluster: 'ecosystems/thien_thanh/tt_market_street_cluster',
+  tt_blacksmith_yard_cluster: 'ecosystems/thien_thanh/tt_blacksmith_yard_cluster',
+  tt_spirit_vein_fountain: 'ecosystems/thien_thanh/tt_spirit_vein_fountain',
+  ...Object.fromEntries(
+    THIEN_THANH_CHUNK_KEYS.map((k) => {
+      const [, , cx, cy] = k.split('_');
+      return [k, `ecosystems/thien_thanh/chunks/chunk_${cx}_${cy}`];
+    })
+  ),
+};
 
 export const ENVIRONMENT_SPRITE_PATHS = {
   env_tree_ancient_pine: 'environment/foliage/env_tree_ancient_pine',
@@ -323,7 +355,7 @@ export function getClassWeaponSprite(soulId) {
 }
 
 const CORE_PREFIXES = [
-  'env_',
+  'env_', 'tt_',
   'hero_lnt_', 'hero_htc_', 'hero_hph_', 'hero_8dir_', 'hero_showcase_', 'wpn_',
   'guard_', 'wander_', 'evil_',
   'bldg_', 'ico_', 'skicon_',
@@ -449,7 +481,9 @@ class AssetLoader {
         clearTimeout(this.retryTimers[key]);
         delete this.retryTimers[key];
       }
-      if (key.startsWith('tile_') || key.startsWith('env_ground_')) this._scheduleTileVersionBump();
+      if (key.startsWith('tile_') || key.startsWith('env_ground_') || key.startsWith('tt_chunk_') || key === 'map_thien_thanh_ground_1600') {
+        this._scheduleTileVersionBump();
+      }
     };
     img.onerror = () => {
       this.loaded[key] = false;
@@ -464,7 +498,7 @@ class AssetLoader {
         }, delay);
       }
     };
-    const relPath = ENVIRONMENT_SPRITE_PATHS[key] || key;
+    const relPath = ECOSYSTEM_SPRITE_PATHS[key] || ENVIRONMENT_SPRITE_PATHS[key] || key;
     img.src = attempt > 0 ? `assets/sprites/${relPath}.png?r=${attempt}` : `assets/sprites/${relPath}.png`;
     this.images[key] = img;
     this.loaded[key] = undefined;

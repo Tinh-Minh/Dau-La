@@ -1227,21 +1227,56 @@ export function renderWorld(ctx, G, VW, VH, now) {
         }
 
         const cv = r.cityVein;
-        if (cv.x > vLeft - 100 && cv.x < vRight + 100 && cv.y > vTop - 100 && cv.y < vBottom + 100) {
-          assets.drawSprite(ctx, 'vein_city', cv.x, cv.y, 132, 132, false, () => {
-            ctx.fillStyle = 'rgba(80,220,255,0.22)'; ctx.strokeStyle = 'rgba(120,240,255,0.75)'; ctx.lineWidth = 2;
-            ctx.beginPath(); ctx.arc(cv.x, cv.y, cv.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-          });
-          ctx.save();
-          ctx.font = '700 11px system-ui, sans-serif';
-          ctx.textAlign = 'center';
-          const cvLbl = 'Địa Mạch Thành (+50% TV)';
-          const cvtw = Math.ceil(ctx.measureText(cvLbl).width);
-          ctx.fillStyle = 'rgba(12, 18, 24, 0.80)';
-          ctx.beginPath(); ctx.roundRect(cv.x - cvtw / 2 - 6, cv.y + 56, cvtw + 12, 16, 4); ctx.fill();
-          ctx.fillStyle = '#e0f7fa';
-          ctx.fillText(cvLbl, cv.x, cv.y + 68);
-          ctx.restore();
+        if (cv.x > vLeft - 140 && cv.x < vRight + 140 && cv.y > vTop - 140 && cv.y < vBottom + 140) {
+          if (r.id === 0) {
+            // Lot 1A — Thiên Thành Spirit Vein Lotus Fountain (`tt_spirit_vein_fountain`) rendered via Y-Sort!
+            renderQueue.push({
+              y: cv.y + 42,
+              draw: () => {
+                ctx.save();
+                const auraR = 92 + Math.sin(now * 2.2) * 5;
+                const ag = ctx.createRadialGradient(cv.x, cv.y - 12, 16, cv.x, cv.y - 12, auraR);
+                ag.addColorStop(0, 'rgba(100, 240, 255, 0.28)');
+                ag.addColorStop(1, 'rgba(100, 240, 255, 0)');
+                ctx.fillStyle = ag;
+                ctx.beginPath();
+                ctx.arc(cv.x, cv.y - 12, auraR, 0, Math.PI * 2);
+                ctx.fill();
+                const fImg = assets.getImage('tt_spirit_vein_fountain');
+                if (fImg) {
+                  const fw = 162;
+                  const fh = 162;
+                  ctx.drawImage(fImg, cv.x - fw * 0.5, cv.y + 52 - fh, fw, fh);
+                } else {
+                  assets.drawSprite(ctx, 'vein_city', cv.x, cv.y, 132, 132, false);
+                }
+                ctx.font = '700 11px system-ui, sans-serif';
+                ctx.textAlign = 'center';
+                const cvLbl = 'Địa Mạch Thành (+50% TV)';
+                const cvtw = Math.ceil(ctx.measureText(cvLbl).width);
+                ctx.fillStyle = 'rgba(12, 18, 24, 0.80)';
+                ctx.beginPath(); ctx.roundRect(cv.x - cvtw / 2 - 6, cv.y + 56, cvtw + 12, 16, 4); ctx.fill();
+                ctx.fillStyle = '#e0f7fa';
+                ctx.fillText(cvLbl, cv.x, cv.y + 68);
+                ctx.restore();
+              },
+            });
+          } else {
+            assets.drawSprite(ctx, 'vein_city', cv.x, cv.y, 132, 132, false, () => {
+              ctx.fillStyle = 'rgba(80,220,255,0.22)'; ctx.strokeStyle = 'rgba(120,240,255,0.75)'; ctx.lineWidth = 2;
+              ctx.beginPath(); ctx.arc(cv.x, cv.y, cv.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            });
+            ctx.save();
+            ctx.font = '700 11px system-ui, sans-serif';
+            ctx.textAlign = 'center';
+            const cvLbl = 'Địa Mạch Thành (+50% TV)';
+            const cvtw = Math.ceil(ctx.measureText(cvLbl).width);
+            ctx.fillStyle = 'rgba(12, 18, 24, 0.80)';
+            ctx.beginPath(); ctx.roundRect(cv.x - cvtw / 2 - 6, cv.y + 56, cvtw + 12, 16, 4); ctx.fill();
+            ctx.fillStyle = '#e0f7fa';
+            ctx.fillText(cvLbl, cv.x, cv.y + 68);
+            ctx.restore();
+          }
         }
 
         if (r.id === 3 && Math.sin(now * 1.9) > 0.96) {

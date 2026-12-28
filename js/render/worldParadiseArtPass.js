@@ -102,6 +102,43 @@ export function paintOrganicBeachRim(g, r, wx, wy, chunkSize, tracePoly) {
 }
 
 export function paintOrganicCityFlagstone(g, r, wx, wy, cx0, cy0, cx1, cy1) {
+  // Lot 1A — Thiên Thành (Region 0, 0..1600 × 0..1600): Render hand-painted 256×256 CHUNKED_MAP ground!
+  if (r.id === 0) {
+    const chunkSz = 256;
+    const minTx = Math.max(0, Math.floor((wx + cx0) / chunkSz));
+    const maxTx = Math.min(6, Math.floor((wx + cx1 - 1) / chunkSz));
+    const minTy = Math.max(0, Math.floor((wy + cy0) / chunkSz));
+    const maxTy = Math.min(6, Math.floor((wy + cy1 - 1) / chunkSz));
+    let anyChunk = false;
+    g.save();
+    g.beginPath();
+    g.rect(cx0, cy0, cx1 - cx0, cy1 - cy0);
+    g.clip();
+    // Base warm stone fill under chunks while streaming
+    const fallbackFlag = assets.getImage('env_ground_city_flagstone');
+    if (fallbackFlag) {
+      const fSz = 192;
+      for (let fy = Math.floor((wy + cy0) / fSz); fy < Math.ceil((wy + cy1) / fSz); fy++) {
+        for (let fx = Math.floor((wx + cx0) / fSz); fx < Math.ceil((wx + cx1) / fSz); fx++) {
+          g.drawImage(fallbackFlag, fx * fSz - wx, fy * fSz - wy, fSz, fSz);
+        }
+      }
+    }
+    for (let ty = minTy; ty <= maxTy; ty++) {
+      for (let tx = minTx; tx <= maxTx; tx++) {
+        const cImg = assets.getImage(`tt_chunk_${tx}_${ty}`);
+        if (cImg) {
+          anyChunk = true;
+          const drawW = Math.min(chunkSz, 1600 - tx * chunkSz);
+          const drawH = Math.min(chunkSz, 1600 - ty * chunkSz);
+          g.drawImage(cImg, tx * chunkSz - wx, ty * chunkSz - wy, drawW, drawH);
+        }
+      }
+    }
+    g.restore();
+    if (anyChunk || fallbackFlag) return true;
+  }
+
   const flagImg = assets.getImage('env_ground_city_flagstone');
   if (!flagImg) return false;
   const tileSz = 192;
@@ -121,24 +158,9 @@ export function paintOrganicCityFlagstone(g, r, wx, wy, cx0, cy0, cx1, cy1) {
       g.restore();
     }
   }
-  // Subtle sunlit imperial golden-warm plaza wash + subtle central avenue rug inlay in Thiên Thành
-  if (r.id === 0) {
-    const grad = g.createRadialGradient(780 - wx, 580 - wy, 80, 780 - wx, 580 - wy, 680);
-    grad.addColorStop(0, 'rgba(255, 232, 180, 0.14)');
-    grad.addColorStop(0.65, 'rgba(218, 194, 152, 0.05)');
-    grad.addColorStop(1, 'rgba(42, 34, 26, 0.14)');
-    g.fillStyle = grad;
-    g.fillRect(cx0, cy0, cx1 - cx0, cy1 - cy0);
-
-    // Ceremonial stone border around central plaza (x: 420..1140, y: 310..910)
-    g.strokeStyle = 'rgba(138, 108, 62, 0.32)';
-    g.lineWidth = 4;
-    g.strokeRect(420 - wx, 310 - wy, 720, 600);
-  } else {
-    g.fillStyle = r.accent;
-    g.globalAlpha = 0.22;
-    g.fillRect(cx0, cy0, cx1 - cx0, cy1 - cy0);
-  }
+  g.fillStyle = r.accent;
+  g.globalAlpha = 0.22;
+  g.fillRect(cx0, cy0, cx1 - cx0, cy1 - cy0);
   g.restore();
   return true;
 }

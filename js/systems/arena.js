@@ -398,11 +398,16 @@ export function renderArenaStageAndFighters(ctx, G, vLeft, vRight, vTop, vBottom
   const s = ARENA_STAGE;
   if (s.x < vLeft - 240 || s.x > vRight + 240 || s.y < vTop - 240 || s.y > vBottom + 240) return;
 
-  // Draw grand Nano Banana Arena Stage (prop_arena_stage)
-  assets.drawSprite(ctx, 'prop_arena_stage', s.x, s.y, 320, 268, false, () => {
-    ctx.fillStyle = '#d7ccc8';
-    ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
-  });
+  // Lot 1A — Grand Octagonal Bagua Arena Stage (`tt_arena_stage_grand`) on elevated ground layer
+  const grandArena = assets.getImage('tt_arena_stage_grand');
+  if (grandArena) {
+    ctx.drawImage(grandArena, s.x - 172, s.y - 182, 344, 344);
+  } else {
+    assets.drawSprite(ctx, 'prop_arena_stage', s.x, s.y, 320, 268, false, () => {
+      ctx.fillStyle = '#d7ccc8';
+      ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
+    });
+  }
 
   const A = G.arena;
   // Active ring boundary glow when duel or spectator fight is running

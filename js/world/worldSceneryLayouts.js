@@ -24,7 +24,28 @@ import {
   isPointInWater,
 } from '../config/worldData.js';
 import { ARENA_STAGE } from '../systems/arena.js';
+import { HIDDEN_NPCS } from '../config/hiddenQuests.js';
 import { minDistToRoads } from './dioramaClusters.js';
+
+// Strict Lot 1A Surface Whitelist for Thiên Thành (0..1600, 0..1600):
+// ZERO water-edge willows, wild grass, mossy forest rocks, or trees piercing city flagstones!
+export const THIEN_THANH_SURFACE_WHITELIST = new Set([
+  'tt_city_wall_gate_ew',
+  'tt_arena_stage_grand',
+  'tt_market_street_cluster',
+  'tt_blacksmith_yard_cluster',
+  'tt_spirit_vein_fountain',
+  'env_stone_lantern_warm',
+  'env_bronze_incense_burner',
+  'env_guardian_lion_statue',
+]);
+
+export const NO_PROP_EXCLUSION_ZONES = {
+  spawn: { x: 460, y: 460, r: 105 },
+  teleport: { x: 560, y: 560, r: 105 },
+  arena: { x: ARENA_STAGE.x, y: ARENA_STAGE.y, r: ARENA_STAGE.r + 58 }, // 206px
+  minNpcDist: 90,
+};
 
 const CELL_SZ = 1024;
 let _cachedBundle = null;
@@ -161,6 +182,12 @@ export const ENV_SPRITE_SPECS = {
   env_dungeon_ruin_pillar:   { w: 114, h: 112, r: 20, sway: 0,     fadeCanopy: false, shadowRx: 38, shadowRy: 14 },
   env_spirit_crystal_glow:   { w: 94,  h: 106, r: 16, sway: 0,     fadeCanopy: false, shadowRx: 32, shadowRy: 12, light: { col: '#7c9eff', rad: 125, yOff: -46, baseAlpha: 0.36 } },
   env_coastal_shells_fire:   { w: 116, h: 62,  r: 0,  sway: 0,     fadeCanopy: false, shadowRx: 0,  shadowRy: 0,  decal: true, light: { col: '#ff9442', rad: 92, yOff: -18, baseAlpha: 0.34 } },
+  // Lot 1A — Thiên Thành Bespoke Architectural & Urban Ecosystem Assets
+  tt_city_wall_gate_ew:       { w: 304, h: 190, r: 0,  sway: 0,     fadeCanopy: false, shadowRx: 0,  shadowRy: 0,  light: { col: '#ffb74d', rad: 120, yOff: -115, baseAlpha: 0.24 } },
+  tt_arena_stage_grand:       { w: 344, h: 344, r: 0,  sway: 0,     fadeCanopy: false, shadowRx: 0,  shadowRy: 0 },
+  tt_market_street_cluster:   { w: 232, h: 174, r: 0,  sway: 0,     fadeCanopy: false, shadowRx: 0,  shadowRy: 0,  light: { col: '#ffb74d', rad: 115, yOff: -86, baseAlpha: 0.28 } },
+  tt_blacksmith_yard_cluster: { w: 196, h: 164, r: 0,  sway: 0,     fadeCanopy: false, shadowRx: 0,  shadowRy: 0,  light: { col: '#ff8a3d', rad: 108, yOff: -72, baseAlpha: 0.32 } },
+  tt_spirit_vein_fountain:    { w: 162, h: 162, r: 0,  sway: 0,     fadeCanopy: false, shadowRx: 0,  shadowRy: 0,  light: { col: '#64f0ff', rad: 125, yOff: -80, baseAlpha: 0.34 } },
 };
 
 function makePlacement(sprite, x, y, opts = {}) {
@@ -196,10 +223,14 @@ function isClearOfCriticalZones(x, y, { allowCity = false, minNpcDist = 92, minB
   if (Math.hypot(x - ARENA_STAGE.x, y - ARENA_STAGE.y) < ARENA_STAGE.r + 58) return false;
   // 3. Teleport array near (560, 560) in Thiên Thành
   if (Math.hypot(x - 560, y - 560) < 105) return false;
-  // 4. Every NPC interaction space
+  // 4. Every fixed NPC & Hidden NPC interaction space (>= 90px)
   for (let i = 0; i < (NPCS || []).length; i++) {
     const n = NPCS[i];
     if (n && Math.hypot(x - n.x, y - n.y) < minNpcDist) return false;
+  }
+  for (let i = 0; i < (HIDDEN_NPCS || []).length; i++) {
+    const h = HIDDEN_NPCS[i];
+    if (h && !h.celestial && Math.hypot(x - h.x, y - h.y) < minNpcDist) return false;
   }
   // 5. Overworld portals
   for (let i = 0; i < (PORTALS || []).length; i++) {
@@ -247,91 +278,53 @@ export function getWorldParadiseScenery() {
   const decals = [];
   const placedSolid = [];
 
-  const pushCity = (sprite, x, y, opts = {}) =>
-    addIfSafe(props, decals, makePlacement(sprite, x, y, { regionId: 0, ...opts }), placedSolid, {
+  const pushCity = (sprite, x, y, opts = {}) => {
+    if (!THIEN_THANH_SURFACE_WHITELIST.has(sprite)) return false;
+    return addIfSafe(props, decals, makePlacement(sprite, x, y, { regionId: 0, ...opts }), placedSolid, {
       allowCity: true,
-      minNpcDist: opts.minNpcDist ?? 86,
-      minBldgPad: opts.minBldgPad ?? 26,
+      minNpcDist: opts.minNpcDist ?? NO_PROP_EXCLUSION_ZONES.minNpcDist,
+      minBldgPad: opts.minBldgPad ?? 20,
       minRoadDist: 0,
       allowWater: Boolean(opts.onWater),
     });
+  };
 
   // =========================================================================
-  // 1. THIÊN THÀNH (IMPERIAL XIANXIA CAPITAL — HAND-CRAFTED PAINTING LAYOUT)
-  //    Strictly preserves spawn (460,460), Mộc Lão, Tiểu Nguyệt, Thành Chủ,
-  //    Tiên Nhân Hộ Pháp, Truyền Tống Trận (560,560), Lôi Đài (780,740), Lò Rèn, Tụ Bảo Các!
+  // 1. THIÊN THÀNH (LOT 1A — CLEAN IMPERIAL CAPITAL, STRICT SURFACE_WHITELIST)
+  //    - Ground: 1600×1600 chunked plaza (49 × 256×256 chunks)
+  //    - Arena Stage (780,740): tt_arena_stage_grand (rendered in arena.js elevated layer)
+  //    - Spirit Vein (450,820): tt_spirit_vein_fountain (Y-Sorted in renderer.js)
+  //    - ZERO nature/water/grass/tree clutter inside 0..1600, 0..1600!
+  //    - All 12 BUILDINGS, 18 NPCS + 2 HIDDEN_NPCS, spawn (460,460), TP (560,560) untouched!
   // =========================================================================
   const thienThanhLandmarks = [
-    // Warm glowing stone lanterns creating Leading Lines across the grand plaza
-    ['env_stone_lantern_warm', 520, 440, { scale: 0.94 }],
-    ['env_stone_lantern_warm', 970, 440, { scale: 0.94, flipX: true }],
-    ['env_stone_lantern_warm', 505, 675, { scale: 0.92 }],
-    ['env_stone_lantern_warm', 1015, 675, { scale: 0.92, flipX: true }],
-    ['env_stone_lantern_warm', 625, 895, { scale: 0.90 }],
-    ['env_stone_lantern_warm', 935, 895, { scale: 0.90, flipX: true }],
-    ['env_stone_lantern_warm', 280, 440, { scale: 0.88 }],
-    ['env_stone_lantern_warm', 1240, 480, { scale: 0.88, flipX: true }],
+    // Lot 1A Asset #5 — Blacksmith Forge Yard right beside Lò Rèn Thần Binh (255,605), 208px clear of Thợ Rèn (340,740)
+    ['tt_blacksmith_yard_cluster', 138, 690, { scale: 1.0, solid: false, minBldgPad: 12 }],
 
-    // Imperial Guardian Lions & Prayer Banners framing North & South ceremonial axes
-    ['env_guardian_lion_statue', 655, 388, { scale: 0.92 }],
-    ['env_guardian_lion_statue', 895, 388, { scale: 0.92, flipX: true }],
-    ['env_prayer_banners', 580, 365, { scale: 0.94 }],
-    ['env_prayer_banners', 975, 365, { scale: 0.94, flipX: true }],
-    ['env_prayer_banners', 640, 965, { scale: 0.94 }],
-    ['env_prayer_banners', 920, 965, { scale: 0.94, flipX: true }],
+    // Lot 1A Asset #4 — East Market Street Stalls (x: 980..1520, y: 160..760), clear of Tụ Bảo Các, Đấu Giá & all NPCs
+    ['tt_market_street_cluster', 1110, 680, { scale: 1.0, solid: false, minBldgPad: 16 }],
+    ['tt_market_street_cluster', 1455, 385, { scale: 0.92, flipX: true, solid: false, minBldgPad: 14 }],
 
-    // Central Grand Bronze Incense Burner (tỏa khói trầm mỏng) & Tea Nook in visible plaza!
-    ['env_bronze_incense_burner', 775, 455, { scale: 0.98 }],
-    ['env_tea_table_stone', 615, 475, { scale: 0.90 }],
-    ['env_rock_taihu_moss', 920, 480, { scale: 0.88, flipX: true }],
+    // Lot 1A Asset #2 — Grand 2-Tier Glazed-Tile City Gates at East (1552,862) & South (800,1592), solid:false for 100% free passage!
+    ['tt_city_wall_gate_ew', 1552, 862, { scale: 0.86, solid: false, minBldgPad: 0 }],
+    ['tt_city_wall_gate_ew', 800, 1592, { scale: 1.02, solid: false, minBldgPad: 0 }],
 
-    // Vibrant Silk & Tea Merchant Canopies framing the marketplace avenue
-    ['env_silk_market_canopy', 1095, 595, { scale: 0.94, flipX: true }],
-    ['env_silk_market_canopy', 1120, 315, { scale: 0.92 }],
-    ['env_silk_market_canopy', 245, 760, { scale: 0.90 }],
+    // Symmetrical Imperial Urban Props ONLY (SURFACE_WHITELIST: incense burner, guardian lions, warm lanterns)
+    ['env_bronze_incense_burner', 780, 440, { scale: 0.96 }],
+    ['env_guardian_lion_statue', 695, 365, { scale: 0.92 }],
+    ['env_guardian_lion_statue', 865, 365, { scale: 0.92, flipX: true }],
+    ['env_guardian_lion_statue', 690, 1465, { scale: 0.92 }],
+    ['env_guardian_lion_statue', 910, 1465, { scale: 0.92, flipX: true }],
 
-    // Tranquil Scholar Garden Nook (Octagonal Pavilion + Tea Table + Wisteria + Taihu Rock)
-    ['env_octagonal_pavilion', 305, 345, { scale: 0.92 }],
-    ['env_tea_table_stone', 330, 395, { scale: 0.90 }],
-    ['env_rock_taihu_moss', 165, 365, { scale: 0.95 }],
-    ['env_wisteria_trellis', 1195, 345, { scale: 0.92 }],
-    ['env_tea_table_stone', 1295, 390, { scale: 0.88 }],
-    ['env_rock_taihu_moss', 1390, 345, { scale: 0.90, flipX: true }],
-
-    // Hero Framing Trees (3-tier clusters) framing the central Thiên Thành view!
-    ['env_tree_peach_blossom', 410, 415, { scale: 0.98 }],
-    ['env_petal_carpet_pink', 415, 442, { scale: 1.05, decal: true }],
-    ['env_bush_ferns', 370, 435, { scale: 0.85, solid: false }],
-
-    ['env_tree_peach_blossom', 1105, 445, { scale: 0.96, flipX: true }],
-    ['env_petal_carpet_pink', 1095, 472, { scale: 1.05, decal: true }],
-
-    ['env_tree_ginkgo_gold', 1075, 765, { scale: 0.98, flipX: true }],
-    ['env_wildflower_patch', 1065, 792, { scale: 0.95, decal: true }],
-
-    ['env_tree_weeping_willow', 445, 815, { scale: 0.98 }],
-    ['env_lotus_cluster', 485, 855, { scale: 0.85, onWater: true }],
-    ['env_reeds_tall', 410, 845, { scale: 0.85, solid: false }],
-
-    ['env_tree_peach_blossom', 195, 555, { scale: 0.98, flipX: true }],
-    ['env_petal_carpet_pink', 215, 585, { scale: 1.1, decal: true }],
-    ['env_wildflower_patch', 175, 585, { scale: 0.92, decal: true }],
-
-    ['env_tree_maple_crimson', 1350, 620, { scale: 0.95 }],
-    ['env_bush_ferns', 1315, 645, { scale: 0.9, solid: false }],
-
-    ['env_tree_bamboo_grove', 175, 960, { scale: 0.96 }],
-    ['env_tree_peach_blossom', 490, 1040, { scale: 0.92 }],
-    ['env_petal_carpet_pink', 495, 1068, { scale: 1.0, decal: true }],
-    ['env_tree_bamboo_grove', 1320, 960, { scale: 0.96, flipX: true }],
-    ['env_tree_ancient_pine', 1425, 195, { scale: 0.96 }],
-    ['env_tree_ancient_pine', 145, 185, { scale: 0.96, flipX: true }],
-
-    // Ground flower & petal carpets softening the plaza edges
-    ['env_petal_carpet_pink', 675, 505, { scale: 0.92, decal: true }],
-    ['env_petal_carpet_pink', 885, 505, { scale: 0.92, decal: true, flipX: true }],
-    ['env_wildflower_patch', 595, 420, { scale: 0.88, decal: true }],
-    ['env_wildflower_patch', 955, 420, { scale: 0.88, decal: true, flipX: true }],
+    // Symmetrical Warm Stone Lantern rows lining the Grand Crossroad Avenues
+    ['env_stone_lantern_warm', 680, 455, { scale: 0.90 }],
+    ['env_stone_lantern_warm', 880, 455, { scale: 0.90, flipX: true }],
+    ['env_stone_lantern_warm', 260, 485, { scale: 0.90 }],
+    ['env_stone_lantern_warm', 260, 880, { scale: 0.90 }],
+    ['env_stone_lantern_warm', 1325, 720, { scale: 0.90, flipX: true }],
+    ['env_stone_lantern_warm', 1325, 920, { scale: 0.90, flipX: true }],
+    ['env_stone_lantern_warm', 690, 1310, { scale: 0.90 }],
+    ['env_stone_lantern_warm', 910, 1310, { scale: 0.90, flipX: true }],
   ];
 
   for (let i = 0; i < thienThanhLandmarks.length; i++) {
@@ -584,12 +577,21 @@ export function getWorldParadiseScenery() {
     }
   }
 
+  // Final Lot 1A Surface Whitelist Enforcement for Thiên Thành (0..1600, 0..1600):
+  const ttRect = REGIONS[0].cityRect;
+  const allowInTT = (it) => {
+    const inside = it.x >= ttRect.x && it.x <= ttRect.x + ttRect.w && it.y >= ttRect.y && it.y <= ttRect.y + ttRect.h;
+    return !inside || THIEN_THANH_SURFACE_WHITELIST.has(it.sprite);
+  };
+  const cleanProps = props.filter(allowInTT);
+  const cleanDecals = decals.filter((it) => !(it.x >= ttRect.x && it.x <= ttRect.x + ttRect.w && it.y >= ttRect.y && it.y <= ttRect.y + ttRect.h));
+
   _cachedBundle = {
-    props,
-    decals,
-    propsIndex: buildSpatialIndex(props),
-    decalsIndex: buildSpatialIndex(decals),
-    usedSprites: [...new Set([...props, ...decals].map((p) => p.sprite))],
+    props: cleanProps,
+    decals: cleanDecals,
+    propsIndex: buildSpatialIndex(cleanProps),
+    decalsIndex: buildSpatialIndex(cleanDecals),
+    usedSprites: [...new Set([...cleanProps, ...cleanDecals].map((p) => p.sprite))],
   };
   return _cachedBundle;
 }

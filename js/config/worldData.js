@@ -1655,20 +1655,12 @@ export function generateOverworldProps() {
   const solidProps = [..._mountainBundle.mountainProps, ..._dioramaBundle.dioramaProps];
   const groundDetails = [..._mountainBundle.mountainDetails, ..._ROADSIDE_PROPS, ..._dioramaBundle.dioramaDetails];
 
-  const cityOrnaments = [
-    { x: 520, y: 220, w: 40, h: 56, sprite: 'prop_stone_lantern' },
-    { x: 760, y: 220, w: 40, h: 56, sprite: 'prop_stone_lantern' },
-    { x: 480, y: 500, w: 40, h: 56, sprite: 'prop_stone_lantern' },
-    { x: 640, y: 500, w: 40, h: 56, sprite: 'prop_stone_lantern' },
-    { x: 960, y: 610, w: 48, h: 66, sprite: 'prop_stele' },
-    { x: 145, y: 420, w: 108, h: 118, sprite: 'prop_willow', sway: true },
-    { x: 145, y: 780, w: 104, h: 114, sprite: 'prop_peach', sway: true },
-    { x: 1420, y: 340, w: 106, h: 116, sprite: 'prop_peach', sway: true },
-    { x: 1420, y: 980, w: 108, h: 118, sprite: 'prop_willow', sway: true },
-    { x: 130, y: 1380, w: 106, h: 116, sprite: 'prop_waterfall' },
+  // Lot 1A Thiên Thành cleanup: ZERO wild trees, water/waterfall, or mismatched props inside cityRect (0..1600, 0..1600).
+  // Only keep the exterior waterfall outside Thiên Thành (2220, 1850).
+  const exteriorOrnaments = [
     { x: 2220, y: 1850, w: 118, h: 126, sprite: 'prop_waterfall' },
   ];
-  for (const co of cityOrnaments) {
+  for (const co of exteriorOrnaments) {
     groundDetails.push({
       x: co.x, y: co.y, drawW: co.w, drawH: co.h,
       sprite: co.sprite, flipX: false, sway: !!co.sway, regionId: 0,
@@ -1921,7 +1913,13 @@ export function generateOverworldProps() {
     }
   }
 
-  return { solidProps, groundDetails };
+  // Strict Lot 1A Surface Guard: Purge any wilderness prop/detail that falls inside Thiên Thành (0..1600, 0..1600)
+  const tt = REGIONS[0].cityRect;
+  const outsideThienThanh = (p) => !(p.x >= tt.x && p.x <= tt.x + tt.w && p.y >= tt.y && p.y <= tt.y + tt.h);
+  return {
+    solidProps: solidProps.filter(outsideThienThanh),
+    groundDetails: groundDetails.filter(outsideThienThanh),
+  };
 }
 
 export const WANDER_RIGHTEOUS = [
