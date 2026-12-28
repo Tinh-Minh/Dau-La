@@ -2,9 +2,9 @@
 // EQUIPMENT SET ICON RESOLVER (`js/render/equipmentSetIcons.js`)
 //
 // Dedicated per-set icon system for the 40 Xianxia Equipment Sets (`SET_01` -> `SET_40`):
-//   - Lot 1 (`SET_01` -> `SET_10`) & Lot 2 (`SET_11` -> `SET_20`): 240 cohesive,
-//     alpha-clean 128x128 PNG icons under `assets/sprites/items/sets/set_01..20/<slot>.png`
-//   - Lot 3..4 (`SET_21` -> `SET_40`): unique per-set themed SVG vector fallback
+//   - Lot 1 (`SET_01` -> `SET_10`), Lot 2 (`SET_11` -> `SET_20`) & Lot 3 (`SET_21` -> `SET_30`):
+//     360 cohesive, alpha-clean 128x128 PNG icons under `assets/sprites/items/sets/set_01..30/<slot>.png`
+//   - Lot 4 (`SET_31` -> `SET_40`): unique per-set themed SVG vector fallback
 //     (cached data URI) until their dedicated PNG sheets are generated.
 //   - Normal (non-set) items fall back cleanly to `assets/sprites/<icon>.png`.
 // ============================================================================
@@ -27,9 +27,15 @@ export const LOT2_PNG_SET_IDS = Object.freeze(new Set([
   'SET_16', 'SET_17', 'SET_18', 'SET_19', 'SET_20',
 ]));
 
+export const LOT3_PNG_SET_IDS = Object.freeze(new Set([
+  'SET_21', 'SET_22', 'SET_23', 'SET_24', 'SET_25',
+  'SET_26', 'SET_27', 'SET_28', 'SET_29', 'SET_30',
+]));
+
 export const REAL_PNG_SET_IDS = Object.freeze(new Set([
   ...LOT1_PNG_SET_IDS,
   ...LOT2_PNG_SET_IDS,
+  ...LOT3_PNG_SET_IDS,
 ]));
 
 const DEFAULT_SLOT_FALLBACK = {
