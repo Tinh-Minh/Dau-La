@@ -5,6 +5,7 @@ import { SOULS } from '../config/souls.js';
 import { FACTIONS, FACTION_BY_ID } from '../config/factions.js';
 import { resolveSkillDef } from './skillLoadout.js';
 import { buildSkillCastEvent, playSkillVfx, preloadSkillVfxForClass } from '../render/skillVfxEngine.js';
+import { resolveNonClassVfxRecipe, preloadNonClassVfxForSkill } from '../render/skillVfxNonClass.js';
 import { broadcastSkillVfx } from '../services/realtimeMultiplayer.js';
 import { audio } from '../core/audio.js';
 
@@ -109,7 +110,10 @@ export function resolveTaughtSkillVfxMeta(skill) {
   }
 
   const factionId = skill.factionId || canonical?.factionId || factionObj?.id || null;
-  const vfxRecipeId = skill.vfxRecipeId || canonical?.vfxRecipeId || null;
+  const nonClassRecipe = (!skill.vfxRecipeId && !canonical?.vfxRecipeId)
+    ? resolveNonClassVfxRecipe(MANUALS_300_BY_ID[skill.id] || DIVINE_MANUALS_BY_ID[skill.id] || skill)
+    : null;
+  const vfxRecipeId = skill.vfxRecipeId || canonical?.vfxRecipeId || nonClassRecipe || null;
   const mechanicType = skill.mechanicType || canonical?.mechanic || mapFallbackMechanicForTaughtSkill(canonical || skill);
   const elemColor = skill.elemColor || skill.color || canonical?.color || factionObj?.c || '#ffd54f';
   const elemColor2 = skill.elemColor2 || canonical?.color2 || factionObj?.c2 || '#ffffff';
@@ -153,6 +157,7 @@ export function hydrateCompanionLearnedSkills(unit) {
     if (!sk.mechanicType && meta.mechanicType) sk.mechanicType = meta.mechanicType;
     if (!sk.elemColor2 && meta.elemColor2) sk.elemColor2 = meta.elemColor2;
     if (meta.factionId) preloadSkillVfxForClass(meta.factionId);
+    if (meta.vfxRecipeId && String(meta.vfxRecipeId).startsWith('nc_')) preloadNonClassVfxForSkill(meta.vfxRecipeId);
   }
 }
 
@@ -238,6 +243,7 @@ export function teachSkillToUnit(G, unit, skillDef) {
   G.P.mp -= mpCost;
   const vfxMeta = resolveTaughtSkillVfxMeta(skillDef) || {};
   if (vfxMeta.factionId) preloadSkillVfxForClass(vfxMeta.factionId);
+  if (vfxMeta.vfxRecipeId && String(vfxMeta.vfxRecipeId).startsWith('nc_')) preloadNonClassVfxForSkill(vfxMeta.vfxRecipeId);
   unit.learnedSkills.push({
     id: skillDef.id,
     skillId: vfxMeta.skillId || skillDef.skillId || skillDef.id,

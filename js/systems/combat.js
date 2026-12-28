@@ -3,7 +3,8 @@ import { getEquippedSkill, isFactionExclusiveSkill, checkSkillWeaponRequirement,
 import { FACTION_BY_ID } from '../config/factions.js';
 import { getBasicAttackProfile, getBasicAttackStyle } from '../config/basicAttackProfiles.js';
 import { spawnFactionSkillAnimation } from '../render/skillAnimations.js';
-import { buildSkillCastEvent, buildBasicAttackEvent, playBasicAttackVfx } from '../render/skillVfxEngine.js';
+import { buildSkillCastEvent, buildBasicAttackEvent, playBasicAttackVfx, playSkillVfx } from '../render/skillVfxEngine.js';
+import { resolveNonClassVfxRecipe } from '../render/skillVfxNonClass.js';
 import { executeMobaSkill, updateMobaMechanics } from './skillMechanicsEngine.js';
 import { castSummonSkeleton, updateSkeletonSummons, SKELETON_COOLDOWN_SEC } from './skeletonSummonSystem.js';
 import { calcSupportPower, getActiveBuffModifiers, tickSupportBuffs, applySupportPackageToAllies, applyEnemyDebuff } from './supportBuffSystem.js';
@@ -636,14 +637,15 @@ export function castSkill(G, i, aimOverride = null) {
       : resolvedMechanic === 'ground_zone'
         ? Math.round((s.dotDur || 3.8) * 1000)
         : 650;
+  const nonClassRecipe = !s.vfxRecipeId ? resolveNonClassVfxRecipe(s) : null;
   const skillCastEvent = buildSkillCastEvent(G, {
     classId: skillFaction?.id || sp.id,
     skillId: s.id || `skill_${i}`,
-    vfxRecipeId: s.vfxRecipeId || null,
+    vfxRecipeId: s.vfxRecipeId || nonClassRecipe || null,
     mechanicType: resolvedMechanic,
-    element: skillFaction?.element || sp.element || '',
+    element: s.element || skillFaction?.element || sp.element || '',
     weaponType: s.weaponType || null,
-    elemColor: c,
+    elemColor: s.color || c,
     elemColor2: (sig && sig.coreColor) || '#ffffff',
     glyph: (sig && sig.glyph) || '道',
     originX: P.x,
@@ -679,14 +681,17 @@ export function castSkill(G, i, aimOverride = null) {
     FX.push({ k: 't', x: P.x, y: P.y - 96, txt: `💔 Tẩu Hỏa Phản Phệ -${blDmg}`, c: '#ff1744', life: 1.4, m: 1.4 });
   }
 
-  // Only spawn legacy faction animation for non-MOBA World Manuals (MOBA faction skills use bespoke 14-shape skillVfxEngine!)
+  // Only spawn legacy faction animation for non-MOBA skills WITHOUT bespoke non-class VFX!
   const isMobaSkill = !!(s.mechanic && [
     'cone_slash', 'line_pierce', 'beam_channel', 'volley_fan', 'moving_barrage',
     'boomerang', 'hook_pull', 'wall_barrier', 'blink_backstab', 'untargetable_slash',
     'stealth_empower', 'aa_steroid', 'chain_bounce', 'tether_link', 'shield_taunt_reflect',
     'summon_or_trap', 'multi_wave_or_execute', 'ground_zone',
   ].includes(s.mechanic));
-  if (!isMobaSkill) {
+  if (nonClassRecipe) {
+    // Bespoke 60-PNG Non-Class VFX (identical on Local Caster & Remote Multiplayer Viewers!)
+    playSkillVfx(G, skillCastEvent, { isRemote: false });
+  } else if (!isMobaSkill) {
     spawnFactionSkillAnimation(G, skillFaction, s, aim, i);
   } else if (sig && !s.vfxRecipeId) {
     // Emit lightweight faction-signature particles without any fallback ground circle!
@@ -704,8 +709,8 @@ export function castSkill(G, i, aimOverride = null) {
     }
   }
 
-  // Signature Divine World Manual VFX Burst on Canvas (15 new Cấp Thần manuals!)
-  if (s.isWorldManual && (s.rarity === 'divine' || s.isDivineManual)) {
+  // Signature Divine World Manual VFX Burst fallback ONLY if no bespoke non-class recipe matched
+  if (!nonClassRecipe && s.isWorldManual && (s.rarity === 'divine' || s.isDivineManual)) {
     FX.push({ k: 'r', x: P.x, y: P.y, r: Math.max(130, (s.aoeRadius || 160)), c: '#ffd700', life: 0.65, m: 0.65 });
     FX.push({ k: 'r', x: aim.x, y: aim.y, r: Math.max(110, (s.aoeRadius || 140) * 0.8), c: '#ff2e63', life: 0.55, m: 0.55 });
     G.shake = Math.max(G.shake || 0, 0.28);
@@ -929,7 +934,9 @@ export function castSkill(G, i, aimOverride = null) {
         : Math.max(10, Math.round((safeNum(s.d, 80) + safeNum(P.lv, 1) * 7 + (P.attrs ? safeNum(P.attrs.spi, 5) * 3 : 0)) * safeNum(branch.hMult, 1)));
       P.hp = Math.min(P.mhp, P.hp + baseHeal);
       FX.push({ k: 't', x: P.x, y: P.y - 28, txt: `+${baseHeal} HP`, c: '#69f0ae', life: 1.0, m: 1.0 });
-      FX.push({ k: sp.id === 'hoaphuonghoang' ? 'phoenix_cocoon' : 'life_pillar', x: P.x, y: P.y, r: 84, life: 0.95, m: 0.95 });
+      if (!nonClassRecipe) {
+        FX.push({ k: sp.id === 'hoaphuonghoang' ? 'phoenix_cocoon' : 'life_pillar', x: P.x, y: P.y, r: 84, life: 0.95, m: 0.95 });
+      }
       // Also heal nearby companions & retinue
       for (const list of [G.companions, G.retinue]) {
         if (!Array.isArray(list)) continue;
@@ -1242,19 +1249,21 @@ export function castSkill(G, i, aimOverride = null) {
     const cx = isCircle ? aim.x : P.x;
     const cy = isCircle ? aim.y : P.y;
 
-    if (sp.id === 'lamnganthao') {
-      if (i === 0) FX.push({ k: 'vine_bind', x: cx, y: cy, r: rad, life: 0.85, m: 0.85 });
-      else if (i === 1) FX.push({ k: 'vine_storm', x: cx, y: cy, r: rad, life: 0.85, m: 0.85 });
-      else { G.shake = Math.max(G.shake || 0, 0.32); FX.push({ k: 'vine_forest', x: cx, y: cy, r: rad, life: 1.05, m: 1.05 }); }
-    } else if (sp.id === 'haothienchuy') {
-      if (i === 0) { G.shake = Math.max(G.shake || 0, 0.26); FX.push({ k: 'hammer_cone', x: P.x, y: P.y, a, r: rad, life: 0.65, m: 0.65 }); }
-      else if (i === 1) { G.shake = Math.max(G.shake || 0, 0.4); FX.push({ k: 'sky_hammer', x: cx, y: cy, r: rad, life: 0.9, m: 0.9 }); }
-      else { G.shake = Math.max(G.shake || 0, 0.45); FX.push({ k: 'hammer_cyclone', x: cx, y: cy, r: rad, life: 1.05, m: 1.05 }); }
-    } else if (sp.id === 'hoaphuonghoang') {
-      G.shake = Math.max(G.shake || 0, 0.36);
-      FX.push({ k: 'phoenix_swoop', x: cx, y: cy, a, r: rad, life: 1.0, m: 1.0 });
-    } else {
-      FX.push({ k: 'r', x: cx, y: cy, r: rad, c, life: 0.55, m: 0.55 });
+    if (!nonClassRecipe) {
+      if (sp.id === 'lamnganthao') {
+        if (i === 0) FX.push({ k: 'vine_bind', x: cx, y: cy, r: rad, life: 0.85, m: 0.85 });
+        else if (i === 1) FX.push({ k: 'vine_storm', x: cx, y: cy, r: rad, life: 0.85, m: 0.85 });
+        else { G.shake = Math.max(G.shake || 0, 0.32); FX.push({ k: 'vine_forest', x: cx, y: cy, r: rad, life: 1.05, m: 1.05 }); }
+      } else if (sp.id === 'haothienchuy') {
+        if (i === 0) { G.shake = Math.max(G.shake || 0, 0.26); FX.push({ k: 'hammer_cone', x: P.x, y: P.y, a, r: rad, life: 0.65, m: 0.65 }); }
+        else if (i === 1) { G.shake = Math.max(G.shake || 0, 0.4); FX.push({ k: 'sky_hammer', x: cx, y: cy, r: rad, life: 0.9, m: 0.9 }); }
+        else { G.shake = Math.max(G.shake || 0, 0.45); FX.push({ k: 'hammer_cyclone', x: cx, y: cy, r: rad, life: 1.05, m: 1.05 }); }
+      } else if (sp.id === 'hoaphuonghoang') {
+        G.shake = Math.max(G.shake || 0, 0.36);
+        FX.push({ k: 'phoenix_swoop', x: cx, y: cy, a, r: rad, life: 1.0, m: 1.0 });
+      } else {
+        FX.push({ k: 'r', x: cx, y: cy, r: rad, c, life: 0.55, m: 0.55 });
+      }
     }
 
     let totalDealt = 0;
