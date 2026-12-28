@@ -488,7 +488,7 @@ function handleBagUseAction(G, idx) {
     it.stack = (it.stack || 1) - 1;
     if (it.stack <= 0) { P.bag.splice(idx, 1); _selected = null; }
     audio.playLevelUp?.();
-    G.say(`🎁 Mở ${it.n} nhận +${formatSpiritStones(bonusGold, { short: true })}!`, 3.2);
+    G.say(`🎁 Mở ${it.n} nhận +${formatSpiritStones(bonusGold)}!`, 3.2);
     saveInventoryChange(G, 'open_chest');
     renderVisualInventory(G);
     return;
@@ -981,7 +981,7 @@ export function renderVisualInventory(G) {
           P.bag.splice(idx, 1);
           addCanonicalGold(P, pr, 'sell_bag_item');
           _selected = null;
-          G.say(`🪙 Đã bán ${it.n} (+${formatSpiritStones(pr, { short: true })}).`, 2.2);
+          G.say(`🪙 Đã bán ${it.n} (+${formatSpiritStones(pr)}).`, 2.2);
           saveInventoryChange(G, 'sell_item');
           renderVisualInventory(G);
           return;

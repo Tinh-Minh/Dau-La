@@ -784,7 +784,7 @@ export function openTradeWindow(G) {
           <span style="font-size:10px;padding:1px 6px;border-radius:4px;background:${partnerLocked ? '#146630' : '#786140'};color:#fff">${partnerConfirmed ? '✅ Đã Xác Nhận' : partnerLocked ? '🔒 Đã Khóa' : 'Đang chọn...'}</span>
         </div>
         <div style="font-size:11.5px;color:#875000;font-weight:800;background:#FFFDF4;border:1px solid #C29F52;border-radius:5px;padding:4px 7px">
-          💎 Linh Thạch nhận: ${formatSpiritStones(partnerGold, { short: true })}
+          💎 Linh Thạch nhận: ${formatSpiritStones(partnerGold)}
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:4px;flex:1;align-content:flex-start;padding:5px;background:#F7ECC5;border:1px solid #C29F52;border-radius:5px">
           ${renderOfferChips(partnerItems, false)}
@@ -821,7 +821,7 @@ export function openTradeWindow(G) {
       };
       const refreshTradePreview = () => {
         const prev = pageEl.querySelector('#tradeGoldPreview');
-        if (prev) prev.textContent = `= ${formatSpiritStones(computeTradeInputHaPham(), { short: true })}`;
+        if (prev) prev.textContent = `= ${formatSpiritStones(computeTradeInputHaPham())}`;
       };
       pageEl.querySelector('#tradeGoldInput')?.addEventListener('input', refreshTradePreview);
       pageEl.querySelector('#tradeGoldUnit')?.addEventListener('change', refreshTradePreview);

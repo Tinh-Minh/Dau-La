@@ -1,0 +1,848 @@
+/* ============================================================================
+   ĐẤU TU ĐẠI LỤC — UNIFIED MMORPG POPUP DESIGN SYSTEM (css/popupDesignSystem.css)
+   v2.16.14 — Full Vietnamese Labels · Zero Feature Loss · Zero Overflow · Zero Flash
+   ----------------------------------------------------------------------------
+   Design Tokens:
+     - Palette: Ancient Xuan Paper Cream (#FFF9D6 / #FFFDF6), Imperial Wood (#3A220F),
+                Bronze Gold Borders (#C59A46 / #9E7332), Crimson Accent (#942419)
+     - Contrast: WCAG AAA text (#1D1409 on #FFFDF4), tabular-nums for all numbers
+     - Zero Flash: ZERO transition / animation on modal shell & tabs
+   ============================================================================ */
+
+:root {
+  --dtdl-bg-parchment: linear-gradient(145deg, #FFFCE6 0%, #FFF6C8 46%, #FCEEA8 82%, #FFFBE4 100%);
+  --dtdl-surface: #FFFDF7;
+  --dtdl-surface-alt: #FBF3D9;
+  --dtdl-surface-tint: rgba(255, 250, 232, 0.94);
+  --dtdl-border: #C59A46;
+  --dtdl-border-soft: #DFC68E;
+  --dtdl-border-strong: #8F6521;
+  --dtdl-header-bg: linear-gradient(180deg, #3C2412 0%, #26160A 100%);
+  --dtdl-header-gold: #F8E6B8;
+  --dtdl-ink: #1D1409;
+  --dtdl-ink-muted: #553E24;
+  --dtdl-accent: #8F4A0C;
+  --dtdl-crimson: #942419;
+  --dtdl-jade: #146630;
+  --dtdl-radius-shell: 14px;
+  --dtdl-radius-card: 10px;
+  --dtdl-radius-btn: 8px;
+}
+
+/* ============================================================================
+   1. `.dtdl-modal-shell` & STANDARD `.ui-page` GOLDEN-RATIO RESPONSIVE SHELL
+   ============================================================================ */
+.dtdl-modal-shell,
+.ui-page,
+.ui-page.jx-hub-page {
+  width: min(94vw, 1160px) !important;
+  height: min(90vh, 780px) !important;
+  max-width: 96vw !important;
+  max-height: 90vh !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  border-radius: var(--dtdl-radius-shell) !important;
+  border: 2px solid var(--dtdl-border-strong) !important;
+  box-shadow: 0 22px 64px rgba(14, 8, 3, 0.72), inset 0 1px 0 rgba(255, 248, 220, 0.45) !important;
+  animation: none !important;
+  transition: none !important;
+}
+
+.ui-page.ui-theme-parchment,
+.ui-page.jx-hub-page {
+  background: var(--dtdl-bg-parchment) !important;
+  color: var(--dtdl-ink) !important;
+}
+
+/* Keep compact small dialogs (teleport/confirm/interaction) cleanly sized */
+.ui-page.ui-compact-dialog,
+.ui-page[data-page-id="player_interaction"],
+.ui-page[data-page-id="sect_capture_decision"] {
+  width: min(92vw, 680px) !important;
+  height: auto !important;
+  max-height: 88vh !important;
+}
+
+/* Strict flex-child shrink rule: NEVER allow inner children to bloat past modal bounds */
+.dtdl-modal-shell > *,
+.ui-page > *,
+.ui-page .ui-body,
+.ui-page .ui-body > *,
+.ui-page .ui-panel,
+.ui-page .ui-scroll,
+.dtdl-master-detail > *,
+.jx-hub-root,
+.jx-hub-main,
+.jx-hub-content {
+  min-width: 0;
+  min-height: 0;
+}
+
+.ui-page > .ui-body {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  overflow-x: hidden !important;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.ui-page > .ui-footer {
+  flex: 0 0 auto !important;
+  min-height: 40px !important;
+  height: auto !important;
+  padding: 6px 14px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+}
+body.is-mobile .ui-page > .ui-footer:not(.mob-footer-keep) {
+  display: none !important;
+}
+
+/* Tablet / Small Laptop (901px - 1099px) */
+@media (max-width: 1099px) and (min-width: 901px) {
+  .dtdl-modal-shell,
+  .ui-page,
+  .ui-page.jx-hub-page {
+    width: 96vw !important;
+    height: 92vh !important;
+    max-height: 92vh !important;
+  }
+}
+
+/* Mobile Landscape & Portrait (<= 900px or body.is-mobile) */
+@media (max-width: 900px), (max-height: 520px) {
+  .ui-page-backdrop {
+    padding: 4px !important;
+  }
+  .dtdl-modal-shell,
+  .ui-page,
+  .ui-page.jx-hub-page {
+    width: 98vw !important;
+    height: 94dvh !important;
+    max-width: 98vw !important;
+    max-height: 94dvh !important;
+    border-radius: 10px !important;
+  }
+}
+body.is-mobile .ui-page-backdrop {
+  padding: 4px !important;
+}
+body.is-mobile .dtdl-modal-shell,
+body.is-mobile .ui-page,
+body.is-mobile .ui-page.jx-hub-page {
+  width: 98vw !important;
+  height: 94dvh !important;
+  max-width: 98vw !important;
+  max-height: 94dvh !important;
+  border-radius: 10px !important;
+}
+
+/* ============================================================================
+   2. `.dtdl-modal-header` & `.dtdl-currency-ribbon`
+   ============================================================================ */
+.dtdl-modal-header,
+.ui-page > .ui-header,
+.ui-page.jx-hub-page .jx-hub-header {
+  flex: 0 0 auto !important;
+  min-height: 50px;
+  height: auto !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 10px 14px !important;
+  padding: 8px 14px !important;
+  background: var(--dtdl-header-bg) !important;
+  border-bottom: 2px solid var(--dtdl-border) !important;
+  color: var(--dtdl-header-gold) !important;
+  flex-wrap: nowrap;
+}
+
+.ui-page > .ui-header .ui-header-left,
+.jx-hub-header .jx-inv-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+.ui-page > .ui-header .ui-title-block {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.ui-page > .ui-header .ui-title,
+.jx-hub-header .jx-inv-title {
+  margin: 0;
+  font-size: 14.5px !important;
+  font-weight: 800 !important;
+  color: #FFE9AE !important;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+/* Full Vietnamese subtitle: NEVER truncate clumsily on PC */
+.ui-page > .ui-header .ui-subtitle {
+  font-size: 11.5px !important;
+  color: #E7D2A3 !important;
+  line-height: 1.3;
+  white-space: normal !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+}
+
+.dtdl-currency-ribbon,
+.ui-page .ui-res-pills,
+.jx-hub-header .jx-inv-currencies {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  flex-wrap: wrap !important;
+  gap: 5px !important;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.dtdl-currency-pill,
+.ui-page .ui-res-pill,
+.jx-hub-header .jx-curr-pill {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  padding: 2px 8px !important;
+  border-radius: 999px !important;
+  background: rgba(255, 245, 210, 0.14) !important;
+  border: 1px solid rgba(235, 194, 106, 0.52) !important;
+  color: #FFF4D4 !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  font-variant-numeric: tabular-nums !important;
+  line-height: 1.25 !important;
+  white-space: nowrap;
+}
+
+/* Pin Close (×) strictly top-right so it can NEVER be pushed off-screen */
+.ui-page .ui-header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  max-width: 58%;
+}
+.ui-page .ui-close-btn,
+.jx-hub-header .jx-inv-close-btn {
+  flex: 0 0 auto !important;
+  width: 32px !important;
+  height: 32px !important;
+  min-width: 32px !important;
+  min-height: 32px !important;
+  border-radius: 8px !important;
+  background: linear-gradient(180deg, #B23322 0%, #8A2215 100%) !important;
+  border: 1.5px solid #F0B967 !important;
+  color: #FFFFFF !important;
+  font-size: 15px !important;
+  font-weight: 900 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  cursor: pointer;
+}
+.ui-page .ui-close-btn:hover,
+.jx-hub-header .jx-inv-close-btn:hover {
+  background: linear-gradient(180deg, #C73A27 0%, #992618 100%) !important;
+}
+
+/* Header navigation tabs inside openPage (e.g. Lò Rèn / Đan Đường / Sơn Môn) */
+.ui-page > .ui-header > .ui-nav-tabs {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  max-width: 44%;
+}
+.ui-page > .ui-header > .ui-nav-tabs .ui-nav-tab {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 8px;
+  border: 1px solid rgba(235, 194, 106, 0.45);
+  background: rgba(255, 245, 210, 0.12);
+  color: #F5E3B8;
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ui-page > .ui-header > .ui-nav-tabs .ui-nav-tab.active {
+  background: linear-gradient(180deg, #EAB958 0%, #C68A24 100%) !important;
+  border-color: #FFF2C6 !important;
+  color: #241304 !important;
+  font-weight: 900 !important;
+}
+
+/* ============================================================================
+   3. `.dtdl-nav-rail` (LEFT VERTICAL RAIL ON PC · HORIZONTAL STRIP ON MOBILE)
+   Unifies PersonalHubShell (`.jx-hub-vrail`) into a crisp 176px LEFT rail on PC!
+   ============================================================================ */
+.dtdl-nav-rail-layout,
+.ui-page.jx-hub-page .jx-hub-main {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  display: grid !important;
+  grid-template-columns: 176px minmax(0, 1fr) !important;
+  gap: 10px !important;
+  padding: 10px !important;
+  overflow: hidden !important;
+}
+
+.dtdl-nav-rail,
+.ui-page.jx-hub-page .jx-hub-vrail {
+  order: -1 !important;
+  grid-column: 1 !important;
+  grid-row: 1 !important;
+  width: 176px !important;
+  flex: 0 0 176px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 5px !important;
+  padding: 6px !important;
+  border-radius: var(--dtdl-radius-card) !important;
+  background: linear-gradient(180deg, #F6E6B8 0%, #EED99E 100%) !important;
+  border: 1.5px solid var(--dtdl-border) !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  min-height: 0 !important;
+}
+
+.ui-page.jx-hub-page .jx-hub-content {
+  grid-column: 2 !important;
+  grid-row: 1 !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+}
+
+.dtdl-nav-rail .dtdl-nav-item,
+.ui-page.jx-hub-page .jx-hub-vrail .jx-vtab {
+  flex: 0 0 auto !important;
+  width: 100% !important;
+  min-height: 40px !important;
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 8px !important;
+  padding: 8px 11px !important;
+  border-radius: 8px !important;
+  border: 1.5px solid transparent !important;
+  background: rgba(255, 253, 245, 0.78) !important;
+  color: #36200D !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  text-align: left !important;
+  cursor: pointer;
+  position: relative;
+}
+
+.dtdl-nav-rail .dtdl-nav-item:hover,
+.ui-page.jx-hub-page .jx-hub-vrail .jx-vtab:hover {
+  background: #FFFDF6 !important;
+  border-color: var(--dtdl-border) !important;
+}
+
+.dtdl-nav-rail .dtdl-nav-item.active,
+.ui-page.jx-hub-page .jx-hub-vrail .jx-vtab.active {
+  background: linear-gradient(90deg, #4B2910 0%, #331B09 100%) !important;
+  border-color: #E6B54C !important;
+  border-left: 4px solid #D93829 !important;
+  color: #FFEAA7 !important;
+  font-weight: 800 !important;
+}
+
+.ui-page.jx-hub-page .jx-hub-vrail .jx-vtab .vt-ico {
+  font-size: 16px !important;
+  line-height: 1 !important;
+  flex-shrink: 0;
+}
+
+.ui-page.jx-hub-page .jx-hub-vrail .jx-vtab .vt-lbl {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 13px !important;
+}
+
+.ui-page.jx-hub-page .jx-hub-vrail .jx-vtab-dot {
+  position: static !important;
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: 10px !important;
+  padding: 1px 6px !important;
+}
+
+/* ============================================================================
+   4. `.dtdl-stat-list` (CLEAN 1-COLUMN STAT TABLE — NEVER SQUISH 2 COLS!)
+   ============================================================================ */
+.dtdl-stat-list,
+.fg-stat-grid,
+.prof-stat-list {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 3px !important;
+  width: 100% !important;
+  min-width: 0 !important;
+}
+
+.dtdl-stat-row,
+.fg-stat-grid .fg-stat-row,
+.prof-stat-list .ui-combat-cell {
+  display: flex !important;
+  flex-direction: row !important;
+  justify-content: space-between !important;
+  align-items: baseline !important;
+  gap: 12px !important;
+  padding: 6px 10px !important;
+  border-radius: 6px !important;
+  background: #FFFDF7 !important;
+  border: 1px solid rgba(197, 154, 70, 0.32) !important;
+  font-size: 12.5px !important;
+  line-height: 1.35 !important;
+  color: var(--dtdl-ink) !important;
+  min-width: 0 !important;
+}
+
+.dtdl-stat-row:nth-child(even),
+.fg-stat-grid .fg-stat-row:nth-child(even),
+.prof-stat-list .ui-combat-cell:nth-child(even) {
+  background: #FBF2D6 !important;
+}
+
+.dtdl-stat-lbl,
+.fg-stat-grid .fg-stat-lbl,
+.prof-stat-list .ui-combat-cell > span:first-child {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  color: var(--dtdl-ink-muted) !important;
+  font-weight: 600 !important;
+  white-space: normal !important;
+  word-break: break-word !important;
+}
+
+.dtdl-stat-val,
+.fg-stat-grid .fg-stat-val,
+.prof-stat-list .ui-combat-cell > span:last-child,
+.prof-stat-list .ui-combat-cell > b:last-child {
+  flex: 0 0 auto !important;
+  white-space: nowrap !important;
+  font-variant-numeric: tabular-nums !important;
+  font-weight: 700 !important;
+  color: var(--dtdl-ink) !important;
+  text-align: right;
+}
+
+/* Profile 3-Group Stat Cards */
+.dtdl-stat-group-card {
+  background: var(--dtdl-surface);
+  border: 1.5px solid var(--dtdl-border-soft);
+  border-radius: 9px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.dtdl-stat-group-title {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #5C320E;
+  padding-bottom: 4px;
+  border-bottom: 1px dashed var(--dtdl-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* ============================================================================
+   5. `.dtdl-btn-2tier` (2-TIER ACTION BUTTON WITH FULL VIETNAMESE COST)
+   ============================================================================ */
+.dtdl-btn-2tier,
+.fg-cost-btn {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 2px !important;
+  padding: 7px 10px !important;
+  min-height: 44px !important;
+  height: auto !important;
+  max-width: 100% !important;
+  white-space: normal !important;
+  text-align: center !important;
+  line-height: 1.25 !important;
+  border-radius: var(--dtdl-radius-btn) !important;
+}
+
+.dtdl-btn-2tier .dtdl-btn-title,
+.fg-cost-btn .fg-btn-main {
+  font-size: 13px !important;
+  font-weight: 800 !important;
+  line-height: 1.2 !important;
+  white-space: normal !important;
+}
+
+.dtdl-btn-2tier .dtdl-btn-cost,
+.fg-cost-btn .fg-btn-cost {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  justify-content: center !important;
+  gap: 2px 6px !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  line-height: 1.25 !important;
+  opacity: 0.92 !important;
+  white-space: normal !important;
+  word-break: break-word !important;
+  font-variant-numeric: tabular-nums !important;
+}
+
+/* Global anti-overflow rule for ALL popup buttons */
+.ui-page .ui-btn,
+.ui-page .jx-btn {
+  max-width: 100%;
+  white-space: normal;
+  word-break: break-word;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ============================================================================
+   6. `.dtdl-master-detail` & `.dtdl-sticky-footer`
+   ============================================================================ */
+.dtdl-master-detail {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  gap: 10px;
+  overflow: hidden;
+}
+
+.dtdl-master-pane {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.dtdl-detail-pane {
+  width: 345px;
+  flex: 0 0 345px;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.dtdl-detail-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.dtdl-sticky-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  flex: 0 0 auto;
+  padding-top: 8px;
+  margin-top: auto;
+  background: linear-gradient(180deg, rgba(255, 251, 238, 0.88) 0%, #FFFBF0 24%);
+  border-top: 1.5px solid var(--dtdl-border-soft);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* ============================================================================
+   7. GROUP-SPECIFIC ENHANCEMENTS (FORGE, INVENTORY, PROFILE, SHOP, DUNGEON, CREATOR)
+   ============================================================================ */
+
+/* Forge 3-Column Balanced Proportions inside 1160x780 Shell */
+.ui-page[data-page-id="forge"] .fg-layout-3 {
+  display: grid !important;
+  grid-template-columns: minmax(250px, 28%) minmax(0, 1fr) minmax(280px, 31%) !important;
+  gap: 10px !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+}
+.ui-page[data-page-id="forge"] .fg-col-left,
+.ui-page[data-page-id="forge"] .fg-col-center,
+.ui-page[data-page-id="forge"] .fg-col-right {
+  display: flex !important;
+  flex-direction: column !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+}
+.ui-page[data-page-id="forge"] .fg-buy-row,
+.ui-page[data-page-id="forge"] .fg-craft-grid {
+  display: grid !important;
+  grid-template-columns: 1fr !important;
+  gap: 6px !important;
+}
+.ui-page[data-page-id="forge"] .fg-enhance-cta {
+  flex: 0 0 auto !important;
+  width: 100% !important;
+  margin-top: 6px !important;
+  padding: 10px 12px !important;
+  font-size: 13.5px !important;
+  font-weight: 900 !important;
+}
+.ui-page[data-page-id="forge"] .fg-rate-scroll .ui-combat-cell {
+  display: flex !important;
+  justify-content: space-between !important;
+  align-items: baseline !important;
+  gap: 10px !important;
+  padding: 6px 9px !important;
+  margin-bottom: 4px;
+}
+
+/* Inventory & Warehouse: Spacious Detail Popover / Panel */
+.ui-page.jx-hub-page .jx-inv-split {
+  grid-template-columns: minmax(0, 44fr) minmax(0, 56fr) !important;
+  gap: 10px !important;
+}
+.jx-item-popover {
+  width: min(360px, 92vw) !important;
+  max-width: 92vw !important;
+  max-height: 82vh !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+.jx-item-popover .jx-pop-actions {
+  position: sticky;
+  bottom: 0;
+  padding-top: 8px;
+  background: #FFFDF6;
+  border-top: 1px solid var(--dtdl-border-soft);
+}
+
+/* Shop / Market / Dungeon Cards: Crisp price alignment & zero overflow */
+.ui-page .ui-shop-card,
+.ui-page .ui-mkt-card,
+.ui-page .ui-city-item,
+.ui-page article {
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.ui-page table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Character Creator 23 Factions: Balanced 3-Column Desktop Layout (Preserves scrollTop!) */
+#ov.char-creator-mode .creator-shell,
+.creator-shell {
+  width: min(95vw, 1180px) !important;
+  max-width: 96vw !important;
+  height: min(90vh, 760px) !important;
+  max-height: 92vh !important;
+  overflow: hidden !important;
+}
+.creator-grid-3,
+.creator-body {
+  min-height: 0 !important;
+}
+.creator-stat-bars {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 5px !important;
+}
+.creator-stat-bar-row {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  width: 100% !important;
+}
+.creator-stat-bar-row .csb-lbl {
+  flex: 0 0 112px;
+  font-weight: 700;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.creator-stat-bar-row .csb-track {
+  flex: 1 1 auto !important;
+  min-width: 80px !important;
+  height: 8px !important;
+  border-radius: 999px !important;
+  background: rgba(92, 55, 24, 0.16) !important;
+  overflow: hidden !important;
+}
+.creator-stat-bar-row .csb-fill {
+  height: 100% !important;
+  border-radius: 999px !important;
+}
+.creator-stat-bar-row .csb-val {
+  flex: 0 0 32px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+}
+
+/* ============================================================================
+   8. MOBILE RESPONSIVE RULES (<= 900px OR <= 520px HEIGHT OR body.is-mobile)
+   Horizontal scrollable nav rail · Stacked panes · >= 36px touch targets · 0 overflow-x
+   ============================================================================ */
+@media (max-width: 900px), (max-height: 520px) {
+  .dtdl-modal-header,
+  .ui-page > .ui-header,
+  .ui-page.jx-hub-page .jx-hub-header {
+    min-height: 38px !important;
+    padding: 5px 8px !important;
+    gap: 6px !important;
+    flex-wrap: nowrap !important;
+  }
+
+  .ui-page > .ui-header .ui-title,
+  .jx-hub-header .jx-inv-title {
+    font-size: 13px !important;
+  }
+
+  .ui-page > .ui-header .ui-subtitle {
+    display: none !important;
+  }
+
+  .dtdl-currency-pill,
+  .ui-page .ui-res-pill,
+  .jx-hub-header .jx-curr-pill {
+    padding: 2px 6px !important;
+    font-size: 10.5px !important;
+  }
+
+  .ui-page .ui-close-btn,
+  .jx-hub-header .jx-inv-close-btn {
+    width: 34px !important;
+    height: 34px !important;
+    min-width: 34px !important;
+    min-height: 34px !important;
+  }
+
+  /* Left vertical rail becomes sleek horizontal scrollable tab bar at top on Mobile! */
+  .dtdl-nav-rail-layout,
+  .ui-page.jx-hub-page .jx-hub-main {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 5px !important;
+    padding: 5px 6px !important;
+    overflow: hidden !important;
+  }
+
+  .dtdl-nav-rail,
+  .ui-page.jx-hub-page .jx-hub-vrail {
+    order: -1 !important;
+    width: 100% !important;
+    flex: 0 0 auto !important;
+    flex-direction: row !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    white-space: nowrap !important;
+    scroll-snap-type: x proximity !important;
+    padding: 4px !important;
+    gap: 4px !important;
+    scrollbar-width: none;
+  }
+
+  .dtdl-nav-rail .dtdl-nav-item,
+  .ui-page.jx-hub-page .jx-hub-vrail .jx-vtab {
+    width: auto !important;
+    flex: 0 0 auto !important;
+    min-height: 36px !important;
+    padding: 5px 10px !important;
+    font-size: 11.5px !important;
+    scroll-snap-align: start;
+  }
+
+  .ui-page.jx-hub-page .jx-hub-vrail .jx-vtab.active {
+    border-left: 1.5px solid #E6B54C !important;
+    border-bottom: 3px solid #D93829 !important;
+  }
+
+  .ui-page.jx-hub-page .jx-hub-content {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    width: 100% !important;
+  }
+
+  .dtdl-master-detail {
+    flex-direction: column !important;
+    gap: 6px !important;
+  }
+
+  .dtdl-detail-pane {
+    width: 100% !important;
+    flex: 0 0 auto !important;
+    max-height: 46% !important;
+  }
+
+  /* Forge Mobile Landscape (800x360): clean 3-column compact layout with 0 horizontal overflow */
+  .ui-page[data-page-id="forge"] .fg-layout-3 {
+    grid-template-columns: minmax(175px, 27%) minmax(0, 1fr) minmax(200px, 31%) !important;
+    gap: 5px !important;
+  }
+
+  .ui-page .ui-btn {
+    min-height: 32px;
+  }
+
+  .dtdl-btn-2tier,
+  .fg-cost-btn {
+    min-height: 36px !important;
+    padding: 4px 6px !important;
+  }
+
+  .dtdl-btn-2tier .dtdl-btn-title,
+  .fg-cost-btn .fg-btn-main {
+    font-size: 11.5px !important;
+  }
+
+  .dtdl-btn-2tier .dtdl-btn-cost,
+  .fg-cost-btn .fg-btn-cost {
+    font-size: 10px !important;
+  }
+
+  .dtdl-stat-row,
+  .fg-stat-grid .fg-stat-row,
+  .prof-stat-list .ui-combat-cell {
+    padding: 4px 7px !important;
+    font-size: 11px !important;
+    gap: 6px !important;
+  }
+}
+
+/* Portrait narrow phones (<= 560px): stack Forge & 3-col layouts cleanly */
+@media (max-width: 560px) {
+  .ui-page[data-page-id="forge"] .fg-layout-3,
+  .ui-page .ui-cols-3,
+  .ui-page .ui-cols-2,
+  .ui-page .ui-cols-2-left {
+    display: flex !important;
+    flex-direction: column !important;
+    overflow-y: auto !important;
+  }
+}

@@ -958,7 +958,7 @@ function renderBag(G) {
             const gain = unitSell * (it.stack || 1);
             addCanonicalGold(P, gain, 'sell_bag_item');
             selectedRef = null;
-            G.say(`Đã bán ${it.n} (+${formatSpiritStones(gain, { short: true })}).`, 2);
+            G.say(`Đã bán ${it.n} (+${formatSpiritStones(gain)}).`, 2);
             G.autoSave();
           }
           renderBag(G);

@@ -3,10 +3,18 @@
 //   Cloudflare Pages deploy takes effect IMMEDIATELY upon opening the Web / APK / EXE thin shell!
 // - Only static sprite images under /assets/sprites/* use Cache-First in RUNTIME_CACHE to save 4G data.
 
-const SHELL_CACHE = 'dtdl-shell-v74';
+const SHELL_CACHE = 'dtdl-shell-v75';
 const RUNTIME_CACHE = 'dtdl-runtime-v23';
+const SHELL_PRECACHE_URLS = [
+  'css/popupDesignSystem.css',
+];
 
-self.addEventListener('install', () => {
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(SHELL_CACHE)
+      .then((cache) => cache.addAll(SHELL_PRECACHE_URLS).catch(() => {}))
+      .catch(() => {})
+  );
   self.skipWaiting();
 });
 

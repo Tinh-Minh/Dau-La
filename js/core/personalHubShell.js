@@ -28,7 +28,7 @@ import { getCanonicalCurrencies, formatCanonicalCurrency, formatSpiritStones, SP
 
 export const PERSONAL_HUB_TABS = [
   { id: 'bag',          icon: '🎒', label: 'Bối Bao' },
-  { id: 'warehouse',    icon: '📦', label: 'Kho' },
+  { id: 'warehouse',    icon: '📦', label: 'Kho Đồ' },
   { id: 'profile',      icon: '👤', label: 'Nhân Vật' },
   { id: 'martialArts',  icon: '🥋', label: 'Võ Học' },
   { id: 'mounts',       icon: '🐎', label: 'Thú Cưỡi' },
@@ -229,25 +229,25 @@ export function openPersonalHubPage(G, cfg = {}) {
   const curMoneyInit = getCanonicalCurrencies(P);
   const wrappedBodyHtml = `
     <div class="jx-hub-root jx-inv-root" data-personal-hub="1" data-hub-active="${esc(activeTab)}">
-      <header class="jx-inv-header jx-hub-header">
+      <header class="jx-inv-header jx-hub-header dtdl-modal-header">
         <div class="jx-inv-title-wrap">
           <span class="jx-inv-title">${esc(titleText)}</span>
           <span class="jx-inv-realm-pill">${esc(realmText)}</span>
         </div>
-        <div class="jx-inv-currencies">
-          <span class="jx-curr-pill" title="${SPIRIT_STONE_TOOLTIP}">🪙 <span data-ui-gold="1">${formatSpiritStones(curMoneyInit.totalHaPham)}</span></span>
-          <span class="jx-curr-pill" title="Kim Cương (Chỉ rơi 20% từ Rương Boss Bí Cảnh hoặc Nạp)">💎 <span data-hub-crystal="1">${formatCanonicalCurrency(curMoneyInit.knb, false)} Kim Cương</span></span>
-          <span class="jx-curr-pill hide-mob" title="Cống Hiến Tông Môn">🏮 <span data-hub-contrib="1">${fmtNum(P.sectContrib || P.sect?.contrib || 0)}</span> <span class="c-lbl">Cống Hiến</span></span>
-          <span class="jx-curr-pill" title="Đạo Hạnh / Lực Chiến">⚡ <span data-hub-cp="1">${fmtNum(combatPower)}</span> <span class="c-lbl">Đạo Hạnh</span></span>
+        <div class="jx-inv-currencies dtdl-currency-ribbon">
+          <span class="jx-curr-pill dtdl-currency-pill" title="${SPIRIT_STONE_TOOLTIP}">🪙 <span data-ui-gold="1">${formatSpiritStones(curMoneyInit.totalHaPham)}</span></span>
+          <span class="jx-curr-pill dtdl-currency-pill" title="Kim Cương (Chỉ rơi 20% từ Rương Boss Bí Cảnh hoặc Nạp)">💎 <span data-hub-crystal="1">${formatCanonicalCurrency(curMoneyInit.knb, false)} Kim Cương</span></span>
+          <span class="jx-curr-pill dtdl-currency-pill hide-mob" title="Cống Hiến Tông Môn">🏮 <span data-hub-contrib="1">${fmtNum(P.sectContrib || P.sect?.contrib || 0)}</span> <span class="c-lbl">Cống Hiến</span></span>
+          <span class="jx-curr-pill dtdl-currency-pill" title="Đạo Hạnh / Lực Chiến">⚡ <span data-hub-cp="1">${fmtNum(combatPower)}</span> <span class="c-lbl">Đạo Hạnh</span></span>
         </div>
         <button type="button" class="jx-inv-close-btn" data-hub-close="1" aria-label="Đóng">✕</button>
       </header>
 
-      <div class="jx-hub-main">
+      <div class="jx-hub-main dtdl-nav-rail-layout">
         <div class="jx-hub-content${contentClass}">
           ${cfg.bodyHtml || ''}
         </div>
-        <nav class="jx-vrail jx-hub-vrail" aria-label="Danh mục cá nhân">
+        <nav class="jx-vrail jx-hub-vrail dtdl-nav-rail" aria-label="Danh mục cá nhân">
           ${railHtml}
         </nav>
         <div class="jx-hub-overlay-slot" style="display:contents">${cfg.overlayHtml || ''}</div>

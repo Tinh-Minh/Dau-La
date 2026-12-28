@@ -846,10 +846,19 @@ export function openAlchemyUI(G) {
           <button type="button" class="ui-subtab ${alchemyTierFilter === 'cap_than' ? 'active' : ''}" data-altier="cap_than">Cấp Thần</button>
         </div>
         <div class="ui-scroll">${recipeHtml}</div>
-        <div style="display:flex;gap:5px;flex-wrap:wrap;padding-top:6px;border-top:1px solid #d7be8f">
-          <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" data-alact="buy_h100">+3 Thảo 100 năm (${formatSpiritStones(50)})</button>
-          <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" data-alact="buy_h1000">+2 Thảo 1000 năm (${formatSpiritStones(140)})</button>
-          <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" data-alact="buy_core">+2 Yêu Đan (${formatSpiritStones(90)})</button>
+        <div style="display:flex;flex-direction:column;gap:5px;padding-top:6px;border-top:1px solid #d7be8f">
+          <button type="button" class="ui-btn ui-btn-xs ui-btn-sec dtdl-btn-2tier" data-alact="buy_h100">
+            <span class="dtdl-btn-title">+3 Linh Thảo 100 Năm</span>
+            <span class="dtdl-btn-cost">${formatSpiritStones(50)}</span>
+          </button>
+          <button type="button" class="ui-btn ui-btn-xs ui-btn-sec dtdl-btn-2tier" data-alact="buy_h1000">
+            <span class="dtdl-btn-title">+2 Linh Thảo 1000 Năm</span>
+            <span class="dtdl-btn-cost">${formatSpiritStones(140)}</span>
+          </button>
+          <button type="button" class="ui-btn ui-btn-xs ui-btn-sec dtdl-btn-2tier" data-alact="buy_core">
+            <span class="dtdl-btn-title">+2 Yêu Đan</span>
+            <span class="dtdl-btn-cost">${formatSpiritStones(90)}</span>
+          </button>
         </div>
       </section>
 

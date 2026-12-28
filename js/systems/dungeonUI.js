@@ -227,13 +227,13 @@ export function openDungeon100Lobby(G, initialFilter = null, focusDungeonId = nu
       `;
     } else {
     const filterBtns = [
-      ['open', `🔥 Đang Mở Cổng 15p (${openCount})`],
+      ['open', `🔥 Đang Mở Cổng 15 Phút (${openCount})`],
       ['all',  'Tất Cả (100)'],
-      [1, 'Bậc 1 · Phàm (30ng)'],
-      [2, 'Bậc 2 · Linh (15ng)'],
-      [3, 'Bậc 3 · Huyền (20ng)'],
-      [4, 'Bậc 4 · Địa (25ng)'],
-      [5, 'Bậc 5 · Thần (40ng)'],
+      [1, 'Bí Cảnh Bậc 1 · Phàm (30 người)'],
+      [2, 'Bí Cảnh Bậc 2 · Linh (15 người)'],
+      [3, 'Bí Cảnh Bậc 3 · Huyền (20 người)'],
+      [4, 'Bí Cảnh Bậc 4 · Địa (25 người)'],
+      [5, 'Bí Cảnh Bậc 5 · Thần (40 người)'],
     ].map(([k, lbl]) => {
       const act = _tierFilter === k;
       return `<button type="button" class="ui-btn ui-btn-xs ${act ? 'ui-btn-gold' : 'ui-btn-sec'}" data-d100-filter="${k}">${lbl}</button>`;
@@ -246,12 +246,12 @@ export function openDungeon100Lobby(G, initialFilter = null, focusDungeonId = nu
           const statusBadge = isOpen
             ? `<span data-d100-badge="${d.seq}" style="padding:2px 7px;border-radius:4px;font-size:10.5px;font-weight:800;background:#146630;color:#FFFFFF">🟢 ĐANG MỞ · Còn ${formatCountdownMMSS(st.remainingMs)} · ${st.playerCount}/${st.maxPlayers} người</span>`
             : st.status === 'closed_running'
-              ? `<span data-d100-badge="${d.seq}" style="padding:2px 7px;border-radius:4px;font-size:10.5px;font-weight:800;background:#A31616;color:#FFFFFF">🔒 ĐÃ ĐÓNG (${st.closedReason === 'full' ? 'Đủ người' : 'Hết 15p'}) · ${st.playerCount}/${st.maxPlayers}</span>`
+              ? `<span data-d100-badge="${d.seq}" style="padding:2px 7px;border-radius:4px;font-size:10.5px;font-weight:800;background:#A31616;color:#FFFFFF">🔒 ĐÃ ĐÓNG (${st.closedReason === 'full' ? 'Đủ người' : 'Hết 15 phút'}) · ${st.playerCount}/${st.maxPlayers}</span>`
               : `<span data-d100-badge="${d.seq}" style="padding:2px 7px;border-radius:4px;font-size:10.5px;font-weight:800;background:#EDE0B0;color:#4D391F;border:1px solid #C29F52">⏳ Sắp mở sau ${formatCountdownMMSS(st.untilNextOpenMs)}</span>`;
 
           const skillsHtml = d.finalBoss.specialSkills.length
             ? d.finalBoss.specialSkills.map((sk) =>
-                `<span style="display:inline-block;padding:1px 6px;border-radius:3px;font-size:10px;font-weight:700;background:#FDE8E8;color:#7C1D12;border:1px solid #D99090">⚡ ${escapeHtml(sk.name)} (${sk.telegraphSec}s)</span>`
+                `<span style="display:inline-block;padding:1px 6px;border-radius:3px;font-size:10px;font-weight:700;background:#FDE8E8;color:#7C1D12;border:1px solid #D99090">⚡ ${escapeHtml(sk.name)} (${sk.telegraphSec} giây)</span>`
               ).join(' ')
             : `<span style="font-size:10.5px;color:#4D391F">Boss Phàm Vực — đòn đánh chuẩn</span>`;
 
@@ -266,10 +266,10 @@ export function openDungeon100Lobby(G, initialFilter = null, focusDungeonId = nu
                 ${statusBadge}
               </div>
               <div style="font-size:11.5px;color:#1D1409;margin-top:3px">
-                <b>${d.floors} Tầng</b> · Quái Lv.${d.minLv}–${d.maxLv} · Tối đa <b>${d.maxPlayers} người</b> · Chủ đề: ${escapeHtml(d.themeLabel)} (${escapeHtml(d.element)})
+                <b>${d.floors} Tầng</b> · Quái Cấp ${d.minLv}–${d.maxLv} · Tối đa <b>${d.maxPlayers} người</b> · Chủ đề: ${escapeHtml(d.themeLabel)} (${escapeHtml(d.element)})
               </div>
               <div style="font-size:11px;color:#4D391F;margin-top:2px">
-                👑 Boss Cuối: <b style="color:#7C1D12">${escapeHtml(d.finalBoss.name)}</b> (Lv.${d.finalBoss.lv}) · ${skillsHtml}
+                👑 Boss Cuối: <b style="color:#7C1D12">${escapeHtml(d.finalBoss.name)}</b> (Cấp ${d.finalBoss.lv}) · ${skillsHtml}
               </div>
               <div style="font-size:11px;color:#4D391F;margin-top:3px">
                 🎁 Rương Chính (Top 1–3 &amp; Trảm Thủ ≥3%): ${formatRateSummary(d.mainChestRates)}
@@ -277,7 +277,7 @@ export function openDungeon100Lobby(G, initialFilter = null, focusDungeonId = nu
             </div>
             <div style="flex-shrink:0;display:flex;flex-direction:column;gap:4px;align-items:flex-end">
               <button type="button" class="ui-btn ui-btn-xs ${canEnter ? 'ui-btn-jade' : 'ui-btn-sec'}" data-d100-enter="${d.id}" ${canEnter ? '' : 'disabled'}>
-                ${G.dungeon ? 'Đang trong BC' : (isOpen ? '⚔️ Vào Ngay' : 'Đã Đóng')}
+                ${G.dungeon ? 'Đang trong Bí Cảnh' : (isOpen ? '⚔️ Vào Ngay' : 'Đã Đóng')}
               </button>
               <span style="font-size:10px;color:#4D391F">Lượt ngày: ${d.dailyLimit}/ngày</span>
             </div>

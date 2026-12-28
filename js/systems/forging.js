@@ -405,7 +405,7 @@ export function openForgeUI(G, preselectId = null) {
       const nv = nextStats ? nextStats[k] : v;
       const curFmt = formatSignedStatValue(k, v);
       const nextFmt = formatSignedStatValue(k, nv);
-      return `<div class="ui-combat-cell fg-stat-row"><span class="fg-stat-lbl">${lbl}</span><span class="fg-stat-val"><b>${curFmt}</b>${nv > v ? ` → <strong style="color:#146630">${nextFmt}</strong>` : ''}</span></div>`;
+      return `<div class="ui-combat-cell fg-stat-row dtdl-stat-row"><span class="fg-stat-lbl dtdl-stat-lbl">${lbl}</span><span class="fg-stat-val dtdl-stat-val"><b>${curFmt}</b>${nv > v ? ` → <strong style="color:#146630">${nextFmt}</strong>` : ''}</span></div>`;
     }).join('')
     : '';
 
@@ -437,13 +437,13 @@ export function openForgeUI(G, preselectId = null) {
             <span>Bùa Bảo Hộ: <b>${charms}</b></span>
           </div>
           <div class="fg-buy-row">
-            <button type="button" class="ui-btn ui-btn-xs ui-btn-sec fg-cost-btn" data-fgact="buy_stone">
-              <span class="fg-btn-main">+5 Đá Cường Hóa</span>
-              <span class="fg-btn-cost">(75 Linh Thạch Hạ Phẩm)</span>
+            <button type="button" class="ui-btn ui-btn-xs ui-btn-sec fg-cost-btn dtdl-btn-2tier" data-fgact="buy_stone">
+              <span class="fg-btn-main dtdl-btn-title">+5 Đá Cường Hóa</span>
+              <span class="fg-btn-cost dtdl-btn-cost">75 Linh Thạch Hạ Phẩm</span>
             </button>
-            <button type="button" class="ui-btn ui-btn-xs ui-btn-sec fg-cost-btn" data-fgact="buy_charm">
-              <span class="fg-btn-main">+1 Bùa Bảo Hộ</span>
-              <span class="fg-btn-cost">(4 Linh Thạch Thượng Phẩm)</span>
+            <button type="button" class="ui-btn ui-btn-xs ui-btn-sec fg-cost-btn dtdl-btn-2tier" data-fgact="buy_charm">
+              <span class="fg-btn-main dtdl-btn-title">+1 Bùa Bảo Hộ</span>
+              <span class="fg-btn-cost dtdl-btn-cost">4 Linh Thạch Thượng Phẩm</span>
             </button>
           </div>
         </div>
@@ -463,7 +463,7 @@ export function openForgeUI(G, preselectId = null) {
               ${selItem.s === 'weapon' ? `<div class="fg-aura-tag">${aura.label}</div>` : ''}
             </div>
             <div class="fg-sel-title" style="color:${ITEM_COLORS[selItem.t]}">${selItem.n} +${info.curEnh}</div>
-            <div class="ui-combat-grid fg-stat-grid">${statCompareHtml}</div>
+            <div class="ui-combat-grid fg-stat-grid dtdl-stat-list">${statCompareHtml}</div>
             ${forgeLastBanner ? `<div class="fg-result-banner ${forgeLastOutcome}">${forgeLastBanner}</div>` : ''}
           </div>
         `}
@@ -495,13 +495,13 @@ export function openForgeUI(G, preselectId = null) {
         <div class="fg-craft-footer">
           <button type="button" class="ui-btn ui-btn-xs ui-btn-sec fg-repair-btn" data-fgact="repair_all">🛠️ Sửa Toàn Bộ Trang Bị Đang Mặc</button>
           <div class="fg-craft-grid">
-            <button type="button" class="ui-btn ui-btn-xs ui-btn-jade fg-cost-btn" data-fgact="craft_wpn">
-              <span class="fg-btn-main">⚔️ Đúc Vũ Khí</span>
-              <span class="fg-btn-cost">(2 Đá Cường Hóa + 1 Yêu Đan + 80 Linh Thạch Hạ Phẩm)</span>
+            <button type="button" class="ui-btn ui-btn-xs ui-btn-jade fg-cost-btn dtdl-btn-2tier" data-fgact="craft_wpn">
+              <span class="fg-btn-main dtdl-btn-title">⚔️ Đúc Vũ Khí</span>
+              <span class="fg-btn-cost dtdl-btn-cost">2 Đá Cường Hóa · 1 Yêu Đan · 80 Linh Thạch Hạ Phẩm</span>
             </button>
-            <button type="button" class="ui-btn ui-btn-xs ui-btn-jade fg-cost-btn" data-fgact="craft_arm">
-              <span class="fg-btn-main">🛡️ Đúc Giáp</span>
-              <span class="fg-btn-cost">(2 Đá Cường Hóa + 1 Yêu Đan + 70 Linh Thạch Hạ Phẩm)</span>
+            <button type="button" class="ui-btn ui-btn-xs ui-btn-jade fg-cost-btn dtdl-btn-2tier" data-fgact="craft_arm">
+              <span class="fg-btn-main dtdl-btn-title">🛡️ Đúc Giáp</span>
+              <span class="fg-btn-cost dtdl-btn-cost">2 Đá Cường Hóa · 1 Yêu Đan · 70 Linh Thạch Hạ Phẩm</span>
             </button>
           </div>
           ${selItem ? `<div class="fg-durability-line">Độ bền món chọn: <b>${getItemDurability(selItem).cur}/${getItemDurability(selItem).max}</b>${selItem.craftedBy ? ` · Chú tạo: <b>${selItem.craftedBy}</b>` : ''}</div>` : ''}
