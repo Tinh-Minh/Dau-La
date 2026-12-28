@@ -559,7 +559,7 @@ export function openMountsUI(G) {
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:auto">
             ${owned
               ? `<button type="button" class="ui-btn ui-btn-gold" data-mact="equip">${isActive && P.mounted ? 'Xuống Thú Cưỡi (R)' : 'Chọn & Cưỡi Ngay (R)'}</button>`
-              : `<button type="button" class="ui-btn ui-btn-gold" data-mact="buy">Mua (${formatSpiritStones(curSel.price, { short: true })})</button>${curSel.diamondPrice ? `<button type="button" class="ui-btn ui-btn-jade" data-mact="buy_kc">💎 Mua (${curSel.diamondPrice} KC)</button>` : ''}`
+              : `<button type="button" class="ui-btn ui-btn-gold" data-mact="buy">Mua (${formatSpiritStones(curSel.price)})</button>${curSel.diamondPrice ? `<button type="button" class="ui-btn ui-btn-jade" data-mact="buy_kc">💎 Mua (${curSel.diamondPrice.toLocaleString('vi-VN')} Kim Cương)</button>` : ''}`
             }
             <button type="button" class="ui-btn ui-btn-sec" data-mact="unlock_all" title="Mở khóa thử nghiệm cả 10 thú cưỡi">✨ Mở thử 10 thú</button>
           </div>

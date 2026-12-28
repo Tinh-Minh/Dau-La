@@ -1,16 +1,19 @@
 {
-  "version": "2.16.10",
-  "build": "202612281416",
+  "version": "2.16.11",
+  "build": "202612281500",
   "channel": "stable",
   "shellVersion": 2,
-  "shellCache": "dtdl-shell-v71",
+  "shellCache": "dtdl-shell-v72",
   "runtimeCache": "dtdl-runtime-v22",
   "minShellVersion": 2,
-  "notes": "Xóa Sạch 100% Trùng Ảnh Item Toàn Game — Thêm 156 Ảnh Icon PNG Độc Bản Cho 108 Trang Bị & Vũ Khí Lẻ (`Phàm → Thần`) + 48 Nguyên Liệu / Nông Sản / Cá / Món Ăn / Quà / Đặc Sản / Vật Phẩm Chợ (Tổng 636/636 Ảnh Item Độc Bản Toàn Game!) (v2.16.10): Tách riêng 100% toàn bộ Lam Linh Chiến Y, Kim Long Chiến Giáp, Huyền Thiết Khôi, Tử Kim Phượng Quán, 6 chiếc Quần khỏi Giày, 42 vũ khí lẻ 7 dòng × 6 bậc và 48 vật phẩm nguyên liệu/nông sản/thủy sản/món ăn/quà/đặc sản; tự động nâng cấp icon cho đồ cũ trong save người chơi.",
+  "notes": "4 Sửa Lỗi Thực Chiến (v2.16.11): (1) Tự động đá khỏi Bí Cảnh về Thiên Thành khi hết giờ Timeout cả Server PostgreSQL (`migration_031`) lẫn Client; (2) Sửa tận gốc lỗi đánh thường nhiều phát mới tính 1 damage (Micro-Batch Queue + Optimistic Feedback + chống rớt gói `state_seq` & chống hồi máu ngược từ snapshot cũ + sửa góc đánh cận chiến áp sát, chống đạn xuyên quái & bỏ Cương Khí nuốt damage quái thường); (3) Quét sạch 100% viết tắt & key tiếng Anh thô toàn game qua `statLabels.js` (giữ nguyên toàn bộ dòng chỉ số Lò Rèn); (4) Nâng chiều cao & cân lại tỷ lệ UI Lò Rèn trên PC và Mobile.",
   "changelog": [
-    "156 Ảnh Icon PNG Độc Bản (108 Trang Bị & Vũ Khí Lẻ + 48 Nguyên Liệu / Nông Sản / Cá / Món Ăn / Quà / Đặc Sản) (`assets/sprites/items/normal/**`, `assets/sprites/items/misc/**`, `js/render/equipmentSetIcons.js`, `js/config/items.js`): Xóa triệt để 100% tình trạng tái sử dụng ảnh cũ ở mọi món đồ lẻ (`Lam Linh Chiến Y`, `Kim Long Chiến Giáp`, `Huyền Thiết Khôi`, `Tử Kim Phượng Quán`, 6 Quần tách khỏi Giày, 42 vũ khí lẻ) và mọi nguyên liệu/nông sản/món ăn/quà/đặc sản; nâng tổng số ảnh item độc bản lên 636/636 PNG RGBA 128×128 (480 đồ Bộ + 108 đồ Lẻ + 48 vật phẩm khác)"
+    "Khóa cứng Timeout Bí Cảnh Server + Client (`database/migration_031_dungeon_timeout_and_batch_hits.sql`, `js/systems/serverDungeonSync.js`, `js/systems/dungeonEngine.js`, `js/core/game.js`): Hết giờ lập tức từ chối sát thương/mở rương trên PostgreSQL (`DUNGEON_TIMEOUT` / `force_exit: true`) và tự động truyền tống về Thiên Thành trong < 100ms kèm thông báo rõ ràng.",
+    "Sửa tận gốc Hit-Reg Đánh Thường (`js/systems/serverDungeonSync.js`, `js/systems/combat.js`, `js/core/game.js`): Micro-Batch Queue (`hitCount: 1..8`, `165ms`), phản hồi sát thương tức thì + Anti-HP-Rollback Guard, không còn nuốt kết quả `rpc_dungeon_apply_action` khi `step_ai` tăng `state_seq`; mở rộng góc cận chiến áp sát (`dist <= e.r + 36`), va chạm đoạn thẳng chống đạn xuyên quái, và ngăn Cương Khí quái thường nuốt sát thương về 1.",
+    "100% Tiếng Việt đầy đủ & 0 key tiếng Anh thô (`js/config/statLabels.js`, `js/systems/forging.js`, `js/systems/mounts.js`, `js/systems/shopBag.js`, `js/systems/tradeUI.js`, `js/systems/directTradeUI.js`, `js/systems/pcRightHudDock.js`, `js/systems/dungeonUI.js` và 16 module giao diện): Dịch chuẩn toàn bộ `magicPen`, `manaSteal`, `armorPen`, `lifeSteal`... (giữ nguyên số dòng chỉ số Lò Rèn), xóa sạch `75 Hạ`, `4 Thượng`, `KC`, `LT`, `N.Vụ`, `Giá TT`, `Đá CH`.",
+    "Đại tu tỷ lệ & chiều cao giao diện Lò Rèn (`css/ui-pages.css`, `js/systems/forging.js`): PC `1080×634` (tỷ lệ `1.70`), bỏ cắt chữ phụ đề, ghim cố định nút `ĐẬP CƯỜNG HÓA`, nút mua/đúc 2 dòng gọn gàng và bố cục 3 cột chuẩn trên Mobile ngang `800×360`."
   ],
-  "updatedAt": "2026-12-28T14:16:00+07:00",
+  "updatedAt": "2026-12-28T15:00:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",

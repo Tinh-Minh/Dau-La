@@ -66,7 +66,7 @@ export function evaluateStallOffer(entry, visitor = null, sellerPlayer = null) {
           ...base,
           decision: 'haggle',
           offerPrice: willingMax,
-          line: `Ta đang ${visitor.need.label.toLowerCase()}, bớt còn ${willingMax} LT nhé!`,
+          line: `Ta đang ${visitor.need.label.toLowerCase()}, bớt còn ${willingMax} Linh Thạch Hạ Phẩm nhé!`,
           matchedNeed: true,
         };
       }
@@ -155,7 +155,7 @@ export function completeStallSale(G, slotId, finalPrice, buyerName, kind = 'buy'
     askPrice: entry.price,
   });
   if (G.FX) {
-    G.FX.push({ k: 't', x: st.x, y: st.y - 42, txt: `+${finalPrice} LT`, c: '#ffd740', life: 1.5, m: 1.5 });
+    G.FX.push({ k: 't', x: st.x, y: st.y - 42, txt: `+${finalPrice} Linh Thạch Hạ Phẩm`, c: '#ffd740', life: 1.5, m: 1.5 });
   }
   audio.playPickup();
   G.say(`💰 ${buyerName} đã mua [${entry.item.n}] với giá ${finalPrice} Linh Thạch!`, 4.5);
@@ -206,7 +206,7 @@ function showHagglePopup(G, h) {
   el.hidden = false;
   el.innerHTML = `
     <div class="hp-title">💬 Khách Mặc Cả Tại Sạp</div>
-    <div class="hp-body"><strong>${h.buyerName}</strong> muốn mua <b>[${h.itemName}]</b> với giá <span class="hp-price">${h.offerPrice} LT</span> <small>(bạn rao ${h.askPrice} LT)</small>.</div>
+    <div class="hp-body"><strong>${h.buyerName}</strong> muốn mua <b>[${h.itemName}]</b> với giá <span class="hp-price">${h.offerPrice} Linh Thạch Hạ Phẩm</span> <small>(bạn rao ${h.askPrice} Linh Thạch Hạ Phẩm)</small>.</div>
     <div class="hp-actions">
       <button id="hpAccept" class="btn-ok">✓ Đồng ý bán</button>
       <button id="hpReject" class="btn-sec">✕ Từ chối</button>
@@ -351,7 +351,7 @@ export function openStallUI(G) {
           return `<div class="ui-city-item" style="border-left:3px solid ${col}">
             <div class="ui-city-info">
               <div class="ui-city-name" style="color:${col}">${e.item.n}${e.item.enh ? ` +${e.item.enh}` : ''}${(e.item.stack || 1) > 1 ? ` ×${e.item.stack}` : ''}</div>
-              <div class="ui-city-sub">Rao: <b style="color:#9A6300">${e.price} LT</b> · TT: ${e.marketRef} LT · ${hint}</div>
+              <div class="ui-city-sub">Rao: <b style="color:#9A6300">${e.price} Linh Thạch Hạ Phẩm</b> · Giá Thị Trường: ${e.marketRef} Linh Thạch Hạ Phẩm · ${hint}</div>
             </div>
             <button type="button" data-remove="${e.id}" class="ui-btn ui-btn-xs ui-btn-sec">Thu lại</button>
           </div>`;
@@ -373,7 +373,7 @@ export function openStallUI(G) {
           return `<div class="ui-city-item" style="border-left:3px solid ${col}">
             <div class="ui-city-info">
               <div class="ui-city-name" style="color:${col}">${it.n}${it.enh ? ` +${it.enh}` : ''}${(it.stack || 1) > 1 ? ` ×${it.stack}` : ''}${it.craftedBy ? ` <small style="color:#8d6e63">[${it.craftedBy}]</small>` : ''}</div>
-              <div class="ui-city-sub">Giá vùng: <b>${mRef} LT</b>${pctBadge}${brk.supplyPenalty > 0.02 ? ` · Cung dư -${Math.round(brk.supplyPenalty * 100)}%` : ''}</div>
+              <div class="ui-city-sub">Giá vùng: <b>${mRef} Linh Thạch Hạ Phẩm</b>${pctBadge}${brk.supplyPenalty > 0.02 ? ` · Cung dư -${Math.round(brk.supplyPenalty * 100)}%` : ''}</div>
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">
               <input type="number" min="1" max="999999" value="${mRef}" id="sp_${i}" class="ui-input" style="width:76px;padding:4px 6px;font-size:12px;text-align:right">
@@ -390,19 +390,19 @@ export function openStallUI(G) {
           const kind = h.kind || 'buy';
           let badge = '💰 Mua ngay';
           let bCol = '#146630';
-          let detail = `<span style="color:#875000;font-weight:700">+${h.price} LT</span>`;
+          let detail = `<span style="color:#875000;font-weight:700">+${h.price} Linh Thạch Hạ Phẩm</span>`;
           if (kind === 'haggle_ok') {
             badge = '🤝 Chốt mặc cả';
             bCol = '#104B8C';
-            detail = `<span style="color:#875000;font-weight:700">+${h.price} LT</span> <small>(rao ${h.askPrice} LT)</small>`;
+            detail = `<span style="color:#875000;font-weight:700">+${h.price} Linh Thạch Hạ Phẩm</span> <small>(rao ${h.askPrice} Linh Thạch Hạ Phẩm)</small>`;
           } else if (kind === 'haggle_no') {
             badge = '✕ Từ chối mặc cả';
             bCol = '#B34700';
-            detail = `Khách trả ${h.price} LT / rao ${h.askPrice} LT`;
+            detail = `Khách trả ${h.price} Linh Thạch Hạ Phẩm / rao ${h.askPrice} Linh Thạch Hạ Phẩm`;
           } else if (kind === 'reject') {
             badge = '💨 Chê đắt bỏ đi';
             bCol = '#A31616';
-            detail = `Giá rao ${h.price} LT`;
+            detail = `Giá rao ${h.price} Linh Thạch Hạ Phẩm`;
           }
           return `<div class="ui-city-item" style="border-left:3px solid ${bCol};flex-direction:column;align-items:stretch;gap:3px">
             <div style="display:flex;justify-content:space-between;font-size:11.5px">

@@ -72,10 +72,10 @@ export function openMarketAndTradeUI(G, initialTab = 'market') {
             return `<div class="ui-city-item" style="border-left:3px solid ${col}">
               <div class="ui-city-info">
                 <div class="ui-city-name" style="color:${col}">${escapeHtml(l.item.n)}${l.item.enh ? ` +${l.item.enh}` : ''}${(l.item.stack || 1) > 1 ? ` ×${l.item.stack}` : ''}</div>
-                <div class="ui-city-sub">Người bán: <b>${escapeHtml(l.sellerName)}</b> · Giá TT: ${formatSpiritStones(l.marketRef, { short: true })}</div>
+                <div class="ui-city-sub">Người bán: <b>${escapeHtml(l.sellerName)}</b> · Giá Thị Trường: ${formatSpiritStones(l.marketRef)}</div>
               </div>
               <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
-                <b style="color:#9A6300;font-size:12.5px">${formatSpiritStones(l.price, { short: true })}</b>
+                <b style="color:#9A6300;font-size:12.5px">${formatSpiritStones(l.price)}</b>
                 ${isMine
                   ? `<button type="button" data-cancel="${l.id}" class="ui-btn ui-btn-xs ui-btn-danger">Gỡ xuống</button>`
                   : `<button type="button" data-buy="${l.id}" class="ui-btn ui-btn-xs ui-btn-gold">Mua ngay</button>`}
@@ -96,13 +96,13 @@ export function openMarketAndTradeUI(G, initialTab = 'market') {
             return `<div class="ui-city-item" style="border-left:3px solid ${col}">
               <div class="ui-city-info">
                 <div class="ui-city-name" style="color:${col}">${it.n}${it.enh ? ` +${it.enh}` : ''}${(it.stack || 1) > 1 ? ` ×${it.stack}` : ''}${it.craftedBy ? ` <small style="color:#8d6e63">[${it.craftedBy}]</small>` : ''}</div>
-                <div class="ui-city-sub">${SLOTS[it.s] || it.s} · Giá vùng: <b>${formatSpiritStones(ref, { short: true })}</b><span style="color:${brk.pctDiff >= 0 ? '#1b873f' : '#b71c1c'}">${pctStr}</span> · <span id="sellprev_${i}" style="color:#875000;font-weight:700">= ${formatSpiritStones(ref, { short: true })}</span></div>
+                <div class="ui-city-sub">${SLOTS[it.s] || it.s} · Giá vùng: <b>${formatSpiritStones(ref)}</b><span style="color:${brk.pctDiff >= 0 ? '#1b873f' : '#b71c1c'}">${pctStr}</span> · <span id="sellprev_${i}" style="color:#875000;font-weight:700">= ${formatSpiritStones(ref)}</span></div>
               </div>
               <div style="display:flex;align-items:center;gap:4px;flex-shrink:0">
                 <input type="number" min="1" value="${ref >= 100 ? Math.max(1, Math.round(ref / 100)) : ref}" id="sellp_${i}" data-mkt-inp="${i}" class="ui-input" style="width:62px;padding:4px 5px;font-size:11.5px;text-align:right">
                 <select id="sellu_${i}" data-mkt-unit="${i}" class="ui-select" style="padding:3px 4px;font-size:11px">
-                  <option value="ha" ${ref < 100 ? 'selected' : ''}>Hạ</option>
-                  <option value="thuong" ${ref >= 100 ? 'selected' : ''}>Thượng</option>
+                  <option value="ha" ${ref < 100 ? 'selected' : ''}>Linh Thạch Hạ Phẩm</option>
+                  <option value="thuong" ${ref >= 100 ? 'selected' : ''}>Linh Thạch Thượng Phẩm</option>
                 </select>
                 <button type="button" data-list="${i}" class="ui-btn ui-btn-xs ui-btn-jade">Đăng</button>
               </div>

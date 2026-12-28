@@ -765,16 +765,16 @@ export function openTradeWindow(G) {
           <b>Linh Thạch:</b>
           <input id="tradeGoldInput" type="number" min="0" value="${myGold >= 100 && myGold % 100 === 0 ? Math.floor(myGold / 100) : myGold}" class="ui-input" style="width:70px;padding:3px 5px;font-size:11px;font-weight:700">
           <select id="tradeGoldUnit" class="ui-select" style="padding:2px 4px;font-size:10.5px">
-            <option value="ha" ${!(myGold >= 100 && myGold % 100 === 0) ? 'selected' : ''}>Hạ</option>
-            <option value="thuong" ${myGold >= 100 && myGold % 100 === 0 ? 'selected' : ''}>Thượng</option>
+            <option value="ha" ${!(myGold >= 100 && myGold % 100 === 0) ? 'selected' : ''}>Linh Thạch Hạ Phẩm</option>
+            <option value="thuong" ${myGold >= 100 && myGold % 100 === 0 ? 'selected' : ''}>Linh Thạch Thượng Phẩm</option>
           </select>
           <button type="button" id="tradeSetGoldBtn" class="ui-btn ui-btn-xs ui-btn-sec">Đặt</button>
-          <span id="tradeGoldPreview" style="font-size:10.5px;font-weight:700;color:#875000">= ${formatSpiritStones(myGold, { short: true })}</span>
+          <span id="tradeGoldPreview" style="font-size:10.5px;font-weight:700;color:#875000">= ${formatSpiritStones(myGold)}</span>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:4px;min-height:28px;padding:4px;background:#F7ECC5;border:1px solid #C29F52;border-radius:5px">
           ${renderOfferChips(myItems, true)}
         </div>
-        <div style="font-size:10px;font-weight:700;color:#4D391F">Thêm từ Bối Bao (có ${formatSpiritStones(G.P.gold || 0, { short: true })}):</div>
+        <div style="font-size:10px;font-weight:700;color:#4D391F">Thêm từ Bối Bao (có ${formatSpiritStones(G.P.gold || 0)}):</div>
         <div style="display:flex;flex-wrap:wrap;gap:4px;overflow:hidden">${bagPickerHtml}</div>
       </section>
 

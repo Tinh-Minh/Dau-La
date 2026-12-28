@@ -274,7 +274,7 @@ export function openLivestockModal(G) {
             Mỗi 90 giây cho thu hoạch <b>Trứng Linh Kê</b> — nguyên liệu nấu Bánh Trung Thu Tiên hoặc bán kiếm Linh Thạch ổn định.
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button type="button" id="buyChickBtn" class="ui-btn ui-btn-gold" style="flex:1">Mua Gà Linh (120 LT)</button>
+            <button type="button" id="buyChickBtn" class="ui-btn ui-btn-gold" style="flex:1">Mua Gà Linh (120 Linh Thạch Hạ Phẩm)</button>
             <button type="button" id="harvChickBtn" class="ui-btn ui-btn-jade" style="flex:1">🥚 Thu Hoạch Trứng</button>
           </div>
         </section>
@@ -284,7 +284,7 @@ export function openLivestockModal(G) {
             Mỗi 120 giây kết <b>Ngọc Trai Linh Thủy</b> bán cực kỳ được giá và là món quà tặng NPC rất yêu thích!
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button type="button" id="buyKoiBtn" class="ui-btn ui-btn-gold" style="flex:1">Thả Cá Koi (180 LT)</button>
+            <button type="button" id="buyKoiBtn" class="ui-btn ui-btn-gold" style="flex:1">Thả Cá Koi (180 Linh Thạch Hạ Phẩm)</button>
             <button type="button" id="harvKoiBtn" class="ui-btn ui-btn-jade" style="flex:1">🦪 Thu Ngọc Trai</button>
           </div>
         </section>
@@ -334,7 +334,7 @@ export function openHomesteadManageModal(G, discount = 1.0) {
         </div>
         ${owned
           ? '<span style="color:#1E6B3A;font-size:12px;font-weight:700">✓ Đã mua</span>'
-          : `<button type="button" class="ui-btn ui-btn-xs ui-btn-gold hs-buy-land" data-t="${l.tier}">Mua (${cost} LT)</button>`}
+          : `<button type="button" class="ui-btn ui-btn-xs ui-btn-gold hs-buy-land" data-t="${l.tier}">Mua (${cost} Linh Thạch Hạ Phẩm)</button>`}
       </div>`;
     }).join('');
 
@@ -345,7 +345,7 @@ export function openHomesteadManageModal(G, discount = 1.0) {
         <div class="ui-city-info">
           <div class="ui-city-name">Cấp ${h.tier}: ${h.name}</div>
           <div class="ui-city-sub">${h.perks}</div>
-          <div class="ui-city-sub" style="color:#1B5599">Cần: ${cost} LT${h.wood ? ` · ${h.wood} Gỗ` : ''}${h.ore ? ` · ${h.ore} Khoáng` : ''}</div>
+          <div class="ui-city-sub" style="color:#1B5599">Cần: ${cost} Linh Thạch Hạ Phẩm${h.wood ? ` · ${h.wood} Gỗ` : ''}${h.ore ? ` · ${h.ore} Khoáng` : ''}</div>
         </div>
         ${owned
           ? '<span style="color:#9A6300;font-size:12px;font-weight:700">✓ Đã xây</span>'
@@ -355,7 +355,7 @@ export function openHomesteadManageModal(G, discount = 1.0) {
 
     const decorRows = DECOR_CATALOG.map((d) => `
       <button type="button" class="ui-btn ui-btn-xs ui-btn-sec hs-place-decor" data-k="${d.kind}">
-        + Đặt ${d.name} (${d.price} LT)
+        + Đặt ${d.name} (${d.price} Linh Thạch Hạ Phẩm)
       </button>
     `).join('');
 

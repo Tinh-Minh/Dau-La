@@ -604,7 +604,7 @@ export function decideStallAction(visitor, entry, sellerPlayer = null, rng = Mat
   // Naive buys even +15% overpriced items!
   if (p.id === 'naive') {
     if (ratio <= 1.18) {
-      return { decision: 'buy', ratio, personalityId: p.id, line: `[Ngây Thơ] Ôi món này đẹp quá, giá ${entry.price} LT chắc là rẻ rồi, ta mua!` };
+      return { decision: 'buy', ratio, personalityId: p.id, line: `[Ngây Thơ] Ôi món này đẹp quá, giá ${entry.price} Linh Thạch Hạ Phẩm chắc là rẻ rồi, ta mua!` };
     }
     return { decision: 'reject', ratio, personalityId: p.id, line: `[Ngây Thơ] Ơ, túi ta không đủ Linh Thạch rồi...` };
   }
@@ -621,7 +621,7 @@ export function decideStallAction(visitor, entry, sellerPlayer = null, rng = Mat
         ratio,
         offerPrice,
         personalityId: p.id,
-        line: `[Keo Kiệt] Đắt cắt cổ! Bớt xuống ${offerPrice} LT thì ta mới cân nhắc!`,
+        line: `[Keo Kiệt] Đắt cắt cổ! Bớt xuống ${offerPrice} Linh Thạch Hạ Phẩm thì ta mới cân nhắc!`,
       };
     }
     return { decision: 'reject', ratio, personalityId: p.id, line: `[Keo Kiệt] Hét giá thế này ai thèm mua, phí thời gian!` };
@@ -634,7 +634,7 @@ export function decideStallAction(visitor, entry, sellerPlayer = null, rng = Mat
     }
     if (ratio <= 1.25) {
       const offerPrice = Math.max(5, Math.min(entry.price - 1, Math.round(marketRef * 0.78)));
-      return { decision: 'haggle', ratio, offerPrice, personalityId: p.id, line: `[Tham Lam] ${offerPrice} LT bán gấp đi, không ai trả cao hơn ta đâu.` };
+      return { decision: 'haggle', ratio, offerPrice, personalityId: p.id, line: `[Tham Lam] ${offerPrice} Linh Thạch Hạ Phẩm bán gấp đi, không ai trả cao hơn ta đâu.` };
     }
     return { decision: 'reject', ratio, personalityId: p.id, line: `[Tham Lam] Không có lời, bỏ qua!` };
   }
@@ -650,7 +650,7 @@ export function decideStallAction(visitor, entry, sellerPlayer = null, rng = Mat
       ratio,
       offerPrice,
       personalityId: p.id,
-      line: `[${p.name}] Món này hơi cao, ${offerPrice} LT được không?`,
+      line: `[${p.name}] Món này hơi cao, ${offerPrice} Linh Thạch Hạ Phẩm được không?`,
     };
   }
   return { decision: 'reject', ratio, personalityId: p.id, line: `[${p.name}] Giá này không hợp ý ta, hẹn dịp khác!` };
@@ -846,9 +846,9 @@ export function updateNpcAutonomousAI(G, dt, npcsList) {
       P.hp = Math.max(1, P.hp - dmg);
       P.gold = Math.max(0, P.gold - steal);
       if (Array.isArray(G.FX)) {
-        G.FX.push({ k: 't', x: npc.x, y: npc.y - 34, txt: `${primary.icon} Đánh úp -${steal} LT!`, c: '#ef5350', life: 1.5, m: 1.5 });
+        G.FX.push({ k: 't', x: npc.x, y: npc.y - 34, txt: `${primary.icon} Đánh úp -${steal} Linh Thạch Hạ Phẩm!`, c: '#ef5350', life: 1.5, m: 1.5 });
       }
-      if (G.say) G.say(`${primary.icon} ${npc.nm} [${primary.name}] thấy bạn suy yếu ngoài thành liền đánh lén lấy mất ${steal} LT!`, 4);
+      if (G.say) G.say(`${primary.icon} ${npc.nm} [${primary.name}] thấy bạn suy yếu ngoài thành liền đánh lén lấy mất ${steal} Linh Thạch Hạ Phẩm!`, 4);
     }
   }
 }

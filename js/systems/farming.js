@@ -87,7 +87,7 @@ export function getUnlockedPlotCount(houseTier = 0) {
 }
 
 export const CROP_DISEASES = {
-  pest: { id: 'pest', label: '🐛 Sâu Ăn Lá', cureCost: 15, slowMult: 0.65, desc: 'Làm chậm sinh trưởng 35% và giảm tỷ lệ ra cây hiếm. Dùng thuốc trừ sâu (15 LT) để chữa!' },
+  pest: { id: 'pest', label: '🐛 Sâu Ăn Lá', cureCost: 15, slowMult: 0.65, desc: 'Làm chậm sinh trưởng 35% và giảm tỷ lệ ra cây hiếm. Dùng thuốc trừ sâu (15 Linh Thạch Hạ Phẩm) để chữa!' },
   blight: { id: 'blight', label: '🥀 Nấm Mốc Héo Rũ', cureCost: 22, slowMult: 0.50, desc: 'Làm chậm sinh trưởng 50% và có thể làm giảm sản lượng nếu không chữa kịp!' },
   drought: { id: 'drought', label: '🏜️ Khô Hạn Nứt Đất', cureCost: 0, slowMult: 0.60, desc: 'Đất quá khô! Hãy Tưới Nước ngay để cây hồi phục!' },
 };
@@ -347,7 +347,7 @@ export function harvestPlot(P, plotIdx, nowMs = Date.now(), rng = Math.random) {
     }
     if (rarity.bonusGold > 0) {
       P.gold = (P.gold || 0) + rarity.bonusGold;
-      harvested.push(`+${rarity.bonusGold} LT`);
+      harvested.push(`+${rarity.bonusGold} Linh Thạch Hạ Phẩm`);
     }
   }
   plot.state = 'empty';
@@ -484,8 +484,8 @@ export function openSeedShopUI(G, discount = 1.0, onBack = null) {
           <div class="ui-city-sub">${stockTxt}</div>
         </div>
         <div style="display:flex;gap:6px;flex-shrink:0">
-          <button type="button" class="ui-btn ui-btn-xs ui-btn-jade buy-seed-btn" data-id="${c.id}" data-qty="1"${st.stock < 1 ? ' disabled' : ''}>Mua 1 (${price} LT)</button>
-          <button type="button" class="ui-btn ui-btn-xs ui-btn-gold buy-seed-btn" data-id="${c.id}" data-qty="5"${st.stock < 5 ? ' disabled' : ''}>×5 (${price * 5} LT)</button>
+          <button type="button" class="ui-btn ui-btn-xs ui-btn-jade buy-seed-btn" data-id="${c.id}" data-qty="1"${st.stock < 1 ? ' disabled' : ''}>Mua 1 (${price} Linh Thạch Hạ Phẩm)</button>
+          <button type="button" class="ui-btn ui-btn-xs ui-btn-gold buy-seed-btn" data-id="${c.id}" data-qty="5"${st.stock < 5 ? ' disabled' : ''}>×5 (${price * 5} Linh Thạch Hạ Phẩm)</button>
         </div>
       </div>`;
     };
@@ -517,7 +517,7 @@ export function openSeedShopUI(G, discount = 1.0, onBack = null) {
             const res = buySeed(G.P, b.dataset.id, +b.dataset.qty, discount);
             if (!res.ok) showToast(res.error, 'error');
             else {
-              showToast(`Đã mua ${b.dataset.qty}× hạt ${CROP_DEFS[b.dataset.id].name} (-${res.cost} LT).`, 'success');
+              showToast(`Đã mua ${b.dataset.qty}× hạt ${CROP_DEFS[b.dataset.id].name} (-${res.cost} Linh Thạch Hạ Phẩm).`, 'success');
               G.autoSave();
             }
             render();
@@ -581,9 +581,9 @@ export function openPlotActionModal(G, plotIdx) {
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
             ${(!plot.watered || plot.disease === 'drought') && !prog.ready ? '<button type="button" id="farmWaterBtn" class="ui-btn ui-btn-gold">💧 Tưới Nước (-30% TG)</button>' : ''}
-            ${plot.disease && plot.disease !== 'drought' ? `<button type="button" id="farmCureBtn" class="ui-btn ui-btn-danger">🧪 Chữa ${dInfo.label} (${dInfo.cureCost} LT)</button>` : ''}
+            ${plot.disease && plot.disease !== 'drought' ? `<button type="button" id="farmCureBtn" class="ui-btn ui-btn-danger">🧪 Chữa ${dInfo.label} (${dInfo.cureCost} Linh Thạch Hạ Phẩm)</button>` : ''}
             ${plot.weedy ? '<button type="button" id="farmWeedBtn" class="ui-btn ui-btn-sec">🌿 Làm Cỏ (Miễn phí)</button>' : ''}
-            ${!plot.fertilized && !prog.ready ? '<button type="button" id="farmFertBtn" class="ui-btn ui-btn-sec">✨ Bón Phân (25 LT · +Hiếm)</button>' : ''}
+            ${!plot.fertilized && !prog.ready ? '<button type="button" id="farmFertBtn" class="ui-btn ui-btn-sec">✨ Bón Phân (25 Linh Thạch Hạ Phẩm · +Hiếm)</button>' : ''}
             ${prog.ready ? '<button type="button" id="farmHarvestBtn" class="ui-btn ui-btn-jade" style="flex:1">✨ Thu Hoạch Ngay!</button>' : `<div style="width:100%;text-align:center;font-size:13px;color:#875000;font-weight:700;padding-top:6px">⏳ Còn <b>${prog.remSec}</b> giây nữa chín</div>`}
           </div>
         </section>

@@ -262,7 +262,7 @@ export function openRodShopUI(G, discount = 1.0) {
         <div style="flex-shrink:0">
           ${rod.price <= 0
             ? (isEq ? '<span class="ui-page-pill active" style="padding:4px 10px;font-size:11.5px">✓ Đang dùng</span>' : `<button type="button" class="ui-btn ui-btn-xs ui-btn-jade rod-eq-btn" data-id="${rod.id}">Dùng lại</button>`)
-            : `<button type="button" class="ui-btn ui-btn-xs ui-btn-gold rod-act-btn" data-id="${rod.id}"${st?.outOfStock ? ' disabled' : ''}>${st?.outOfStock ? 'Hết hàng' : `Mua (${price} LT)`}</button>`}
+            : `<button type="button" class="ui-btn ui-btn-xs ui-btn-gold rod-act-btn" data-id="${rod.id}"${st?.outOfStock ? ' disabled' : ''}>${st?.outOfStock ? 'Hết hàng' : `Mua (${price} Linh Thạch Hạ Phẩm)`}</button>`}
         </div>
       </div>`;
     }).join('');
@@ -288,7 +288,7 @@ export function openRodShopUI(G, discount = 1.0) {
             const res = buyFishingRod(G.P, b.dataset.id, discount);
             if (!res.ok) showToast(res.error, 'error');
             else {
-              showToast(`🎒 Đã mua [${res.rod.name}] (-${res.cost} LT) → đã cất vào Túi Đồ! Bấm "Sử dụng" trong túi hoặc gắn Ô Nhanh.`, 'success', 4200);
+              showToast(`🎒 Đã mua [${res.rod.name}] (-${res.cost} Linh Thạch Hạ Phẩm) → đã cất vào Túi Đồ! Bấm "Sử dụng" trong túi hoặc gắn Ô Nhanh.`, 'success', 4200);
               G.autoSave?.();
             }
             render();
@@ -372,16 +372,16 @@ export function resolveFishingCatch(P, accuracy = 0.8, rng = Math.random, forced
     bonusGold += ls.lv * 35;
     P.gold = (P.gold || 0) + bonusGold;
     addItemToBag(P, item);
-    rewardMsg = `🎁 Rương Báu Đáy Hồ! +${bonusGold} LT & 1× Ngọc Trai Linh Thủy!`;
+    rewardMsg = `🎁 Rương Báu Đáy Hồ! +${bonusGold} Linh Thạch Hạ Phẩm & 1× Ngọc Trai Linh Thủy!`;
   } else {
     if (bonusGold > 0) P.gold = (P.gold || 0) + bonusGold;
     addItemToBag(P, item);
-    rewardMsg = `🐟 Câu trúng [${sp.rarityLabel}] ${item.n}${bonusGold ? ` (+${bonusGold} LT)` : ''}!`;
+    rewardMsg = `🐟 Câu trúng [${sp.rarityLabel}] ${item.n}${bonusGold ? ` (+${bonusGold} Linh Thạch Hạ Phẩm)` : ''}!`;
   }
 
   if (accuracy >= 0.90) {
     P.gold = (P.gold || 0) + 12;
-    rewardMsg += ' · ⭐ Hoàn Hảo (+12 LT)!';
+    rewardMsg += ' · ⭐ Hoàn Hảo (+12 Linh Thạch Hạ Phẩm)!';
   }
   const prog = gainLifeSkillXp(P, 'fishing', Math.round((sp.xp || 24) * (accuracy >= 0.90 ? 1.35 : 1.0)));
   audio.playPickup?.();
@@ -720,7 +720,7 @@ export function openCookingUI(G, atInn = false) {
         if (sellBtn) {
           sellBtn.onclick = () => {
             const s = sellAllDishesToInn(P);
-            showToast(s.count ? `💰 Chủ Quán Trọ đã mua ${s.count} món ăn — thu về +${s.totalGold} LT!` : 'Bạn chưa có món ăn nào trong túi.', s.count ? 'success' : 'info');
+            showToast(s.count ? `💰 Chủ Quán Trọ đã mua ${s.count} món ăn — thu về +${s.totalGold} Linh Thạch Hạ Phẩm!` : 'Bạn chưa có món ăn nào trong túi.', s.count ? 'success' : 'info');
             G.autoSave();
             render();
           };
@@ -907,7 +907,7 @@ export function openCaravanUI(G) {
       const hotNames = g.hotRegions.map((id) => REGIONS[id]?.city || `Vùng ${id + 1}`).join(', ');
       return `<div class="ui-city-item" style="border-left:3px solid #42a5f5">
         <div class="ui-city-info">
-          <div class="ui-city-name" style="color:#9A6300">📦 ${g.name} <span style="color:#1E6B3A">(${g.baseBuy} LT/kiện)</span></div>
+          <div class="ui-city-name" style="color:#9A6300">📦 ${g.name} <span style="color:#1E6B3A">(${g.baseBuy} Linh Thạch Hạ Phẩm/kiện)</span></div>
           <div class="ui-city-sub" style="color:#1B5599">Thành khan hiếm (giá cao): ${hotNames}</div>
         </div>
         <button type="button" class="ui-btn ui-btn-xs ui-btn-gold car-buy-btn" data-k="${g.kind}">Mua 1 kiện</button>
@@ -924,7 +924,7 @@ export function openCaravanUI(G) {
           return `<div class="ui-city-item" style="border-left:3px solid #69f0ae">
             <div class="ui-city-info">
               <div class="ui-city-name">${it.n} ×${it.stack || 1}</div>
-              <div class="ui-city-sub">Bán tại <b>${reg.city}</b>: <b style="color:#9A6300">${sellUnit * (it.stack || 1)} LT</b>${rodeMount ? ' <span style="color:#1E6B3A">(+25% Tự Cưỡi Thú!)</span>' : ''}</div>
+              <div class="ui-city-sub">Bán tại <b>${reg.city}</b>: <b style="color:#9A6300">${sellUnit * (it.stack || 1)} Linh Thạch Hạ Phẩm</b>${rodeMount ? ' <span style="color:#1E6B3A">(+25% Tự Cưỡi Thú!)</span>' : ''}</div>
             </div>
             <button type="button" class="ui-btn ui-btn-xs ui-btn-jade car-sell-btn" data-idx="${idx}">Bán ngay</button>
           </div>`;
@@ -955,7 +955,7 @@ export function openCaravanUI(G) {
         pageEl.querySelectorAll('.car-buy-btn').forEach((b) => {
           b.onclick = () => {
             const res = buyCaravanGood(P, b.dataset.k, 1, reg.id);
-            showToast(res.ok ? `📦 Đã nhập 1 kiện ${res.item.n} (-${res.cost} LT)!` : res.error, res.ok ? 'success' : 'error');
+            showToast(res.ok ? `📦 Đã nhập 1 kiện ${res.item.n} (-${res.cost} Linh Thạch Hạ Phẩm)!` : res.error, res.ok ? 'success' : 'error');
             G.autoSave();
             render();
           };
@@ -964,7 +964,7 @@ export function openCaravanUI(G) {
           b.onclick = () => {
             const res = sellCaravanGood(P, +b.dataset.idx, reg.id);
             if (res.ok) rollLifeSkillRareDrops(G, 'Thương Nhân');
-            showToast(res.ok ? `💰 Giao hàng thành công! Thu về +${res.total} LT${res.rodeMount ? ' (+25% cưỡi thú!)' : ''}!` : res.error, res.ok ? 'success' : 'error', 3500);
+            showToast(res.ok ? `💰 Giao hàng thành công! Thu về +${res.total} Linh Thạch Hạ Phẩm${res.rodeMount ? ' (+25% cưỡi thú!)' : ''}!` : res.error, res.ok ? 'success' : 'error', 3500);
             G.autoSave();
             render();
           };

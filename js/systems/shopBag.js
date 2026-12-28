@@ -1124,10 +1124,10 @@ export function openShop(G, type = 'shop') {
     const priceLabel = x.sold
       ? 'Đã mua / Tối đa'
       : x.diamondCost > 0
-        ? `💎 ${x.diamondCost.toLocaleString('vi-VN')} KC`
+        ? `💎 ${x.diamondCost.toLocaleString('vi-VN')} Kim Cương`
         : x.cost === 0
           ? 'Miễn phí'
-          : formatSpiritStones(x.cost, { short: true });
+          : formatSpiritStones(x.cost);
     return `
     <div class="ui-city-item" style="border-left:3px solid ${x.color || '#d4af37'}">
       <div class="ui-city-info">

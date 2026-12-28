@@ -480,7 +480,8 @@ export function playerAttack(G, aimOverride = null) {
     const dist = Math.hypot(e.x - P.x, e.y - P.y);
     const g = Math.abs(((Math.atan2(e.y - P.y, e.x - P.x) - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
     const arc = prof.arc || 1.2;
-    if (dist < reach + e.r && g < arc) {
+    const pointBlank = dist <= (e.r + 36);
+    if (pointBlank || (dist < reach + e.r + 8 && g < arc)) {
       const blockedSect = checkAnySectBarrierBlock(P, e, getAllOpenWorldSects(), G.user?.id || G._guestRtId);
       if (blockedSect) { emitBarrierBlockedFx(G, e.x, e.y, blockedSect.id); continue; }
       const { dmg, isCrit } = rollPlayerCrit(P, rawA, 0, !!P._forceNextCrit, e);

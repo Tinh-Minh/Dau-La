@@ -88,9 +88,9 @@ export function openTeleportModal(G) {
     return `<div class="ui-city-item" style="border-left:3px solid ${unlocked ? '#69f0ae' : '#9e9688'}">
       <div class="ui-city-info">
         <div class="ui-city-name">${r.city} — ${r.name}${veinBadge}</div>
-        <div class="ui-city-sub">${r.rec} · ${unlocked ? 'Đã mở khóa (Miễn phí)' : 'Chưa mở khóa (30 LT mở nhanh)'}</div>
+        <div class="ui-city-sub">${r.rec} · ${unlocked ? 'Đã mở khóa (Miễn phí)' : 'Chưa mở khóa (30 Linh Thạch Hạ Phẩm mở nhanh)'}</div>
       </div>
-      <button type="button" data-rid="${r.id}" class="ui-btn ui-btn-xs ${unlocked ? 'ui-btn-jade' : 'ui-btn-gold'}">${unlocked ? 'Dịch Chuyển' : 'Mở & Đi (30 LT)'}</button>
+      <button type="button" data-rid="${r.id}" class="ui-btn ui-btn-xs ${unlocked ? 'ui-btn-jade' : 'ui-btn-gold'}">${unlocked ? 'Dịch Chuyển' : 'Mở & Đi (30 Linh Thạch Hạ Phẩm)'}</button>
     </div>`;
   }).join('');
 

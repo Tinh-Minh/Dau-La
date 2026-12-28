@@ -66,7 +66,7 @@ export function updateDungeon(G, dt) {
       const addedGear = addItemToBag(P, it);
       const gearTxt = addedGear ? `${it.n}` : 'Túi trang bị đầy';
       const extraTxt = extras.length ? ` · ${extras.join(', ')}` : '';
-      G.say(`🎁 Mở Rương Báu! +${gold} LT, 2 Đan, ${gearTxt}${extraTxt}!`, 5.5);
+      G.say(`🎁 Mở Rương Báu! +${gold} Linh Thạch Hạ Phẩm, 2 Đan, ${gearTxt}${extraTxt}!`, 5.5);
       audio.playPickup();
       G.checkQuestProgress('chest');
       const dgLabel = dg.name || 'Bí Cảnh';

@@ -33,7 +33,7 @@ export function ensureAuctionState(P, clock = null) {
       ensureEconomyState(P);
       spreadRumor(
         P,
-        `${P.name || 'Tu Sĩ'} quỵt nợ Tụ Bảo Các (${loan.totalDue} LT quá hạn ngày ${loan.dueDay}), bị ghi danh truy nã!`,
+        `${P.name || 'Tu Sĩ'} quỵt nợ Tụ Bảo Các (${loan.totalDue} Linh Thạch Hạ Phẩm quá hạn ngày ${loan.dueDay}), bị ghi danh truy nã!`,
         'warning',
         { merchant: -25, infamy: 30, wanted: 20 },
         clock
@@ -84,7 +84,7 @@ export function placeAuctionBid(G, lotId, rng = Math.random) {
   const step = Math.max(15, Math.round(lot.startBid * 0.15));
   const myBid = lot.currentBid + step;
   if ((P.gold || 0) < myBid) {
-    return { ok: false, msg: `Cần ít nhất ${myBid.toLocaleString('vi-VN')} LT để trả giá!` };
+    return { ok: false, msg: `Cần ít nhất ${myBid.toLocaleString('vi-VN')} Linh Thạch Hạ Phẩm để trả giá!` };
   }
   if (lot.roundsLeft <= 1 && !canAddItemToBag(P, lot.item)) {
     return { ok: false, msg: 'Túi đồ đã đầy (125/125)! Hãy dọn bớt chỗ trước khi chốt đấu giá.' };
@@ -113,10 +113,10 @@ export function placeAuctionBid(G, lotId, rng = Math.random) {
     P.gold -= lot.currentBid;
     lot.settled = true;
     grantRandomWorldManualDrop(G, 'Đấu Giá Tụ Bảo Các', 0.35, rng);
-    spreadRumor(P, `${P.name || 'Tu Sĩ'} đã vung ${lot.currentBid} LT thắng đấu giá [${lot.item.n}] tại Tụ Bảo Các!`, 'legend', { merchant: 12 }, G.worldClock);
+    spreadRumor(P, `${P.name || 'Tu Sĩ'} đã vung ${lot.currentBid} Linh Thạch Hạ Phẩm thắng đấu giá [${lot.item.n}] tại Tụ Bảo Các!`, 'legend', { merchant: 12 }, G.worldClock);
     audio.playPickup();
     G.autoSave();
-    return { ok: true, won: true, msg: `🎉 Chúc mừng! Bạn đã thắng đấu giá [${lot.item.n}] với giá ${lot.currentBid} LT!` };
+    return { ok: true, won: true, msg: `🎉 Chúc mừng! Bạn đã thắng đấu giá [${lot.item.n}] với giá ${lot.currentBid} Linh Thạch Hạ Phẩm!` };
   }
 
   G.autoSave();
@@ -125,8 +125,8 @@ export function placeAuctionBid(G, lotId, rng = Math.random) {
     won: false,
     npcCountered,
     msg: npcCountered
-      ? `⚔️ ${lot.highestBidder} đã tranh giá lên ${lot.currentBid} LT! (Còn ${lot.roundsLeft} lượt)`
-      : `✓ Bạn đang dẫn đầu với ${lot.currentBid} LT! (Bấm tiếp để chốt phiên, còn ${lot.roundsLeft} lượt)`,
+      ? `⚔️ ${lot.highestBidder} đã tranh giá lên ${lot.currentBid} Linh Thạch Hạ Phẩm! (Còn ${lot.roundsLeft} lượt)`
+      : `✓ Bạn đang dẫn đầu với ${lot.currentBid} Linh Thạch Hạ Phẩm! (Bấm tiếp để chốt phiên, còn ${lot.roundsLeft} lượt)`,
   };
 }
 
@@ -151,7 +151,7 @@ export function takeLoan(G, principal = 300) {
   P.gold = (P.gold || 0) + amt;
   audio.playPickup();
   G.autoSave();
-  return { ok: true, loan, msg: `💰 Đã vay ${amt} LT từ Tụ Bảo Các (trả ${totalDue} LT trước ngày ${loan.dueDay}).` };
+  return { ok: true, loan, msg: `💰 Đã vay ${amt} Linh Thạch Hạ Phẩm từ Tụ Bảo Các (trả ${totalDue} Linh Thạch Hạ Phẩm trước ngày ${loan.dueDay}).` };
 }
 
 export function repayLoan(G, loanId) {
@@ -160,7 +160,7 @@ export function repayLoan(G, loanId) {
   ensureAuctionState(P, G.worldClock);
   const loan = P.loans.find((l) => l.id === loanId);
   if (!loan || loan.status === 'paid') return { ok: false, msg: 'Khoản vay không hợp lệ.' };
-  if ((P.gold || 0) < loan.totalDue) return { ok: false, msg: `Cần ${loan.totalDue} LT để tất toán khoản vay.` };
+  if ((P.gold || 0) < loan.totalDue) return { ok: false, msg: `Cần ${loan.totalDue} Linh Thạch Hạ Phẩm để tất toán khoản vay.` };
   P.gold -= loan.totalDue;
   loan.status = 'paid';
   ensureEconomyState(P);
@@ -168,7 +168,7 @@ export function repayLoan(G, loanId) {
   if (P.reputation.wanted > 0) P.reputation.wanted = Math.max(0, P.reputation.wanted - 10);
   audio.playPickup();
   G.autoSave();
-  return { ok: true, msg: `✅ Đã trả xong nợ ${loan.totalDue} LT! Uy tín Thương Nhân +10.` };
+  return { ok: true, msg: `✅ Đã trả xong nợ ${loan.totalDue} Linh Thạch Hạ Phẩm! Uy tín Thương Nhân +10.` };
 }
 
 export function pawnBagItem(G, bagIdx) {
@@ -201,7 +201,7 @@ export function pawnBagItem(G, bagIdx) {
   });
   audio.playPickup();
   G.autoSave();
-  return { ok: true, msg: `🏷️ Đã cầm [${it.n}] nhận ${payout} LT (chuộc lại ${redeemPrice} LT trước ngày ${ci.day + 3}).` };
+  return { ok: true, msg: `🏷️ Đã cầm [${it.n}] nhận ${payout} Linh Thạch Hạ Phẩm (chuộc lại ${redeemPrice} Linh Thạch Hạ Phẩm trước ngày ${ci.day + 3}).` };
 }
 
 export function redeemPawnedItem(G, pawnId) {
@@ -210,7 +210,7 @@ export function redeemPawnedItem(G, pawnId) {
   ensureAuctionState(P, G.worldClock);
   const rec = P.pawnedItems.find((p) => p.id === pawnId);
   if (!rec || rec.status !== 'pawned') return { ok: false, msg: 'Vật phẩm đã chuộc hoặc quá hạn.' };
-  if ((P.gold || 0) < rec.redeemPrice) return { ok: false, msg: `Cần ${rec.redeemPrice} LT để chuộc lại.` };
+  if ((P.gold || 0) < rec.redeemPrice) return { ok: false, msg: `Cần ${rec.redeemPrice} Linh Thạch Hạ Phẩm để chuộc lại.` };
   if (!addItemToBag(P, rec.item)) return { ok: false, msg: 'Túi đồ đã đầy (125/125)! Hãy dọn bớt chỗ trước khi chuộc đồ.' };
   syncFurnaceOwnershipOnReceive(P, rec.item);
   P.gold -= rec.redeemPrice;
@@ -234,11 +234,11 @@ export function openAuctionHouseUI(G) {
       return `<div class="ui-city-item" style="border-left:3px solid ${col};flex-direction:column;align-items:stretch;gap:5px">
         <div style="display:flex;justify-content:space-between;align-items:center">
           <div class="ui-city-name" style="color:${col}">${l.item.n}${(l.item.stack || 1) > 1 ? ` ×${l.item.stack}` : ''}</div>
-          <b style="color:#9A6300">${l.currentBid.toLocaleString('vi-VN')} LT</b>
+          <b style="color:#9A6300">${l.currentBid.toLocaleString('vi-VN')} Linh Thạch Hạ Phẩm</b>
         </div>
         <div class="ui-city-sub">Dẫn đầu: <b>${l.highestBidder}</b> · ${l.settled ? '✅ Đã chốt' : `Còn ${l.roundsLeft} lượt trả giá`}</div>
         <div style="display:flex;justify-content:flex-end">
-          <button type="button" data-bid="${l.id}" class="ui-btn ui-btn-xs ${l.settled ? 'ui-btn-sec' : 'ui-btn-gold'}" ${l.settled ? 'disabled' : ''}>🔨 Trả giá ${nextBid.toLocaleString('vi-VN')} LT</button>
+          <button type="button" data-bid="${l.id}" class="ui-btn ui-btn-xs ${l.settled ? 'ui-btn-sec' : 'ui-btn-gold'}" ${l.settled ? 'disabled' : ''}>🔨 Trả giá ${nextBid.toLocaleString('vi-VN')} Linh Thạch Hạ Phẩm</button>
         </div>
       </div>`;
     }).join('');
@@ -247,7 +247,7 @@ export function openAuctionHouseUI(G) {
     const loansHtml = activeLoans.length
       ? activeLoans.map((l) => `<div class="ui-city-item" style="border-left:3px solid ${l.status === 'overdue' ? '#b71c1c' : '#ef6c00'}">
           <div class="ui-city-info">
-            <div class="ui-city-name">${l.status === 'overdue' ? '🚨 QUÁ HẠN' : '📜 Khoản vay'} ${l.principal} LT → Trả <b>${l.totalDue} LT</b></div>
+            <div class="ui-city-name">${l.status === 'overdue' ? '🚨 QUÁ HẠN' : '📜 Khoản vay'} ${l.principal} Linh Thạch Hạ Phẩm → Trả <b>${l.totalDue} Linh Thạch Hạ Phẩm</b></div>
             <div class="ui-city-sub">Hạn trả: Ngày ${l.dueDay} (hiện ngày ${ci.day})</div>
           </div>
           <button type="button" data-repay="${l.id}" class="ui-btn ui-btn-xs ui-btn-jade">Tất toán</button>
@@ -258,7 +258,7 @@ export function openAuctionHouseUI(G) {
     const pawnListHtml = activePawns.map((p) => `<div class="ui-city-item" style="border-left:3px solid #78909c">
         <div class="ui-city-info">
           <div class="ui-city-name">${p.item.n}</div>
-          <div class="ui-city-sub">Chuộc: <b>${p.redeemPrice} LT</b> · Hạn ngày ${p.dueDay}</div>
+          <div class="ui-city-sub">Chuộc: <b>${p.redeemPrice} Linh Thạch Hạ Phẩm</b> · Hạn ngày ${p.dueDay}</div>
         </div>
         <button type="button" data-redeem="${p.id}" class="ui-btn ui-btn-xs ui-btn-gold">Chuộc lại</button>
       </div>`).join('');
@@ -268,7 +268,7 @@ export function openAuctionHouseUI(G) {
       return `<div class="ui-city-item">
         <div class="ui-city-info">
           <div class="ui-city-name">${it.n}${(it.stack || 1) > 1 ? ` ×${it.stack}` : ''}</div>
-          <div class="ui-city-sub">${blocked ? 'Không thể cầm cố Đan Lô Cấp Thần' : `Cầm nhận ${Math.max(10, Math.round(getMarketPrice(it) * (it.stack || 1) * 0.6))} LT`}</div>
+          <div class="ui-city-sub">${blocked ? 'Không thể cầm cố Đan Lô Cấp Thần' : `Cầm nhận ${Math.max(10, Math.round(getMarketPrice(it) * (it.stack || 1) * 0.6))} Linh Thạch Hạ Phẩm`}</div>
         </div>
         <button type="button" data-pawn="${i}" class="ui-btn ui-btn-xs ui-btn-sec" ${blocked ? 'disabled' : ''}>${blocked ? 'Bị khóa' : 'Cầm cố'}</button>
       </div>`;
@@ -287,9 +287,9 @@ export function openAuctionHouseUI(G) {
         <section class="ui-panel">
           <div class="ui-panel-title">🏦 Vay Nợ & Tiệm Cầm Đồ</div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">
-            <button type="button" data-loan="200" class="ui-btn ui-btn-xs ui-btn-gold">Vay 200 LT</button>
-            <button type="button" data-loan="500" class="ui-btn ui-btn-xs ui-btn-gold">Vay 500 LT</button>
-            <button type="button" data-loan="1000" class="ui-btn ui-btn-xs ui-btn-gold">Vay 1000 LT</button>
+            <button type="button" data-loan="200" class="ui-btn ui-btn-xs ui-btn-gold">Vay 200 Linh Thạch Hạ Phẩm</button>
+            <button type="button" data-loan="500" class="ui-btn ui-btn-xs ui-btn-gold">Vay 500 Linh Thạch Hạ Phẩm</button>
+            <button type="button" data-loan="1000" class="ui-btn ui-btn-xs ui-btn-gold">Vay 1000 Linh Thạch Hạ Phẩm</button>
           </div>
           <div style="font-size:11px;color:#524331;margin-bottom:6px">Lãi suất 15%, hạn 3 ngày game. Quá hạn bị trừ Uy Tín & ghi danh Truy Nã!</div>
           <div class="ui-scroll" style="display:flex;flex-direction:column;gap:6px">
@@ -306,7 +306,7 @@ export function openAuctionHouseUI(G) {
       id: 'commerce_auction',
       icon: '🏛️',
       title: 'Tụ Bảo Các — Đấu Giá Hội & Cầm Đồ',
-      subtitle: `Đấu giá tranh vật phẩm hiếm với NPC · Vay nóng & cầm cố trang bị (Linh Thạch: ${(P.gold || 0).toLocaleString('vi-VN')} LT)`,
+      subtitle: `Đấu giá tranh vật phẩm hiếm với NPC · Vay nóng & cầm cố trang bị (Linh Thạch: ${(P.gold || 0).toLocaleString('vi-VN')} Linh Thạch Hạ Phẩm)`,
       theme: 'ink',
       tabs: getCommerceNavTabs(G),
       activeTab: 'auction',
