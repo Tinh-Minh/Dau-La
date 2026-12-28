@@ -1,5 +1,18 @@
 import { openPage, closeAllPages, showToast } from '../core/uiManager.js';
-import { addCanonicalGold, formatSpiritStones } from './currencyStore.js';
+import { addCanonicalGold, formatSpiritStones, formatPriceOrReward, grantSingleStoneReward } from './currencyStore.js';
+import {
+  ensureDailyAndBountyState,
+  acceptBountyQuest,
+  claimBountyQuestReward,
+  claimDailyQuestReward,
+  claimAchievementReward,
+  recordDailyActivity,
+  BOUNTY_BY_ID,
+  DAILY_BY_ID,
+  SECT_AND_ACHIEVEMENTS,
+} from './dailyAndBountySystem.js';
+import { getResetCountdownLabel, mountLiveResetCountdown } from './dailyResetClock.js';
+import { escapeHtml } from '../core/sanitize.js';
 import { rollNpcQuestReward } from '../config/manuals300.js';
 import { rollDivineManualDrop } from '../config/divineManuals50.js';
 import { grantRandomWorldManualDrop } from './manualDropPool.js';
@@ -26,6 +39,11 @@ import { CELESTIAL_DEITIES, CELESTIAL_RETURN_PORTAL, interactCelestialRealm, exi
 import { audio } from '../core/audio.js';
 
 export function checkQuestProgress(G, type) {
+  if (type === 'vein') recordDailyActivity(G, 'meditate', 1);
+  else if (type === 'herb') recordDailyActivity(G, 'gather', 1);
+  else if (type === 'chest') recordDailyActivity(G, 'dungeon_chest', 1);
+  else if (type === 'ring_abs') recordDailyActivity(G, 'absorb_ring', 1);
+
   const q = MAIN_QUESTS[G.qi];
   if (!G.done && q && G.qs === 1 && q.t === type) {
     if (type === 'lv') {
@@ -354,163 +372,274 @@ export function triggerDuelChoice(G, e) {
 }
 
 export function openBountyBoard(G) {
-  const activeCards = [];
-  const availCards = [];
+  openQuestLogModal(G, 'bounty');
+}
 
-  for (const sq of SIDE_QUESTS) {
-    const active = G.sideActive.find((a) => a.id === sq.id);
-    const completed = G.sideDone.includes(sq.id);
-    const rewardTxt = `${formatSpiritStones(sq.gold)} · ${sq.xp} Tu Vi${sq.pot ? ` · ${sq.pot} Đan` : ''}${sq.itemTier != null ? ' · 1 Trang bị' : ''}`;
-    if (completed) {
-      availCards.push(`<div class="ui-city-item" style="opacity:0.7;border-left:3px solid #69f0ae">
-        <div class="ui-city-info">
-          <div class="ui-city-name" style="color:#1E6B3A">✓ ${sq.name}</div>
-          <div class="ui-city-sub">Đã hoàn thành</div>
-        </div>
-      </div>`);
-    } else if (active && active.done) {
-      activeCards.push(`<div class="ui-city-item" style="border-left:3px solid #ffd740">
-        <div class="ui-city-info">
-          <div class="ui-city-name" style="color:#9A6300">🎁 ${sq.name} (Hoàn thành!)</div>
-          <div class="ui-city-sub">Thưởng: ${rewardTxt}</div>
-        </div>
-        <button type="button" data-claim="${sq.id}" class="ui-btn ui-btn-xs ui-btn-gold">Trả Nhiệm Vụ</button>
-      </div>`);
-    } else if (active) {
-      activeCards.push(`<div class="ui-city-item" style="border-left:3px solid #4fc3f7">
-        <div class="ui-city-info">
-          <div class="ui-city-name">${sq.name} (${active.pr}/${sq.k})</div>
-          <div class="ui-city-sub">${sq.desc} · Thưởng: ${rewardTxt}</div>
-        </div>
-        <span style="font-size:11.5px;color:#1B5599;font-weight:700">Đang làm</span>
-      </div>`);
-    } else {
-      availCards.push(`<div class="ui-city-item" style="border-left:3px solid #d4af37">
-        <div class="ui-city-info">
-          <div class="ui-city-name">${sq.name}</div>
-          <div class="ui-city-sub">${sq.desc} · Thưởng: ${rewardTxt}</div>
-        </div>
-        <button type="button" data-acc="${sq.id}" class="ui-btn ui-btn-xs ui-btn-jade">+ Nhận</button>
-      </div>`);
-    }
+let _questCountdownStop = null;
+function stopQuestCountdown() {
+  if (typeof _questCountdownStop === 'function') {
+    try { _questCountdownStop(); } catch { /* ignore */ }
+    _questCountdownStop = null;
   }
+}
 
-  openPage(G, {
-    id: 'story_bounty_board',
-    icon: '📜',
-    title: 'Bảng Treo Thưởng Thiên Thành',
-    subtitle: `Đang thực hiện: ${G.sideActive.length} · Đã hoàn thành: ${G.sideDone.length}/${SIDE_QUESTS.length}`,
-    theme: 'ink',
-    bodyHtml: `
-      <div class="ui-grid-2-eq">
-        <section class="ui-panel">
-          <div class="ui-panel-title">⏳ Đang Làm & Chờ Trả (${activeCards.length})</div>
-          <div class="ui-scroll" style="display:flex;flex-direction:column;gap:8px">
-            ${activeCards.join('') || '<div class="ui-inspector-empty">Chưa nhận nhiệm vụ treo thưởng nào.</div>'}
+export function openQuestLogModal(G, initialTab = 'bounty') {
+  if (!G || !G.P || G.D) return;
+  const activeTab = ['bounty', 'daily', 'main', 'achievements'].includes(initialTab) ? initialTab : 'bounty';
+  const { bountyState, dailyState, dayKey } = ensureDailyAndBountyState(G);
+  const P = G.P;
+
+  const tabs = [
+    { id: 'bounty', icon: '📜', label: 'Treo Thưởng' },
+    { id: 'daily', icon: '☀️', label: 'Hằng Ngày' },
+    { id: 'main', icon: '📖', label: 'Chính & Phụ Tuyến' },
+    { id: 'achievements', icon: '🏆', label: 'Sơn Môn & Thành Tựu' },
+  ];
+
+  let bodyHtml = '';
+  if (activeTab === 'bounty') {
+    const items = bountyState ? bountyState.items : [];
+    const claimedCnt = items.filter((x) => x.status === 'claimed').length;
+    const starColor = (s) => (s >= 5 ? '#A31616' : s === 4 ? '#6A1E9C' : s === 3 ? '#104B8C' : s === 2 ? '#146630' : '#553E24');
+    const cardsHtml = items.map((entry) => {
+      const def = BOUNTY_BY_ID[entry.id];
+      if (!def) return '';
+      const starsStr = '★'.repeat(def.stars);
+      const col = starColor(def.stars);
+      const rewTxt = formatPriceOrReward(def.reward);
+      const isClaimed = entry.status === 'claimed';
+      const isReady = entry.status === 'ready' || (entry.status === 'active' && entry.progress >= def.target.count);
+      const isActive = entry.status === 'active';
+      const btnHtml = isClaimed
+        ? '<span style="font-size:11.5px;color:#146630;font-weight:800">✓ Đã Hoàn Thành (1/1)</span>'
+        : isReady
+          ? `<button type="button" data-bq-claim="${escapeHtml(def.id)}" class="ui-btn ui-btn-xs ui-btn-gold">Nhận Thưởng</button>`
+          : isActive
+            ? `<span style="font-size:11.5px;color:#104B8C;font-weight:800">Đang làm (${entry.progress}/${def.target.count})</span>`
+            : `<button type="button" data-bq-acc="${escapeHtml(def.id)}" class="ui-btn ui-btn-xs ui-btn-jade">+ Nhận Hợp Đồng</button>`;
+      return `<div class="ui-city-item" style="border-left:4px solid ${col};opacity:${isClaimed ? '0.68' : '1'}">
+        <div class="ui-city-info">
+          <div class="ui-city-name" style="color:${col}">[${starsStr}] ${escapeHtml(def.title)}</div>
+          <div class="ui-city-sub">${escapeHtml(def.desc)} · Thưởng: <b style="color:#875000">${rewTxt}</b> · +${def.xp} Tu Vi</div>
+        </div>
+        <div style="flex-shrink:0">${btnHtml}</div>
+      </div>`;
+    }).join('');
+
+    bodyHtml = `
+      <section class="ui-panel" style="height:100%;display:flex;flex-direction:column;gap:8px">
+        <div class="ui-panel-title">
+          <span>📜 Nhiệm Vụ Treo Thưởng Cá Nhân (${claimedCnt}/5 · Ngày ${dayKey})</span>
+          <span data-reset-countdown="1" style="font-size:12px;font-weight:800;color:#875000;font-variant-numeric:tabular-nums">${getResetCountdownLabel()}</span>
+        </div>
+        <div style="font-size:12px;color:#553E24">Bảng riêng từng nhân vật rút từ bể 50 hợp đồng săn quái (1★ → 5★, không ai tranh ai). Mỗi hợp đồng làm đúng 1 lần, tự làm mới đúng <b>00:00:00</b>.</div>
+        <div class="ui-scroll" data-scroll-key="quest_bounty_list" style="display:flex;flex-direction:column;gap:8px;flex:1;min-height:0">${cardsHtml}</div>
+      </section>
+    `;
+  } else if (activeTab === 'daily') {
+    const items = dailyState ? dailyState.items : [];
+    const claimedCnt = items.filter((x) => x.status === 'claimed').length;
+    const cardsHtml = items.map((entry) => {
+      const def = DAILY_BY_ID[entry.id];
+      if (!def) return '';
+      const rewTxt = formatPriceOrReward(def.reward);
+      const isClaimed = entry.status === 'claimed';
+      const isReady = entry.status === 'ready' || entry.progress >= def.count;
+      const btnHtml = isClaimed
+        ? '<span style="font-size:11.5px;color:#146630;font-weight:800">✓ Đã Nhận</span>'
+        : isReady
+          ? `<button type="button" data-dq-claim="${escapeHtml(def.id)}" class="ui-btn ui-btn-xs ui-btn-gold">Nhận Thưởng</button>`
+          : `<span style="font-size:11.5px;color:#104B8C;font-weight:800">Tiến độ: ${entry.progress}/${def.count}</span>`;
+      return `<div class="ui-city-item" style="border-left:4px solid ${isClaimed ? '#146630' : isReady ? '#B47717' : '#104B8C'};opacity:${isClaimed ? '0.68' : '1'}">
+        <div class="ui-city-info">
+          <div class="ui-city-name">☀️ ${escapeHtml(def.title)}</div>
+          <div class="ui-city-sub">${escapeHtml(def.desc)} · Thưởng: <b style="color:#875000">${rewTxt}</b> · +${def.xp} Tu Vi</div>
+        </div>
+        <div style="flex-shrink:0">${btnHtml}</div>
+      </div>`;
+    }).join('');
+
+    bodyHtml = `
+      <section class="ui-panel" style="height:100%;display:flex;flex-direction:column;gap:8px">
+        <div class="ui-panel-title">
+          <span>☀️ Nhiệm Vụ Hằng Ngày (${claimedCnt}/4 · Ngày ${dayKey})</span>
+          <span data-reset-countdown="1" style="font-size:12px;font-weight:800;color:#875000;font-variant-numeric:tabular-nums">${getResetCountdownLabel()}</span>
+        </div>
+        <div style="font-size:12px;color:#553E24">Hoạt động sinh hoạt &amp; tu luyện mỗi ngày (không trùng hợp đồng săn quái Treo Thưởng). Reset cứng đúng <b>00:00:00</b> bất kể đã làm hay chưa.</div>
+        <div class="ui-scroll" data-scroll-key="quest_daily_list" style="display:flex;flex-direction:column;gap:8px;flex:1;min-height:0">${cardsHtml}</div>
+      </section>
+    `;
+  } else if (activeTab === 'main') {
+    const q = MAIN_QUESTS[G.qi];
+    const mainRewardTxt = q && q.reward ? ` · Thưởng: <b>${formatPriceOrReward(q.reward)}</b>` : '';
+    const mainHtml = (!G.done && q)
+      ? `<div class="ui-city-item" style="border-left:4px solid #B47717;flex-direction:column;align-items:flex-start;gap:4px">
+          <div class="ui-city-name" style="color:#875000">📖 Chính Tuyến · ${escapeHtml(q.n)}</div>
+          <div class="ui-city-sub">${G.qs === 0 ? 'Chưa nhận — hãy gặp NPC cốt truyện' : G.qs === 1 ? `Đang làm (${q.t === 'lv' ? G.P.lv : G.pr}/${q.k})` : '✓ Hoàn thành — hãy quay về trả nhiệm vụ'}${mainRewardTxt}</div>
+        </div>`
+      : `<div class="ui-city-item" style="border-left:4px solid #146630"><div class="ui-city-name" style="color:#146630">✓ Đã hoàn thành toàn bộ cốt truyện Chính Tuyến!</div></div>`;
+
+    const sideHtml = SIDE_QUESTS.map((sq) => {
+      const act = (G.sideActive || []).find((a) => a.id === sq.id);
+      const done = (G.sideDone || []).includes(sq.id);
+      const rewTxt = formatPriceOrReward(sq.reward || sq.gold);
+      const actionBtn = done
+        ? '<span style="font-size:11.5px;color:#146630;font-weight:800">✓ Đã xong</span>'
+        : act && act.done
+          ? `<button type="button" data-sq-claim="${escapeHtml(sq.id)}" class="ui-btn ui-btn-xs ui-btn-gold">Trả Nhiệm Vụ</button>`
+          : act
+            ? `<span style="font-size:11.5px;color:#104B8C;font-weight:800">${act.pr}/${sq.k}</span>`
+            : `<button type="button" data-sq-acc="${escapeHtml(sq.id)}" class="ui-btn ui-btn-xs ui-btn-jade">+ Nhận</button>`;
+      return `<div class="ui-city-item" style="border-left:3px solid ${done ? '#146630' : '#C59A46'};opacity:${done ? '0.7' : '1'}">
+        <div class="ui-city-info">
+          <div class="ui-city-name">${escapeHtml(sq.name)}</div>
+          <div class="ui-city-sub">${escapeHtml(sq.desc)} · Thưởng: <b style="color:#875000">${rewTxt}</b></div>
+        </div>
+        <div style="flex-shrink:0">${actionBtn}</div>
+      </div>`;
+    }).join('');
+
+    const clearedMap = G.hiddenDungeonsCleared || {};
+    const hiddenCleared = Object.keys(clearedMap).length;
+    const pillars = (G.thunderPillarsLit || []).length;
+
+    bodyHtml = `
+      <div class="ui-grid-2-eq" style="height:100%">
+        <section class="ui-panel mob-no-scroll" style="display:flex;flex-direction:column;gap:8px">
+          <div class="ui-panel-title">🌟 Chính Tuyến &amp; Mốc Cốt Truyện</div>
+          ${mainHtml}
+          <div class="ui-city-item" style="border-left:3px solid #6A1E9C;flex-direction:column;align-items:flex-start;gap:2px">
+            <div class="ui-city-name" style="color:#6A1E9C">🗝️ Phó Bản Ẩn: ${hiddenCleared} / 8</div>
+            <div class="ui-city-sub">Hoàn thành mốc cốt truyện lớn thưởng từ 5 đến 10 Linh Thạch Thượng Phẩm.</div>
+          </div>
+          <div class="ui-city-item" style="border-left:3px solid #104B8C;flex-direction:column;align-items:flex-start;gap:2px">
+            <div class="ui-city-name" style="color:#104B8C">⚡ Trụ Lôi Lôi Vực: ${pillars} / 3</div>
+            <div class="ui-city-sub">Kích hoạt đủ 3 Trụ Lôi tại Lôi Vực để mở khóa Lôi Đế Cổ Điện.</div>
           </div>
         </section>
-        <section class="ui-panel">
-          <div class="ui-panel-title">📋 Danh Sách Treo Thưởng (${availCards.length})</div>
-          <div class="ui-scroll" style="display:flex;flex-direction:column;gap:8px">
-            ${availCards.join('')}
-          </div>
+        <section class="ui-panel" style="display:flex;flex-direction:column;gap:6px">
+          <div class="ui-panel-title">📌 Nhiệm Vụ Phụ Tuyến (${(G.sideDone || []).length}/${SIDE_QUESTS.length})</div>
+          <div class="ui-scroll" data-scroll-key="quest_side_list" style="display:flex;flex-direction:column;gap:6px;flex:1;min-height:0">${sideHtml}</div>
         </section>
       </div>
-    `,
-    footerLeftHtml: '',
-    footerRightHtml: `<button type="button" class="ui-btn ui-btn-sec" data-page-close="1">Đóng</button>`,
+    `;
+  } else {
+    const claimed = P.claimedAchievements || [];
+    const easyList = SECT_AND_ACHIEVEMENTS.filter((a) => a.difficulty === 'easy');
+    const hardList = SECT_AND_ACHIEVEMENTS.filter((a) => a.difficulty === 'hard');
+    const renderAch = (a) => {
+      const isDone = claimed.includes(a.id);
+      const canClaim = !isDone && a.check(G);
+      const rewTxt = formatPriceOrReward(a.reward);
+      return `<div class="ui-city-item" style="border-left:4px solid ${a.difficulty === 'hard' ? '#A31616' : '#146630'};opacity:${isDone ? '0.68' : '1'}">
+        <div class="ui-city-info">
+          <div class="ui-city-name">${a.group === 'sect' ? '🏯' : '🏆'} ${escapeHtml(a.title)}</div>
+          <div class="ui-city-sub">${escapeHtml(a.desc)} · Thưởng: <b style="color:#875000">${rewTxt}</b></div>
+        </div>
+        <div style="flex-shrink:0">
+          ${isDone
+            ? '<span style="font-size:11.5px;color:#146630;font-weight:800">✓ Đã Nhận</span>'
+            : canClaim
+              ? `<button type="button" data-ach-claim="${escapeHtml(a.id)}" class="ui-btn ui-btn-xs ui-btn-gold">Nhận Thưởng</button>`
+              : '<span style="font-size:11px;color:#553E24">Chưa đạt</span>'}
+        </div>
+      </div>`;
+    };
+
+    bodyHtml = `
+      <div class="ui-grid-2-eq" style="height:100%">
+        <section class="ui-panel" style="display:flex;flex-direction:column;gap:6px">
+          <div class="ui-panel-title">🌱 Mốc Dễ — Sơn Môn &amp; Thành Tựu (10–20 Linh Thạch Hạ Phẩm)</div>
+          <div class="ui-scroll" data-scroll-key="quest_ach_easy" style="display:flex;flex-direction:column;gap:6px;flex:1;min-height:0">${easyList.map(renderAch).join('')}</div>
+        </section>
+        <section class="ui-panel" style="display:flex;flex-direction:column;gap:6px">
+          <div class="ui-panel-title">👑 Mốc Khó — Đỉnh Cao Tu Luyện (5–10 Linh Thạch Thượng Phẩm)</div>
+          <div class="ui-scroll" data-scroll-key="quest_ach_hard" style="display:flex;flex-direction:column;gap:6px;flex:1;min-height:0">${hardList.map(renderAch).join('')}</div>
+        </section>
+      </div>
+    `;
+  }
+
+  const subTabsBarHtml = `<div class="ui-subtabs" style="margin-bottom:8px;flex-wrap:wrap">
+    ${tabs.map((t) => `<button type="button" class="ui-subtab ${t.id === activeTab ? 'active' : ''}" data-qlog-tab="${t.id}">${t.icon} ${t.label}</button>`).join('')}
+  </div>`;
+
+  stopQuestCountdown();
+  openPage(G, {
+    id: 'story_quest_log',
+    icon: '📜',
+    title: 'Nhật Ký Nhiệm Vụ & Treo Thưởng',
+    mobileTitle: 'Nhiệm Vụ',
+    subtitle: `Đơn mệnh giá chuẩn · Treo Thưởng (5/ngày) · Hằng Ngày (4/ngày) · Reset 00:00:00`,
+    theme: 'ink',
+    tabs: [],
+    activeTab: '',
+    onClose: () => {
+      stopQuestCountdown();
+    },
+    bodyHtml: `<div style="display:flex;flex-direction:column;height:100%;min-height:0">${subTabsBarHtml}<div style="flex:1;min-height:0;overflow:hidden">${bodyHtml}</div></div>`,
+    footerLeftHtml: '<span class="ui-hk-hint">Mọi phần thưởng nhiệm vụ dùng đúng 1 loại Linh Thạch · Reset cứng lúc 00:00:00 (UTC+7)</span>',
+    footerRightHtml: '<button type="button" class="ui-btn ui-btn-sec" data-page-close="1">Đóng</button>',
     onMount: (pageEl) => {
+      const cdEl = pageEl.querySelector('[data-reset-countdown="1"]');
+      if (cdEl) {
+        _questCountdownStop = mountLiveResetCountdown(cdEl, () => {
+          ensureDailyAndBountyState(G);
+          openQuestLogModal(G, activeTab);
+        });
+      }
       pageEl.onclick = (ev) => {
         const b = ev.target.closest('button');
-        if (!b || b.dataset.uiClose || b.dataset.pageClose) return;
+        if (!b || b.dataset.uiClose || b.dataset.pageClose || b.dataset.uitab) return;
         audio.playUI();
-        if (b.dataset.acc) {
-          G.sideActive.push({ id: b.dataset.acc, pr: 0, done: false });
-          showToast('Đã nhận nhiệm vụ treo thưởng!', 'success');
-          G.autoSave();
-          openBountyBoard(G);
-        } else if (b.dataset.claim) {
-          const idx = G.sideActive.findIndex((a) => a.id === b.dataset.claim);
-          const def = SIDE_QUESTS.find((s) => s.id === b.dataset.claim);
+        if (b.dataset.qlogTab) {
+          if (b.dataset.qlogTab !== activeTab) openQuestLogModal(G, b.dataset.qlogTab);
+          return;
+        }
+        if (b.dataset.bqAcc) {
+          const r = acceptBountyQuest(G, b.dataset.bqAcc);
+          showToast(r.msg, r.ok ? 'success' : 'error');
+          openQuestLogModal(G, 'bounty');
+        } else if (b.dataset.bqClaim) {
+          const r = claimBountyQuestReward(G, b.dataset.bqClaim);
+          showToast(r.msg, r.ok ? 'success' : 'error', 4000);
+          openQuestLogModal(G, 'bounty');
+        } else if (b.dataset.dqClaim) {
+          const r = claimDailyQuestReward(G, b.dataset.dqClaim);
+          showToast(r.msg, r.ok ? 'success' : 'error', 4000);
+          openQuestLogModal(G, 'daily');
+        } else if (b.dataset.achClaim) {
+          const r = claimAchievementReward(G, b.dataset.achClaim);
+          showToast(r.msg, r.ok ? 'success' : 'error', 4000);
+          openQuestLogModal(G, 'achievements');
+        } else if (b.dataset.sqAcc) {
+          if (!Array.isArray(G.sideActive)) G.sideActive = [];
+          G.sideActive.push({ id: b.dataset.sqAcc, pr: 0, done: false });
+          showToast('Đã nhận nhiệm vụ phụ tuyến!', 'success');
+          G.autoSave?.();
+          openQuestLogModal(G, 'main');
+        } else if (b.dataset.sqClaim) {
+          const idx = (G.sideActive || []).findIndex((a) => a.id === b.dataset.sqClaim);
+          const def = SIDE_QUESTS.find((s) => s.id === b.dataset.sqClaim);
           if (idx >= 0 && def) {
             G.sideActive.splice(idx, 1);
+            if (!Array.isArray(G.sideDone)) G.sideDone = [];
             G.sideDone.push(def.id);
-            addCanonicalGold(G.P, def.gold, 'quest_side_reward');
-            G.gainXP(def.xp);
-            G.P.pot += def.pot || 0;
+            grantSingleStoneReward(G.P, def.reward || { currency: 'ha_pham', amount: def.gold }, `quest_side_${def.id}`);
+            G.gainXP?.(def.xp);
+            G.P.pot = (G.P.pot || 0) + (def.pot || 0);
             if (def.itemTier != null && G.P.bag.length < 125) G.P.bag.push(makeItem(def.itemTier));
             const bonus = grantNpcQuestBonusReward(G, G.P.lv);
-            const msg = `Hoàn thành "${def.name}"! Nhận ${formatSpiritStones(def.gold)}, ${def.xp} Tu Vi${bonus?.reward?.label ? ` & ${bonus.reward.label}` : ''}`;
+            const msg = `Hoàn thành "${def.name}"! Nhận ${formatPriceOrReward(def.reward || def.gold)}, ${def.xp} Tu Vi${bonus?.reward?.label ? ` & ${bonus.reward.label}` : ''}`;
             showToast(msg, 'success', 4000);
-            G.say(msg, 4.5);
+            G.say?.(msg, 4.5);
             audio.playPickup();
-            G.autoSave();
-            openBountyBoard(G);
+            G.autoSave?.();
+            openQuestLogModal(G, 'main');
           }
         }
       };
     },
-  });
-}
-
-export function openQuestLogModal(G) {
-  if (!G.P || G.D) return;
-  const q = MAIN_QUESTS[G.qi];
-  const mainHtml = (!G.done && q)
-    ? `<div class="ui-city-item" style="border-left:3px solid #ffd740;flex-direction:column;align-items:flex-start;gap:4px">
-        <div class="ui-city-name" style="color:#9A6300">📖 Chính Tuyến · ${q.n}</div>
-        <div class="ui-city-sub">${G.qs === 0 ? 'Chưa nhận — hãy gặp NPC cốt truyện' : G.qs === 1 ? `Đang làm (${q.t === 'lv' ? G.P.lv : G.pr}/${q.k})` : '✓ Hoàn thành — hãy quay về trả nhiệm vụ'}</div>
-      </div>`
-    : `<div class="ui-city-item" style="border-left:3px solid #69f0ae"><div class="ui-city-name" style="color:#1E6B3A">✓ Đã hoàn thành toàn bộ cốt truyện chính tuyến!</div></div>`;
-
-  const clearedMap = G.hiddenDungeonsCleared || {};
-  const hiddenCleared = Object.keys(clearedMap).length;
-  const pillars = (G.thunderPillarsLit || []).length;
-
-  const sideHtml = G.sideActive.length
-    ? G.sideActive.map((a) => {
-        const def = SIDE_QUESTS.find((s) => s.id === a.id);
-        if (!def) return '';
-        return `<div class="ui-city-item" style="border-left:3px solid ${a.done ? '#69f0ae' : '#4fc3f7'}">
-          <div class="ui-city-info">
-            <div class="ui-city-name">${def.name} (${a.pr}/${def.k})</div>
-            <div class="ui-city-sub">${def.desc}${a.done ? ' · ✓ Về trả Tiên Nhân Hộ Pháp' : ''}</div>
-          </div>
-        </div>`;
-      }).join('')
-    : '<div style="padding:10px;font-size:12px;color:#4D391F">Chưa có nhiệm vụ phụ — gặp Tiên Nhân Hộ Pháp tại Thiên Thành để nhận.</div>';
-
-  openPage(G, {
-    id: 'story_quest_log',
-    icon: '📖',
-    title: 'Nhật Ký Nhiệm Vụ & 8 Phó Bản Ẩn',
-    mobileTitle: 'Nhiệm Vụ',
-    subtitle: `Phó Bản Ẩn: ${hiddenCleared}/8 · Trụ Lôi Lôi Vực: ${pillars}/3`,
-    theme: 'ink',
-    bodyHtml: `
-      <div class="ui-grid-2-eq">
-        <section class="ui-panel mob-no-scroll">
-          <div class="ui-panel-title">🌟 Chính Tuyến &amp; Phó Bản Ẩn</div>
-          <div style="display:flex;flex-direction:column;gap:6px">
-            ${mainHtml}
-            <div class="ui-city-item" style="border-left:3px solid #ce93d8;flex-direction:column;align-items:flex-start;gap:2px">
-              <div class="ui-city-name" style="color:#6B2FA0">🗝️ Phó Bản Ẩn: ${hiddenCleared} / 8</div>
-              <div class="ui-city-sub mob-hide">Khám phá các bí cảnh rải rác khắp 10 vùng đại lục để săn Boss &amp; mở rương cổ.</div>
-            </div>
-            <div class="ui-city-item" style="border-left:3px solid #80d8ff;flex-direction:column;align-items:flex-start;gap:2px">
-              <div class="ui-city-name" style="color:#1B5599">⚡ Trụ Lôi Lôi Vực: ${pillars} / 3</div>
-              <div class="ui-city-sub mob-hide">Kích hoạt đủ 3 Trụ Lôi tại Lôi Vực để mở khóa bí mật Lôi Thần.</div>
-            </div>
-          </div>
-        </section>
-        <section class="ui-panel">
-          <div class="ui-panel-title">📋 Treo Thưởng (${G.sideActive.length})</div>
-          <div class="ui-scroll" style="display:flex;flex-direction:column;gap:6px">${sideHtml}</div>
-        </section>
-      </div>
-    `,
-    footerLeftHtml: '',
-    footerRightHtml: `<button type="button" class="ui-btn ui-btn-sec" data-page-close="1">Đóng</button>`,
   });
 }
 

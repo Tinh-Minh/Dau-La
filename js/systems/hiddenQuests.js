@@ -9,6 +9,7 @@ import { ensureRelationshipRecord } from './relationship.js';
 import { adjustNpcSentiment } from './npcMemory.js';
 import { getDetailedStats } from '../entities/player.js';
 import { audio } from '../core/audio.js';
+import { grantSingleStoneReward } from './currencyStore.js';
 
 export function ensureHiddenQuestState(P) {
   if (!P) return {};
@@ -224,10 +225,16 @@ export function completeHiddenQuest(G, npc, rngFn = Math.random) {
   st.completedAt = Date.now();
   const mult = getPersonalityRewardMultiplier(npc);
   const rew = npc.quest.reward || {};
-  const gold = Math.round((rew.gold || 200) * mult);
+  // Strictly single-denomination balanced side/hidden quest reward:
+  // Normal hidden quests: 10–20 Linh Thạch Hạ Phẩm; High-tier Hermit/Celestial quests (lv >= 60): 5 Linh Thạch Thượng Phẩm!
+  const isMajorHidden = (Number(npc.lv) || 1) >= 60 && Boolean(npc.uniqueManual);
+  const rewardSpec = isMajorHidden
+    ? { currency: 'thuong_pham', amount: 5 }
+    : { currency: 'ha_pham', amount: Math.max(10, Math.min(20, Math.round(14 * mult))) };
+  const granted = grantSingleStoneReward(P, rewardSpec, `hidden_quest_${npc.id}`);
+  const gold = granted.totalHaPham;
   const xp = Math.round((rew.xp || 300) * mult);
 
-  P.gold = (P.gold || 0) + gold;
   if (G.gainXP) G.gainXP(xp);
   else P.xp = (P.xp || 0) + xp;
 

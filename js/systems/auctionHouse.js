@@ -10,7 +10,7 @@ import { spreadRumor } from './rumorEngine.js';
 import { audio } from '../core/audio.js';
 import { openPage, getCommerceNavTabs, handleCommerceNavTab, showToast } from '../core/uiManager.js';
 import { canCreateAuction } from './tradePermissionMatrix.js';
-import { addCanonicalGold, formatSpiritStones } from './currencyStore.js';
+import { addCanonicalGold, formatPriceOrReward, normalizeSingleStoneHaPham, normalizeSingleStonePrice } from './currencyStore.js';
 
 const NPC_BIDDERS = [
   { name: 'Thiếu Gia Diệp Phong', trait: 'Hào Phóng', maxMult: 1.55 },
@@ -57,19 +57,23 @@ export function ensureAuctionState(P, clock = null) {
     const lot2 = makeItem(Math.min(5, t), 'armor');
     const lot3 = makeItem(Math.min(5, t), 'talisman');
     const now = Date.now();
-    const makeLot = (id, item, base, offsetMin = 20) => ({
-      id,
-      item,
-      startBid: base,
-      currentBid: base,
-      highestBidder: 'Chưa có ai trả giá',
-      sellerName: 'Đấu Giá Hội Tụ Bảo Các',
-      isPlayerLot: false,
-      isPlayerLeading: false,
-      roundsLeft: 3,
-      endsAtMs: now + offsetMin * 60 * 1000,
-      settled: false,
-    });
+    const makeLot = (id, item, base, offsetMin = 20) => {
+      const norm = normalizeSingleStonePrice(base);
+      return {
+        id,
+        item,
+        currency: norm.currency,
+        startBid: norm.totalHaPham,
+        currentBid: norm.totalHaPham,
+        highestBidder: 'Chưa có ai trả giá',
+        sellerName: 'Đấu Giá Hội Tụ Bảo Các',
+        isPlayerLot: false,
+        isPlayerLeading: false,
+        roundsLeft: 3,
+        endsAtMs: now + offsetMin * 60 * 1000,
+        settled: false,
+      };
+    };
     const playerActiveLots = (P.auctionState.lots || []).filter((l) => l && l.isPlayerLot && !l.settled);
     P.auctionState.day = ci.day;
     P.auctionState.lots = [
@@ -85,6 +89,10 @@ export function ensureAuctionState(P, clock = null) {
       if (!l) continue;
       if (!l.endsAtMs) l.endsAtMs = now + 15 * 60 * 1000;
       if (!l.sellerName) l.sellerName = l.isPlayerLot ? (P.name || 'Tu Sĩ') : 'Đấu Giá Hội Tụ Bảo Các';
+      // Snap any legacy mixed auction bid to strict single denomination
+      l.startBid = normalizeSingleStoneHaPham(l.startBid);
+      l.currentBid = normalizeSingleStoneHaPham(l.currentBid);
+      if (!l.currency) l.currency = normalizeSingleStonePrice(l.startBid).currency;
     }
   }
   return P.auctionState;
@@ -112,12 +120,14 @@ export function createPlayerAuctionLot(G, bagIdx, startBidHaPham = 200) {
   if (activePlayerLots.length >= 4) {
     return { ok: false, msg: 'Bạn đã tạo tối đa 4 phiên Đấu Giá cùng lúc!' };
   }
-  const baseBid = Math.max(50, Math.min(5000000, Math.floor(Number(startBidHaPham) || 200)));
+  const normBid = normalizeSingleStonePrice(Math.max(50, Math.min(5000000, Math.floor(Number(startBidHaPham) || 200))));
+  const baseBid = normBid.totalHaPham;
   P.bag.splice(bagIdx, 1);
   if (it.kind === 'furnace' && it.furnaceId) detachFurnaceOwnership(P, it.furnaceId);
   const lot = {
     id: `pauc_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
     item: it,
+    currency: normBid.currency,
     startBid: baseBid,
     currentBid: baseBid,
     highestBidder: 'Chưa có ai trả giá',
@@ -134,7 +144,7 @@ export function createPlayerAuctionLot(G, bagIdx, startBidHaPham = 200) {
   return {
     ok: true,
     lot,
-    msg: `🏛️ Đã mở phiên Đấu Giá cho [${it.n}] với giá khởi điểm ${formatSpiritStones(baseBid)}!`,
+    msg: `🏛️ Đã mở phiên Đấu Giá cho [${it.n}] với giá khởi điểm ${formatPriceOrReward(baseBid)}!`,
   };
 }
 
@@ -159,9 +169,9 @@ export function collectExpiredPlayerAuction(G, lotId) {
   }
 
   const finalBid = lot.highestBidder === 'Chưa có ai trả giá'
-    ? Math.round(lot.startBid * 1.15)
-    : lot.currentBid;
-  const netPay = Math.max(1, Math.round(finalBid * 0.95));
+    ? normalizeSingleStoneHaPham(Math.round(lot.startBid * 1.15))
+    : normalizeSingleStoneHaPham(lot.currentBid);
+  const netPay = normalizeSingleStoneHaPham(Math.max(1, Math.round(finalBid * 0.95)));
   addCanonicalGold(P, netPay, 'auction_player_payout');
   lot.settled = true;
   audio.playPickup();
@@ -169,8 +179,17 @@ export function collectExpiredPlayerAuction(G, lotId) {
   return {
     ok: true,
     settledGold: netPay,
-    msg: `💰 Đã tất toán phiên Đấu Giá [${lot.item.n}], thực nhận ${formatSpiritStones(netPay)} (đã trừ 5% phí sàn)!`,
+    msg: `💰 Đã tất toán phiên Đấu Giá [${lot.item.n}], thực nhận ${formatPriceOrReward(netPay)} (đã trừ 5% phí sàn)!`,
   };
+}
+
+export function computeAuctionBidStep(lot) {
+  const start = normalizeSingleStonePrice(lot?.startBid || 100);
+  if (start.currency === 'thuong_pham') {
+    const stepTp = Math.max(1, Math.round(start.amount * 0.15));
+    return stepTp * 100;
+  }
+  return Math.max(5, Math.min(20, Math.round(start.amount * 0.15)));
 }
 
 export function placeAuctionBid(G, lotId, rng = Math.random) {
@@ -180,10 +199,10 @@ export function placeAuctionBid(G, lotId, rng = Math.random) {
   const lot = st.lots.find((l) => l.id === lotId);
   if (!lot || lot.settled) return { ok: false, msg: 'Vật phẩm đã chốt đấu giá.' };
 
-  const step = Math.max(15, Math.round(lot.startBid * 0.15));
-  const myBid = lot.currentBid + step;
+  const step = computeAuctionBidStep(lot);
+  const myBid = normalizeSingleStoneHaPham(lot.currentBid + step);
   if ((P.gold || 0) < myBid) {
-    return { ok: false, msg: `Cần ít nhất ${myBid.toLocaleString('vi-VN')} Linh Thạch Hạ Phẩm để trả giá!` };
+    return { ok: false, msg: `Cần ít nhất ${formatPriceOrReward(myBid)} để trả giá!` };
   }
   if (lot.roundsLeft <= 1 && !canAddItemToBag(P, lot.item)) {
     return { ok: false, msg: 'Túi đồ đã đầy (125/125)! Hãy dọn bớt chỗ trước khi chốt đấu giá.' };
