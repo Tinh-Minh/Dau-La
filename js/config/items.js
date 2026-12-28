@@ -10,7 +10,7 @@ import {
   buildSetPieceName,
   buildSetItemName,
 } from '../data/equipmentSets40.js';
-import { getSetIconPath } from '../render/equipmentSetIcons.js';
+import { getSetIconPath, getNormalEquipIconPath, getMiscItemIconPath } from '../render/equipmentSetIcons.js';
 
 // Canonical buy prices by tier (in totalHaPham: 100 = 1 Thượng Phẩm)
 // T0 Phàm: 60 Hạ | T1 Linh: 4 Thượng | T2 Huyền: 18 Thượng | T3 Địa: 120 Thượng | T4 Thiên: 420 Thượng | T5 Thần: 2.800 Thượng
@@ -429,6 +429,7 @@ export function makeItem(tier, forcedSlot = null, forcedWeaponType = null, opts 
   }
   const buyPrice = TIER_BASE_BUY_PRICES[t] || 60;
   const sellPrice = calcSellPrice(buyPrice, 0.30);
+  const iconPath = getNormalEquipIconPath(s, t, weaponType);
   return {
     id: `it_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
     n,
@@ -436,6 +437,7 @@ export function makeItem(tier, forcedSlot = null, forcedWeaponType = null, opts 
     t,
     v: t + 1,
     icon,
+    iconPath,
     visualId,
     weaponType,
     outfitTier,
@@ -552,6 +554,7 @@ export function makeMaterial(kind = 'enhance_stone', count = 1) {
   const sellPrice = d.buyPrice ? (d.price || calcSellPrice(buyPrice)) : calcSellPrice(buyPrice);
   const isStackable = d.stackable !== false;
   const maxStack = d.maxStack || 999;
+  const iconPath = getMiscItemIconPath(kind);
   return {
     id: `mat_${kind}_${Math.random().toString(36).slice(2, 6)}`,
     n: d.n,
@@ -563,6 +566,7 @@ export function makeMaterial(kind = 'enhance_stone', count = 1) {
     stackable: isStackable,
     maxStack,
     icon: d.icon,
+    ...(iconPath ? { iconPath } : {}),
     stack: count,
     desc: d.desc,
     buyPrice,
@@ -791,6 +795,7 @@ export function makeConsumable(kind = 'hp_pill', count = 1) {
       t: 0,
       v: 1,
       icon: 'ico_soul_crystal',
+      iconPath: getMiscItemIconPath('tuvi_pill'),
       stack: count,
       desc: 'Đan phổ thông bán ngoài chợ: tăng cố định +40 Tu Vi.',
       buyPrice: 45,
@@ -807,6 +812,7 @@ export function makeConsumable(kind = 'hp_pill', count = 1) {
       t: 3,
       v: 3,
       icon: 'ico_scroll',
+      iconPath: getMiscItemIconPath('xp_scroll'),
       stack: count,
       desc: 'Nhận ngay +120 Tu Vi.',
       buyPrice: 2 * THUONG,
@@ -900,18 +906,38 @@ export function migrateEquipmentSetNamesAndIconsV1(P) {
   if (!P || typeof P !== 'object') return { migratedCount: 0 };
   let migratedCount = 0;
   const patchPiece = (it) => {
-    if (!it || typeof it !== 'object' || !it.setId) return;
-    const def = getSetDefinition(it.setId);
-    if (!def) return;
+    if (!it || typeof it !== 'object') return;
+    if (it.setId) {
+      const def = getSetDefinition(it.setId);
+      if (!def) return;
+      const slot = normalizeSlot(it.s);
+      const nextName = buildSetItemName(def.id, slot, it.weaponType);
+      const nextIconPath = getSetIconPath(def.id, slot);
+      let changed = false;
+      if (it.n !== nextName) { it.n = nextName; changed = true; }
+      if (it.name !== nextName) { it.name = nextName; changed = true; }
+      if (it.setName !== def.name) { it.setName = def.name; changed = true; }
+      if (nextIconPath && it.iconPath !== nextIconPath) { it.iconPath = nextIconPath; changed = true; }
+      if (changed) migratedCount++;
+      return;
+    }
+    if (it.kind) {
+      const miscPath = getMiscItemIconPath(it.kind);
+      if (miscPath && it.iconPath !== miscPath) {
+        it.iconPath = miscPath;
+        migratedCount++;
+      }
+      return;
+    }
     const slot = normalizeSlot(it.s);
-    const nextName = buildSetItemName(def.id, slot, it.weaponType);
-    const nextIconPath = getSetIconPath(def.id, slot);
-    let changed = false;
-    if (it.n !== nextName) { it.n = nextName; changed = true; }
-    if (it.name !== nextName) { it.name = nextName; changed = true; }
-    if (it.setName !== def.name) { it.setName = def.name; changed = true; }
-    if (nextIconPath && it.iconPath !== nextIconPath) { it.iconPath = nextIconPath; changed = true; }
-    if (changed) migratedCount++;
+    if (EQUIP_SLOTS.includes(slot)) {
+      const wType = slot === 'weapon' ? (it.weaponType || inferWeaponTypeFromItem(it)) : null;
+      const nextIconPath = getNormalEquipIconPath(slot, it.t ?? Math.max(0, (it.v || 1) - 1), wType);
+      if (nextIconPath && it.iconPath !== nextIconPath) {
+        it.iconPath = nextIconPath;
+        migratedCount++;
+      }
+    }
   };
   if (P.eq && typeof P.eq === 'object') {
     for (const slot of Object.keys(P.eq)) patchPiece(P.eq[slot]);

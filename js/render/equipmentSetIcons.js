@@ -4,6 +4,11 @@
 // Dedicated per-set icon system for the 40 Xianxia Equipment Sets (`SET_01` -> `SET_40`):
 //   - ALL 40/40 Sets (`SET_01` -> `SET_40`, Lots 1..4 COMPLETE):
 //     480 cohesive, alpha-clean 128x128 PNG icons under `assets/sprites/items/sets/set_01..40/<slot>.png`
+//   - ALL 108 Normal (non-set) Equipment & Weapon pieces (T0 Phàm -> T5 Thần):
+//     72 slot icons (`assets/sprites/items/normal/t0..t5/<slot>.png`) +
+//     36 weapon icons (`assets/sprites/items/normal/weapons/<weaponType>_t0..5.png`)
+//   - ALL 48 Misc Materials, Farm Crops, Fish, Cooked Dishes, Gifts, Cargo & Market Items:
+//     `assets/sprites/items/misc/<key>.png`
 //   - Emergency SVG fallback is kept purely as a defensive offline guard if an asset fails to load.
 //   - Normal (non-set) items fall back cleanly to `assets/sprites/<icon>.png`.
 // ============================================================================
@@ -42,6 +47,106 @@ export const REAL_PNG_SET_IDS = Object.freeze(new Set([
   ...LOT3_PNG_SET_IDS,
   ...LOT4_PNG_SET_IDS,
 ]));
+
+export const NORMAL_WEAPON_SUBTYPES = Object.freeze([
+  'blade', 'spear', 'fist', 'bow_dart', 'fan_music', 'staff_orb',
+]);
+
+export const MISC_ITEM_ICON_MAP = Object.freeze({
+  // 12 Raw Mob Materials & Ores
+  beast_hide: 'beast_hide',
+  beast_bone: 'beast_bone',
+  raw_linh_grass: 'raw_linh_grass',
+  raw_wild_flower: 'raw_wild_flower',
+  raw_iron_ore: 'raw_iron_ore',
+  raw_beast_hide: 'raw_beast_hide',
+  raw_beast_bone: 'raw_beast_bone',
+  raw_spirit_wood: 'raw_spirit_wood',
+  raw_mineral_dust: 'raw_mineral_dust',
+  copper_ore: 'copper_ore',
+  black_iron: 'black_iron',
+  spirit_crystal_ore: 'spirit_crystal_ore',
+  // 12 Timber, Farm Crops, Herbs & Livestock Egg
+  spirit_wood: 'spirit_wood',
+  bamboo_wood: 'bamboo_wood',
+  crop_jade_rice: 'crop_jade_rice',
+  crop_spirit_cabbage: 'crop_spirit_cabbage',
+  crop_spirit_melon: 'crop_spirit_melon',
+  crop_longjing_tea: 'crop_longjing_tea',
+  crop_sweet_peach: 'crop_sweet_peach',
+  crop_white_herb: 'crop_white_herb',
+  crop_blood_ginseng: 'crop_blood_ginseng',
+  crop_ice_lotus: 'crop_ice_lotus',
+  crop_phoenix_grass: 'crop_phoenix_grass',
+  spirit_egg: 'spirit_egg',
+  // 12 Seafood/Fish, Cooked Dishes & NPC Gifts
+  spirit_pearl: 'spirit_pearl',
+  fish_gold_carp: 'fish_gold_carp',
+  fish_ice_trout: 'fish_ice_trout',
+  fish_spirit_koi: 'fish_spirit_koi',
+  dish_longevity_noodle: 'dish_longevity_noodle',
+  dish_steamed_fish: 'dish_steamed_fish',
+  dish_peach_tea: 'dish_peach_tea',
+  dish_mooncake: 'dish_mooncake',
+  gift_spirit_flower: 'gift_spirit_flower',
+  gift_fine_wine: 'gift_fine_wine',
+  gift_whetstone: 'gift_whetstone',
+  gift_antique_jade: 'gift_antique_jade',
+  // 8 Caravan Local Specialties + 4 Market Consumables / Tools
+  cargo_silk: 'cargo_silk',
+  cargo_wood_carving: 'cargo_wood_carving',
+  cargo_crystal: 'cargo_crystal',
+  cargo_volcanic_gem: 'cargo_volcanic_gem',
+  cargo_celestial_tea: 'cargo_celestial_tea',
+  cargo_spice: 'cargo_spice',
+  cargo_demon_ink: 'cargo_demon_ink',
+  cargo_ice_amber: 'cargo_ice_amber',
+  tuvi_pill: 'cons_tuvi_pill',
+  xp_scroll: 'cons_xp_scroll',
+  trib_charm: 'cons_trib_charm',
+  fishing_rod: 'cons_fishing_rod',
+});
+
+function _normalizeEquipSlot(s) {
+  if (s === 'w') return 'weapon';
+  if (s === 'a') return 'armor';
+  if (s === 'r') return 'pendant';
+  return s || '';
+}
+
+function _inferNormalWeaponType(item) {
+  if (item && item.weaponType) {
+    if (item.weaponType === 'sword' || NORMAL_WEAPON_SUBTYPES.includes(item.weaponType)) {
+      return item.weaponType;
+    }
+  }
+  const nm = String((item && (item.n || item.name)) || '').toLowerCase();
+  if (/quạt|quat|phiến|phien|cầm|cam|sáo|sao|tiêu|tieu|bút|but|đàn|dan/.test(nm)) return 'fan_music';
+  if (/trượng|truong|châu|chau|phù|phu|đỉnh|dinh|tháp|thap|chuông|chuong|pháp khí|phap khi/.test(nm)) return 'staff_orb';
+  if (/kiếm|kiem/.test(nm)) return 'sword';
+  if (/đao|dao|chùy|chuy|búa|bua/.test(nm)) return 'blade';
+  if (/thương|thuong|kích|kich|giáo|giao/.test(nm)) return 'spear';
+  if (/quyền|quyen|trảo|trao|thủ sáo|thu sao|hộ thủ|chưởng|chuong|thánh thủ|chiến thủ/.test(nm)) return 'fist';
+  if (/cung|nỏ|no\b|châm|cham|tiễn|tien|ám khí|am khi/.test(nm)) return 'bow_dart';
+  return 'sword';
+}
+
+export function getNormalEquipIconPath(slot, tier = 0, weaponType = null) {
+  const norm = _normalizeEquipSlot(slot);
+  if (!SET_ICON_SLOTS.includes(norm)) return null;
+  const t = Math.max(0, Math.min(5, Number.isFinite(Number(tier)) ? (Number(tier) | 0) : 0));
+  if (norm === 'weapon' && weaponType && NORMAL_WEAPON_SUBTYPES.includes(weaponType)) {
+    return `assets/sprites/items/normal/weapons/${weaponType}_t${t}.png`;
+  }
+  return `assets/sprites/items/normal/t${t}/${norm}.png`;
+}
+
+export function getMiscItemIconPath(kind) {
+  if (!kind || typeof kind !== 'string') return null;
+  const fileKey = MISC_ITEM_ICON_MAP[kind];
+  if (!fileKey) return null;
+  return `assets/sprites/items/misc/${fileKey}.png`;
+}
 
 const DEFAULT_SLOT_FALLBACK = {
   talisman: 'ico_talisman',
@@ -136,6 +241,18 @@ export function getEquipmentItemIconSrc(item) {
       return item.iconPath || getSetIconPath(item.setId, item.s) || 'assets/sprites/ico_armor.png';
     }
     return getSetVectorFallbackUri(item.setId, item.s);
+  }
+  // 1) Dedicated unique PNG for all 48 Materials, Crops, Fish, Dishes, Gifts, Cargo & Market items
+  if (item.kind) {
+    const miscPath = getMiscItemIconPath(item.kind);
+    if (miscPath) return miscPath;
+  }
+  // 2) Dedicated unique PNG for all 108 Normal (non-set) Equipment & Weapon pieces (T0..T5)
+  const normSlot = _normalizeEquipSlot(item.s);
+  if (SET_ICON_SLOTS.includes(normSlot)) {
+    const wType = normSlot === 'weapon' ? _inferNormalWeaponType(item) : null;
+    const normalPath = getNormalEquipIconPath(normSlot, item.t ?? Math.max(0, (item.v || 1) - 1), wType);
+    if (normalPath) return normalPath;
   }
   if (item.iconPath && typeof item.iconPath === 'string') {
     return item.iconPath;
