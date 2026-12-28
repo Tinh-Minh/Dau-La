@@ -2,6 +2,7 @@ import { assets } from '../core/assetLoader.js';
 import { getPlotProgress, getPlotSpriteKey, CROP_DEFS } from '../systems/farming.js';
 import { getChildSprite } from '../systems/familySystem.js';
 import { drawPointLightHalo } from './worldParadiseArtPass.js';
+import { applyLayoutOverridesToItems } from '../data/mapLayoutOverrides.js';
 
 // =============================================================================
 // SHARED CONSTANTS & LAYOUTS FOR SƠN MÔN (2800x2000) & GIA VIÊN (2200x1600)
@@ -444,8 +445,11 @@ function buildHomesteadScenery() {
   return props;
 }
 
-const SECT_SCENERY = buildSectScenery();
-const HS_SCENERY = buildHomesteadScenery();
+const SECT_SCENERY = applyLayoutOverridesToItems('private_sect', buildSectScenery(), 'PROP');
+const HS_SCENERY = applyLayoutOverridesToItems('private_homestead', buildHomesteadScenery(), 'PROP');
+
+export function getSectScenery() { return SECT_SCENERY; }
+export function getHomesteadScenery() { return HS_SCENERY; }
 
 // =============================================================================
 // COLLIDERS FOR SMOOTH SLIDING & WALKABLE BRIDGES / FISHING PIER
@@ -641,6 +645,7 @@ export function renderSectWorldRich(ctx, G, vLeft, vRight, vTop, vBottom, now, r
 
   // 5. Push Scenic Props into Y-Sorted renderQueue + warm lantern ambient halos!
   for (const p of SECT_SCENERY) {
+    if (p.hidden) continue;
     pushProp(localQueue, vl, vr, vt, vb, { ...p, now });
     if (p.sprite === 'env_stone_lantern_warm' || p.sprite === 'env_bronze_incense_burner') {
       if (p.x >= vl - 140 && p.x <= vr + 140 && p.y >= vt - 140 && p.y <= vb + 140) {
@@ -934,6 +939,7 @@ export function renderHomesteadWorldRich(ctx, G, vLeft, vRight, vTop, vBottom, n
 
   // 5. Push Static Homestead Scenery (fences, trees, lanterns, rockery, tea table)
   for (const p of HS_SCENERY) {
+    if (p.hidden) continue;
     pushProp(localQueue, vl, vr, vt, vb, { ...p, now });
   }
 

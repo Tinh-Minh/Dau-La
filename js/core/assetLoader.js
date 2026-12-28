@@ -208,9 +208,9 @@ const SPRITE_KEYS = [
   'env_ancient_sword_stone', 'env_guardian_lion_statue', 'env_prayer_banners',
   'env_dungeon_ruin_pillar', 'env_spirit_crystal_glow', 'env_coastal_shells_fire',
   'env_ground_meadow_rich', 'env_ground_city_flagstone', 'env_ground_beach_sand', 'env_ground_dungeon_rune',
-  // Lot 1A — Thiên Thành Ecosystem Assets (6 Artist PNGs + 49 256×256 Ground Chunks)
+  // Lot 1A — Thiên Thành Ecosystem Assets (7 Artist PNGs + 49 256×256 Ground Chunks)
   'map_thien_thanh_ground_1600',
-  'tt_city_wall_gate_ew', 'tt_arena_stage_grand', 'tt_market_street_cluster',
+  'tt_city_wall_gate_ew', 'tt_city_wall_gate_side', 'tt_arena_stage_grand', 'tt_market_street_cluster',
   'tt_blacksmith_yard_cluster', 'tt_spirit_vein_fountain',
   ...Array.from({ length: 7 }, (_, cy) => Array.from({ length: 7 }, (_, cx) => `tt_chunk_${cx}_${cy}`)).flat(),
   // Lot 1B — Thảo Nguyên Macro Dioramas (5 Artist PNGs)
@@ -233,6 +233,7 @@ const SPRITE_KEYS = [
 
 export const THIEN_THANH_PROP_KEYS = [
   'tt_city_wall_gate_ew',
+  'tt_city_wall_gate_side',
   'tt_arena_stage_grand',
   'tt_market_street_cluster',
   'tt_blacksmith_yard_cluster',
@@ -281,6 +282,7 @@ export const DUNGEON_THEME_SPRITE_KEYS = [
 export const ECOSYSTEM_SPRITE_PATHS = {
   map_thien_thanh_ground_1600: 'ecosystems/thien_thanh/map_thien_thanh_ground_1600',
   tt_city_wall_gate_ew: 'ecosystems/thien_thanh/tt_city_wall_gate_ew',
+  tt_city_wall_gate_side: 'ecosystems/thien_thanh/tt_city_wall_gate_side',
   tt_arena_stage_grand: 'ecosystems/thien_thanh/tt_arena_stage_grand',
   tt_market_street_cluster: 'ecosystems/thien_thanh/tt_market_street_cluster',
   tt_blacksmith_yard_cluster: 'ecosystems/thien_thanh/tt_blacksmith_yard_cluster',

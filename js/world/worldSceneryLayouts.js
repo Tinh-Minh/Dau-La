@@ -26,11 +26,14 @@ import {
 import { ARENA_STAGE } from '../systems/arena.js';
 import { HIDDEN_NPCS } from '../config/hiddenQuests.js';
 import { minDistToRoads } from './dioramaClusters.js';
+import { canPlaceProp, resolveSafePropPlacement } from './sceneryPlacementRules.js';
+import { applyLayoutOverridesToItems } from '../data/mapLayoutOverrides.js';
 
 // Strict Lot 1A Surface Whitelist for Thiên Thành (0..1600, 0..1600):
 // ZERO water-edge willows, wild grass, mossy forest rocks, or trees piercing city flagstones!
 export const THIEN_THANH_SURFACE_WHITELIST = new Set([
   'tt_city_wall_gate_ew',
+  'tt_city_wall_gate_side',
   'tt_arena_stage_grand',
   'tt_market_street_cluster',
   'tt_blacksmith_yard_cluster',
@@ -184,6 +187,7 @@ export const ENV_SPRITE_SPECS = {
   env_coastal_shells_fire:   { w: 116, h: 62,  r: 0,  sway: 0,     fadeCanopy: false, shadowRx: 0,  shadowRy: 0,  decal: true, light: { col: '#ff9442', rad: 92, yOff: -18, baseAlpha: 0.34 } },
   // Lot 1A — Thiên Thành Bespoke Architectural & Urban Ecosystem Assets
   tt_city_wall_gate_ew:       { w: 304, h: 190, r: 0,  sway: 0,     fadeCanopy: false, shadowRx: 0,  shadowRy: 0,  light: { col: '#ffb74d', rad: 120, yOff: -115, baseAlpha: 0.24 } },
+  tt_city_wall_gate_side:     { w: 236, h: 282, r: 0,  sway: 0,     fadeCanopy: false, shadowRx: 0,  shadowRy: 0,  light: { col: '#ffb74d', rad: 124, yOff: -165, baseAlpha: 0.26 } },
   tt_arena_stage_grand:       { w: 344, h: 344, r: 0,  sway: 0,     fadeCanopy: false, shadowRx: 0,  shadowRy: 0 },
   tt_market_street_cluster:   { w: 232, h: 174, r: 0,  sway: 0,     fadeCanopy: false, shadowRx: 0,  shadowRy: 0,  light: { col: '#ffb74d', rad: 115, yOff: -86, baseAlpha: 0.28 } },
   tt_blacksmith_yard_cluster: { w: 196, h: 164, r: 0,  sway: 0,     fadeCanopy: false, shadowRx: 0,  shadowRy: 0,  light: { col: '#ff8a3d', rad: 108, yOff: -72, baseAlpha: 0.32 } },
@@ -213,17 +217,21 @@ function makePlacement(sprite, x, y, opts = {}) {
   const spec = ENV_SPRITE_SPECS[sprite] || { w: 96, h: 96, r: 0, sway: 0, fadeCanopy: false, shadowRx: 24, shadowRy: 9 };
   const sc = opts.scale || 1.0;
   return {
+    id: opts.id || null,
+    _editorType: opts.type || (sprite.startsWith('macro_') ? 'DIORAMA' : sprite.includes('gate') ? 'GATE' : 'PROP'),
     sprite,
     x: Math.round(x),
     y: Math.round(y),
     w: Math.round(spec.w * sc),
     h: Math.round(spec.h * sc),
+    scale: sc,
     r: opts.solid === false ? 0 : Math.round((spec.r || 0) * sc),
     sway: opts.sway != null ? opts.sway : (spec.sway || 0),
     fadeCanopy: Boolean(spec.fadeCanopy),
     shadowRx: Math.round((spec.shadowRx || 0) * sc),
     shadowRy: Math.round((spec.shadowRy || 0) * sc),
     flipX: Boolean(opts.flipX),
+    hidden: false,
     decal: opts.decal != null ? Boolean(opts.decal) : Boolean(spec.decal),
     onWater: opts.onWater != null ? Boolean(opts.onWater) : Boolean(spec.onWater),
     petalDrop: Boolean(spec.petalDrop),
@@ -237,45 +245,41 @@ function makePlacement(sprite, x, y, opts = {}) {
   };
 }
 
-function isClearOfCriticalZones(x, y, { allowCity = false, minNpcDist = 92, minBldgPad = 42, minRoadDist = 66, allowWater = false } = {}) {
-  // 1. Player spawn point safety
-  if (Math.hypot(x - 460, y - 460) < 105) return false;
-  // 2. Arena stage safety
-  if (Math.hypot(x - ARENA_STAGE.x, y - ARENA_STAGE.y) < ARENA_STAGE.r + 58) return false;
-  // 3. Teleport array near (560, 560) in Thiên Thành
-  if (Math.hypot(x - 560, y - 560) < 105) return false;
-  // 4. Every fixed NPC & Hidden NPC interaction space (>= 90px)
-  for (let i = 0; i < (NPCS || []).length; i++) {
-    const n = NPCS[i];
-    if (n && Math.hypot(x - n.x, y - n.y) < minNpcDist) return false;
-  }
-  for (let i = 0; i < (HIDDEN_NPCS || []).length; i++) {
-    const h = HIDDEN_NPCS[i];
-    if (h && !h.celestial && Math.hypot(x - h.x, y - h.y) < minNpcDist) return false;
-  }
-  // 5. Overworld portals
-  for (let i = 0; i < (PORTALS || []).length; i++) {
-    const p = PORTALS[i];
-    if (p && Math.hypot(x - p.x, y - p.y) < 130) return false;
-  }
-  // 6. Existing buildings
-  for (let i = 0; i < (BUILDINGS || []).length; i++) {
-    const b = BUILDINGS[i];
-    if (!b) continue;
-    if (x >= b.x - minBldgPad && x <= b.x + b.w + minBldgPad &&
-        y >= b.y - minBldgPad && y <= b.y + b.h + minBldgPad) {
-      return false;
-    }
-  }
-  // 7. Water & roads outside cities
-  if (!allowWater && isPointInWater(x, y, 22)) return false;
-  if (!allowCity && minRoadDist > 0 && minDistToRoads(x, y, ROADS, null) < minRoadDist) return false;
-  return true;
-}
+function addIfSafe(list, decals, item, placedSolid, safetyOpts = {}) {
+  const mapId = safetyOpts.allowCity ? 'thien_thanh' : `region_${item.regionId ?? 0}`;
+  const isWaterProp = Boolean(item.onWater || safetyOpts.allowWater);
+  const category = isWaterProp ? 'water_prop' : (safetyOpts.allowCity ? 'urban_clean' : 'wild_nature');
+  // Include visual canopy clearance for tall trees so NO tree crown overlaps house roofs!
+  const visualRadius = item.decal
+    ? 10
+    : isWaterProp
+      ? (item.r || 12)
+      : Math.max(item.r || 18, item.fadeCanopy ? Math.round((item.w || 180) * 0.30) : Math.round((item.w || 96) * 0.20));
 
-function addIfSafe(list, decals, item, placedSolid, safetyOpts) {
-  if (!item.decal && !item.onWater && !isClearOfCriticalZones(item.x, item.y, safetyOpts)) return false;
-  if (item.decal && !isClearOfCriticalZones(item.x, item.y, { ...safetyOpts, minNpcDist: 44, minBldgPad: 12, minRoadDist: 30 })) return false;
+  const checkOpts = {
+    regionId: item.regionId ?? 0,
+    allowWater: isWaterProp,
+    allowUrbanAvenue: Boolean(safetyOpts.allowCity),
+    allowCityWall: Boolean(safetyOpts.allowCity && safetyOpts.minBldgPad === 0),
+    minNpcDist: item.decal ? 48 : (safetyOpts.minNpcDist ?? 95),
+    buildingSidePadPx: safetyOpts.allowCity ? (safetyOpts.minBldgPad ?? 18) : (item.decal ? 14 : 30),
+    buildingFrontDoorPadPx: safetyOpts.allowCity ? (safetyOpts.minBldgPad ?? 20) : (item.decal ? 20 : 70),
+    roadExtraPadPx: item.decal ? 10 : Math.max(25, (safetyOpts.minRoadDist || 60) - 35),
+    ignoreRoads: Boolean(safetyOpts.allowCity || safetyOpts.minRoadDist === 0),
+    ignoreBuildings: Boolean(safetyOpts.allowCity && safetyOpts.minBldgPad === 0),
+  };
+
+  if (!safetyOpts.allowCity && !isWaterProp && !item.decal) {
+    // Smart spiral relocation up to 16 candidates within 320px; skips cleanly if none is clear!
+    const safe = resolveSafePropPlacement(mapId, item.x, item.y, visualRadius, category, checkOpts);
+    if (!safe.ok) return false;
+    item.x = safe.x;
+    item.y = safe.y;
+  } else {
+    const check = canPlaceProp(mapId, item.x, item.y, visualRadius, category, checkOpts);
+    if (!check.ok) return false;
+  }
+
   if (!item.decal && !item.onWater) {
     const minGap = Math.max(46, (item.r || 18) * 2.1);
     for (let i = 0; i < placedSolid.length; i++) {
@@ -287,6 +291,12 @@ function addIfSafe(list, decals, item, placedSolid, safetyOpts) {
   if (item.decal) decals.push(item);
   else list.push(item);
   return true;
+}
+
+export function rebuildWorldParadiseSpatialIndex() {
+  if (!_cachedBundle) return;
+  _cachedBundle.propsIndex = buildSpatialIndex(_cachedBundle.props);
+  _cachedBundle.decalsIndex = buildSpatialIndex(_cachedBundle.decals);
 }
 
 /**
@@ -326,9 +336,9 @@ export function getWorldParadiseScenery() {
     ['tt_market_street_cluster', 1110, 680, { scale: 1.0, solid: false, minBldgPad: 16 }],
     ['tt_market_street_cluster', 1455, 385, { scale: 0.92, flipX: true, solid: false, minBldgPad: 14 }],
 
-    // Lot 1A Asset #2 — Grand 2-Tier Glazed-Tile City Gates at East (1552,862) & South (800,1592), solid:false for 100% free passage!
-    ['tt_city_wall_gate_ew', 1552, 862, { scale: 0.86, solid: false, minBldgPad: 0 }],
-    ['tt_city_wall_gate_ew', 800, 1592, { scale: 1.02, solid: false, minBldgPad: 0 }],
+    // Lot 1A Asset #2 & #2B — Side-Angled East Gate (`tt_city_wall_gate_side`) & Horizontal South Gate (`tt_city_wall_gate_ew`), solid:false for 100% free passage!
+    ['tt_city_wall_gate_side', 1572, 912, { scale: 0.96, solid: false, minBldgPad: 0, id: 'gate_tt_east', type: 'GATE' }],
+    ['tt_city_wall_gate_ew', 800, 1592, { scale: 1.02, solid: false, minBldgPad: 0, id: 'gate_tt_south', type: 'GATE' }],
 
     // Symmetrical Imperial Urban Props ONLY (SURFACE_WHITELIST: incense burner, guardian lions, warm lanterns)
     ['env_bronze_incense_burner', 780, 440, { scale: 0.96 }],
@@ -355,11 +365,25 @@ export function getWorldParadiseScenery() {
 
   // =========================================================================
   // 1B. THẢO NGUYÊN MACRO DIORAMAS (5 HAND-PAINTED ECOSYSTEM LANDMARKS)
-  //     Strictly outside Thiên Thành (0..1600, 0..1600), surface-locked!
+  //     Strictly outside Thiên Thành (0..1600, 0..1600), verified by `canPlaceProp`!
   // =========================================================================
   for (let i = 0; i < THAO_NGUYEN_MACRO_PLACEMENTS.length; i++) {
     const m = THAO_NGUYEN_MACRO_PLACEMENTS[i];
-    const item = makePlacement(m.sprite, m.x, m.y, m.opts);
+    const item = makePlacement(m.sprite, m.x, m.y, {
+      id: `diorama_${m.sprite}`,
+      type: 'DIORAMA',
+      ...m.opts,
+    });
+    if (!item.onWater) {
+      const safe = resolveSafePropPlacement('region_0', item.x, item.y, Math.max(48, item.r || 48), 'village', {
+        regionId: 0,
+        footprintRx: Math.round(item.w * 0.42),
+        footprintRy: Math.round(item.h * 0.42),
+      });
+      if (!safe.ok) continue;
+      item.x = safe.x;
+      item.y = safe.y;
+    }
     // Register in props & placedSolid so nearby random river/road clutter won't overlap these hero dioramas!
     props.push(item);
     if (item.r > 0) placedSolid.push({ x: item.x, y: item.y + (item.ySortOffset || 0), r: Math.max(120, item.r) });
@@ -612,12 +636,18 @@ export function getWorldParadiseScenery() {
 
   // Final Lot 1A Surface Whitelist Enforcement for Thiên Thành (0..1600, 0..1600):
   const ttRect = REGIONS[0].cityRect;
-  const allowInTT = (it) => {
-    const inside = it.x >= ttRect.x && it.x <= ttRect.x + ttRect.w && it.y >= ttRect.y && it.y <= ttRect.y + ttRect.h;
-    return !inside || THIEN_THANH_SURFACE_WHITELIST.has(it.sprite);
-  };
+  const isInTT = (it) => it.x >= ttRect.x && it.x <= ttRect.x + ttRect.w && it.y >= ttRect.y && it.y <= ttRect.y + ttRect.h;
+  const allowInTT = (it) => !isInTT(it) || THIEN_THANH_SURFACE_WHITELIST.has(it.sprite);
   const cleanProps = props.filter(allowInTT);
-  const cleanDecals = decals.filter((it) => !(it.x >= ttRect.x && it.x <= ttRect.x + ttRect.w && it.y >= ttRect.y && it.y <= ttRect.y + ttRect.h));
+  const cleanDecals = decals.filter((it) => !isInTT(it));
+
+  // Assign deterministic IDs & apply hard-locked MAP_LAYOUT_OVERRIDES (+ localhost draft if on localhost)
+  const ttOnlyProps = cleanProps.filter(isInTT);
+  applyLayoutOverridesToItems('thien_thanh', ttOnlyProps, 'PROP');
+  for (let rid = 0; rid < 10; rid++) {
+    const regProps = cleanProps.filter((it) => !isInTT(it) && (it.regionId ?? 0) === rid);
+    if (regProps.length) applyLayoutOverridesToItems(`region_${rid}`, regProps, 'PROP');
+  }
 
   _cachedBundle = {
     props: cleanProps,

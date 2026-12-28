@@ -294,6 +294,8 @@ export function buildMountainsAndWaterfalls({ regions, rivers, lakes = [], evalM
   for (let li = 0; li < (lakes || []).length; li++) {
     const lk = lakes[li];
     if (!lk || lk.rx < 170) continue;
+    // Keep Hồ Thanh Vân (Thảo Nguyên starter lake) & Thảo Nguyên lakes 100% clean open jade water (ZERO floating karst/terrace clutter!)
+    if (lk.regionId === 0 || lk.label === 'Hồ Thanh Vân') continue;
     const isMajor = lk.rx >= 280;
     // Dramatic Ha Long karst monolith or Trang An cave arch rising directly from the emerald lake water!
     const spr = (li % 3 === 0) ? 'landmark_trangan_arch' : (li % 3 === 1 ? 'landmark_halong_karst_1' : 'landmark_halong_karst_2');

@@ -124,7 +124,10 @@ import { checkQuestProgress, interact, triggerDuelChoice, openQuestLogModal, fin
 import { maybeDropLoot, usePotion, openBag, openShop, openAppearancePicker } from '../systems/shopBag.js';
 import { updateFX } from '../render/vfx.js';
 import { recordFrameTimingForBudget } from '../render/vfxPool.js';
-import { renderWorld } from '../render/renderer.js';
+import { renderWorld, invalidatePropSpatialGrids } from '../render/renderer.js';
+import { canPlaceProp } from '../world/sceneryPlacementRules.js';
+import { applyLayoutOverridesToItems } from '../data/mapLayoutOverrides.js';
+import { initMapLayoutEditor } from '../dev/mapLayoutEditor.js';
 import { syncSkillButtons, getMinimapRect, getMobileHudHitRects } from '../render/hud.js';
 import { openWorldMapModal } from '../render/worldMap.js';
 import { checkWorldMapWaypointArrival } from '../render/worldMapCamera.js';
@@ -223,7 +226,33 @@ const ui = {
 
 const OVERWORLD_FLY_COLLIDERS = [...CHASM_RECTS, ...BRIDGE_RAILS, ...CITY_WALLS, ...BUILDINGS];
 const OVERWORLD_COLLIDERS = [...OVERWORLD_FLY_COLLIDERS, ...WATER_RECTS];
-const { solidProps, groundDetails } = generateOverworldProps();
+const _rawOverworld = generateOverworldProps();
+// Filter dry-land groundDetails through canPlaceProp so 0 tufts/details overlap building roofs!
+const solidProps = _rawOverworld.solidProps;
+const groundDetails = _rawOverworld.groundDetails.filter((d) => {
+  if (!d || d.onWater || d.sprite === 'prop_boat_pier' || d.sprite === 'prop_reeds' || d.sprite === 'prop_waterfall') return true;
+  return canPlaceProp(`region_${d.regionId ?? 0}`, d.x, d.y, 12, 'wild_nature', {
+    regionId: d.regionId ?? 0,
+    ignoreRoads: true,
+    buildingSidePadPx: 14,
+    buildingFrontDoorPadPx: 18,
+    minNpcDist: 42,
+  }).ok;
+});
+
+// Apply hard-locked MAP_LAYOUT_OVERRIDES (+ localhost draft if on localhost) to BUILDINGS, NPCS & solidProps!
+const _ttRect = REGIONS[0].cityRect;
+const _isInTT = (o) => {
+  const cx = o.w ? o.x + o.w * 0.5 : o.x;
+  const cy = o.h ? o.y + o.h * 0.5 : o.y;
+  return cx >= _ttRect.x && cx <= _ttRect.x + _ttRect.w && cy >= _ttRect.y && cy <= _ttRect.y + _ttRect.h;
+};
+applyLayoutOverridesToItems('thien_thanh', BUILDINGS.filter(_isInTT), 'BUILDING');
+applyLayoutOverridesToItems('region_0', BUILDINGS.filter((b) => !_isInTT(b) && (b.regionId ?? 0) === 0), 'BUILDING');
+const _overworldNpcs = getAllOverworldNpcs();
+applyLayoutOverridesToItems('thien_thanh', _overworldNpcs.filter(_isInTT), 'NPC');
+applyLayoutOverridesToItems('region_0', _overworldNpcs.filter((n) => !_isInTT(n) && (n.regionId ?? 0) === 0), 'NPC');
+applyLayoutOverridesToItems('region_0', solidProps.filter((p) => (p.regionId ?? 0) === 0), 'PROP');
 
 const MIN_ZOOM = 0.1;  // 10x Zoom Out!
 const MAX_ZOOM = 3.0;  // 3x Zoom In!
@@ -2984,6 +3013,8 @@ if (typeof document !== 'undefined') {
   });
 }
 if (typeof window !== 'undefined') window.G = G;
+// Localhost-only F9 Map Layout Editor (100% disabled & invisible on Cloudflare Pages!)
+initMapLayoutEditor(G, cv, () => ({ VW, VH }), { onSpatialMutated: invalidatePropSpatialGrids });
 assets.loadAll();
 initAutoUpdater(G);
 initOtaUpdater(G);

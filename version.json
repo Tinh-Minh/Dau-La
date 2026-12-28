@@ -1,18 +1,18 @@
 {
-  "version": "2.17.3",
-  "build": "202612290040",
+  "version": "2.17.4",
+  "build": "202612290115",
   "channel": "stable",
   "shellVersion": 2,
-  "shellCache": "dtdl-shell-v82",
+  "shellCache": "dtdl-shell-v83",
   "runtimeCache": "dtdl-runtime-v23",
   "minShellVersion": 2,
-  "notes": "Tích Hợp Asset Đợt 2B (Sơn Môn Bản Môn) & Đợt 3A (Bí Cảnh Băng Cung + Hỏa Quật) (v2.17.3): Cắt nền Sơn Môn `2800×2000` thành 88 ô `256×256` (`11×8`), đồng bộ Cầu Bạch Ngọc `(1400,1410)`, Giá Binh Khí & Cờ Phướn 2 bên sân Bát Quái và Vách Đá Mây rìa núi (giữ nguyên 100% tọa độ `SECT_LOCS` & đi cầu mượt không vướng collider); xây dựng bảng `DUNGEON_THEME_ASSETS` tái sử dụng trong `worldParadiseArtPass.js` cho toàn bộ 20 Bí Cảnh `ice_palace` & `fire_cavern` (gạch sàn `256×256` seamless, đấu trường Boss `1024×1024`, trụ/cổng vòm/bẫy/đổ nát Y-Sort tách tự động sạch đế từ sheet 2×2) mà không chạm logic `dungeonEngine.js` hay `serverDungeonSync.js`.",
+  "notes": "Cổng Thành Đông Nhìn Nghiêng + Hàng Rào Kiểm Duyệt Hình Học (`canPlaceProp`) + Công Cụ Kéo-Thả Sửa Map `F9` (Localhost-Only) (v2.17.4): Tách nền sạch `tt_city_wall_gate_side.png` (giữ đủ 6 đèn lồng đỏ & vòm cổng trong suốt) thay cho cổng Đông Thiên Thành; xây dựng hàng rào `canPlaceProp` + dời xoắn ốc 16 điểm `resolveSafePropPlacement` trong `js/world/sceneryPlacementRules.js` cấm tuyệt đối đè hồ nước (`+50px`), đường mòn, nóc nhà (`+30px`), cửa nhà (`+70px`) & NPC (`95px`), dọn sạch Hồ Thanh Vân và toàn bộ nóc nhà Làng Thanh Khê / Trà Quán / Quán Trọ; tích hợp `js/data/mapLayoutOverrides.js` cùng `js/dev/mapLayoutEditor.js` (chỉ mở trên `localhost`/`127.0.0.1` bằng `F9` hoặc `?editor=1`, ẩn 100% trên Live).",
   "changelog": [
-    "Đợt 2B — Sơn Môn Bản Môn (`assets/sprites/ecosystems/son_mon/`): Vá liền nền `map_sect_ground_2800x2000.png` & cắt 88 chunk `256×256`, tách nền sạch `sect_cloud_cliff_rim.png` (mây trắng chuyển mờ mềm không viền hồng), `sect_martial_weapon_rack_banner.png` và `sect_jade_arch_bridge_grand.png`; nối trọn bộ vào `js/render/privateMaps.js`, dọn clutter & đèn đá lặp, giữ nguyên 100% `SECT_LOCS`.",
-    "Đợt 3A — Bí Cảnh Băng Cung (`ice_palace`) & Hỏa Quật (`fire_cavern`) (`assets/sprites/ecosystems/bi_canh/`): Xử lý gạch sàn liền mạch `256×256`, đấu trường Boss `1024×1024` và tách tự động chuẩn khe 4 đạo cụ Y-Sort (`prop_pillar`, `prop_archway`, `prop_trap`, `prop_rubble_altar`) từ sheet 2×2; dựng `DUNGEON_THEME_ASSETS` + `renderThemedDungeonWorld` trong `js/render/worldParadiseArtPass.js` + `js/render/renderer.js` giữ fallback nguyên bản cho 8 theme còn lại.",
-    "Đăng ký đủ 104 sprite/chunk mới vào `js/core/assetLoader.js` (`SECT_ECOSYSTEM_PROP_KEYS`, `SECT_CHUNK_KEYS`, `DUNGEON_THEME_SPRITE_KEYS`) và xác thực 6 góc Chrome CDP thực tế (`tests/lot2b_lot3a_ecosystem_audit.test.mjs`) + hồi quy Đợt 1A/1B/2A (`0` lỗi HTTP/Console/Page)."
+    "Pha 1 — Cổng Thành Đông Thiên Thành (`tt_city_wall_gate_side.png`): Tẩy sạch nền `#FF00FF`, khử viền hồng, giữ trọn 6 đèn lồng đỏ, gắn thay cho cổng thành tường Đông `(1572, 912)` với `r = 0` đi qua tự do (giữ nguyên `tt_city_wall_gate_ew.png` ở cổng Nam).",
+    "Pha 2 — `js/data/mapLayoutOverrides.js` & `js/dev/mapLayoutEditor.js` (CHỈ chạy trên `localhost` / `127.0.0.1`): Bấm `F9` hoặc `?editor=1` để click chọn, kéo-thả `(x, y)` trực tiếp trên Canvas, chỉnh `scale` (`[` / `]` / con lăn), lật ngang (`F`), ẩn/xóa (`Del`), hoàn tác (`Ctrl+Z`), bật lớp Khung Kiểm Duyệt Hình Học (`G`: Xanh=Nước, Vàng=Đường, Đỏ=Nhà, Xanh lá=NPC/Hồi Sinh), Lưu Nháp Local, Copy JSON & Xuất trọn bộ file `mapLayoutOverrides.js`.",
+    "Pha 3 — Hàng rào hình học `canPlaceProp` & `resolveSafePropPlacement` (`js/world/sceneryPlacementRules.js`): Áp dụng xuyên suốt `worldSceneryLayouts.js`, `dioramaClusters.js`, `mountainAndWaterSystem.js`, `worldData.js` và `game.js`; xác thực 0 lỗi đè nóc nhà Làng Thanh Khê & 0 vật thể cạn/đảo thừa trong Hồ Thanh Vân."
   ],
-  "updatedAt": "2026-12-29T00:40:00+07:00",
+  "updatedAt": "2026-12-29T01:15:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",

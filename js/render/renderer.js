@@ -73,6 +73,7 @@ import {
   renderDungeonParadiseArtOverlay,
   drawBiomeAtmosphereParticles,
 } from './worldParadiseArtPass.js';
+import { renderMapLayoutEditorOverlay } from '../dev/mapLayoutEditor.js';
 
 const CHUNK_SIZE = 512;
 const TILE_SIZE = 128;
@@ -86,6 +87,13 @@ let _cachedPropsRef = null;
 let _propsGrid = null;
 let _cachedDetailsRef = null;
 let _detailsGrid = null;
+
+export function invalidatePropSpatialGrids() {
+  _cachedPropsRef = null;
+  _propsGrid = null;
+  _cachedDetailsRef = null;
+  _detailsGrid = null;
+}
 
 function buildSpatialGrid(list) {
   const grid = new Map();
@@ -1520,6 +1528,7 @@ export function renderWorld(ctx, G, VW, VH, now) {
       }
 
       for (const b of BUILDINGS) {
+        if (b.hidden) continue;
         if (b.x + b.w < vLeft - 80 || b.x > vRight + 80 || b.y + b.h < vTop - 80 || b.y > vBottom + 80) continue;
         const playerBehindRoof = P && P.y < b.y + b.h - 4 && P.y > b.y - 36 && P.x > b.x - 14 && P.x < b.x + b.w + 14;
         renderQueue.push({
@@ -1630,6 +1639,7 @@ export function renderWorld(ctx, G, VW, VH, now) {
 
       const visibleProps = querySpatialGrid(G.props, true, vLeft, vRight, vTop, vBottom);
       for (const t of visibleProps) {
+        if (t.hidden) continue;
         if (t.x < vLeft - 180 || t.x > vRight + 180 || t.y < vTop - 180 || t.y > vBottom + 180) continue;
         const w = t.drawW || 96;
         const h = t.drawH || 104;
@@ -1689,6 +1699,7 @@ export function renderWorld(ctx, G, VW, VH, now) {
       }
 
       for (const v of getAllOverworldNpcs()) {
+        if (v.hidden) continue;
         if (v.x < vLeft || v.x > vRight || v.y < vTop || v.y > vBottom) continue;
         const feetY = v.y + 22;
         renderQueue.push({
@@ -2377,6 +2388,8 @@ export function renderWorld(ctx, G, VW, VH, now) {
       }
       renderGatherNodes(ctx, vLeft, vRight, vTop, vBottom, now);
     }
+  // Localhost-only F9 Map Layout Editor overlay (Geometry Audit + Gold Selection Gizmo; 100% inert on Live!)
+  renderMapLayoutEditorOverlay(ctx, G, vLeft, vRight, vTop, vBottom, now);
   ctx.restore();
 
   if (!dg && !G.inCelestialRealm && !G.inHomestead && !G.inSect && !panoramic) {

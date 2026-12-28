@@ -390,6 +390,7 @@ export function enqueueParadiseSceneryProps(ctx, G, renderQueue, lightQueue, vLe
 
   for (let i = 0; i < visProps.length; i++) {
     const p = visProps[i];
+    if (!p || p.hidden) continue;
     if (p.x < vLeft - 420 || p.x > vRight + 420 || p.y < vTop - 420 || p.y > vBottom + 420) continue;
     const baseY = p.y;
     const sortY = baseY + (p.ySortOffset || 0);

@@ -41,7 +41,7 @@ const requiredFiles = [
   ...THIEN_THANH_PROP_KEYS.map((k) => `assets/sprites/${ECOSYSTEM_SPRITE_PATHS[k]}.png`),
   ...THIEN_THANH_CHUNK_KEYS.map((k) => `assets/sprites/${ECOSYSTEM_SPRITE_PATHS[k]}.png`),
 ];
-assert.equal(requiredFiles.length, 55, 'Expected 1 ground + 5 props + 49 chunks = 55 PNGs');
+assert.equal(requiredFiles.length, 56, 'Expected 1 ground + 6 props (incl. East side gate) + 49 chunks = 56 PNGs');
 for (const rel of requiredFiles) {
   const full = path.join(ROOT, rel);
   assert.ok(fs.existsSync(full), `Missing file: ${rel}`);
@@ -76,7 +76,8 @@ const placedByKey = ttProps.reduce((acc, p) => {
 }, {});
 assert.ok(placedByKey.tt_blacksmith_yard_cluster >= 1, 'Missing tt_blacksmith_yard_cluster in Thiên Thành!');
 assert.ok(placedByKey.tt_market_street_cluster >= 1, 'Missing tt_market_street_cluster in Thiên Thành!');
-assert.ok(placedByKey.tt_city_wall_gate_ew >= 2, `Expected 2 city gates (East & South), got ${placedByKey.tt_city_wall_gate_ew || 0}`);
+assert.ok(placedByKey.tt_city_wall_gate_side >= 1, `Expected East side gate tt_city_wall_gate_side, got ${placedByKey.tt_city_wall_gate_side || 0}`);
+assert.ok(placedByKey.tt_city_wall_gate_ew >= 1, `Expected South gate tt_city_wall_gate_ew, got ${placedByKey.tt_city_wall_gate_ew || 0}`);
 console.log('  PASS 1C. Whitelist enforced & key Lot 1A props placed:', JSON.stringify(placedByKey));
 
 // 1D. Verify NO_PROP_EXCLUSION_ZONES for every prop inside Thiên Thành
@@ -98,7 +99,7 @@ for (const p of ttProps) {
     const dSmith = Math.hypot(p.x - 340, p.y - 740);
     assert.ok(dSmith >= 95, `Blacksmith yard too close to Thợ Rèn: ${dSmith.toFixed(1)}px`);
   }
-  if (p.sprite === 'tt_city_wall_gate_ew') {
+  if (p.sprite === 'tt_city_wall_gate_ew' || p.sprite === 'tt_city_wall_gate_side') {
     assert.equal(p.r, 0, 'City Gate must have r === 0 for 100% free passage!');
   }
 }

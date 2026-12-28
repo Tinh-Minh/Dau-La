@@ -72,6 +72,8 @@ export function buildDioramaClusters({
   bridges,
   subBiomes,
   landmarks,
+  buildings = null,
+  npcs = null,
   coastalPiers,
   portals,
   evalMargin,
@@ -87,34 +89,73 @@ export function buildDioramaClusters({
   const campfires = [];
 
   const placedCenters = [];
+  const allBuildings = Array.isArray(buildings) && buildings.length ? buildings : (landmarks || []);
 
-  const isSpaceClearForProp = (regionId, x, y, minRoadDist = 68, allowWater = false) => {
+  const isSpaceClearForProp = (regionId, x, y, minRoadDist = 68, allowWater = false, clearanceR = 24, ignoreBldgId = null) => {
     if (evalMargin(regionId, x, y) < (allowWater ? -60 : 210)) return false;
     const r = regions[regionId];
     if (r) {
       const c = r.cityRect;
       if (x >= c.x - 50 && x <= c.x + c.w + 50 && y >= c.y - 50 && y <= c.y + c.h + 50) return false;
     }
-    if (!allowWater && isInWater(x, y, 22)) return false;
+    // Rule 1: Dry-land props MUST stay >= +50px outside ALL lakes (Hồ Thanh Vân), rivers & water!
+    if (!allowWater && isInWater(x, y, 50 + clearanceR)) return false;
     if (isOnBridge(x, y, 78)) return false;
-    if (minRoadDist > 0 && minDistToRoads(x, y, roads, regionId) < minRoadDist) return false;
+    if (minRoadDist > 0 && minDistToRoads(x, y, roads, regionId) < minRoadDist + clearanceR * 0.5) return false;
     if (cliffColliders && cliffColliders.some((cc) => Math.hypot(x - cc.x, y - cc.y) < cc.r + 36)) return false;
     if (portals && portals.some((p) => Math.hypot(x - p.x, y - p.y) < 130)) return false;
+    // Rule 3: NEVER overlap ANY building roof (+30px + visual canopy clearance) or south front door (+70px)!
+    const sidePad = 30 + clearanceR;
+    const frontPad = 70 + clearanceR;
+    for (let bi = 0; bi < allBuildings.length; bi++) {
+      const bl = allBuildings[bi];
+      if (!bl || (ignoreBldgId && bl.id === ignoreBldgId)) continue;
+      if (bl.regionId != null && bl.regionId !== regionId) continue;
+      if (x >= bl.x - sidePad && x <= bl.x + bl.w + sidePad && y >= bl.y - sidePad && y <= bl.y + bl.h + sidePad) return false;
+      if (x >= bl.x - 16 - clearanceR && x <= bl.x + bl.w + 16 + clearanceR && y >= bl.y + bl.h && y <= bl.y + bl.h + frontPad) return false;
+    }
+    // Rule 4: Keep >= 95px clear of all NPCs
+    if (Array.isArray(npcs)) {
+      for (let ni = 0; ni < npcs.length; ni++) {
+        const n = npcs[ni];
+        if (n && Math.hypot(x - n.x, y - n.y) < 95) return false;
+      }
+    }
     return true;
+  };
+
+  const findCleanSpiralPos = (regionId, ox, oy, minRoadDist, allowWater, clearanceR, ignoreBldgId = null) => {
+    if (isSpaceClearForProp(regionId, ox, oy, minRoadDist, allowWater, clearanceR, ignoreBldgId)) {
+      return { x: Math.round(ox), y: Math.round(oy) };
+    }
+    const golden = 2.399963229728653;
+    const minStep = Math.max(68, clearanceR * 1.4);
+    for (let k = 0; k < 16; k++) {
+      const dist = minStep + ((k + 1) / 16) * (320 - minStep);
+      const nx = Math.round(ox + Math.cos(k * golden) * dist);
+      const ny = Math.round(oy + Math.sin(k * golden) * dist);
+      if (isSpaceClearForProp(regionId, nx, ny, minRoadDist, allowWater, clearanceR, ignoreBldgId)) {
+        return { x: nx, y: ny };
+      }
+    }
+    return null;
   };
 
   const addPropSafe = (regionId, obj, minRoadDist = 64) => {
-    if (!isSpaceClearForProp(regionId, obj.x, obj.y, minRoadDist, !!obj.onWater)) return false;
+    const visualR = obj.onWater ? 12 : Math.max(obj.r || 22, Math.round((obj.drawW || 110) * 0.34));
+    const pos = findCleanSpiralPos(regionId, obj.x, obj.y, minRoadDist, !!obj.onWater, visualR);
+    if (!pos) return false;
     // Prevent solid prop stacking on top of each other
-    if (dioramaProps.some((p) => p.regionId === regionId && Math.hypot(p.x - obj.x, p.y - obj.y) < Math.max(36, ((p.r || 18) + (obj.r || 18)) * 0.85))) {
+    if (dioramaProps.some((p) => p.regionId === regionId && Math.hypot(p.x - pos.x, p.y - pos.y) < Math.max(44, ((p.r || 18) + (obj.r || 18)) * 1.1))) {
       return false;
     }
-    dioramaProps.push({ ...obj, regionId });
+    dioramaProps.push({ ...obj, x: pos.x, y: pos.y, regionId });
     return true;
   };
 
-  const addDetailSafe = (regionId, obj, minRoadDist = 42) => {
-    if (!isSpaceClearForProp(regionId, obj.x, obj.y, minRoadDist, !!obj.onWater)) return false;
+  const addDetailSafe = (regionId, obj, minRoadDist = 42, opts = {}) => {
+    const visualR = obj.onWater ? 10 : Math.max(12, Math.round((obj.drawW || 48) * 0.22));
+    if (!isSpaceClearForProp(regionId, obj.x, obj.y, minRoadDist, !!obj.onWater, visualR, opts.ignoreBldgId || null)) return false;
     dioramaDetails.push({ ...obj, regionId });
     return true;
   };
@@ -173,20 +214,20 @@ export function buildDioramaClusters({
         }, 52);
       }
 
-      // (c) Giant signature anchor tree (Giant Peach / Banyan / Snow Pine / Palm) framing courtyard!
+      // (c) Giant signature anchor tree (Giant Peach / Banyan / Snow Pine / Palm) framing courtyard cleanly OUTSIDE house roof!
       const heroTree = isSnow
         ? 'prop_snow_pine_giant'
         : isDesert
           ? 'prop_palm'
           : (i % 2 === 0 ? 'prop_peach_giant' : 'prop_banyan_giant');
       addPropSafe(ri, {
-        x: Math.round(cx + sideSign * (b.w * 0.55 + 66)),
-        y: Math.round(cy - b.h * 0.35 - 26),
+        x: Math.round(cx + sideSign * (b.w * 0.55 + 128)),
+        y: Math.round(cy - b.h * 0.5 - 88),
         r: 28, drawW: 164, drawH: 172,
         sprite: heroTree, flipX: i % 2 === 1,
         kind: 'giant_tree', sway: true, canFadeCanopy: true,
         petalDrop: heroTree === 'prop_peach_giant',
-      }, 62);
+      }, 68);
 
       // (d) Courtyard well / water jars / millstone OR roadside wooden stall!
       addDetailSafe(ri, {

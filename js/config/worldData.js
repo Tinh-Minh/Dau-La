@@ -1569,6 +1569,8 @@ const _dioramaBundle = buildDioramaClusters({
   bridges: RIVER_BRIDGES,
   subBiomes: SUB_BIOMES,
   landmarks: WORLD_LANDMARKS,
+  buildings: BUILDINGS,
+  npcs: NPCS,
   coastalPiers: COASTAL_PIERS,
   portals: PORTALS,
   evalMargin: _evalRegionMargin,
@@ -1603,7 +1605,11 @@ function isBlockedForScenery(x, y, r, padCity = 90) {
   for (let i = 0; i < WORLD_LANDMARKS.length; i++) {
     const b = WORLD_LANDMARKS[i];
     if (b.regionId !== r.id) continue;
-    if (x > b.x - 140 && x < b.x + b.w + 140 && y > b.y - 120 && y < b.y + b.h + 140) return true;
+    if (x > b.x - 155 && x < b.x + b.w + 155 && y > b.y - 140 && y < b.y + b.h + 165) return true;
+  }
+  for (let i = 0; i < NPCS.length; i++) {
+    const n = NPCS[i];
+    if (n && Math.hypot(x - n.x, y - n.y) < 95) return true;
   }
   return false;
 }
