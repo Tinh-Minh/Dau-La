@@ -189,7 +189,7 @@ export function openProfile(G, pendingAlloc = null) {
             <div style="display:flex;gap:4px">
               <button type="button" class="ui-btn ui-btn-xs ui-btn-gold" id="profConfirmBtn" data-confirm="1"${draftSum === 0 ? ' disabled' : ''}>Cộng (+${draftSum})</button>
               <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" id="profClearBtn" data-clear-draft="1"${draftSum === 0 ? ' disabled' : ''}>Hủy</button>
-              <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" id="profResetBtn" data-reset-stats="1">Tẩy (${formatSpiritStones(RESET_FEE, { short: true })})</button>
+              <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" id="profResetBtn" data-reset-stats="1" title="Tẩy toàn bộ điểm đã cộng (${formatSpiritStones(RESET_FEE)})">Tẩy Điểm (${formatSpiritStones(RESET_FEE)})</button>
             </div>
           </div>
         </section>
@@ -260,7 +260,7 @@ export function openProfile(G, pendingAlloc = null) {
 
           <div class="ui-status-banner ${injured ? 'ui-status-warn' : 'ui-status-ok'}">
             ${injured
-              ? `<b>⚠️ Thương Tổn Căn Cốt:</b> HP ×${Math.round(rbPen.hpMult * 100)}%, Công ×${Math.round(rbPen.atkMult * 100)}%, Tu Vi ×${Math.round(rbPen.meditationMult * 100)}%, Phản phệ ${Math.round(rbPen.backlashChance * 100)}%. Cần dùng Đan Sử Thi/Thần hoặc Phế Công Học Lại (tab Võ Học).`
+              ? `<b>⚠️ Thương Tổn Căn Cốt:</b> Sinh Mệnh ×${Math.round(rbPen.hpMult * 100)}%, Tấn Công ×${Math.round(rbPen.atkMult * 100)}%, Tu Vi ×${Math.round(rbPen.meditationMult * 100)}%, Phản phệ ${Math.round(rbPen.backlashChance * 100)}%. Cần dùng Đan Sử Thi/Thần hoặc Phế Công Học Lại (tab Võ Học).`
               : `<b>✦ Căn Cốt Khỏe Mạnh:</b> Kinh mạch thông suốt, không bị xung khắc công pháp.`}
           </div>
 
@@ -284,35 +284,51 @@ export function openProfile(G, pendingAlloc = null) {
           <div style="display:flex;gap:6px;flex-wrap:wrap">
             <button type="button" class="ui-btn ui-btn-xs ui-btn-gold" id="profConfirmBtn" data-confirm="1"${draftSum === 0 ? ' disabled' : ''}>Xác nhận (+${draftSum})</button>
             <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" id="profClearBtn" data-clear-draft="1"${draftSum === 0 ? ' disabled' : ''}>Hủy chọn</button>
-            <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" id="profResetBtn" data-reset-stats="1" title="Tẩy toàn bộ điểm đã cộng (${formatSpiritStones(RESET_FEE)})">Tẩy Điểm (${formatSpiritStones(RESET_FEE, { short: true })})</button>
+            <button type="button" class="ui-btn ui-btn-xs ui-btn-sec dtdl-btn-2tier" id="profResetBtn" data-reset-stats="1" title="Tẩy toàn bộ điểm đã cộng (${formatSpiritStones(RESET_FEE)})"><span class="dtdl-btn-title">Tẩy Điểm</span><span class="dtdl-btn-cost">${formatSpiritStones(RESET_FEE)}</span></button>
           </div>
         </div>
 
         <div class="ui-scroll" style="display:flex;flex-direction:column;gap:10px">
           <div id="profAttrList">${attrRows}</div>
 
-          <div>
-            <div style="font-size:12.5px;font-weight:800;color:#5c3718;margin-bottom:6px">
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <div style="font-size:12.5px;font-weight:800;color:#5c3718">
               📊 Chỉ Số Chiến Đấu Chi Tiết (Gốc + Điểm + Thể/Đan + Đồ${hasActivePillBuff ? ' + Buff Đan' : ''} = Tổng)
             </div>
-            ${hasActivePillBuff ? `<div class="ui-status-banner ui-status-ok" style="margin-bottom:6px">🧪 <b>Buff Đan / Đan Lô đang hiệu lực:</b> ${activeBuffBadges.join(' · ')}</div>` : ''}
-            <div class="ui-combat-grid">
-              <div class="ui-combat-cell"><span>Sinh Mệnh tối đa</span><span id="profStatHp">${st.hp.base} + ${st.hp.fromRealmAndStats} + ${st.hp.fromInnateAndDantian} + ${st.hp.fromEquipAndSet} = <b>${st.hp.total}</b></span></div>
-              <div class="ui-combat-cell"><span>Nội Năng</span><span id="profStatMp">${st.mp.base} + ${st.mp.fromRealmAndStats} + ${st.mp.fromInnateAndDantian} + ${st.mp.fromEquipAndSet} = <b>${st.mp.total}</b> (+${st.mpRegen}/giây)</span></div>
-              <div class="ui-combat-cell"><span>Sức Mạnh Vật Lý</span><span id="profStatPhys">${st.physicalPower.base} + ${st.physicalPower.fromRealmAndStats} + ${st.physicalPower.fromInnateAndDantian} + ${st.physicalPower.fromEquipAndSet}${pb.atk && pb.atk.t > 0 ? ` ×${(pb.atk.mult || 1).toFixed(2)}` : ''} = <b style="color:#8A3A00">${st.physicalPower.total}</b></span></div>
-              <div class="ui-combat-cell"><span>Sức Mạnh Ma Pháp</span><span id="profStatMagic">${st.magicPower.base} + ${st.magicPower.fromRealmAndStats} + ${st.magicPower.fromInnateAndDantian} + ${st.magicPower.fromEquipAndSet} = <b style="color:#521B8A">${st.magicPower.total}</b></span></div>
-              <div class="ui-combat-cell"><span>Giáp Vật Lý</span><span id="profStatPDef">${st.physicalDef.base} + ${st.physicalDef.fromRealmAndStats} + ${st.physicalDef.fromInnateAndDantian} + ${st.physicalDef.fromEquipAndSet} = <b>${st.physicalDef.total}</b></span></div>
-              <div class="ui-combat-cell"><span>Kháng Phép</span><span id="profStatMDef">${st.magicDef.base} + ${st.magicDef.fromRealmAndStats} + ${st.magicDef.fromInnateAndDantian} + ${st.magicDef.fromEquipAndSet} = <b>${st.magicDef.total}</b></span></div>
-              <div class="ui-combat-cell"><span>Tỉ Lệ Chí Mạng / Sát Thương Chí Mạng</span><span id="profStatCrit"><b>${st.critChance}%</b> · <b>${st.critDmg}%</b></span></div>
-              <div class="ui-combat-cell"><span>Hút Sinh Mệnh / Hút Nội Năng</span><span id="profStatLeech"><b style="color:#146630">${st.lifeStealPct}%</b> · <b style="color:#104B8C">${st.manaStealPct}%</b></span></div>
-              <div class="ui-combat-cell"><span>Thần Thức / Chính Xác</span><span id="profStatSense"><b>${st.spiritSense}</b> (+${st.accuracyBonus}%)</span></div>
-              <div class="ui-combat-cell"><span>Tâm Cảnh / Kháng Kiếp</span><span id="profStatDaoHeart"><b>${st.daoHeart}</b> · <b>${st.tribResist}%</b></span></div>
-              <div class="ui-combat-cell"><span>Kháng Chí Mạng</span><span id="profStatCritRes"><b>${st.critResist}%</b></span></div>
-              <div class="ui-combat-cell"><span>Kháng Khống Chế</span><span id="profStatTenacity"><b>${st.tenacity}%</b></span></div>
-              <div class="ui-combat-cell"><span>Độ Tinh Thuần / Đan Độc</span><span id="profStatPurity"><b>+${st.spiritPurity}%</b> · <b style="color:${st.pillToxicity >= 50 ? '#a31616' : '#146630'}">${st.pillToxicity}%</b></span></div>
-              <div class="ui-combat-cell"><span>Né Tránh / Tốc</span><span id="profStatDodge"><b>${st.dodge}%</b> · <b>${st.moveSpd}</b> px/s</span></div>
-              <div class="ui-combat-cell"><span>Cương Khí</span><span id="profStatGuard">${st.guard.base} + ${st.guard.fromRealmAndStats} + ${st.guard.fromEquipAndSet} = <b>${st.guard.total}</b></span></div>
-              <div class="ui-combat-cell"><span>Hệ Sát Thương / Khinh Khí</span><span id="profStatDominant"><b style="color:${st.dominantDamageType === 'magic' ? '#521B8A' : '#8A3A00'}">${st.dominantDamageType === 'magic' ? '✨ Ma Pháp' : '⚔️ Vật Lý'}</b> · <b>${khinhCur}/${khinhMax}</b></span></div>
+            ${hasActivePillBuff ? `<div class="ui-status-banner ui-status-ok" style="margin-bottom:2px">🧪 <b>Buff Đan / Đan Lô đang hiệu lực:</b> ${activeBuffBadges.join(' · ')}</div>` : ''}
+
+            <div class="dtdl-stat-group-card">
+              <div class="dtdl-stat-group-title"><span>🛡️ Nhóm Sinh Tồn</span></div>
+              <div class="dtdl-stat-list prof-stat-list">
+                <div class="ui-combat-cell dtdl-stat-row"><span class="dtdl-stat-lbl">Sinh Mệnh Tối Đa</span><span class="dtdl-stat-val" id="profStatHp">${st.hp.base} + ${st.hp.fromRealmAndStats} + ${st.hp.fromInnateAndDantian} + ${st.hp.fromEquipAndSet} = <b>${st.hp.total}</b></span></div>
+                <div class="ui-combat-cell dtdl-stat-row"><span class="dtdl-stat-lbl">Nội Năng Tối Đa</span><span class="dtdl-stat-val" id="profStatMp">${st.mp.base} + ${st.mp.fromRealmAndStats} + ${st.mp.fromInnateAndDantian} + ${st.mp.fromEquipAndSet} = <b>${st.mp.total}</b> (+${st.mpRegen}/giây)</span></div>
+                <div class="ui-combat-cell dtdl-stat-row"><span class="dtdl-stat-lbl">Giáp Vật Lý</span><span class="dtdl-stat-val" id="profStatPDef">${st.physicalDef.base} + ${st.physicalDef.fromRealmAndStats} + ${st.physicalDef.fromInnateAndDantian} + ${st.physicalDef.fromEquipAndSet} = <b>${st.physicalDef.total}</b></span></div>
+                <div class="ui-combat-cell dtdl-stat-row"><span class="dtdl-stat-lbl">Kháng Phép</span><span class="dtdl-stat-val" id="profStatMDef">${st.magicDef.base} + ${st.magicDef.fromRealmAndStats} + ${st.magicDef.fromInnateAndDantian} + ${st.magicDef.fromEquipAndSet} = <b>${st.magicDef.total}</b></span></div>
+                <div class="ui-combat-cell dtdl-stat-row"><span class="dtdl-stat-lbl">Cương Khí Hộ Thể</span><span class="dtdl-stat-val" id="profStatGuard">${st.guard.base} + ${st.guard.fromRealmAndStats} + ${st.guard.fromEquipAndSet} = <b>${st.guard.total}</b></span></div>
+                <div class="ui-combat-cell dtdl-stat-row"><span class="dtdl-stat-lbl">Kháng Chí Mạng</span><span class="dtdl-stat-val" id="profStatCritRes"><b>${st.critResist}%</b></span></div>
+                <div class="ui-combat-cell dtdl-stat-row"><span class="dtdl-stat-lbl">Kháng Khống Chế</span><span class="dtdl-stat-val" id="profStatTenacity"><b>${st.tenacity}%</b></span></div>
+                <div class="ui-combat-cell dtdl-stat-row"><span class="dtdl-stat-lbl">Né Tránh &amp; Tốc Độ Di Chuyển</span><span class="dtdl-stat-val" id="profStatDodge"><b>${st.dodge}%</b> · <b>${st.moveSpd}</b> px/giây</span></div>
+              </div>
+            </div>
+
+            <div class="dtdl-stat-group-card">
+              <div class="dtdl-stat-group-title"><span>⚔️ Nhóm Tấn Công</span></div>
+              <div class="dtdl-stat-list prof-stat-list">
+                <div class="ui-combat-cell dtdl-stat-row"><span class="dtdl-stat-lbl">Sức Mạnh Vật Lý</span><span class="dtdl-stat-val" id="profStatPhys">${st.physicalPower.base} + ${st.physicalPower.fromRealmAndStats} + ${st.physicalPower.fromInnateAndDantian} + ${st.physicalPower.fromEquipAndSet}${pb.atk && pb.atk.t > 0 ? ` ×${(pb.atk.mult || 1).toFixed(2)}` : ''} = <b style="color:#8A3A00">${st.physicalPower.total}</b></span></div>
+                <div class="ui-combat-cell dtdl-stat-row"><span class="dtdl-stat-lbl">Sức Mạnh Ma Pháp</span><span class="dtdl-stat-val" id="profStatMagic">${st.magicPower.base} + ${st.magicPower.fromRealmAndStats} + ${st.magicPower.fromInnateAndDantian} + ${st.magicPower.fromEquipAndSet} = <b style="color:#521B8A">${st.magicPower.total}</b></span></div>
+                <div class="ui-combat-cell dtdl-stat-row"><span class="dtdl-stat-lbl">Tỉ Lệ Chí Mạng / Sát Thương Chí Mạng</span><span class="dtdl-stat-val" id="profStatCrit"><b>${st.critChance}%</b> · <b>${st.critDmg}%</b></span></div>
+                <div class="ui-combat-cell dtdl-stat-row"><span class="dtdl-stat-lbl">Hút Sinh Mệnh / Hút Nội Năng</span><span class="dtdl-stat-val" id="profStatLeech"><b style="color:#146630">${st.lifeStealPct}%</b> · <b style="color:#104B8C">${st.manaStealPct}%</b></span></div>
+              </div>
+            </div>
+
+            <div class="dtdl-stat-group-card">
+              <div class="dtdl-stat-group-title"><span>🌀 Nhóm Tu Tiên &amp; Thiên Phú</span></div>
+              <div class="dtdl-stat-list prof-stat-list">
+                <div class="ui-combat-cell dtdl-stat-row"><span class="dtdl-stat-lbl">Thần Thức / Chính Xác</span><span class="dtdl-stat-val" id="profStatSense"><b>${st.spiritSense}</b> (+${st.accuracyBonus}%)</span></div>
+                <div class="ui-combat-cell dtdl-stat-row"><span class="dtdl-stat-lbl">Tâm Cảnh / Kháng Thiên Kiếp</span><span class="dtdl-stat-val" id="profStatDaoHeart"><b>${st.daoHeart}</b> · <b>${st.tribResist}%</b></span></div>
+                <div class="ui-combat-cell dtdl-stat-row"><span class="dtdl-stat-lbl">Độ Tinh Thuần / Đan Độc</span><span class="dtdl-stat-val" id="profStatPurity"><b>+${st.spiritPurity}%</b> · <b style="color:${st.pillToxicity >= 50 ? '#a31616' : '#146630'}">${st.pillToxicity}%</b></span></div>
+                <div class="ui-combat-cell dtdl-stat-row"><span class="dtdl-stat-lbl">Hệ Sát Thương Chủ Đạo / Khinh Khí</span><span class="dtdl-stat-val" id="profStatDominant"><b style="color:${st.dominantDamageType === 'magic' ? '#521B8A' : '#8A3A00'}">${st.dominantDamageType === 'magic' ? '✨ Ma Pháp' : '⚔️ Vật Lý'}</b> · <b>${khinhCur}/${khinhMax}</b></span></div>
+              </div>
             </div>
             ${Array.isArray(st.activeSets) && st.activeSets.length > 0 ? `
               <div id="profActiveSetsBox" style="margin-top:8px;padding:7px 9px;border-radius:6px;background:#FFF8E6;border:1px solid #C89B4B;font-size:11.5px;display:flex;flex-direction:column;gap:4px">
@@ -412,9 +428,9 @@ export function openProfile(G, pendingAlloc = null) {
           setHtml('profStatDodge', `<b>${curSt.dodge}%</b> · <b>${curSt.moveSpd}</b> px/s`);
         }
 
-        // Also update top-bar gold display in-place via canonical currencyStore (dual-tier format!)
+        // Also update top-bar gold display in-place via canonical currencyStore (full Vietnamese!)
         const goldEl = pageEl.querySelector('.ui-gold-pill, [data-ui-gold]');
-        if (goldEl && goldEl.dataset.uiGold != null) goldEl.textContent = formatSpiritStones(getCanonicalCurrencies(P).totalHaPham, { short: true });
+        if (goldEl && goldEl.dataset.uiGold != null) goldEl.textContent = formatSpiritStones(getCanonicalCurrencies(P).totalHaPham);
       };
 
       pageEl.onclick = (ev) => {

@@ -1,17 +1,17 @@
 {
-  "version": "2.16.13",
-  "build": "202612281755",
+  "version": "2.16.14",
+  "build": "202612281815",
   "channel": "stable",
   "shellVersion": 2,
-  "shellCache": "dtdl-shell-v74",
+  "shellCache": "dtdl-shell-v75",
   "runtimeCache": "dtdl-runtime-v23",
   "minShellVersion": 2,
-  "notes": "Đại Tu VFX 100% 590 Kỹ Năng Ngoài 23 Môn Phái (v2.16.13): Cắt sạch 60 PNG VFX trong suốt chuẩn studio (0 halo, 4/4 góc alpha = 0, tự lật hướng bắn trái) phủ trọn 590/590 công pháp chủ động ngoài 23 Class (5 Bí Kíp Truyền Công, 35 Công Pháp Độc Nhất Cao Nhân Ẩn Thế, 40 Công Pháp THẦN THÁNH 1%, 300 Công Pháp Giang Hồ Mới gồm 15 Cấp Thần + 7 hệ vũ khí, và 210 Công Pháp Đại Lục Cũ 14 hệ nguyên tố). Chạy đồng nhất cho Người Chơi, Đệ Tử/Con Cái và Đồng Bộ Multiplayer Realtime.",
+  "notes": "Đại Tu Hệ Thống Giao Diện Popup Chuẩn MMORPG (v2.16.14): Xây dựng Design System thống nhất `css/popupDesignSystem.css` tối ưu hiển thị 100% chữ tiếng Việt đầy đủ (0 viết tắt), giữ nguyên 100% chức năng/tab/nút (Zero Feature Loss), thanh điều hướng dọc trái `176px` trên PC & thanh tab ngang cuộn mượt trên Mobile, bảng chỉ số 1 cột `.dtdl-stat-list`, nút chi phí 2 tầng `.dtdl-btn-2tier`, và bảo toàn 100% chống nhảy `scrollTop` & chống nháy.",
   "changelog": [
-    "Thêm bộ 60 sprite VFX độc bản nền trong suốt (`assets/sprites/vfx/nonclass/*.png`) & engine hoạt ảnh 4 nhịp (`js/render/skillVfxNonClass.js`): `flight_strike`, `sky_drop`, `ground_formation`, `erupt_burst`, tự lật `scale(1, -1)` khi bắn sang trái, 0 `ctx.shadowBlur`, cache khóa lỗi chống spam 404.",
-    "Phủ 100% 590/590 kỹ năng chủ động ngoài 23 Class (`js/render/skillVfxEngine.js`, `js/systems/combat.js`, `js/systems/skillTeaching.js`, `js/systems/skillLoadout.js`): Thay toàn bộ vòng tròn thô & hiệu ứng mượn phái bằng VFX riêng đồng nhất cho Người Chơi, Đệ Tử / Con Cái (tự hydrate save cũ) và người chơi khác qua Multiplayer Realtime — bảo toàn 100% 138 chiêu gốc Lô 1–4 của 23 Class."
+    "Xây dựng Design System Popup thống nhất (`css/popupDesignSystem.css`, `game.html`, `sw.js`): Khung tỷ lệ vàng `.dtdl-modal-shell` (PC `min(94vw,1160px) × min(90vh,780px)`, Tablet `96vw × 92vh`, Mobile `98vw × 94dvh`), `.dtdl-modal-header` + `.dtdl-currency-ribbon` ghim cố định nút Đóng (`×`), `.dtdl-nav-rail` cột dọc trái `176px` trên PC tự biến thành thanh tab ngang cuộn mượt trên Mobile, bảng chỉ số 1 cột `.dtdl-stat-list`, nút chi phí 2 tầng `.dtdl-btn-2tier`, và bố cục `.dtdl-master-detail` + `.dtdl-sticky-footer`.",
+    "Đồng bộ 100% chữ tiếng Việt đầy đủ không viết tắt trên toàn bộ 4 nhóm popup (`js/core/uiManager.js`, `js/core/personalHubShell.js`, `js/systems/profileUI.js`, `js/systems/forging.js`, `js/systems/alchemy.js`, `js/systems/inventoryUI.js`, `js/systems/shopBag.js`, `js/systems/tradeUI.js`, `js/systems/directTradeUI.js`, `js/systems/dungeonUI.js`): Xóa toàn bộ `short: true`, `15p`, `30ng`, `Đang trong BC`, gom Hồ Sơ thành 3 nhóm thẻ chỉ số 1 cột gọn gàng, nâng cấp nút chi phí Lò Rèn & Đan Đường lên 2 tầng."
   ],
-  "updatedAt": "2026-12-28T17:55:00+07:00",
+  "updatedAt": "2026-12-28T18:15:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",

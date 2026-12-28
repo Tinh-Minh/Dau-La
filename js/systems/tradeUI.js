@@ -18,7 +18,7 @@ export async function claimPendingMarketPayouts(G, silent = false) {
   if (res.ok && res.totalGold > 0) {
     addCanonicalGold(G.P, res.totalGold, 'market_payout');
     const summary = res.records.map((r) => `[${r.itemName}] (${r.buyerName} mua)`).join(', ');
-    G.say(`💰 Nhận ${formatSpiritStones(res.totalGold, { short: true })} tiền bán hàng từ Chợ: ${summary}!`, 5.5);
+    G.say(`💰 Nhận ${formatSpiritStones(res.totalGold)} tiền bán hàng từ Chợ: ${summary}!`, 5.5);
     audio.playPickup();
     if (typeof G.saveNowMilestone === 'function') G.saveNowMilestone('market_trade');
     else G.autoSave();
@@ -291,7 +291,7 @@ export function openMarketAndTradeUI(G, initialTab = 'market') {
           const prevEl = pageEl.querySelector(`#sellprev_${idx}`);
           const raw = Math.max(0, Math.floor(Number(inp?.value) || 0));
           const totalHa = unit === 'thuong' ? toHaPham(raw, 0) : raw;
-          if (prevEl) prevEl.textContent = `= ${formatSpiritStones(totalHa, { short: true })}`;
+          if (prevEl) prevEl.textContent = `= ${formatSpiritStones(totalHa)}`;
         };
         pageEl.querySelectorAll('[data-mkt-inp]').forEach((inp) => {
           inp.addEventListener('input', () => syncSellPreview(inp.dataset.mktInp));
@@ -373,7 +373,7 @@ export function openMarketAndTradeUI(G, initialTab = 'market') {
             if (it.kind === 'furnace' && it.furnaceId) {
               detachFurnaceOwnership(G.P, it.furnaceId);
             }
-            const priceStr = formatSpiritStones(price, { short: true });
+            const priceStr = formatSpiritStones(price);
             await chatService.postMessage({
               channel: 'trade',
               senderId: uid,

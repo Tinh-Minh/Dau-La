@@ -95,8 +95,8 @@ export function initUIManager(G) {
   syncMobileViewportClass();
   subscribeCurrencyChanged((cur) => {
     if (!backdropEl) return;
-    const gStr = formatSpiritStones(cur.totalHaPham ?? cur.linhThach, { short: true });
-    const cStr = formatCanonicalCurrency(cur.knb, false);
+    const gStr = formatSpiritStones(cur.totalHaPham ?? cur.linhThach);
+    const cStr = `${formatCanonicalCurrency(cur.knb, false)} Kim Cương`;
     backdropEl.querySelectorAll('[data-res-gold], [data-ui-gold], [data-canonical-gold]').forEach((el) => {
       if (el.textContent !== gStr) el.textContent = gStr;
       const pill = el.closest('.ui-res-pill, .jx-curr-pill') || el;
@@ -227,8 +227,8 @@ function ensurePersistentShell(root) {
   }
   const tpl = document.createElement('template');
   tpl.innerHTML = `
-    <div class="ui-page" role="dialog" aria-modal="true">
-      <header class="ui-header">
+    <div class="ui-page dtdl-modal-shell" role="dialog" aria-modal="true">
+      <header class="ui-header dtdl-modal-header">
         <div class="ui-header-left"></div>
         <div class="ui-header-right">
           <div class="ui-res-slot"></div>
@@ -302,12 +302,12 @@ export function openPage(G, cfg) {
   // Reuse persistent `.ui-page` shell DOM node so backdrop & frame NEVER blink/re-animate!
   const pageEl = ensurePersistentShell(root);
   pageEl.onclick = null;
-  pageEl.className = `ui-page ${theme} ${cfg.pageClass || ''}`.trim();
+  pageEl.className = `ui-page dtdl-modal-shell ${theme} ${cfg.pageClass || ''}`.trim();
   pageEl.dataset.pageId = pageId;
   pageEl.dataset.showRes = showResOnMob ? '1' : '0';
 
   const headerEl = pageEl._uiHeader;
-  headerEl.className = `ui-header ${hasTabs ? 'has-tabs' : ''}`.trim();
+  headerEl.className = `ui-header dtdl-modal-header ${hasTabs ? 'has-tabs' : ''}`.trim();
 
   // 1) Update Header Left (Back button + Title + Subtitle) atomically
   const headerLeftHtml = `
@@ -363,9 +363,9 @@ export function openPage(G, cfg) {
         if (existingGold.textContent !== goldStr) existingGold.textContent = goldStr;
         if (existingCrys.textContent !== crysStr) existingCrys.textContent = crysStr;
       } else {
-        replaceChildrenAtomic(resSlot, `<div class="ui-res-pills">
-          <span class="ui-res-pill" title="${SPIRIT_STONE_TOOLTIP}"><img src="assets/sprites/ico_spirit_stone.png" width="16" height="16" alt="Linh Thạch"><span data-res-gold="1">${goldStr}</span></span>
-          <span class="ui-res-pill" title="Kim Cương (Chỉ rơi 20% từ Rương Boss Bí Cảnh hoặc Nạp)"><img src="assets/sprites/ico_soul_crystal.png" width="16" height="16" alt="Kim Cương"><span data-res-crys="1">${crysStr}</span></span>
+        replaceChildrenAtomic(resSlot, `<div class="ui-res-pills dtdl-currency-ribbon">
+          <span class="ui-res-pill dtdl-currency-pill" title="${SPIRIT_STONE_TOOLTIP}"><img src="assets/sprites/ico_spirit_stone.png" width="16" height="16" alt="Linh Thạch"><span data-res-gold="1">${goldStr}</span></span>
+          <span class="ui-res-pill dtdl-currency-pill" title="Kim Cương (Chỉ rơi 20% từ Rương Boss Bí Cảnh hoặc Nạp)"><img src="assets/sprites/ico_soul_crystal.png" width="16" height="16" alt="Kim Cương"><span data-res-crys="1">${crysStr}</span></span>
         </div>`);
       }
       pageEl._lastCustomResHtml = undefined;
