@@ -1031,7 +1031,7 @@ export function openShop(G, type = 'shop') {
       label: c.label,
       desc: c.item ? formatItemStats(c.item).join(' · ') : 'Trang bị dã ngoại quý hiếm',
       cat: 'gear',
-      icon: (c.item && c.item.icon) || 'visual_wpn_1',
+      icon: c.item ? getEquipmentItemIconSrc(c.item) : 'assets/sprites/items/normal/t1/weapon.png',
       color: ITEM_COLORS[(c.item && c.item.t) || 1] || '#875000',
       cost: c.cost,
       sold: c.sold,
@@ -1072,16 +1072,16 @@ export function openShop(G, type = 'shop') {
       { label: 'Hồi Huyết Đan (Sơ Cấp · 30% Sinh Mệnh) x1', desc: 'Vào Túi Đồ · Dùng khi giao tranh', cat: 'supply', icon: 'ico_hp_pill', color: '#69f0ae', cost: 12, sold: false, buy: () => addItemToBag(P, makeConsumable('hp_pill', 1)) },
       { label: 'Tụ Khí Đan (Sơ Cấp · 35% Nội Năng) x1', desc: 'Vào Túi Đồ · Hồi nhanh Nội Năng', cat: 'supply', icon: 'ico_mp_pill', color: '#42a5f5', cost: 15, sold: false, buy: () => addItemToBag(P, makeConsumable('mp_pill', 1)) },
       { label: 'Linh Thảo Trăm Năm x2', desc: 'Dược liệu cơ bản cho Luyện Đan', cat: 'supply', icon: 'ico_herb_100', color: '#81c784', cost: 30, sold: false, buy: () => addItemToBag(P, makeMaterial('herb_100', 2)) },
-      { label: 'Tụ Linh Đan (+40 Tu Vi)', desc: 'Vào Túi Đồ · Tăng nhanh Tu Vi', cat: 'supply', icon: 'ico_soul_crystal', color: '#ce93d8', cost: 45, sold: false, buy: () => addItemToBag(P, makeConsumable('tuvi_pill', 1)) },
+      { label: 'Tụ Linh Đan (+40 Tu Vi)', desc: 'Vào Túi Đồ · Tăng nhanh Tu Vi', cat: 'supply', icon: 'assets/sprites/items/misc/cons_tuvi_pill.png', color: '#ce93d8', cost: 45, sold: false, buy: () => addItemToBag(P, makeConsumable('tuvi_pill', 1)) },
       { label: 'Đá Cường Hóa x5', desc: 'Nguyên liệu rèn & đập đồ +1..+15 tại Lò Rèn (15 Hạ/viên)', cat: 'supply', icon: 'ico_enhance_stone', color: '#90caf9', cost: 75, sold: false, buy: () => addItemToBag(P, makeMaterial('enhance_stone', 5)) },
       // TẦNG THƯỢNG PHẨM (1 – 15.000 Thượng Phẩm)
-      { label: 'Ngộ Đạo Cổ Quyển (+120 Tu Vi)', desc: 'Vào Túi Đồ · Đọc để lĩnh ngộ Tu Vi', cat: 'supply', icon: 'ico_scroll', color: '#ffab91', cost: 2 * THUONG, sold: false, buy: () => addItemToBag(P, makeConsumable('xp_scroll', 1)) },
+      { label: 'Ngộ Đạo Cổ Quyển (+120 Tu Vi)', desc: 'Vào Túi Đồ · Đọc để lĩnh ngộ Tu Vi', cat: 'supply', icon: 'assets/sprites/items/misc/cons_xp_scroll.png', color: '#ffab91', cost: 2 * THUONG, sold: false, buy: () => addItemToBag(P, makeConsumable('xp_scroll', 1)) },
       { label: 'Bùa Bảo Hộ x1', desc: 'Chống tụt cấp khi cường hóa +7..+15', cat: 'supply', icon: 'ico_protect_charm', color: '#ffd54f', cost: 4 * THUONG, sold: false, buy: () => addItemToBag(P, makeMaterial('protect_charm', 1)) },
       { label: '🚩 Lá Cờ Chiếm Đất (Lập Sơn Môn)', desc: 'Cắm cờ khoanh vùng địa phận Sơn Môn ngoài Đại Lục', cat: 'supply', icon: 'sect_claim_flag', color: '#A31616', cost: 15 * THUONG, sold: false, buy: () => addItemToBag(P, makeMaterial('sect_claim_flag', 1)) },
       { label: `Cường hóa Giáp nền tảng cấp ${P.ar + 1}`, desc: 'Tăng vĩnh viễn chỉ số phòng thủ nền tảng', cat: 'supply', icon: 'ico_armor', color: '#80cbc4', cost: (3 + P.ar * 6) * THUONG, sold: P.ar >= 6, buy: () => { P.ar++; recalcStats(P); return true; } },
       { label: `Cường hóa Pháp Khí nền tảng cấp ${P.wp + 1}`, desc: 'Tăng vĩnh viễn sức mạnh Pháp Khí nền tảng', cat: 'supply', icon: 'visual_wpn_1', color: '#ffcc80', cost: (4 + P.wp * 8) * THUONG, sold: P.wp >= 6, buy: () => { P.wp++; recalcStats(P); return true; } },
       // TẦNG KIM CƯƠNG (10 – 1.200 KC)
-      { label: '⚡ Phù Bảo Hộ Lôi Kiếp (Kim Cương)', desc: 'Giảm 35% sát thương Lôi Kiếp trong 180s khi Độ Kiếp', cat: 'supply', icon: 'ico_protect_charm', color: '#0288D1', cost: 0, diamondCost: DIAMOND_SHOP_PRICES.tribulationCharm, sold: false, buy: () => {
+      { label: '⚡ Phù Bảo Hộ Lôi Kiếp (Kim Cương)', desc: 'Giảm 35% sát thương Lôi Kiếp trong 180s khi Độ Kiếp', cat: 'supply', icon: 'assets/sprites/items/misc/cons_trib_charm.png', color: '#0288D1', cost: 0, diamondCost: DIAMOND_SHOP_PRICES.tribulationCharm, sold: false, buy: () => {
         if (!P.pillBuffs) P.pillBuffs = {};
         P.pillBuffs.tribResist = { pct: 35, t: 180 };
         return true;
@@ -1091,7 +1091,7 @@ export function openShop(G, type = 'shop') {
         label: `${it.n} (Tân Thủ)`,
         desc: `${RARITY_NAMES[it.t]} · ${SLOTS[it.s]} · ${formatItemStats(it).slice(0, 3).join(', ')}`,
         cat: 'gear',
-        icon: it.icon || SLOT_ICONS[it.s],
+        icon: getEquipmentItemIconSrc(it),
         color: ITEM_COLORS[it.t] || '#3B3328',
         cost: it.buyPrice || 60,
         sold: false,
@@ -1101,7 +1101,7 @@ export function openShop(G, type = 'shop') {
         label: `${it.n}`,
         desc: `${RARITY_NAMES[it.t]} · ${SLOTS[it.s]} · ${formatItemStats(it).slice(0, 3).join(', ')}`,
         cat: 'gear',
-        icon: it.icon || SLOT_ICONS[it.s],
+        icon: getEquipmentItemIconSrc(it),
         color: ITEM_COLORS[it.t] || '#875000',
         cost: it.buyPrice || 400,
         sold: false,
@@ -1111,7 +1111,7 @@ export function openShop(G, type = 'shop') {
         label: `👑 ${supremeGear.n} (Siêu Tuyệt Phẩm)`,
         desc: `${RARITY_NAMES[5]} · ${supremeGear.setName} · ${formatItemStats(supremeGear).slice(0, 3).join(', ')}`,
         cat: 'gear',
-        icon: supremeGear.icon || 'visual_wpn_5',
+        icon: getEquipmentItemIconSrc(supremeGear),
         color: ITEM_COLORS[5],
         cost: supremeGear.buyPrice,
         sold: false,

@@ -1,16 +1,16 @@
 {
-  "version": "2.16.9",
-  "build": "202612281116",
+  "version": "2.16.10",
+  "build": "202612281416",
   "channel": "stable",
   "shellVersion": 2,
-  "shellCache": "dtdl-shell-v70",
+  "shellCache": "dtdl-shell-v71",
   "runtimeCache": "dtdl-runtime-v22",
   "minShellVersion": 2,
-  "notes": "Đợt 4 (Chặng Cuối) — Hoàn Tất Trọn Bộ 40/40 Bộ Trang Bị · 480/480 Ảnh Icon PNG Đồng Nhất Toàn Game (`SET_31` → `SET_40`) + Tổng Kiểm Toán 40/40 Bộ (v2.16.9): Sinh trọn bộ lưới 4×3 đồng nhất chất liệu-màu-họa tiết, cắt tách nền alpha sạch viền 128×128px (4/4 góc alpha===0, 0 halo) cho 10 bộ cuối SET_31 → SET_40 (Lăng Ba Tiên Đạo, Tiêu Dao Cửu Thiên, Thanh Mộc Trường Sinh, Trường Sinh Đạo Quả, Vạn Cổ Bất Lão, Hồng Mông Tạo Hóa, Song Hút Huyền Ma, Vạn Pháp Quy Tông, Chiến Thần Phá Giới, Thiên Đạo Pháp Thân) và đăng ký đủ 40/40 bộ (480 PNG thật) vào js/render/equipmentSetIcons.js. Giữ nguyên 100% ảnh SET_01 → SET_30, chỉ số 40 bộ, tên chuẩn [Tiền tố món] + [Tên Bộ], 138 chiêu VFX và toàn bộ hệ thống Bí Cảnh.",
+  "notes": "Xóa Sạch 100% Trùng Ảnh Item Toàn Game — Thêm 156 Ảnh Icon PNG Độc Bản Cho 108 Trang Bị & Vũ Khí Lẻ (`Phàm → Thần`) + 48 Nguyên Liệu / Nông Sản / Cá / Món Ăn / Quà / Đặc Sản / Vật Phẩm Chợ (Tổng 636/636 Ảnh Item Độc Bản Toàn Game!) (v2.16.10): Tách riêng 100% toàn bộ Lam Linh Chiến Y, Kim Long Chiến Giáp, Huyền Thiết Khôi, Tử Kim Phượng Quán, 6 chiếc Quần khỏi Giày, 42 vũ khí lẻ 7 dòng × 6 bậc và 48 vật phẩm nguyên liệu/nông sản/thủy sản/món ăn/quà/đặc sản; tự động nâng cấp icon cho đồ cũ trong save người chơi.",
   "changelog": [
-    "Hoàn Tất 40/40 Bộ Trang Bị · 480/480 Ảnh Icon PNG Đồng Nhất Toàn Game (`assets/sprites/items/sets/set_31..set_40/*.png`, `js/render/equipmentSetIcons.js`): Hoàn tất 120 ảnh PNG RGBA 128×128 cuối cùng cho 10 bộ SET_31 → SET_40 (tổng 40/40 bộ · 480/480 ảnh thật không trùng lặp, sạch nền 4/4 góc alpha===0, 0 halo, 0 fallback cũ); Tổng Kiểm Toán 40/40 Bộ + hồi quy toàn game PASS 100%"
+    "156 Ảnh Icon PNG Độc Bản (108 Trang Bị & Vũ Khí Lẻ + 48 Nguyên Liệu / Nông Sản / Cá / Món Ăn / Quà / Đặc Sản) (`assets/sprites/items/normal/**`, `assets/sprites/items/misc/**`, `js/render/equipmentSetIcons.js`, `js/config/items.js`): Xóa triệt để 100% tình trạng tái sử dụng ảnh cũ ở mọi món đồ lẻ (`Lam Linh Chiến Y`, `Kim Long Chiến Giáp`, `Huyền Thiết Khôi`, `Tử Kim Phượng Quán`, 6 Quần tách khỏi Giày, 42 vũ khí lẻ) và mọi nguyên liệu/nông sản/món ăn/quà/đặc sản; nâng tổng số ảnh item độc bản lên 636/636 PNG RGBA 128×128 (480 đồ Bộ + 108 đồ Lẻ + 48 vật phẩm khác)"
   ],
-  "updatedAt": "2026-12-28T11:16:00+07:00",
+  "updatedAt": "2026-12-28T14:16:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",

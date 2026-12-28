@@ -229,6 +229,7 @@ export function buyFishingRod(P, rodId, discount = 1.0, nowMs = Date.now()) {
     t: def.tier,
     price: calcSellPrice(def.price, 0.30),
     icon: 'ico_fishing_rod',
+    iconPath: 'assets/sprites/items/misc/cons_fishing_rod.png',
     stack: 1,
     desc: `${def.desc} · Mở Túi Đồ bấm "Trang bị" hoặc gắn vào Ô Sử Dụng Nhanh!`,
   };
