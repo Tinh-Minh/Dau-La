@@ -508,7 +508,389 @@ export function drawQueuedAmbientLights(ctx, lightQueue, now) {
 }
 
 // ============================================================================
-// DUNGEON MYSTICAL ART OVERLAY (ZERO EDITS TO `dungeonEngine.js`!)
+// LOT 3A — REUSABLE MODULAR DUNGEON THEME ENGINE (ZERO EDITS TO `dungeonEngine.js`!)
+// ============================================================================
+export const DUNGEON_THEME_ASSETS = {
+  ice_palace: {
+    floorTile: 'dg_ice_palace_floor_tile_256',
+    bossArena: 'dg_ice_palace_boss_arena_1024',
+    pillar: 'dg_ice_palace_pillar',
+    archway: 'dg_ice_palace_archway',
+    trap: 'dg_ice_palace_trap',
+    rubbleAltar: 'dg_ice_palace_rubble_altar',
+    voidBg: '#060c14',
+    wallTop: '#16283c',
+    wallFace: '#233f5c',
+    wallEdge: '#5da6d8',
+    ambientGlow: '#5ce1ff',
+    trapGlow: '#38bdf8',
+    bossRingCol: 'rgba(110, 232, 255, 0.26)',
+    atmoPreset: 'dungeon_ice',
+  },
+  fire_cavern: {
+    floorTile: 'dg_fire_cavern_floor_tile_256',
+    bossArena: 'dg_fire_cavern_boss_arena_1024',
+    pillar: 'dg_fire_cavern_pillar',
+    archway: 'dg_fire_cavern_archway',
+    trap: 'dg_fire_cavern_trap',
+    rubbleAltar: 'dg_fire_cavern_rubble_altar',
+    voidBg: '#0c0503',
+    wallTop: '#24110b',
+    wallFace: '#3d1c11',
+    wallEdge: '#c2541e',
+    ambientGlow: '#ff7b24',
+    trapGlow: '#ff5722',
+    bossRingCol: 'rgba(255, 118, 42, 0.28)',
+    atmoPreset: 'dungeon_fire',
+  },
+};
+
+let _themedDgFloorCacheKey = '';
+let _themedDgFloorCacheCanvas = null;
+let _themedDgLayoutCacheKey = '';
+let _themedDgLayoutCache = null;
+
+function getThemedDungeonBakedFloor(dg, theme, floorImg) {
+  const key = `${dg.floorSeed || 0}_${dg.themeKey}_${dg.floor || 1}_${dg.w}x${dg.h}_${assets.tileVersion}`;
+  if (_themedDgFloorCacheKey === key && _themedDgFloorCacheCanvas) return _themedDgFloorCacheCanvas;
+  if (typeof document === 'undefined' || !floorImg) return null;
+
+  const scale = dg.w > 2200 || dg.h > 2200 ? 0.75 : 1;
+  const cv = document.createElement('canvas');
+  cv.width = Math.max(1, Math.round(dg.w * scale));
+  cv.height = Math.max(1, Math.round(dg.h * scale));
+  const g = cv.getContext('2d');
+  if (!g) return null;
+  g.scale(scale, scale);
+
+  // 1. Deep abyssal elemental void outside playable corridors & rooms
+  g.fillStyle = theme.voidBg;
+  g.fillRect(0, 0, dg.w, dg.h);
+
+  // 2. Seamless 256×256 hand-painted floor tile inside corridors & rooms (0 seams, 1 clipped fill!)
+  const pat = g.createPattern(floorImg, 'repeat');
+  g.save();
+  g.beginPath();
+  for (const c of (dg.corridors || [])) {
+    g.rect(c.x, c.y, c.w, c.h);
+  }
+  for (const rm of (dg.rooms || [])) {
+    g.roundRect(rm.x, rm.y, rm.w, rm.h, 16);
+  }
+  g.clip();
+  g.fillStyle = pat || theme.wallTop;
+  g.fillRect(0, 0, dg.w, dg.h);
+
+  // Subtle ambient vignette along corridor/room walls so stone edges feel grounded
+  for (const rm of (dg.rooms || [])) {
+    g.strokeStyle = 'rgba(0, 0, 0, 0.46)';
+    g.lineWidth = 14;
+    g.beginPath();
+    g.roundRect(rm.x, rm.y, rm.w, rm.h, 16);
+    g.stroke();
+    g.strokeStyle = theme.wallEdge;
+    g.globalAlpha = 0.24;
+    g.lineWidth = 2.5;
+    g.beginPath();
+    g.roundRect(rm.x + 2, rm.y + 2, rm.w - 4, rm.h - 4, 15);
+    g.stroke();
+    g.globalAlpha = 1;
+  }
+  g.restore();
+
+  // 3. 2.5D Elemental Stone Walls with masonry bevels & south ambient occlusion shadow
+  for (const wl of (dg.walls || [])) {
+    g.fillStyle = 'rgba(0, 0, 0, 0.46)';
+    g.fillRect(wl.x + 6, wl.y + wl.h, wl.w, 18);
+    const faceH = Math.min(26, Math.round(wl.h * 0.42));
+    g.fillStyle = theme.wallTop;
+    g.fillRect(wl.x, wl.y, wl.w, wl.h - faceH);
+    g.fillStyle = theme.wallFace;
+    g.fillRect(wl.x, wl.y + wl.h - faceH, wl.w, faceH);
+    g.strokeStyle = 'rgba(0, 0, 0, 0.36)';
+    g.lineWidth = 2;
+    for (let bx = wl.x + 48; bx < wl.x + wl.w; bx += 48) {
+      g.beginPath();
+      g.moveTo(bx, wl.y + wl.h - faceH);
+      g.lineTo(bx, wl.y + wl.h);
+      g.stroke();
+    }
+    g.strokeStyle = theme.wallEdge;
+    g.globalAlpha = 0.62;
+    g.lineWidth = 2;
+    g.strokeRect(wl.x + 1, wl.y + 1, wl.w - 2, wl.h - 2);
+    g.globalAlpha = 1;
+  }
+
+  _themedDgFloorCacheKey = key;
+  _themedDgFloorCacheCanvas = cv;
+  return cv;
+}
+
+function getThemedDungeonAuxProps(dg) {
+  const key = `${dg.floorSeed || 0}_${dg.themeKey}_${dg.floor || 1}_${(dg.rooms || []).length}`;
+  if (_themedDgLayoutCacheKey === key && _themedDgLayoutCache) return _themedDgLayoutCache;
+
+  const archways = [];
+  const rubbles = [];
+  const rooms = dg.rooms || [];
+  const corridors = dg.corridors || [];
+  const pillars = dg.pillars || [];
+  const traps = dg.traps || [];
+  const chests = dg.chests || [];
+  const br = dg.bossRoom || rooms.find((r) => r.kind === 'boss') || null;
+
+  const addArchIfUnique = (ax, ay, isBossEntry) => {
+    for (let i = 0; i < archways.length; i++) {
+      if (Math.hypot(archways[i].x - ax, archways[i].y - ay) < 130) return;
+    }
+    archways.push({ x: ax, y: ay, isBossEntry });
+  };
+
+  // Detect corridor thresholds entering Boss Room (always!) and Spawn/Combat Rooms (up to 3 total)
+  const targetRooms = [];
+  if (br) targetRooms.push(br);
+  for (let i = 0; i < rooms.length; i++) {
+    if (rooms[i] !== br && targetRooms.length < 3) targetRooms.push(rooms[i]);
+  }
+  for (let ri = 0; ri < targetRooms.length; ri++) {
+    const rm = targetRooms[ri];
+    const isBoss = rm === br;
+    for (let ci = 0; ci < corridors.length; ci++) {
+      const c = corridors[ci];
+      const ccx = c.x + c.w * 0.5;
+      const ccy = c.y + c.h * 0.5;
+      const horiz = c.w >= c.h;
+      if (horiz) {
+        if (ccy > rm.y + 24 && ccy < rm.y + rm.h - 24) {
+          if (c.x <= rm.x + 36 && c.x + c.w >= rm.x - 36 && ccx < rm.cx) {
+            addArchIfUnique(rm.x + 8, ccy, isBoss);
+          } else if (c.x <= rm.x + rm.w + 36 && c.x + c.w >= rm.x + rm.w - 36 && ccx > rm.cx) {
+            addArchIfUnique(rm.x + rm.w - 8, ccy, isBoss);
+          }
+        }
+      } else if (ccx > rm.x + 24 && ccx < rm.x + rm.w - 24) {
+        if (c.y <= rm.y + 36 && c.y + c.h >= rm.y - 36 && ccy < rm.cy) {
+          addArchIfUnique(ccx, rm.y + 10, isBoss);
+        } else if (c.y <= rm.y + rm.h + 36 && c.y + c.h >= rm.y + rm.h - 36 && ccy > rm.cy) {
+          addArchIfUnique(ccx, rm.y + rm.h - 10, isBoss);
+        }
+      }
+    }
+  }
+
+  // Safe room-corner Rubble & Ruin Altars (100% clear of combat center, Boss Arena, pillars, traps, chests & gates!)
+  const isCornerClear = (x, y, rm) => {
+    if (rm === br && Math.hypot(x - rm.cx, y - rm.cy) < Math.min(rm.w, rm.h) * 0.43) return false;
+    if (Math.hypot(x - rm.cx, y - rm.cy) < 160) return false;
+    for (let i = 0; i < archways.length; i++) if (Math.hypot(x - archways[i].x, y - archways[i].y) < 155) return false;
+    for (let i = 0; i < pillars.length; i++) if (Math.hypot(x - pillars[i].x, y - pillars[i].y) < 125) return false;
+    for (let i = 0; i < traps.length; i++) if (Math.hypot(x - traps[i].x, y - traps[i].y) < 125) return false;
+    for (let i = 0; i < chests.length; i++) if (Math.hypot(x - chests[i].x, y - chests[i].y) < 140) return false;
+    if (dg.prevFloorGate && Math.hypot(x - dg.prevFloorGate.x, y - dg.prevFloorGate.y) < 150) return false;
+    if (dg.exitGate && Math.hypot(x - dg.exitGate.x, y - dg.exitGate.y) < 150) return false;
+    return true;
+  };
+
+  for (let ri = 0; ri < rooms.length; ri++) {
+    const rm = rooms[ri];
+    const padX = 86;
+    const padY = 82;
+    const corners = [
+      [rm.x + padX, rm.y + padY, false],
+      [rm.x + rm.w - padX, rm.y + padY, true],
+      [rm.x + padX, rm.y + rm.h - padY, false],
+      [rm.x + rm.w - padX, rm.y + rm.h - padY, true],
+    ];
+    let placed = 0;
+    const maxPerRoom = rm === br ? 2 : 1;
+    for (let ci = 0; ci < corners.length && placed < maxPerRoom; ci++) {
+      const idx = (ci + ri) % corners.length;
+      const [cx, cy, flipX] = corners[idx];
+      if (isCornerClear(cx, cy, rm)) {
+        rubbles.push({ x: cx, y: cy, flipX });
+        placed++;
+      }
+    }
+  }
+
+  _themedDgLayoutCacheKey = key;
+  _themedDgLayoutCache = { archways, rubbles };
+  return _themedDgLayoutCache;
+}
+
+/**
+ * Renders modular artist-crafted dungeons for registered themes in `DUNGEON_THEME_ASSETS`
+ * (Lot 3A: `ice_palace`, `fire_cavern`). Returns `true` if handled, or `false` so un-themed
+ * dungeons fall back seamlessly to `renderDungeonWorldRich` + `renderDungeonParadiseArtOverlay`!
+ */
+export function renderThemedDungeonWorld(ctx, G, now, vLeft, vRight, vTop, vBottom, renderQueue, renderDungeon100WorldFn) {
+  const dg = G && G.dungeon;
+  if (!dg) return false;
+  const theme = DUNGEON_THEME_ASSETS[dg.themeKey];
+  if (!theme) return false;
+  const floorImg = assets.getImage(theme.floorTile);
+  if (!floorImg) return false;
+
+  // 1. Viewport-culled offscreen-cached floor tile & elemental 2.5D stone walls
+  const baked = getThemedDungeonBakedFloor(dg, theme, floorImg);
+  if (baked) {
+    const sc = baked.width / Math.max(1, dg.w);
+    const vx0 = Math.max(0, Math.floor(vLeft - 48));
+    const vy0 = Math.max(0, Math.floor(vTop - 48));
+    const vx1 = Math.min(dg.w, Math.ceil(vRight + 48));
+    const vy1 = Math.min(dg.h, Math.ceil(vBottom + 48));
+    const vw = vx1 - vx0;
+    const vh = vy1 - vy0;
+    if (vw > 0 && vh > 0) {
+      ctx.drawImage(baked, vx0 * sc, vy0 * sc, vw * sc, vh * sc, vx0, vy0, vw, vh);
+    }
+  } else {
+    ctx.fillStyle = theme.voidBg;
+    ctx.fillRect(vLeft, vTop, vRight - vLeft, vBottom - vTop);
+  }
+
+  // 2. Grand Hand-Painted Boss Arena centered cleanly on `dg.bossRoom` (ground layer under Boss, Hero, Chest & Gate!)
+  if (dg.bossRoom) {
+    const br = dg.bossRoom;
+    const arenaImg = assets.getImage(theme.bossArena);
+    const arenaSz = Math.max(540, Math.min(760, Math.round(Math.min(br.w, br.h) * 0.88)));
+    if (br.cx + arenaSz * 0.6 >= vLeft && br.cx - arenaSz * 0.6 <= vRight && br.cy + arenaSz * 0.6 >= vTop && br.cy - arenaSz * 0.6 <= vBottom) {
+      const pulse = 0.86 + 0.14 * Math.sin(now * 2.2);
+      drawPointLightHalo(ctx, br.cx, br.cy, arenaSz * 0.56 * pulse, theme.ambientGlow, 0.20);
+      if (arenaImg) {
+        ctx.drawImage(arenaImg, br.cx - arenaSz * 0.5, br.cy - arenaSz * 0.5, arenaSz, arenaSz);
+      }
+    }
+  }
+
+  // 3. Floor Elemental Traps (`prop_trap.png` on ground layer with subtle pulsing glow)
+  const trapImg = assets.getImage(theme.trap);
+  for (const tr of (dg.traps || [])) {
+    if (tr.x < vLeft - 110 || tr.x > vRight + 110 || tr.y < vTop - 110 || tr.y > vBottom + 110) continue;
+    const pulse = 0.84 + Math.sin(now * 4.5 + tr.x * 0.03) * 0.16;
+    drawPointLightHalo(ctx, tr.x, tr.y, tr.r * 1.35 * pulse, theme.trapGlow, 0.24);
+    if (trapImg) {
+      const tw = Math.max(108, Math.round(tr.r * 2.35));
+      const th = Math.round(tw * 0.75);
+      ctx.drawImage(trapImg, tr.x - tw * 0.5, tr.y - th * 0.5, tw, th);
+    }
+  }
+
+  // 4. Y-Sorted Elemental Pillars (`prop_pillar.png`), Archways (`prop_archway.png`, ZERO collision), & Rubble Altars (`prop_rubble_altar.png`)
+  const queue = Array.isArray(renderQueue) ? renderQueue : null;
+  const pushOrDraw = (sortY, drawFn) => {
+    if (queue) queue.push({ y: sortY, draw: drawFn });
+    else drawFn();
+  };
+
+  const pillarImg = assets.getImage(theme.pillar);
+  for (const p of (dg.pillars || [])) {
+    if (p.x < vLeft - 140 || p.x > vRight + 140 || p.y < vTop - 180 || p.y > vBottom + 140) continue;
+    const flick = 0.88 + Math.sin(now * 7.5 + p.x * 0.05) * 0.12;
+    drawPointLightHalo(ctx, p.x, p.y - 12, 128 * flick, theme.ambientGlow, 0.25);
+    pushOrDraw(p.y + 18, () => {
+      drawSoftAtmosphericShadow(ctx, p.x, p.y + 20, 36, 14, 4, true);
+      if (pillarImg) {
+        ctx.drawImage(pillarImg, p.x - 48, p.y - 118, 96, 144);
+      }
+    });
+  }
+
+  const { archways, rubbles } = getThemedDungeonAuxProps(dg);
+  const archImg = assets.getImage(theme.archway);
+  if (archImg) {
+    for (let i = 0; i < archways.length; i++) {
+      const a = archways[i];
+      if (a.x < vLeft - 180 || a.x > vRight + 180 || a.y < vTop - 200 || a.y > vBottom + 160) continue;
+      const aw = a.isBossEntry ? 216 : 186;
+      const ah = Math.round(aw * 0.90);
+      pushOrDraw(a.y + 16, () => {
+        drawSoftAtmosphericShadow(ctx, a.x, a.y + 12, aw * 0.38, 16, 4, true);
+        ctx.drawImage(archImg, a.x - aw * 0.5, a.y - ah + 24, aw, ah);
+      });
+    }
+  }
+
+  const rubbleImg = assets.getImage(theme.rubbleAltar);
+  if (rubbleImg) {
+    for (let i = 0; i < rubbles.length; i++) {
+      const rb = rubbles[i];
+      if (rb.x < vLeft - 160 || rb.x > vRight + 160 || rb.y < vTop - 160 || rb.y > vBottom + 160) continue;
+      pushOrDraw(rb.y + 18, () => {
+        drawSoftAtmosphericShadow(ctx, rb.x, rb.y + 14, 56, 18, 4, true);
+        ctx.save();
+        ctx.translate(rb.x, rb.y + 20);
+        if (rb.flipX) ctx.scale(-1, 1);
+        ctx.drawImage(rubbleImg, -74, -115, 148, 115);
+        ctx.restore();
+      });
+    }
+  }
+
+  // 5. Single-Owner Treasure & Boss Chests (exact same badges & sprites as dungeonEngine!)
+  for (const ch of (dg.chests || [])) {
+    if (!ch || ch.opened || ch.status === 'claimed') continue;
+    if (ch.x < vLeft - 60 || ch.x > vRight + 60 || ch.y < vTop - 60 || ch.y > vBottom + 60) continue;
+    const isBossChest = ch.chestType === 'boss' || ch.chestType === 'main_reward' || Boolean(ch.ownerUserId);
+    const cSprite = (isBossChest || ch.tier >= 4) ? 'chest_reward_divine' : ch.tier >= 3 ? 'chest_reward_elite' : 'chest_reward_basic';
+    ctx.save();
+    assets.drawSprite(ctx, cSprite, ch.x, ch.y, isBossChest ? 54 : 48, isBossChest ? 54 : 48, false, () => {
+      ctx.fillStyle = isBossChest ? '#ff8f00' : '#ffb300';
+      ctx.fillRect(ch.x - 16, ch.y - 12, 32, 24);
+    });
+    const isMine = !ch.ownerUserId || String(ch.ownerUserId) === String(G.user?.id || '');
+    const lbl = isBossChest
+      ? `${isMine ? '👑' : '🔒'} Rương Boss Tầng ${dg.floor} [${String(ch.ownerName || 'Chủ Rương').slice(0, 14)}]`
+      : '[E] 🎁 Rương Báu';
+    ctx.font = '800 10px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    const bw = Math.max(76, Math.ceil(ctx.measureText(lbl).width) + 12);
+    ctx.fillStyle = isBossChest ? (isMine ? '#FFF8D6' : '#FDE8E8') : '#FFFBE2';
+    ctx.strokeStyle = isBossChest ? (isMine ? '#B7791F' : '#A31616') : '#8C5B16';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath(); ctx.roundRect(ch.x - bw / 2, ch.y - 44, bw, 17, 4); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = isBossChest ? (isMine ? '#7C1D12' : '#991B1B') : '#3B1E06';
+    ctx.fillText(lbl, ch.x, ch.y - 32);
+    ctx.restore();
+  }
+
+  // 6. Return-to-Previous-Floor Portal (Floor >= 2 ONLY!)
+  if (dg.floor >= 2 && dg.prevFloorGate && dg.prevFloorGate.open) {
+    const pg = dg.prevFloorGate;
+    ctx.save();
+    const pulse = 1 + Math.sin(now * 4.2) * 0.08;
+    const cyanG = ctx.createRadialGradient(pg.x, pg.y, 10, pg.x, pg.y, 76 * pulse);
+    cyanG.addColorStop(0, 'rgba(56, 189, 248, 0.65)');
+    cyanG.addColorStop(0.55, 'rgba(14, 116, 144, 0.30)');
+    cyanG.addColorStop(1, 'rgba(14, 116, 144, 0)');
+    ctx.fillStyle = cyanG;
+    ctx.beginPath(); ctx.arc(pg.x, pg.y, 76 * pulse, 0, Math.PI * 2); ctx.fill();
+    assets.drawSprite(ctx, 'prop_portal', pg.x, pg.y, 92, 92, false, () => {
+      ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.arc(pg.x, pg.y, 28, 0, Math.PI * 2); ctx.fill();
+    });
+    ctx.font = '800 11.5px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    const backTxt = `🌀 [E] Cửa Về Tầng ${dg.floor - 1}`;
+    const ew = Math.ceil(ctx.measureText(backTxt).width) + 16;
+    ctx.fillStyle = '#E0F7FA';
+    ctx.strokeStyle = '#0E7490';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.roundRect(pg.x - ew / 2, pg.y - 64, ew, 22, 5); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#0C4A6E';
+    ctx.fillText(backTxt, pg.x, pg.y - 49);
+    ctx.restore();
+  }
+
+  // 7. Boss Skill Telegraphs + Radiant Golden Next-Floor Gate (unmodified `dungeonEngine.js` logic!)
+  if (typeof renderDungeon100WorldFn === 'function') {
+    renderDungeon100WorldFn(ctx, G, now);
+  }
+  return true;
+}
+
+// ============================================================================
+// DUNGEON MYSTICAL ART OVERLAY (FALLBACK FOR UN-THEMED DUNGEONS — ZERO EDITS TO `dungeonEngine.js`!)
 // ============================================================================
 export function renderDungeonParadiseArtOverlay(ctx, G, now, vLeft, vRight, vTop, vBottom) {
   const dg = G && G.dungeon;
@@ -568,7 +950,8 @@ export function drawBiomeAtmosphereParticles(ctx, G, VW, VH, now, isMobile = fal
   // Determine active biome atmosphere preset
   let preset = 'meadow';
   if (G.dungeon) {
-    preset = 'dungeon';
+    const dgTheme = DUNGEON_THEME_ASSETS[G.dungeon.themeKey];
+    preset = dgTheme ? (dgTheme.atmoPreset === 'dungeon_ice' ? 'snow' : dgTheme.atmoPreset === 'dungeon_fire' ? 'ember' : 'dungeon') : 'dungeon';
   } else if (G.inHomestead || G.inSect) {
     preset = 'sanctuary';
   } else {

@@ -220,6 +220,15 @@ const SPRITE_KEYS = [
   'map_homestead_ground_2200x1600',
   'hs_bamboo_courtyard_fence', 'hs_koi_pond_rockery', 'hs_tea_wisteria_arbor',
   ...Array.from({ length: 7 }, (_, cy) => Array.from({ length: 9 }, (_, cx) => `hs_chunk_${cx}_${cy}`)).flat(),
+  // Lot 2B — Sơn Môn Bản Môn Ecosystem Assets (1 Ground 2800×2000 + 88 Chunks 256×256 + 3 Bespoke Props)
+  'map_sect_ground_2800x2000',
+  'sect_cloud_cliff_rim', 'sect_martial_weapon_rack_banner', 'sect_jade_arch_bridge_grand',
+  ...Array.from({ length: 8 }, (_, cy) => Array.from({ length: 11 }, (_, cx) => `sm_chunk_${cx}_${cy}`)).flat(),
+  // Lot 3A — Bí Cảnh Băng Cung (`ice_palace`) & Hỏa Quật (`fire_cavern`) Modular Dungeon Theme Packs (12 PNGs)
+  'dg_ice_palace_floor_tile_256', 'dg_ice_palace_boss_arena_1024',
+  'dg_ice_palace_pillar', 'dg_ice_palace_archway', 'dg_ice_palace_trap', 'dg_ice_palace_rubble_altar',
+  'dg_fire_cavern_floor_tile_256', 'dg_fire_cavern_boss_arena_1024',
+  'dg_fire_cavern_pillar', 'dg_fire_cavern_archway', 'dg_fire_cavern_trap', 'dg_fire_cavern_rubble_altar',
 ];
 
 export const THIEN_THANH_PROP_KEYS = [
@@ -252,6 +261,23 @@ export const HOMESTEAD_CHUNK_KEYS = Array.from({ length: 7 }, (_, cy) =>
   Array.from({ length: 9 }, (_, cx) => `hs_chunk_${cx}_${cy}`)
 ).flat();
 
+export const SECT_ECOSYSTEM_PROP_KEYS = [
+  'sect_cloud_cliff_rim',
+  'sect_martial_weapon_rack_banner',
+  'sect_jade_arch_bridge_grand',
+];
+
+export const SECT_CHUNK_KEYS = Array.from({ length: 8 }, (_, cy) =>
+  Array.from({ length: 11 }, (_, cx) => `sm_chunk_${cx}_${cy}`)
+).flat();
+
+export const DUNGEON_THEME_SPRITE_KEYS = [
+  'dg_ice_palace_floor_tile_256', 'dg_ice_palace_boss_arena_1024',
+  'dg_ice_palace_pillar', 'dg_ice_palace_archway', 'dg_ice_palace_trap', 'dg_ice_palace_rubble_altar',
+  'dg_fire_cavern_floor_tile_256', 'dg_fire_cavern_boss_arena_1024',
+  'dg_fire_cavern_pillar', 'dg_fire_cavern_archway', 'dg_fire_cavern_trap', 'dg_fire_cavern_rubble_altar',
+];
+
 export const ECOSYSTEM_SPRITE_PATHS = {
   map_thien_thanh_ground_1600: 'ecosystems/thien_thanh/map_thien_thanh_ground_1600',
   tt_city_wall_gate_ew: 'ecosystems/thien_thanh/tt_city_wall_gate_ew',
@@ -280,6 +306,28 @@ export const ECOSYSTEM_SPRITE_PATHS = {
       return [k, `ecosystems/gia_vien/chunks/chunk_${cx}_${cy}`];
     })
   ),
+  map_sect_ground_2800x2000: 'ecosystems/son_mon/map_sect_ground_2800x2000',
+  sect_cloud_cliff_rim: 'ecosystems/son_mon/sect_cloud_cliff_rim',
+  sect_martial_weapon_rack_banner: 'ecosystems/son_mon/sect_martial_weapon_rack_banner',
+  sect_jade_arch_bridge_grand: 'ecosystems/son_mon/sect_jade_arch_bridge_grand',
+  ...Object.fromEntries(
+    SECT_CHUNK_KEYS.map((k) => {
+      const [, , cx, cy] = k.split('_');
+      return [k, `ecosystems/son_mon/chunks/chunk_${cx}_${cy}`];
+    })
+  ),
+  dg_ice_palace_floor_tile_256: 'ecosystems/bi_canh/ice_palace/dg_ice_palace_floor_tile_256',
+  dg_ice_palace_boss_arena_1024: 'ecosystems/bi_canh/ice_palace/dg_ice_palace_boss_arena_1024',
+  dg_ice_palace_pillar: 'ecosystems/bi_canh/ice_palace/prop_pillar',
+  dg_ice_palace_archway: 'ecosystems/bi_canh/ice_palace/prop_archway',
+  dg_ice_palace_trap: 'ecosystems/bi_canh/ice_palace/prop_trap',
+  dg_ice_palace_rubble_altar: 'ecosystems/bi_canh/ice_palace/prop_rubble_altar',
+  dg_fire_cavern_floor_tile_256: 'ecosystems/bi_canh/fire_cavern/dg_fire_cavern_floor_tile_256',
+  dg_fire_cavern_boss_arena_1024: 'ecosystems/bi_canh/fire_cavern/dg_fire_cavern_boss_arena_1024',
+  dg_fire_cavern_pillar: 'ecosystems/bi_canh/fire_cavern/prop_pillar',
+  dg_fire_cavern_archway: 'ecosystems/bi_canh/fire_cavern/prop_archway',
+  dg_fire_cavern_trap: 'ecosystems/bi_canh/fire_cavern/prop_trap',
+  dg_fire_cavern_rubble_altar: 'ecosystems/bi_canh/fire_cavern/prop_rubble_altar',
 };
 
 export const ENVIRONMENT_SPRITE_PATHS = {
@@ -395,7 +443,7 @@ export function getClassWeaponSprite(soulId) {
 }
 
 const CORE_PREFIXES = [
-  'env_', 'tt_', 'macro_', 'hs_',
+  'env_', 'tt_', 'macro_', 'hs_', 'dg_',
   'hero_lnt_', 'hero_htc_', 'hero_hph_', 'hero_8dir_', 'hero_showcase_', 'wpn_',
   'guard_', 'wander_', 'evil_',
   'bldg_', 'ico_', 'skicon_',
@@ -405,6 +453,8 @@ const CORE_PREFIXES = [
 ];
 
 const SECT_ASSET_KEYS = [
+  ...SECT_ECOSYSTEM_PROP_KEYS,
+  ...SECT_CHUNK_KEYS,
   'sect_gate', 'sect_main_hall', 'sect_library', 'sect_training_ground', 'sect_herb_garden',
   'prop_incense_burner', 'prop_sect_banner', 'prop_sword_rack', 'prop_training_dummy',
   'prop_stone_railing', 'prop_cloud_cliff', 'prop_pill_cauldron_outdoor', 'prop_stone_steps',
@@ -437,6 +487,7 @@ const CELESTIAL_ASSET_KEYS = [
 ];
 
 const DUNGEON_ASSET_KEYS = [
+  ...DUNGEON_THEME_SPRITE_KEYS,
   'ico_chest', 'prop_portal', 'tile_water_cave', 'tile_demon', 'tile_abyss', 'tile_snow',
   'tile_lightning', 'tile_desert', 'tile_forest',
 ];
@@ -528,8 +579,11 @@ class AssetLoader {
         key.startsWith('env_ground_') ||
         key.startsWith('tt_chunk_') ||
         key.startsWith('hs_chunk_') ||
+        key.startsWith('sm_chunk_') ||
+        key.startsWith('dg_') ||
         key === 'map_thien_thanh_ground_1600' ||
-        key === 'map_homestead_ground_2200x1600'
+        key === 'map_homestead_ground_2200x1600' ||
+        key === 'map_sect_ground_2800x2000'
       ) {
         this._scheduleTileVersionBump();
       }

@@ -26,9 +26,9 @@ export const SECT_STREAM_POINTS = [
 ];
 export const SECT_POND = { x: 2200, y: 1340, rx: 220, ry: 128 };
 export const SECT_BRIDGES = [
-  { x: 900, y: 980, w: 156, h: 108, sprite: 'bridge_jade', label: 'Cầu Ngọc Tây' },
-  { x: 1400, y: 1410, w: 168, h: 112, sprite: 'bridge_jade', label: 'Cầu Ngọc Trung Tâm' },
-  { x: 1890, y: 1340, w: 146, h: 104, sprite: 'bridge_wood', label: 'Cầu Gỗ Hồ Sen' },
+  { x: 900, y: 980, w: 156, h: 108, sprite: 'bridge_jade', label: 'Cầu Ngọc Tây', legacyOnly: true },
+  { x: 1400, y: 1410, w: 248, h: 186, sprite: 'sect_jade_arch_bridge_grand', label: 'Cầu Ngọc Trung Tâm', primaryGrand: true },
+  { x: 1890, y: 1340, w: 146, h: 104, sprite: 'bridge_wood', label: 'Cầu Gỗ Hồ Sen', legacyOnly: true },
 ];
 
 export const HOMESTEAD_W = 2200;
@@ -217,73 +217,64 @@ function paintSectTerrain(ctx, ox, oy, w, h) {
   ctx.save();
   ctx.translate(-ox, -oy);
 
-  // Base mountain grass tiles + anti-tiling organic sanctuary meadow blend!
-  const t1 = assets.getImage('tile_grass_1');
-  const t2 = assets.getImage('tile_grass_2');
-  const tf = assets.getImage('tile_forest');
-  const step = 64;
-  const minX = Math.max(0, Math.floor(ox / step) * step);
-  const maxX = Math.min(SECT_W, ox + w + step);
-  const minY = Math.max(0, Math.floor(oy / step) * step);
-  const maxY = Math.min(SECT_H, oy + h + step);
+  // Lot 2B — Sơn Môn Bản Môn (2800×2000): Render hand-painted 256×256 CHUNKED_MAP ground (11×8 = 88 chunks)!
+  const chunkSz = 256;
+  const minTx = Math.max(0, Math.floor(ox / chunkSz));
+  const maxTx = Math.min(10, Math.floor((ox + w - 1) / chunkSz));
+  const minTy = Math.max(0, Math.floor(oy / chunkSz));
+  const maxTy = Math.min(7, Math.floor((oy + h - 1) / chunkSz));
 
-  for (let ty = minY; ty < maxY; ty += step) {
-    for (let tx = minX; tx < maxX; tx += step) {
-      const edgeDist = Math.min(tx, SECT_W - tx, ty, SECT_H - ty);
-      const hv = hash2d(tx / step, ty / step, 17);
-      const tile = edgeDist < 192 && tf ? tf : (hv < 0.56 ? t1 : t2);
-      if (tile) {
-        ctx.drawImage(tile, tx, ty, step, step);
-      } else {
-        ctx.fillStyle = edgeDist < 192 ? '#234237' : (hv < 0.5 ? '#355f47' : '#3d694f');
-        ctx.fillRect(tx, ty, step, step);
-      }
-      if (edgeDist < 140) {
-        ctx.fillStyle = `rgba(20, 44, 48, ${(1 - edgeDist / 140) * 0.45})`;
-        ctx.fillRect(tx, ty, step, step);
-      }
+  let loadedChunks = 0;
+  let totalChunks = 0;
+  for (let ty = minTy; ty <= maxTy; ty++) {
+    for (let tx = minTx; tx <= maxTx; tx++) {
+      totalChunks++;
+      if (assets.getImage(`sm_chunk_${tx}_${ty}`)) loadedChunks++;
     }
   }
-  paintOrganicSanctuaryGrass(ctx, ox, oy, w, h, SECT_W, SECT_H, 107);
 
-  // Outer cloud abyss border strip
-  ctx.strokeStyle = 'rgba(215, 245, 250, 0.42)';
-  ctx.lineWidth = 34;
-  ctx.strokeRect(24, 24, SECT_W - 48, SECT_H - 48);
+  // Only paint procedural fallback underneath while chunks are still streaming in
+  if (loadedChunks < totalChunks) {
+    const t1 = assets.getImage('tile_grass_1');
+    const t2 = assets.getImage('tile_grass_2');
+    const tf = assets.getImage('tile_forest');
+    const step = 64;
+    const minX = Math.max(0, Math.floor(ox / step) * step);
+    const maxX = Math.min(SECT_W, ox + w + step);
+    const minY = Math.max(0, Math.floor(oy / step) * step);
+    const maxY = Math.min(SECT_H, oy + h + step);
 
-  // Grand stone avenues & sacred terraces (using organic carved flagstones!)
-  const stoneKey = assets.getImage('env_ground_city_flagstone') ? 'env_ground_city_flagstone' : 'tile_city_stone';
-  drawStonePathSegment(ctx, 1320, 500, 160, 1270, stoneKey);
-  drawStonePathSegment(ctx, 1080, 250, 640, 355, stoneKey, 'rgba(218, 188, 118, 0.55)');
-  drawStonePathSegment(ctx, 1110, 955, 580, 350, stoneKey, 'rgba(218, 188, 118, 0.48)');
-  // West branch path to Tàng Kinh Các (crossing West Jade Bridge at x=900, y=980)
-  drawStonePathSegment(ctx, 470, 935, 680, 92, 'tile_road_cobble');
-  drawStonePathSegment(ctx, 470, 740, 100, 285, 'tile_road_cobble');
-  // East branch path to Dược Viên & Đan Phòng
-  drawStonePathSegment(ctx, 1660, 935, 650, 92, 'tile_road_cobble');
-  drawStonePathSegment(ctx, 2210, 720, 100, 305, 'tile_road_cobble');
-  // South-East path to Teleport Array
-  drawStonePathSegment(ctx, 1460, 1615, 840, 78, 'tile_road_cobble');
-  // Path from Lotus Pond bridge to Teleport Array
-  drawStonePathSegment(ctx, 1845, 1020, 88, 635, 'tile_road_cobble');
+    for (let ty = minY; ty < maxY; ty += step) {
+      for (let tx = minX; tx < maxX; tx += step) {
+        const edgeDist = Math.min(tx, SECT_W - tx, ty, SECT_H - ty);
+        const hv = hash2d(tx / step, ty / step, 17);
+        const tile = edgeDist < 192 && tf ? tf : (hv < 0.56 ? t1 : t2);
+        if (tile) {
+          ctx.drawImage(tile, tx, ty, step, step);
+        } else {
+          ctx.fillStyle = edgeDist < 192 ? '#234237' : (hv < 0.5 ? '#355f47' : '#3d694f');
+          ctx.fillRect(tx, ty, step, step);
+        }
+      }
+    }
+    paintOrganicSanctuaryGrass(ctx, ox, oy, w, h, SECT_W, SECT_H, 107);
+    const stoneKey = assets.getImage('env_ground_city_flagstone') ? 'env_ground_city_flagstone' : 'tile_city_stone';
+    drawStonePathSegment(ctx, 1320, 500, 160, 1270, stoneKey);
+    drawStonePathSegment(ctx, 1080, 250, 640, 355, stoneKey, 'rgba(218, 188, 118, 0.55)');
+    drawStonePathSegment(ctx, 1110, 955, 580, 350, stoneKey, 'rgba(218, 188, 118, 0.48)');
+    drawCurvedStreamBase(ctx, SECT_STREAM_POINTS, 76);
+  }
 
-  // Curved Spirit Stream & Lotus Pond
-  drawCurvedStreamBase(ctx, SECT_STREAM_POINTS, 76);
-
-  // Lotus Pond basin
-  const pd = SECT_POND;
-  ctx.save();
-  ctx.fillStyle = '#6f7c62';
-  ctx.beginPath(); ctx.ellipse(pd.x, pd.y, pd.rx + 16, pd.ry + 14, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#298396';
-  ctx.beginPath(); ctx.ellipse(pd.x, pd.y, pd.rx + 5, pd.ry + 4, 0, 0, Math.PI * 2); ctx.fill();
-  const pg = ctx.createRadialGradient(pd.x - 30, pd.y - 20, 18, pd.x, pd.y, pd.rx);
-  pg.addColorStop(0, '#2a9fb0');
-  pg.addColorStop(0.65, '#196980');
-  pg.addColorStop(1, '#11485c');
-  ctx.fillStyle = pg;
-  ctx.beginPath(); ctx.ellipse(pd.x, pd.y, pd.rx, pd.ry, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.restore();
+  // Draw crisp 256×256 hand-painted Sơn Môn ground chunks seamlessly across 0..2800, 0..2000
+  for (let ty = minTy; ty <= maxTy; ty++) {
+    for (let tx = minTx; tx <= maxTx; tx++) {
+      const cImg = assets.getImage(`sm_chunk_${tx}_${ty}`);
+      if (!cImg) continue;
+      const drawW = Math.min(chunkSz, SECT_W - tx * chunkSz);
+      const drawH = Math.min(chunkSz, SECT_H - ty * chunkSz);
+      ctx.drawImage(cImg, tx * chunkSz, ty * chunkSz, drawW, drawH);
+    }
+  }
 
   ctx.restore();
 }
@@ -383,101 +374,35 @@ function getHomesteadChunk(cx, cy) {
 
 function buildSectScenery() {
   const props = [];
-  // Outer cloud cliffs & mountain peaks along top/left/right/bottom perimeter
-  for (let x = 140; x <= SECT_W - 140; x += 220) {
-    props.push({ x, y: 125, w: 150, h: 135, sprite: 'prop_cloud_cliff' });
-    if (Math.abs(x - 1400) > 220) {
-      props.push({ x, y: SECT_H - 45, w: 145, h: 130, sprite: 'prop_cloud_cliff' });
-    }
-  }
-  for (let y = 260; y <= SECT_H - 220; y += 220) {
-    props.push({ x: 110, y, w: 145, h: 132, sprite: 'prop_cloud_cliff' });
-    props.push({ x: SECT_W - 110, y, w: 145, h: 132, sprite: 'prop_cloud_cliff' });
-  }
 
-  // Pine, Bamboo, Peach, Ginkgo, Maple & Willow Hero Groves framing the mountain sanctuary
-  const treeSpots = [
-    [260, 320, 'env_tree_ancient_pine'], [240, 560, 'env_tree_bamboo_grove'], [270, 820, 'env_tree_bamboo_grove'],
-    [250, 1140, 'env_tree_ancient_pine'], [310, 1460, 'env_tree_maple_crimson'], [460, 1680, 'env_tree_spirit_luminous'],
-    [760, 1680, 'env_tree_ginkgo_gold'], [1040, 1740, 'env_tree_ancient_pine'], [1760, 1740, 'env_tree_ancient_pine'],
-    [2520, 340, 'env_tree_ancient_pine'], [2560, 580, 'env_tree_bamboo_grove'], [2540, 920, 'env_tree_bamboo_grove'],
-    [2520, 1620, 'env_tree_maple_crimson'], [860, 310, 'env_tree_ancient_pine'], [960, 260, 'env_tree_peach_blossom'],
-    [1840, 260, 'env_tree_peach_blossom'], [1950, 320, 'env_tree_ginkgo_gold'], [640, 560, 'env_tree_bamboo_grove'],
-    [390, 620, 'env_tree_bamboo_grove'], [2050, 540, 'env_tree_peach_blossom'], [2460, 760, 'env_tree_bamboo_grove'],
-    [1940, 1140, 'env_tree_weeping_willow'], [2460, 1240, 'env_tree_weeping_willow'], [1140, 1520, 'env_tree_peach_blossom'],
-    [1680, 1520, 'env_tree_ginkgo_gold'], [1020, 1040, 'env_tree_maple_crimson'], [1780, 1040, 'env_tree_peach_blossom'],
+  // Lot 2B — Bespoke Hand-Painted Sơn Môn Artist Props (Clean open sanctuary, ZERO clutter over terraces/Bagua/stream!)
+  // 1) Ảnh 2: Cloud Cliff Rim & Ancient Bonsai Pines framing outer cloud cliffs beyond walkable paths & buildings
+  props.push({ x: 315, y: 315, w: 450, h: 225, sprite: 'sect_cloud_cliff_rim' });
+  props.push({ x: 2485, y: 315, w: 450, h: 225, sprite: 'sect_cloud_cliff_rim', flipX: true });
+  props.push({ x: 325, y: 1795, w: 430, h: 215, sprite: 'sect_cloud_cliff_rim' });
+
+  // 2) Ảnh 3: Martial Weapon Rack, Wooden Dummies & Crimson Banners on pure flat green lawns flanking Bagua Arena (100% clear of stream & arena!)
+  props.push({ x: 1125, y: 1015, w: 224, h: 150, sprite: 'sect_martial_weapon_rack_banner', shadowRx: 72, shadowRy: 22 });
+  props.push({ x: 1795, y: 1055, w: 224, h: 150, sprite: 'sect_martial_weapon_rack_banner', flipX: true, shadowRx: 72, shadowRy: 22 });
+
+  // Tasteful Outer-Corner Framing Trees ONLY (preserving 100% of the hand-painted terraces, waterfall, stream & lotus pond!)
+  const perimeterTrees = [
+    [880, 265, 'env_tree_peach_blossom'], [1920, 265, 'env_tree_peach_blossom'],
+    [255, 1120, 'env_tree_ancient_pine'], [2545, 1100, 'env_tree_ginkgo_gold'],
+    [965, 1795, 'env_tree_ancient_pine'], [1835, 1795, 'env_tree_ancient_pine'],
   ];
-  treeSpots.forEach(([x, y, sp], idx) => {
+  perimeterTrees.forEach(([x, y, sp], idx) => {
     props.push({
-      x, y, w: 205, h: 208,
-      sprite: sp, sway: 0.034, phase: idx * 0.9, shadowRx: 58, shadowRy: 20, flipX: idx % 2 === 1,
+      x, y, w: 196, h: 200,
+      sprite: sp, sway: 0.032, phase: idx * 0.9, shadowRx: 52, shadowRy: 18, flipX: idx % 2 === 1,
     });
   });
 
-  // Handcrafted Sect Paradise Landmarks: Guardian Lions, Bronze Incense Burner, Octagonal Pavilion, Wisteria, Ancient Sword, Waterfall!
-  props.push({ x: 1235, y: 1735, w: 108, h: 114, sprite: 'env_guardian_lion_statue', shadowRx: 36, shadowRy: 14 });
-  props.push({ x: 1565, y: 1735, w: 108, h: 114, sprite: 'env_guardian_lion_statue', flipX: true, shadowRx: 36, shadowRy: 14 });
-  props.push({ x: 1400, y: 568, w: 108, h: 124, sprite: 'env_bronze_incense_burner', shadowRx: 36, shadowRy: 14 });
-  props.push({ x: 1685, y: 1210, w: 220, h: 232, sprite: 'env_octagonal_pavilion', shadowRx: 78, shadowRy: 26 });
-  props.push({ x: 1055, y: 1215, w: 188, h: 184, sprite: 'env_wisteria_trellis', shadowRx: 64, shadowRy: 22 });
-  props.push({ x: 1125, y: 1100, w: 96, h: 98, sprite: 'env_ancient_sword_stone', shadowRx: 30, shadowRy: 11 });
-  props.push({ x: 460, y: 245, w: 196, h: 196, sprite: 'env_waterfall_mist_rock', shadowRx: 62, shadowRy: 22 });
-  props.push({ x: 2030, y: 1475, w: 108, h: 72, sprite: 'env_meditation_flat_stone', shadowRx: 32, shadowRy: 11 });
-  props.push({ x: 1965, y: 1285, w: 88, h: 82, sprite: 'env_reeds_tall', sway: 0.065, phase: 0.5 });
-  props.push({ x: 2415, y: 1385, w: 88, h: 82, sprite: 'env_reeds_tall', sway: 0.065, phase: 1.8, flipX: true });
+  // Minimal Ceremonial Focal Accents: Gate Guardian Lions & Đại Điện Bronze Incense Burner (ground art already has carved avenue lanterns!)
+  props.push({ x: 1235, y: 1735, w: 104, h: 110, sprite: 'env_guardian_lion_statue', shadowRx: 34, shadowRy: 13 });
+  props.push({ x: 1565, y: 1735, w: 104, h: 110, sprite: 'env_guardian_lion_statue', flipX: true, shadowRx: 34, shadowRy: 13 });
+  props.push({ x: 1400, y: 568, w: 104, h: 118, sprite: 'env_bronze_incense_burner', shadowRx: 34, shadowRy: 13 });
 
-  // Carved marble railings along Main Hall terrace & South cliff overlook
-  for (let x = 1120; x <= 1280; x += 80) {
-    props.push({ x, y: 612, w: 86, h: 58, sprite: 'prop_stone_railing' });
-  }
-  for (let x = 1520; x <= 1680; x += 80) {
-    props.push({ x, y: 612, w: 86, h: 58, sprite: 'prop_stone_railing' });
-  }
-  props.push({ x: 1400, y: 622, w: 120, h: 86, sprite: 'prop_stone_steps' });
-  props.push({ x: 1400, y: 1855, w: 120, h: 86, sprite: 'prop_stone_steps' });
-
-  // Silk Prayer Banners & Warm Stone Lanterns lining grand avenues
-  const banners = [
-    [1180, 560], [1620, 560], [1160, 995], [1640, 995], [1160, 1285], [1640, 1285], [1235, 1635], [1565, 1635],
-  ];
-  banners.forEach(([x, y], idx) => {
-    props.push({ x, y, w: 82, h: 114, sprite: 'env_prayer_banners', sway: 0.052, phase: idx * 1.1, shadowRx: 22, shadowRy: 8, flipX: idx % 2 === 1 });
-  });
-
-  // Luyện Võ Trường sword racks & wooden dummies
-  props.push({ x: 1185, y: 1085, w: 68, h: 74, sprite: 'prop_sword_rack', shadowRx: 24, shadowRy: 9 });
-  props.push({ x: 1615, y: 1085, w: 68, h: 74, sprite: 'prop_sword_rack', shadowRx: 24, shadowRy: 9 });
-  props.push({ x: 1225, y: 1215, w: 48, h: 80, sprite: 'prop_training_dummy', shadowRx: 16, shadowRy: 7 });
-  props.push({ x: 1575, y: 1215, w: 48, h: 80, sprite: 'prop_training_dummy', shadowRx: 16, shadowRy: 7 });
-
-  // Outdoor Alchemy Cauldron & Taihu Rock at Dược Viên
-  props.push({ x: 2095, y: 805, w: 86, h: 94, sprite: 'prop_pill_cauldron_outdoor', shadowRx: 30, shadowRy: 12 });
-  props.push({ x: 2425, y: 820, w: 112, h: 106, sprite: 'env_rock_taihu_moss', shadowRx: 38, shadowRy: 14 });
-
-  // Tàng Kinh Các stele & stone tea table
-  props.push({ x: 675, y: 820, w: 58, h: 84, sprite: 'prop_stele', shadowRx: 18, shadowRy: 8 });
-  props.push({ x: 380, y: 865, w: 96, h: 68, sprite: 'env_tea_table_stone', shadowRx: 32, shadowRy: 11 });
-
-  // Warm Glowing Stone Lanterns along avenues
-  const lanterns = [
-    [1300, 740], [1500, 740], [1300, 1540], [1500, 1540],
-    [1290, 1690], [1510, 1690], [645, 920], [1740, 920], [2130, 1610], [2390, 1610],
-  ];
-  lanterns.forEach(([x, y], idx) => {
-    props.push({ x, y, w: 74, h: 96, sprite: 'env_stone_lantern_warm', shadowRx: 22, shadowRy: 8, flipX: idx % 2 === 1 });
-  });
-
-  // Rich ground flowers, petal carpets, ferns & moss mushrooms
-  for (let i = 0; i < 42; i++) {
-    const gx = 240 + hash2d(i, 3, 99) * (SECT_W - 480);
-    const gy = 240 + hash2d(i, 7, 99) * (SECT_H - 480);
-    if (Math.abs(gx - 1400) < 260 && gy > 300 && gy < 1780) continue;
-    props.push({
-      x: gx, y: gy, w: 78, h: 56,
-      sprite: i % 4 === 0 ? 'env_wildflower_patch' : i % 4 === 1 ? 'env_petal_carpet_pink' : i % 4 === 2 ? 'env_bush_ferns' : 'env_moss_mushrooms',
-      flipX: i % 2 === 1,
-    });
-  }
   return props;
 }
 
@@ -653,32 +578,36 @@ export function renderSectWorldRich(ctx, G, vLeft, vRight, vTop, vBottom, now, r
     paintSectTerrain(ctx, 0, 0, SECT_W, SECT_H);
   }
 
-  // 2. Animated water ripples & lotus pads on the Lotus Pond
+  // 2. Animated water ripples on the hand-painted Lotus Pond
   const pd = SECT_POND;
+  const hasPaintedSectGround = !!assets.getImage('sm_chunk_5_5');
   if (pd.x + pd.rx >= vl && pd.x - pd.rx <= vr && pd.y + pd.ry >= vt && pd.y - pd.ry <= vb) {
     ctx.save();
     for (let i = 0; i < 6; i++) {
       const rx = pd.x - 130 + i * 52 + Math.sin(now * 0.9 + i) * 10;
       const ry = pd.y - 45 + (i % 3) * 42;
       const r = 10 + ((now * 14 + i * 9) % 24);
-      ctx.strokeStyle = `rgba(190, 245, 255, ${Math.max(0, 0.36 - r / 70)})`;
+      ctx.strokeStyle = `rgba(190, 245, 255, ${Math.max(0, 0.34 - r / 72)})`;
       ctx.lineWidth = 1.6;
       ctx.beginPath();
       ctx.ellipse(rx, ry, r, r * 0.45, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
-    const lotusImg = assets.getImage('env_lotus_cluster') || assets.getImage('prop_lotus');
-    const lotusSpots = [[pd.x - 110, pd.y - 35], [pd.x + 85, pd.y - 40], [pd.x + 30, pd.y + 42], [pd.x - 45, pd.y + 52]];
-    for (const [lx, ly] of lotusSpots) {
-      if (lotusImg) ctx.drawImage(lotusImg, lx - 44, ly - 34, 88, 68);
+    if (!hasPaintedSectGround) {
+      const lotusImg = assets.getImage('env_lotus_cluster') || assets.getImage('prop_lotus');
+      const lotusSpots = [[pd.x - 110, pd.y - 35], [pd.x + 85, pd.y - 40], [pd.x + 30, pd.y + 42], [pd.x - 45, pd.y + 52]];
+      for (const [lx, ly] of lotusSpots) {
+        if (lotusImg) ctx.drawImage(lotusImg, lx - 44, ly - 34, 88, 68);
+      }
     }
     ctx.restore();
   }
 
-  // 3. Walkable Bridges (drawn on ground layer so player walks OVER them!)
+  // 3. Walkable Grand Jade Arch Bridge at (1400, 1410) (drawn on ground layer so player walks OVER it with ZERO snag!)
   for (const br of SECT_BRIDGES) {
+    if (hasPaintedSectGround && br.legacyOnly) continue;
     if (br.x + br.w < vl || br.x - br.w > vr || br.y + br.h < vt || br.y - br.h > vb) continue;
-    const bImg = assets.getImage(br.sprite);
+    const bImg = assets.getImage(br.sprite) || (br.primaryGrand ? assets.getImage('bridge_jade') : null);
     if (bImg) {
       ctx.drawImage(bImg, br.x - br.w / 2, br.y - br.h / 2, br.w, br.h);
     } else {
@@ -691,14 +620,14 @@ export function renderSectWorldRich(ctx, G, vLeft, vRight, vTop, vBottom, now, r
     }
   }
 
-  // 4. Teleport Array ground rune circle (walkable, glowing!)
+  // 4. Teleport Array ground rune circle (walkable, glowing over hand-carved teleport stone!)
   const tp = SECT_LOCS.teleport;
   if (tp.x + 110 >= vl && tp.x - 110 <= vr && tp.y + 110 >= vt && tp.y - 110 <= vb) {
     ctx.save();
     ctx.translate(tp.x, tp.y);
-    const tpImg = assets.getImage('array_teleport');
-    if (tpImg) {
-      ctx.drawImage(tpImg, -68, -54, 136, 108);
+    if (!hasPaintedSectGround) {
+      const tpImg = assets.getImage('array_teleport');
+      if (tpImg) ctx.drawImage(tpImg, -68, -54, 136, 108);
     }
     ctx.rotate(now * 0.7);
     ctx.strokeStyle = 'rgba(128, 222, 234, 0.72)';
@@ -734,20 +663,17 @@ export function renderSectWorldRich(ctx, G, vLeft, vRight, vTop, vBottom, now, r
     if (loc.x + w < vl || loc.x - w > vr || loc.y + h < vt || loc.y - h > vb) continue;
     const feetY = loc.y + footOff;
     if (loc === SECT_LOCS.training) {
-      // Carved Imperial Bagua Martial Ring inlaid smoothly into the flagstone courtyard (replaces blocky placeholder!)
-      ctx.save();
-      ctx.translate(loc.x, loc.y);
-      ctx.strokeStyle = 'rgba(148, 114, 62, 0.58)';
-      ctx.fillStyle = 'rgba(226, 206, 166, 0.22)';
-      ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.ellipse(0, 0, 142, 92, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.strokeStyle = 'rgba(182, 138, 66, 0.45)';
-      ctx.lineWidth = 2;
-      ctx.setLineDash([12, 8]);
-      ctx.beginPath(); ctx.ellipse(0, 0, 108, 68, 0, 0, Math.PI * 2); ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.restore();
-      localLabels.push({ x: loc.x, y: loc.y - 106, text: b.label, color: b.color });
+      // Hand-painted map_sect_ground_2800x2000 already features a carved octagonal Bagua Martial Arena at (1400, 1130)!
+      if (!hasPaintedSectGround) {
+        ctx.save();
+        ctx.translate(loc.x, loc.y);
+        ctx.strokeStyle = 'rgba(148, 114, 62, 0.58)';
+        ctx.fillStyle = 'rgba(226, 206, 166, 0.22)';
+        ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.ellipse(0, 0, 142, 92, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.restore();
+      }
+      localLabels.push({ x: loc.x, y: loc.y - 112, text: b.label, color: b.color });
       continue;
     }
     localQueue.push({

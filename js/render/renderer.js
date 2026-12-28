@@ -39,7 +39,7 @@ import { stampFastGlow } from './vfxPool.js';
 import { drawAmbientWorldLife } from '../world/dioramaClusters.js';
 import { drawWorldClimateEffects, drawScreenClimateOverlay } from '../systems/biomeWeather.js';
 import { renderOpenWorldSects } from '../systems/openWorldSect.js';
-import { renderDungeonWorldRich, renderDungeon100Overlay, hideDungeonHudBar } from '../systems/dungeonEngine.js';
+import { renderDungeonWorldRich, renderDungeon100World, renderDungeon100Overlay, hideDungeonHudBar } from '../systems/dungeonEngine.js';
 import { getActiveGlobalPortalBanner } from '../systems/dungeonPortalScheduler.js';
 import { TRIB_RADIUS } from '../systems/tribulation.js';
 import { renderCelestialRealm } from '../systems/celestialRealm.js';
@@ -69,6 +69,7 @@ import {
   drawGroundDecalsAndFootprints,
   enqueueParadiseSceneryProps,
   drawQueuedAmbientLights,
+  renderThemedDungeonWorld,
   renderDungeonParadiseArtOverlay,
   drawBiomeAtmosphereParticles,
 } from './worldParadiseArtPass.js';
@@ -1722,10 +1723,13 @@ export function renderWorld(ctx, G, VW, VH, now) {
       ctx.beginPath(); ctx.arc(P.x, P.y, 95, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     }
   } else {
-    // UNIFIED 2.5D LAYERED MULTI-FLOOR DUNGEON MAP (Offscreen-cached stonework, pillars, torches, traps & gates!)
+    // UNIFIED 2.5D LAYERED MULTI-FLOOR DUNGEON MAP (Lot 3A modular artist themes + fallback for un-themed dungeons!)
     G._paradiseLights = null;
-    renderDungeonWorldRich(ctx, G, now, vLeft, vRight, vTop, vBottom);
-    renderDungeonParadiseArtOverlay(ctx, G, now, vLeft, vRight, vTop, vBottom);
+    const renderedThemed = renderThemedDungeonWorld(ctx, G, now, vLeft, vRight, vTop, vBottom, renderQueue, renderDungeon100World);
+    if (!renderedThemed) {
+      renderDungeonWorldRich(ctx, G, now, vLeft, vRight, vTop, vBottom);
+      renderDungeonParadiseArtOverlay(ctx, G, now, vLeft, vRight, vTop, vBottom);
+    }
   }
 
   if (!panoramic || dg) {

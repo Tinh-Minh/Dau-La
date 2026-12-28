@@ -1,18 +1,18 @@
 {
-  "version": "2.17.2",
-  "build": "202612282356",
+  "version": "2.17.3",
+  "build": "202612290040",
   "channel": "stable",
   "shellVersion": 2,
-  "shellCache": "dtdl-shell-v81",
+  "shellCache": "dtdl-shell-v82",
   "runtimeCache": "dtdl-runtime-v23",
   "minShellVersion": 2,
-  "notes": "Tích Hợp Asset Đợt 1B (Thảo Nguyên) & Đợt 2A (Gia Viên Cá Nhân) (v2.17.2): Tách nền sạch 5 Cụm Sinh Thái Thảo Nguyên (`macro_r0_terrace_village`, `macro_r0_flower_meadow_hill`, `macro_r0_bangioc_waterfall` kèm bọt sóng thác đổ, `macro_r0_dark_forest_grove` kèm tự mờ tán cây 0.65, `macro_r0_fishing_cove` khớp chính xác ranh cát–biển); cắt nền Gia Viên `2200×1600` thành 63 ô `256×256` (`CHUNKED_MAP`) cùng 3 công trình Y-Sort mới (Hàng Rào Trúc Cổng Vòm mở lối đi tự do, Hòn Non Bộ Thác Mini bờ Bắc Hồ Koi, Giàn Hoa Tử Đằng & Bàn Trà Đá) giữ nguyên 100% tọa độ `HS_LOCS`.",
+  "notes": "Tích Hợp Asset Đợt 2B (Sơn Môn Bản Môn) & Đợt 3A (Bí Cảnh Băng Cung + Hỏa Quật) (v2.17.3): Cắt nền Sơn Môn `2800×2000` thành 88 ô `256×256` (`11×8`), đồng bộ Cầu Bạch Ngọc `(1400,1410)`, Giá Binh Khí & Cờ Phướn 2 bên sân Bát Quái và Vách Đá Mây rìa núi (giữ nguyên 100% tọa độ `SECT_LOCS` & đi cầu mượt không vướng collider); xây dựng bảng `DUNGEON_THEME_ASSETS` tái sử dụng trong `worldParadiseArtPass.js` cho toàn bộ 20 Bí Cảnh `ice_palace` & `fire_cavern` (gạch sàn `256×256` seamless, đấu trường Boss `1024×1024`, trụ/cổng vòm/bẫy/đổ nát Y-Sort tách tự động sạch đế từ sheet 2×2) mà không chạm logic `dungeonEngine.js` hay `serverDungeonSync.js`.",
   "changelog": [
-    "Đợt 1B — Thảo Nguyên (`assets/sprites/ecosystems/thao_nguyen/`): Tẩy nền sạch 5 cụm Macro Diorama (4/4 góc `alpha = 0`, khử viền hồng/xanh, giữ trọn lá xanh & bướm), gắn đúng bề mặt sinh thái qua `js/world/worldSceneryLayouts.js`, `js/render/worldParadiseArtPass.js` và `js/render/renderer.js` (0 đè Thiên Thành, 0 chặn NPC/đường/cầu).",
-    "Đợt 2A — Gia Viên Cá Nhân (`assets/sprites/ecosystems/gia_vien/`): Vá liền góc dưới phải nền `map_homestead_ground_2200x1600.png`, cắt 63 chunk `256×256` (`9×7`), thay trọn nền procedural cũ trong `js/render/privateMaps.js` và lắp đồng bộ 3 prop Y-Sort (`hs_bamboo_courtyard_fence`, `hs_koi_pond_rockery`, `hs_tea_wisteria_arbor`) khớp 100% 10 điểm `HS_LOCS`.",
-    "Đăng ký toàn bộ 72 PNG mới vào `js/core/assetLoader.js` (`THAO_NGUYEN_MACRO_KEYS`, `HOMESTEAD_ECOSYSTEM_PROP_KEYS`, `HOMESTEAD_CHUNK_KEYS`, tự động `tileVersion++` khi tải chunk) và xác thực 8 góc Chrome CDP thực tế + hồi quy Đợt 1A (`0` lỗi HTTP/Console/Page)."
+    "Đợt 2B — Sơn Môn Bản Môn (`assets/sprites/ecosystems/son_mon/`): Vá liền nền `map_sect_ground_2800x2000.png` & cắt 88 chunk `256×256`, tách nền sạch `sect_cloud_cliff_rim.png` (mây trắng chuyển mờ mềm không viền hồng), `sect_martial_weapon_rack_banner.png` và `sect_jade_arch_bridge_grand.png`; nối trọn bộ vào `js/render/privateMaps.js`, dọn clutter & đèn đá lặp, giữ nguyên 100% `SECT_LOCS`.",
+    "Đợt 3A — Bí Cảnh Băng Cung (`ice_palace`) & Hỏa Quật (`fire_cavern`) (`assets/sprites/ecosystems/bi_canh/`): Xử lý gạch sàn liền mạch `256×256`, đấu trường Boss `1024×1024` và tách tự động chuẩn khe 4 đạo cụ Y-Sort (`prop_pillar`, `prop_archway`, `prop_trap`, `prop_rubble_altar`) từ sheet 2×2; dựng `DUNGEON_THEME_ASSETS` + `renderThemedDungeonWorld` trong `js/render/worldParadiseArtPass.js` + `js/render/renderer.js` giữ fallback nguyên bản cho 8 theme còn lại.",
+    "Đăng ký đủ 104 sprite/chunk mới vào `js/core/assetLoader.js` (`SECT_ECOSYSTEM_PROP_KEYS`, `SECT_CHUNK_KEYS`, `DUNGEON_THEME_SPRITE_KEYS`) và xác thực 6 góc Chrome CDP thực tế (`tests/lot2b_lot3a_ecosystem_audit.test.mjs`) + hồi quy Đợt 1A/1B/2A (`0` lỗi HTTP/Console/Page)."
   ],
-  "updatedAt": "2026-12-28T23:56:00+07:00",
+  "updatedAt": "2026-12-29T00:40:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",
