@@ -185,8 +185,11 @@ export function rollBossChestDiamondDrop(tier = 1, chestType = 'boss', rng = Mat
 export function calcSellPrice(buyPriceHaPham, ratio = 0.30) {
   const b = Math.max(1, Math.floor(Number(buyPriceHaPham) || 1));
   const r = Math.max(0.25, Math.min(0.35, Number(ratio) || 0.30));
-  const s = Math.max(1, Math.round(b * r));
-  return s >= b ? Math.max(1, b - 1) : s;
+  let s = Math.max(1, Math.round(b * r));
+  if (s >= THUONG) {
+    s = Math.max(1, Math.round(s / THUONG)) * THUONG;
+  }
+  return s >= b ? Math.max(1, b >= THUONG ? Math.max(THUONG, b - THUONG) : b - 1) : s;
 }
 
 // 6 Faction Active Skill learning fees (1 -> 25 Thượng Phẩm)
@@ -205,7 +208,7 @@ export const ENHANCE_GOLD_COSTS_HA_PHAM = Object.freeze([
   0,               // 0 unused
   50,              // +1:  50 Hạ Phẩm
   1 * THUONG,      // +2:  1 Thượng Phẩm
-  180,             // +3:  1 Thượng · 80 Hạ
+  2 * THUONG,      // +3:  2 Thượng Phẩm (Single-Denomination!)
   3 * THUONG,      // +4:  3 Thượng Phẩm
   6 * THUONG,      // +5:  6 Thượng Phẩm
   12 * THUONG,     // +6:  12 Thượng Phẩm

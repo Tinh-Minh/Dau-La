@@ -48,6 +48,111 @@ export function toHaPham(thuongPham = 0, haPham = 0) {
 }
 
 /**
+ * STRICT SINGLE-DENOMINATION LAW (v2.16.16):
+ * Every price, reward, gift, stall listing, order, auction bid, or 1-1 trade offer
+ * MUST use STRICTLY ONE denomination (`ha_pham` OR `thuong_pham`) — NEVER mixed!
+ * Fixed prices `< 100` stay integer Hạ Phẩm; `>= 100` round cleanly to integer Thượng Phẩm.
+ */
+export function normalizeSingleStonePrice(rawTotalHaPham) {
+  const total = safeCurrencyInt(rawTotalHaPham, 0);
+  if (total < LT_EXCHANGE_RATE) {
+    return { currency: 'ha_pham', amount: total, totalHaPham: total };
+  }
+  const tp = Math.max(1, Math.round(total / LT_EXCHANGE_RATE));
+  return { currency: 'thuong_pham', amount: tp, totalHaPham: tp * LT_EXCHANGE_RATE };
+}
+
+export function normalizeSingleStoneHaPham(rawTotalHaPham) {
+  return normalizeSingleStonePrice(rawTotalHaPham).totalHaPham;
+}
+
+export function validateSingleStoneDenomination(payload) {
+  if (payload == null) {
+    return { ok: false, error: 'Dữ liệu Linh Thạch không hợp lệ.' };
+  }
+  if (typeof payload === 'number') {
+    if (!Number.isFinite(payload) || payload < 0 || !Number.isInteger(payload)) {
+      return { ok: false, error: 'Số lượng Linh Thạch phải là số nguyên không âm.' };
+    }
+    if (payload >= LT_EXCHANGE_RATE && payload % LT_EXCHANGE_RATE !== 0) {
+      return { ok: false, error: 'Không được trộn lẫn Linh Thạch Thượng Phẩm và Linh Thạch Hạ Phẩm trong cùng một giá/phần thưởng!' };
+    }
+    const spec = normalizeSingleStonePrice(payload);
+    return { ok: true, ...spec };
+  }
+  if (typeof payload !== 'object') {
+    return { ok: false, error: 'Định dạng Linh Thạch không hợp lệ.' };
+  }
+  const hasMixed = Number(payload.haPham || 0) > 0 && Number(payload.thuongPham || 0) > 0;
+  if (hasMixed) {
+    return { ok: false, error: 'Vi phạm luật đơn mệnh giá: không được trộn đồng thời Linh Thạch Hạ Phẩm và Linh Thạch Thượng Phẩm!' };
+  }
+  if (payload.currency != null) {
+    const c = String(payload.currency).trim().toLowerCase();
+    const normUnit = (c === 'ha' || c === 'ha_pham') ? 'ha_pham' : (c === 'thuong' || c === 'thuong_pham') ? 'thuong_pham' : null;
+    if (!normUnit) {
+      return { ok: false, error: `Đơn vị Linh Thạch không hợp lệ: ${payload.currency}` };
+    }
+    const amt = Number(payload.amount);
+    if (!Number.isFinite(amt) || amt < 0 || !Number.isInteger(amt)) {
+      return { ok: false, error: 'Số lượng Linh Thạch phải là số nguyên không âm.' };
+    }
+    const totalHaPham = normUnit === 'thuong_pham' ? amt * LT_EXCHANGE_RATE : amt;
+    return { ok: true, currency: normUnit, amount: amt, totalHaPham };
+  }
+  const hp = Number(payload.haPham || 0);
+  const tp = Number(payload.thuongPham || 0);
+  if (tp > 0) {
+    if (!Number.isInteger(tp)) return { ok: false, error: 'Số Linh Thạch Thượng Phẩm phải là số nguyên.' };
+    return { ok: true, currency: 'thuong_pham', amount: tp, totalHaPham: tp * LT_EXCHANGE_RATE };
+  }
+  if (hp >= 0) {
+    if (!Number.isInteger(hp)) return { ok: false, error: 'Số Linh Thạch Hạ Phẩm phải là số nguyên.' };
+    return { ok: true, currency: 'ha_pham', amount: hp, totalHaPham: hp };
+  }
+  return { ok: false, error: 'Số lượng Linh Thạch không hợp lệ.' };
+}
+
+export function assertSingleStoneDenomination(payload) {
+  const res = validateSingleStoneDenomination(payload);
+  if (!res.ok) {
+    throw new Error(res.error || 'Vi phạm luật đơn mệnh giá Linh Thạch!');
+  }
+  return res;
+}
+
+export function stoneSpecToHaPham(spec) {
+  return assertSingleStoneDenomination(spec).totalHaPham;
+}
+
+/**
+ * STRICT SINGLE-DENOMINATION FORMATTER for ALL Prices, Rewards, Gifts, Auctions, Orders & Trades.
+ * ALWAYS returns strictly `"X Linh Thạch Hạ Phẩm"` OR `"X Linh Thạch Thượng Phẩm"` — NEVER mixed!
+ */
+export function formatPriceOrReward(amountOrSpec, unit = null) {
+  if (unit != null) {
+    const c = String(unit).trim().toLowerCase();
+    const amt = safeCurrencyInt(amountOrSpec, 0);
+    if (c === 'thuong' || c === 'thuong_pham') {
+      return `${amt.toLocaleString('vi-VN')} Linh Thạch Thượng Phẩm`;
+    }
+    return `${amt.toLocaleString('vi-VN')} Linh Thạch Hạ Phẩm`;
+  }
+  if (amountOrSpec && typeof amountOrSpec === 'object' && amountOrSpec.currency) {
+    return formatPriceOrReward(amountOrSpec.amount, amountOrSpec.currency);
+  }
+  const spec = normalizeSingleStonePrice(amountOrSpec);
+  return formatPriceOrReward(spec.amount, spec.currency);
+}
+
+export function grantSingleStoneReward(P, spec, reason = 'single_stone_reward') {
+  const valid = assertSingleStoneDenomination(spec);
+  if (!P || valid.totalHaPham <= 0) return valid;
+  addCanonicalGold(P, valid.totalHaPham, reason);
+  return valid;
+}
+
+/**
  * Full dual-tier Spirit Stone formatter for Popups, Shops, Forges, Market, Trades & HUD:
  *   ALWAYS full Vietnamese — ZERO abbreviations (`Hạ`, `H`, `Th`, `LT`, `LTHP`, `LTTP`):
  *   - `< 100`: `XX Linh Thạch Hạ Phẩm`

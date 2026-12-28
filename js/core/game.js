@@ -25,6 +25,12 @@ import { privateChatService } from '../services/privateChatService.js';
 import { ensureSkillLoadout, getEquippedSkill, openMartialArtsModal } from '../systems/skillLoadout.js';
 import { updateNpcAutonomousAI } from '../systems/npcPersonality.js';
 import { notifyHiddenQuestEnemyKilled } from '../systems/hiddenQuests.js';
+import {
+  ensureDailyAndBountyState,
+  recordBountyEnemyKill,
+  recordBountyMaterialCollected,
+  recordDailyActivity,
+} from '../systems/dailyAndBountySystem.js';
 import { getAllOverworldNpcs } from '../entities/npc.js';
 import { WW, WH, realmLabel, xpNeed, isBottleneckLevel, MAX_LV } from '../config/constants.js';
 import {
@@ -321,20 +327,24 @@ G.openSettings = () => openSettingsUI(G);
 G.broadcastAppearanceUpdate = () => broadcastAppearanceUpdate(G);
 G.showModal = (title, html, opts = {}) => openLegacyModal(G, title, html, opts);
 G.closeAllPages = () => closeAllPages(G);
-G.openForge = (id = null) => openForgeUI(G, id);
-G.openAlchemy = () => openAlchemyUI(G);
-G.openTradeHub = (tab = 'shop') => openTradeHub(G, tab);
-G.openStall = () => openTradeHub(G, 'stall');
-G.openCommissions = () => openTradeHub(G, 'commissions');
-G.openAuction = () => openTradeHub(G, 'auction');
-G.openMarket = (tab = 'market') => openTradeHub(G, tab === 'direct' ? 'market' : (tab || 'market'));
-G.openArena = () => openArenaModal(G);
-G.openHomestead = () => (G.inHomestead ? openHomesteadManageModal(G) : (G.P?.homestead?.landTier ? enterHomestead(G) : openHomesteadManageModal(G)));
+G.openForge = (id = null) => { recordDailyActivity(G, 'forge', 1); return openForgeUI(G, id); };
+G.openAlchemy = () => { recordDailyActivity(G, 'alchemy', 1); return openAlchemyUI(G); };
+G.openTradeHub = (tab = 'shop') => { recordDailyActivity(G, 'trade_visit', 1); return openTradeHub(G, tab); };
+G.openStall = () => G.openTradeHub('stall');
+G.openCommissions = () => G.openTradeHub('commissions');
+G.openAuction = () => G.openTradeHub('auction');
+G.openMarket = (tab = 'market') => G.openTradeHub(tab === 'direct' ? 'market' : (tab || 'market'));
+G.openArena = () => { recordDailyActivity(G, 'arena', 1); return openArenaModal(G); };
+G.openHomestead = () => { recordDailyActivity(G, 'homestead_visit', 1); return (G.inHomestead ? openHomesteadManageModal(G) : (G.P?.homestead?.landTier ? enterHomestead(G) : openHomesteadManageModal(G))); };
 G.startFishing = () => startFishingMiniGame(G);
 G.openRodShop = () => openRodShopUI(G);
 G.triggerQuickSlot = (i) => triggerQuickSlot(G, i);
-G.openSect = () => openSectModal(G);
+G.openSect = () => { recordDailyActivity(G, 'sect_visit', 1); return openSectModal(G); };
 G.openFamily = () => openFamilyModal(G);
+G.openQuestLog = (tab = 'bounty') => openQuestLogModal(G, tab);
+G.recordDailyActivity = (act, n = 1) => recordDailyActivity(G, act, n);
+G.recordBountyMaterial = (matId, qty = 1) => recordBountyMaterialCollected(G, matId, qty);
+G.ensureDailyAndBountyState = (nowMs = null) => ensureDailyAndBountyState(G, nowMs);
 G.addMaterial = (kind, qty = 1) => addItemToBag(G.P, makeMaterial(kind, qty));
 G.forceReturnToLogin = async () => {
   leaveServerDungeonRoom();
@@ -626,6 +636,7 @@ G.onEnemyKilled = (e) => {
     }
   }
   notifyHiddenQuestEnemyKilled(G, e);
+  recordBountyEnemyKill(G, e);
 
   if (e.t === 'wolf' && (e.elite || Math.random() < 0.75)) {
     G.groundRings.push(spawnSpiritRingDrop(e.x, e.y, e.age || 30, e.nm));

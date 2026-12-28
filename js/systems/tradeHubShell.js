@@ -38,6 +38,10 @@ import {
   getCanonicalCurrencies,
   formatCanonicalCurrency,
   formatSpiritStones,
+  formatPriceOrReward,
+  normalizeSingleStoneHaPham,
+  normalizeSingleStonePrice,
+  validateSingleStoneDenomination,
   canAffordSpiritStones,
   spendSpiritStones,
   spendCanonicalGold,
@@ -79,6 +83,7 @@ import {
 import {
   ensureAuctionState,
   placeAuctionBid,
+  computeAuctionBidStep,
   createPlayerAuctionLot,
   collectExpiredPlayerAuction,
 } from './auctionHouse.js';
@@ -316,7 +321,7 @@ function buildSystemMallItems(P) {
       cat: 'linh_thach',
       icon: getEquipmentItemIconSrc(it),
       color: ITEM_COLORS[it.t] || '#3B3328',
-      cost: it.buyPrice || 60,
+      cost: normalizeSingleStoneHaPham(it.buyPrice || 60),
       diamondCost: 0,
       sold: false,
       buy: () => addItemToBag(P, { ...it, id: `${it.id}_${Date.now().toString(36)}` }),
@@ -329,7 +334,7 @@ function buildSystemMallItems(P) {
       cat: 'daily_limit',
       icon: getEquipmentItemIconSrc(it),
       color: ITEM_COLORS[it.t] || '#875000',
-      cost: it.buyPrice || 400,
+      cost: normalizeSingleStoneHaPham(it.buyPrice || 400),
       diamondCost: 0,
       sold: false,
       buy: () => addItemToBag(P, { ...it, id: `${it.id}_${Date.now().toString(36)}` }),
@@ -378,7 +383,7 @@ function renderTabShop(G, ctx) {
       ? 'Đã đạt giới hạn'
       : x.diamondCost > 0
         ? `💎 ${x.diamondCost.toLocaleString('vi-VN')} Kim Cương`
-        : formatSpiritStones(x.cost);
+        : formatPriceOrReward(x.cost);
     return `<button type="button" class="ui-mount-card ${active ? 'selected' : ''}" data-shop-sel="${idx}" style="width:100%;text-align:left">
       <img src="${x.icon}" alt="${escapeHtml(x.label)}" style="width:38px;height:38px;object-fit:contain;border-radius:6px;background:#F4E6B5;border:1px solid #B9934C;padding:2px;flex-shrink:0">
       <div style="flex:1;min-width:0">
@@ -392,7 +397,7 @@ function renderTabShop(G, ctx) {
     ? 'Đã đạt giới hạn'
     : sel.diamondCost > 0
       ? `💎 ${sel.diamondCost.toLocaleString('vi-VN')} Kim Cương`
-      : formatSpiritStones(sel.cost));
+      : formatPriceOrReward(sel.cost));
 
   const detailHtml = !sel
     ? '<div class="ui-inspector-empty">Chọn một vật phẩm Hệ Thống ở danh sách bên trái để xem chi tiết.</div>'
@@ -471,7 +476,7 @@ function renderTabShop(G, ctx) {
           spendCanonicalKnb(P, target.diamondCost, 'shop_buy_diamond');
         } else {
           if (!canAffordSpiritStones(P, target.cost)) {
-            showToast(`⚠ Cần ${formatSpiritStones(target.cost)}!`, 'error');
+            showToast(`⚠ Cần ${formatPriceOrReward(target.cost)}!`, 'error');
             return;
           }
           const ok = target.buy();
@@ -523,7 +528,7 @@ async function renderTabMarket(G, ctx) {
           <div style="flex:1;min-width:0">
             <div style="font-size:12.5px;font-weight:800;color:${col};line-height:1.25">${escapeHtml(it.n || 'Vật phẩm')}${it.enh ? ` +${it.enh}` : ''}${(it.stack || 1) > 1 ? ` ×${it.stack}` : ''}</div>
             <div style="font-size:11px;color:#553E24">Người bán: <b>${escapeHtml(l.sellerName || 'Tu Sĩ')}</b>${it.setName ? ` · Bộ ${escapeHtml(it.setName)}` : ''}</div>
-            <div style="font-size:11.5px;font-weight:800;color:#875000;margin-top:2px;font-variant-numeric:tabular-nums">${formatSpiritStones(l.price)}</div>
+            <div style="font-size:11.5px;font-weight:800;color:#875000;margin-top:2px;font-variant-numeric:tabular-nums">${formatPriceOrReward(l.price)}</div>
           </div>
         </button>`;
       }).join('');
@@ -545,14 +550,14 @@ async function renderTabMarket(G, ctx) {
             </div>
             ${stats.length ? `<div class="dtdl-stat-list">${stats.map((ln) => `<div class="dtdl-stat-row"><span class="dtdl-stat-lbl">${escapeHtml(ln)}</span></div>`).join('')}</div>` : ''}
             <div class="dtdl-stat-list">
-              <div class="dtdl-stat-row"><span class="dtdl-stat-lbl">Giá mua ngay cố định</span><span class="dtdl-stat-val" style="color:#875000">${formatSpiritStones(sel.price)}</span></div>
-              <div class="dtdl-stat-row"><span class="dtdl-stat-lbl">Giá tham khảo thị trường</span><span class="dtdl-stat-val">${formatSpiritStones(sel.marketRef || sel.price)}</span></div>
+              <div class="dtdl-stat-row"><span class="dtdl-stat-lbl">Giá mua ngay cố định</span><span class="dtdl-stat-val" style="color:#875000">${formatPriceOrReward(sel.price)}</span></div>
+              <div class="dtdl-stat-row"><span class="dtdl-stat-lbl">Giá tham khảo thị trường</span><span class="dtdl-stat-val">${formatPriceOrReward(sel.marketRef || sel.price)}</span></div>
             </div>
           </div>
           <div class="dtdl-sticky-footer">
             <button type="button" class="ui-btn ui-btn-gold dtdl-btn-2tier" data-mkt-buy="${escapeHtml(sel.id)}" style="width:100%">
               <span class="dtdl-btn-title">⚖️ Mua Ngay Vào Bối Bao</span>
-              <span class="dtdl-btn-cost">${formatSpiritStones(sel.price)}</span>
+              <span class="dtdl-btn-cost">${formatPriceOrReward(sel.price)}</span>
             </button>
           </div>
         `;
@@ -692,7 +697,7 @@ async function renderTabStall(G, ctx) {
           <img src="${getEquipmentItemIconSrc(it)}" alt="${escapeHtml(it.n || '')}" style="width:36px;height:36px;object-fit:contain;border-radius:6px;background:#F4E6B5;border:1px solid ${col};padding:2px;flex-shrink:0">
           <div style="flex:1;min-width:0">
             <div style="font-size:12.5px;font-weight:800;color:${col}">${escapeHtml(it.n || 'Vật phẩm')}${it.enh ? ` +${it.enh}` : ''}${(it.stack || 1) > 1 ? ` ×${it.stack}` : ''}</div>
-            <div style="font-size:11px;color:${chk.ok ? '#553E24' : '#A31616'}">${chk.ok ? `Giá vùng tham khảo: ${formatSpiritStones(ref)}` : `🔒 ${escapeHtml(chk.reason)}`}</div>
+            <div style="font-size:11px;color:${chk.ok ? '#553E24' : '#A31616'}">${chk.ok ? `Giá vùng tham khảo: ${formatPriceOrReward(ref)}` : `🔒 ${escapeHtml(chk.reason)}`}</div>
           </div>
         </button>`;
       }).join('');
@@ -700,12 +705,13 @@ async function renderTabStall(G, ctx) {
   let listFormHtml = '<div style="font-size:12px;color:#553E24;padding:8px;background:#FFFDF7;border:1px dashed #C59A46;border-radius:6px">Chọn một vật phẩm không khóa ở danh sách trên để đặt giá cố định treo lên Sạp Hàng.</div>';
   if (selBagItem) {
     const brk = getRegionalPriceBreakdown(selBagItem, curRegionId, P, G.worldClock);
-    const refHa = Math.max(1, brk.unit * (selBagItem.stack || 1));
-    const initUnit = st.priceVal ? st.priceUnit : (refHa >= 100 ? 'thuong' : 'ha');
-    const initNum = st.priceVal ? st.priceVal : (initUnit === 'thuong' ? Math.max(1, Math.round(refHa / 100)) : refHa);
-    const totalHa = initUnit === 'thuong' ? toHaPham(Number(initNum) || 1, 0) : (Number(initNum) || 1);
-    const feeHa = Math.floor(totalHa * MARKET_FEE_RATE);
-    const netHa = Math.max(1, totalHa - feeHa);
+    const refSpec = normalizeSingleStonePrice(Math.max(1, brk.unit * (selBagItem.stack || 1)));
+    const initUnit = st.priceVal ? st.priceUnit : (refSpec.currency === 'thuong_pham' ? 'thuong' : 'ha');
+    const initNum = st.priceVal ? st.priceVal : refSpec.amount;
+    const rawNum = Math.max(1, Math.floor(Number(initNum) || 1));
+    const unitNorm = initUnit === 'thuong' ? 'thuong_pham' : 'ha_pham';
+    const feeUnit = Math.floor(rawNum * MARKET_FEE_RATE);
+    const netUnit = Math.max(1, rawNum - feeUnit);
     listFormHtml = `
       <div style="display:flex;flex-direction:column;gap:6px;padding:8px;background:#FFFDF7;border:1.5px solid #C59A46;border-radius:8px">
         <div style="font-size:12.5px;font-weight:800;color:#3B1E06">Đang chọn: ${escapeHtml(selBagItem.n)}${selBagItem.enh ? ` +${selBagItem.enh}` : ''}</div>
@@ -718,11 +724,11 @@ async function renderTabStall(G, ctx) {
             </select>
           </div>
           <div id="thStallFeePreview" style="font-size:11.5px;color:#553E24">
-            Giá treo: <b>${formatSpiritStones(totalHa)}</b> · Phí sàn ${Math.round(MARKET_FEE_RATE * 100)}%: <b>${formatSpiritStones(feeHa)}</b> · Thực nhận: <b style="color:#146630">${formatSpiritStones(netHa)}</b>
+            Giá treo: <b>${formatPriceOrReward(rawNum, unitNorm)}</b> · Phí sàn ${Math.round(MARKET_FEE_RATE * 100)}%: <b>${formatPriceOrReward(feeUnit, unitNorm)}</b> · Thực nhận: <b style="color:#146630">${formatPriceOrReward(netUnit, unitNorm)}</b>
           </div>
           <button type="button" class="ui-btn ui-btn-gold dtdl-btn-2tier" data-stall-list="1" style="width:100%" ${myListings.length >= MAX_STALL_LISTINGS ? 'disabled' : ''}>
             <span class="dtdl-btn-title">🏪 Treo Bán Lên Sạp Hàng (${myListings.length}/${MAX_STALL_LISTINGS})</span>
-            <span class="dtdl-btn-cost">Thực nhận sau thuế: ${formatSpiritStones(netHa)}</span>
+            <span class="dtdl-btn-cost">Thực nhận sau thuế: ${formatPriceOrReward(netUnit, unitNorm)}</span>
           </button>
         `}
       </div>
@@ -737,7 +743,7 @@ async function renderTabStall(G, ctx) {
         return `<div class="ui-city-item" style="border-left:3px solid ${col}">
           <div class="ui-city-info">
             <div class="ui-city-name" style="color:${col}">${escapeHtml(it.n || 'Vật phẩm')}${it.enh ? ` +${it.enh}` : ''}${(it.stack || 1) > 1 ? ` ×${it.stack}` : ''}</div>
-            <div class="ui-city-sub">Đang treo: <b style="color:#875000">${formatSpiritStones(l.price)}</b></div>
+            <div class="ui-city-sub">Đang treo: <b style="color:#875000">${formatPriceOrReward(l.price)}</b></div>
           </div>
           <button type="button" data-stall-cancel="${escapeHtml(l.id)}" class="ui-btn ui-btn-xs ui-btn-danger">Gỡ Xuống</button>
         </div>`;
@@ -780,12 +786,12 @@ async function renderTabStall(G, ctx) {
       st.priceVal = inp.value;
       st.priceUnit = selU.value;
       const raw = Math.max(1, Math.floor(Number(inp.value) || 1));
-      const totalHa = selU.value === 'thuong' ? toHaPham(raw, 0) : raw;
-      const feeHa = Math.floor(totalHa * MARKET_FEE_RATE);
-      const netHa = Math.max(1, totalHa - feeHa);
-      prev.innerHTML = `Giá treo: <b>${formatSpiritStones(totalHa)}</b> · Phí sàn ${Math.round(MARKET_FEE_RATE * 100)}%: <b>${formatSpiritStones(feeHa)}</b> · Thực nhận: <b style="color:#146630">${formatSpiritStones(netHa)}</b>`;
+      const unitNorm = selU.value === 'thuong' ? 'thuong_pham' : 'ha_pham';
+      const feeUnit = Math.floor(raw * MARKET_FEE_RATE);
+      const netUnit = Math.max(1, raw - feeUnit);
+      prev.innerHTML = `Giá treo: <b>${formatPriceOrReward(raw, unitNorm)}</b> · Phí sàn ${Math.round(MARKET_FEE_RATE * 100)}%: <b>${formatPriceOrReward(feeUnit, unitNorm)}</b> · Thực nhận: <b style="color:#146630">${formatPriceOrReward(netUnit, unitNorm)}</b>`;
       const costSpan = contentEl.querySelector('[data-stall-list] .dtdl-btn-cost');
-      if (costSpan) costSpan.textContent = `Thực nhận sau thuế: ${formatSpiritStones(netHa)}`;
+      if (costSpan) costSpan.textContent = `Thực nhận sau thuế: ${formatPriceOrReward(netUnit, unitNorm)}`;
     };
     contentEl.querySelector('#thStallPriceInp')?.addEventListener('input', syncFee);
     contentEl.querySelector('#thStallPriceUnit')?.addEventListener('change', syncFee);
@@ -847,7 +853,9 @@ async function renderTabStall(G, ctx) {
         }
         const raw = Math.max(1, Math.floor(Number(contentEl.querySelector('#thStallPriceInp')?.value) || 1));
         const unit = contentEl.querySelector('#thStallPriceUnit')?.value || 'ha';
-        const price = Math.max(1, Math.floor(unit === 'thuong' ? toHaPham(raw, 0) : raw));
+        const chkDenom = validateSingleStoneDenomination({ currency: unit === 'thuong' ? 'thuong_pham' : 'ha_pham', amount: raw });
+        if (!chkDenom.ok) { showToast(`⚠ ${chkDenom.error}`, 'error'); return; }
+        const price = normalizeSingleStoneHaPham(chkDenom.totalHaPham);
         b.disabled = true;
         const res = await marketService.createListing({ sellerId: uid, sellerName: myName, item: selBagItem, price });
         if (ctx.isStale()) return;
@@ -920,15 +928,15 @@ function renderTabCommissions(G, ctx) {
     return `<div class="ui-city-item" style="border-left:3px solid ${isAcc ? '#104B8C' : '#C59A46'};flex-direction:column;align-items:stretch;gap:5px">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
         <div class="ui-city-name">${c.icon} ${escapeHtml(c.title)}</div>
-        <b style="color:#875000;font-size:12px;font-variant-numeric:tabular-nums">Thưởng: ${formatSpiritStones(c.rewardGold)}</b>
+        <b style="color:#875000;font-size:12px;font-variant-numeric:tabular-nums">Thưởng: ${formatPriceOrReward(c.rewardGold)}</b>
       </div>
       <div class="ui-city-sub">${escapeHtml(c.desc)}</div>
       <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:#553E24;flex-wrap:wrap;gap:6px">
-        <span>Người đặt: <b>${escapeHtml(c.npc)}</b> · Tiền cọc: ${formatSpiritStones(c.deposit)} · Hạn: Ngày ${c.dueDay}</span>
+        <span>Người đặt: <b>${escapeHtml(c.npc)}</b> · Tiền cọc: ${formatPriceOrReward(c.deposit)} · Hạn: Ngày ${c.dueDay}</span>
         <span style="color:${chk.ok ? '#146630' : '#A31616'};font-weight:800">Trong Bối Bao: ${escapeHtml(chk.progress)}</span>
       </div>
       <div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap">
-        ${!isAcc ? `<button type="button" data-ord-acc="${escapeHtml(c.id)}" class="ui-btn ui-btn-xs ui-btn-sec">Nhận Đơn (+${formatSpiritStones(c.deposit)})</button>` : ''}
+        ${!isAcc ? `<button type="button" data-ord-acc="${escapeHtml(c.id)}" class="ui-btn ui-btn-xs ui-btn-sec">Nhận Đơn (+${formatPriceOrReward(c.deposit)})</button>` : ''}
         <button type="button" data-ord-turn="${escapeHtml(c.id)}" class="ui-btn ui-btn-xs ${chk.ok ? 'ui-btn-jade' : 'ui-btn-sec'}" ${chk.ok ? '' : 'disabled'}>✓ Giao Hàng Nhận Linh Thạch</button>
       </div>
     </div>`;
@@ -939,7 +947,7 @@ function renderTabCommissions(G, ctx) {
     : P.myBuyOrders.map((o) => `<div class="ui-city-item" style="border-left:3px solid #146630">
         <div class="ui-city-info">
           <div class="ui-city-name">Thu mua: ${escapeHtml(o.matLabel)} ×${o.qty}</div>
-          <div class="ui-city-sub">Ký quỹ khóa sẵn: <b style="color:#875000">${formatSpiritStones(o.escrowGold)}</b></div>
+          <div class="ui-city-sub">Ký quỹ khóa sẵn: <b style="color:#875000">${formatPriceOrReward(o.escrowGold)}</b></div>
         </div>
         <button type="button" data-ord-cancel-my="${escapeHtml(o.id)}" class="ui-btn ui-btn-xs ui-btn-danger">Hủy &amp; Hoàn Tiền</button>
       </div>`).join('');
@@ -1068,8 +1076,8 @@ function renderTabAuction(G, ctx) {
     const lotsHtml = aucState.lots.map((l) => {
       const it = l.item || {};
       const col = ITEM_COLORS[it.t || 0] || '#3B3328';
-      const step = Math.max(15, Math.round(l.startBid * 0.15));
-      const nextBid = l.currentBid + step;
+      const step = computeAuctionBidStep(l);
+      const nextBid = normalizeSingleStoneHaPham(l.currentBid + step);
       const remMs = Math.max(0, (l.endsAtMs || (Date.now() + 900_000)) - Date.now());
       return `<div class="ui-city-item" style="border-left:3px solid ${col};flex-direction:column;align-items:stretch;gap:6px">
         <div style="display:flex;align-items:center;gap:10px">
@@ -1080,16 +1088,16 @@ function renderTabAuction(G, ctx) {
           </div>
           <div style="text-align:right;flex-shrink:0">
             <div style="font-size:11px;color:#553E24">Giá hiện tại</div>
-            <b style="color:#875000;font-size:13px;font-variant-numeric:tabular-nums">${formatSpiritStones(l.currentBid)}</b>
+            <b style="color:#875000;font-size:13px;font-variant-numeric:tabular-nums">${formatPriceOrReward(l.currentBid)}</b>
           </div>
         </div>
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-          <span style="font-size:11px;color:#553E24">Bước giá kế tiếp: <b>+${formatSpiritStones(step)}</b></span>
+          <span style="font-size:11px;color:#553E24">Bước giá kế tiếp: <b>+${formatPriceOrReward(step)}</b></span>
           ${l.isPlayerLot
             ? `<button type="button" data-auc-settle="${escapeHtml(l.id)}" class="ui-btn ui-btn-xs ui-btn-jade" ${l.settled ? 'disabled' : ''}>${l.settled ? 'Đã tất toán' : 'Chốt &amp; Nhận Linh Thạch'}</button>`
             : `<button type="button" data-auc-bid="${escapeHtml(l.id)}" class="ui-btn ui-btn-xs ${l.settled ? 'ui-btn-sec' : 'ui-btn-gold'} dtdl-btn-2tier" ${l.settled ? 'disabled' : ''}>
                  <span class="dtdl-btn-title">🔨 Trả Giá Ngay</span>
-                 <span class="dtdl-btn-cost">${formatSpiritStones(nextBid)}</span>
+                 <span class="dtdl-btn-cost">${formatPriceOrReward(nextBid)}</span>
                </button>`}
         </div>
       </div>`;
@@ -1159,7 +1167,7 @@ function renderTabAuction(G, ctx) {
             ${myLots.length ? myLots.map((l) => `<div class="ui-city-item" style="border-left:3px solid #146630">
               <div class="ui-city-info">
                 <div class="ui-city-name">${escapeHtml(l.item?.n || 'Vật phẩm')}</div>
-                <div class="ui-city-sub">Giá hiện tại: <b>${formatSpiritStones(l.currentBid)}</b> · ${escapeHtml(l.highestBidder)}</div>
+                <div class="ui-city-sub">Giá hiện tại: <b>${formatPriceOrReward(l.currentBid)}</b> · ${escapeHtml(l.highestBidder)}</div>
               </div>
               <button type="button" data-auc-settle="${escapeHtml(l.id)}" class="ui-btn ui-btn-xs ui-btn-jade" ${l.settled ? 'disabled' : ''}>${l.settled ? 'Đã xong' : 'Chốt Phiên'}</button>
             </div>`).join('') : '<div style="font-size:12px;color:#553E24">Bạn chưa mở phiên đấu giá nào.</div>'}

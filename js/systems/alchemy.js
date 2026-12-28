@@ -38,7 +38,7 @@ export const FURNACES = [
     qualityBonus: 10,
     explodeReduce: 0.12,
     portable: true,
-    price: 320,
+    price: 300, // 3 Linh Thạch Thượng Phẩm (Single-Denomination)
     sprite: 'furnace_iron',
     desc: '+10 điểm phẩm chất, -12% nổ lò. Có thể mang theo luyện đan mọi nơi!',
   },
@@ -49,7 +49,7 @@ export const FURNACES = [
     qualityBonus: 20,
     explodeReduce: 0.25,
     portable: true,
-    price: 950,
+    price: 1000, // 10 Linh Thạch Thượng Phẩm (Single-Denomination)
     sprite: 'furnace_purple',
     desc: '+20 điểm phẩm chất, -25% nổ lò, giữ lửa cực ổn định.',
   },

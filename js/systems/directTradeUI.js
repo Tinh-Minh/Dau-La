@@ -21,7 +21,7 @@ import { openPage, closeAllPages, showToast, isMobilePopupViewport } from '../co
 import { saveNowMilestone, cancelPendingAutoSavesAfterServerCommit } from '../core/smartSaveManager.js';
 import { ensureDeterministicBagUids } from '../core/saveSystem.js';
 import { escapeHtml } from '../core/sanitize.js';
-import { formatSpiritStones, toHaPham } from './currencyStore.js';
+import { formatSpiritStones, formatPriceOrReward, validateSingleStoneDenomination, normalizeSingleStoneHaPham, toHaPham } from './currencyStore.js';
 import { getActorId, getSocialInteractionTransport, DUEL_INVITE_TIMEOUT_MS } from './playerInteractionSystem.js';
 import { canTradeDirectly1v1 } from './tradePermissionMatrix.js';
 
@@ -221,7 +221,13 @@ export async function updateMyTradeOffer(G, items, gold) {
   if (!side) return { ok: false, code: 'FORBIDDEN', error: 'Không thuộc phiên giao dịch.' };
 
   const activeCharSlot = getActiveCharSlot(G);
-  const safeGold = Math.max(0, Math.min(Number(G.P?.gold || 0), Math.floor(Number(gold) || 0)));
+  const normGold = normalizeSingleStoneHaPham(Math.max(0, Math.min(Number(G.P?.gold || 0), Math.floor(Number(gold) || 0))));
+  const chkSingle = validateSingleStoneDenomination(normGold);
+  if (!chkSingle.ok) {
+    safeToast(`⚠ ${chkSingle.error}`, 'error');
+    return { ok: false, error: chkSingle.error };
+  }
+  const safeGold = normGold;
   const safeItems = (Array.isArray(items) ? items : []).slice(0, 8).map((it) => {
     const realUid = String(it.itemUid ?? it.uid ?? '').trim();
     const itemId = String(it.itemId ?? it.id ?? '').trim();
@@ -768,7 +774,7 @@ export function openTradeWindow(G) {
             <option value="thuong" ${myGold >= 100 && myGold % 100 === 0 ? 'selected' : ''}>Linh Thạch Thượng Phẩm</option>
           </select>
           <button type="button" id="tradeSetGoldBtn" class="ui-btn ui-btn-xs ui-btn-sec">Đặt</button>
-          <span id="tradeGoldPreview" style="font-size:10.5px;font-weight:700;color:#875000">= ${formatSpiritStones(myGold)}</span>
+          <span id="tradeGoldPreview" style="font-size:10.5px;font-weight:700;color:#875000">= ${formatPriceOrReward(myGold)}</span>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:4px;min-height:28px;padding:4px;background:#F7ECC5;border:1px solid #C29F52;border-radius:5px">
           ${renderOfferChips(myItems, true)}
@@ -783,7 +789,7 @@ export function openTradeWindow(G) {
           <span style="font-size:10px;padding:1px 6px;border-radius:4px;background:${partnerLocked ? '#146630' : '#786140'};color:#fff">${partnerConfirmed ? '✅ Đã Xác Nhận' : partnerLocked ? '🔒 Đã Khóa' : 'Đang chọn...'}</span>
         </div>
         <div style="font-size:11.5px;color:#875000;font-weight:800;background:#FFFDF4;border:1px solid #C29F52;border-radius:5px;padding:4px 7px">
-          💎 Linh Thạch nhận: ${formatSpiritStones(partnerGold)}
+          💎 Linh Thạch nhận: ${formatPriceOrReward(partnerGold)}
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:4px;flex:1;align-content:flex-start;padding:5px;background:#F7ECC5;border:1px solid #C29F52;border-radius:5px">
           ${renderOfferChips(partnerItems, false)}
@@ -820,7 +826,7 @@ export function openTradeWindow(G) {
       };
       const refreshTradePreview = () => {
         const prev = pageEl.querySelector('#tradeGoldPreview');
-        if (prev) prev.textContent = `= ${formatSpiritStones(computeTradeInputHaPham())}`;
+        if (prev) prev.textContent = `= ${formatPriceOrReward(computeTradeInputHaPham())}`;
       };
       pageEl.querySelector('#tradeGoldInput')?.addEventListener('input', refreshTradePreview);
       pageEl.querySelector('#tradeGoldUnit')?.addEventListener('change', refreshTradePreview);

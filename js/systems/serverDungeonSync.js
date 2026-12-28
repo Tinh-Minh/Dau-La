@@ -12,13 +12,15 @@
 // ============================================================================
 
 import { applyServerNowSample, getSyncedServerNow, syncServerClock } from '../core/worldClock.js';
-import { addItemToBag, makeItem, makeMaterial, makeRareSkillBook, materializeServerMobItemDrop } from '../config/items.js';
+import { addItemToBag, makeItem, makeMaterial, makeRareSkillBook, materializeServerMobItemDrop, isMagicWeaponItem, WEAPON_TYPES } from '../config/items.js';
+import { PILL_RECIPES_108 } from '../config/pillRecipes100.js';
+import { MANUALS_300 } from '../config/manuals300.js';
 import { pushLocalSystemMessage } from '../services/chatService.js';
 import { publishGameNotification, clearGameNotifications } from './notificationBus.js';
 import { audio } from '../core/audio.js';
 import { saveNowMilestone } from '../core/smartSaveManager.js';
 import { playerPhysicalDef, playerMagicDef } from '../entities/player.js';
-import { addCanonicalGold, addCanonicalKnb, formatSpiritStones } from './currencyStore.js';
+import { addCanonicalGold, addCanonicalKnb, formatSpiritStones, formatPriceOrReward } from './currencyStore.js';
 import { getActiveBuffModifiers, recordSupportContribution } from './supportBuffSystem.js';
 
 var _transport = null; // { enterAndSync, applyAction, stepDungeonAi, getRoomSnapshot, syncPlayerCompanions, syncWorldZone, applyWorldHit }
@@ -753,34 +755,133 @@ export async function claimServerDungeonChest(G, chest) {
         stateSeq: nextSeq,
       });
 
-      // Grant server-rolled rewards into Bối Bao + milestone cloud save!
+      // Grant strictly server-rolled independent RNG rewards into Bối Bao (NEVER fabricate missing groups!)
       const rw = res.rewards || {};
-      const gold = Math.max(0, Math.floor(Number(rw.gold ?? rw.haPham) || 0));
+      const isEmptyChest = Boolean(res.empty_chest || rw.empty_chest);
+      const isIndependentV2 = rw.rngMode === 'independent_v2' || isEmptyChest || Array.isArray(rw.materials);
+
+      if (isEmptyChest) {
+        if (Array.isArray(G.FX)) {
+          G.FX.push({ k: 'r', x: chest.x, y: chest.y, r: 42, c: '#A8A29E', life: 0.45, m: 0.45 });
+        }
+        publishGameNotification(G, {
+          eventKey: `chest_open:${chest.id}`,
+          text: 'Rương cổ đã phong hóa lâu năm, bên trong trống rỗng!',
+          kind: 'info',
+          durationMs: 4200,
+        });
+        audio.playUI?.();
+        G.checkQuestProgress?.('chest');
+        try { await (typeof G.flushSaveNow === 'function' ? G.flushSaveNow() : saveNowMilestone(G, 'dungeon_chest_claimed')); } catch { /* ignore */ }
+        return res;
+      }
+
+      const lootParts = [];
+      const stoneCurr = rw.stoneCurrency || (Number(rw.thuongPham) > 0 ? 'thuong_pham' : Number(rw.haPham) > 0 ? 'ha_pham' : null);
+      const stoneAmt = Math.max(0, Math.floor(Number(rw.stoneAmount ?? (stoneCurr === 'thuong_pham' ? rw.thuongPham : rw.haPham)) || 0));
+      const goldTotal = Math.max(0, Math.floor(Number(rw.gold ?? (stoneCurr === 'thuong_pham' ? stoneAmt * 100 : stoneAmt)) || 0));
+      if (goldTotal > 0) {
+        addCanonicalGold(P, goldTotal, 'dungeon_chest_claimed');
+        lootParts.push(`+${stoneCurr && stoneAmt > 0 ? formatPriceOrReward(stoneAmt, stoneCurr) : formatPriceOrReward(goldTotal)}`);
+      }
+
       const diamonds = Math.max(0, Math.floor(Number(rw.diamonds) || 0));
-      const pills = Math.max(0, Number(rw.pills) || 0);
-      const stones = Math.max(0, Number(rw.stones) || 0);
-      const herbs = Math.max(0, Number(rw.herbs) || 0);
-      const itemTier = Math.max(1, Number(rw.itemTier) || chest.tier || 1);
-      if (gold > 0) addCanonicalGold(P, gold, 'dungeon_chest_claimed');
       if (diamonds > 0 && (chest.chestType === 'boss' || chest.chestType === 'main_reward')) {
         addCanonicalKnb(P, diamonds, 'dungeon_boss_chest_diamond');
+        lootParts.push(`💎+${diamonds} Kim Cương`);
       }
-      P.pot = (P.pot || 0) + pills;
-      if (stones > 0) addItemToBag(P, makeMaterial('enhance_stone', stones));
-      if (herbs > 0) addItemToBag(P, makeMaterial(chest.tier >= 4 ? 'herb_10000' : 'herb_1000', herbs));
-      if (rw.protectCharm > 0) addItemToBag(P, makeMaterial('protect_charm', Number(rw.protectCharm)));
-      const gear = makeItem(itemTier, null, null, { lv: P.lv || (itemTier * 20), setChance: chest.chestType === 'floor' ? 0.35 : 0.72 });
-      const addedGear = addItemToBag(P, gear);
+
+      if (isIndependentV2) {
+        // Group 2: Common Materials / Herbs / Trash
+        const mats = Array.isArray(rw.materials) ? rw.materials : [];
+        for (const mSpec of mats) {
+          if (!mSpec || !mSpec.kind) continue;
+          const matIt = makeMaterial(mSpec.kind, Math.max(1, Number(mSpec.qty) || 1));
+          if (matIt) {
+            addItemToBag(P, matIt);
+            G.recordBountyMaterial?.(mSpec.kind, Math.max(1, Number(mSpec.qty) || 1));
+            lootParts.push(`${matIt.n} ×${matIt.stack || 1}`);
+          }
+        }
+
+        // Group 3: Martial Manual OR Pill Recipe (20% independent roll)
+        if (rw.manualOrRecipe && typeof rw.manualOrRecipe === 'object') {
+          if (rw.manualOrRecipe.category === 'pill_recipe' && Array.isArray(PILL_RECIPES_108) && PILL_RECIPES_108.length) {
+            const rec = PILL_RECIPES_108[Math.floor(Math.random() * PILL_RECIPES_108.length) % PILL_RECIPES_108.length];
+            const recipeItem = {
+              id: `pr_${rec.id}_${Date.now().toString(36)}`,
+              n: `Đan Phương: ${rec.name}`,
+              s: 'consumable',
+              k: 'pill_recipe',
+              kind: 'pill_recipe',
+              recipeId: rec.id,
+              t: Math.min(3, Math.max(1, Number(rw.manualOrRecipe.tier) || 1)),
+              icon: 'ico_scroll',
+              stack: 1,
+              price: 40,
+            };
+            addItemToBag(P, recipeItem);
+            lootParts.push(`📜 ${recipeItem.n}`);
+          } else if (Array.isArray(MANUALS_300) && MANUALS_300.length) {
+            const man = MANUALS_300[Math.floor(Math.random() * MANUALS_300.length) % MANUALS_300.length];
+            const manualItem = {
+              id: `man_${man.id}_${Date.now().toString(36)}`,
+              n: `Công Pháp: ${man.name}`,
+              s: 'manual',
+              k: 'manual',
+              kind: 'manual',
+              manualId: man.id,
+              t: Math.min(3, Math.max(1, Number(rw.manualOrRecipe.tier) || 1)),
+              icon: 'ico_scroll',
+              stack: 1,
+              price: 45,
+            };
+            addItemToBag(P, manualItem);
+            lootParts.push(`📘 ${manualItem.n}`);
+          }
+        }
+
+        // Group 4: Weapon OR Equipment (5% independent roll; B1-B4 max Rare t=2, B5 Rare..Divine t=2..5)
+        if (rw.equipment && typeof rw.equipment === 'object') {
+          const eqTier = Math.max(0, Math.min(5, Number(rw.equipment.tier) || 0));
+          const isWep = rw.equipment.kind === 'weapon';
+          const wType = isWep ? WEAPON_TYPES[Math.floor(Math.random() * WEAPON_TYPES.length) % WEAPON_TYPES.length] : null;
+          const gear = makeItem(eqTier, isWep ? 'weapon' : null, wType, {
+            lv: P.lv || Math.max(1, eqTier * 18),
+            allowSet: eqTier >= 2,
+            setChance: eqTier >= 4 ? 0.85 : eqTier >= 2 ? 0.55 : 0,
+          });
+          if (gear && isMagicWeaponItem(gear) && gear.stats) {
+            gear.stats.physicalPower = 0;
+            gear.stats.atk = 0;
+          }
+          const addedGear = addItemToBag(P, gear);
+          lootParts.push(addedGear ? `⚔️ ${gear.n}` : `⚔️ ${gear.n} (Túi đầy)`);
+        }
+      } else {
+        // Backward compatibility fallback for legacy payload shape
+        const pills = Math.max(0, Number(rw.pills) || 0);
+        const stones = Math.max(0, Number(rw.stones) || 0);
+        const herbs = Math.max(0, Number(rw.herbs) || 0);
+        P.pot = (P.pot || 0) + pills;
+        if (stones > 0) { addItemToBag(P, makeMaterial('enhance_stone', stones)); lootParts.push(`${stones} Đá Cường Hóa`); }
+        if (herbs > 0) addItemToBag(P, makeMaterial(chest.tier >= 4 ? 'herb_10000' : 'herb_1000', herbs));
+        if (rw.itemTier != null) {
+          const gear = makeItem(Math.max(0, Number(rw.itemTier) || 0), null, null, { lv: P.lv || 10 });
+          addItemToBag(P, gear);
+          lootParts.push(gear.n);
+        }
+      }
+
       if (rw.rareSkillDrop?.ok && rw.rareSkillDrop?.dropped && rw.rareSkillDrop?.skillId === 'summon_skeleton') {
         const book = makeRareSkillBook('summon_skeleton');
-        if (book) addItemToBag(P, book);
+        if (book) { addItemToBag(P, book); lootParts.push(`💀 ${book.n}`); }
       }
 
       if (Array.isArray(G.FX)) {
         G.FX.push({ k: 'r', x: chest.x, y: chest.y, r: 52, c: diamonds > 0 ? '#80d8ff' : '#ffd54a', life: 0.5, m: 0.5 });
       }
-      const diamTxt = diamonds > 0 ? `, 💎+${diamonds} Kim Cương!` : '';
-      const lootMsg = `🎁 Mở ${chest.chestType === 'floor' ? 'Rương Báu' : 'Rương Boss'}! +${formatSpiritStones(gold)}${diamTxt}, ${pills} Đan Dược, ${addedGear ? gear.n : 'Túi đồ đầy'}${stones > 0 ? `, ${stones} Đá Cường Hóa` : ''}!`;
+      const lootMsg = `🎁 Mở ${chest.chestType === 'floor' ? 'Rương Báu' : 'Rương Boss'}: ${lootParts.join(' · ') || 'Không có vật phẩm'}!`;
       publishGameNotification(G, { eventKey: `chest_open:${chest.id}`, text: lootMsg, kind: 'success', durationMs: 4200 });
       audio.playPickup?.();
       G.checkQuestProgress?.('chest');
