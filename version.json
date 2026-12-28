@@ -1,16 +1,16 @@
 {
-  "version": "2.16.8",
-  "build": "202612280950",
+  "version": "2.16.9",
+  "build": "202612281116",
   "channel": "stable",
   "shellVersion": 2,
-  "shellCache": "dtdl-shell-v69",
+  "shellCache": "dtdl-shell-v70",
   "runtimeCache": "dtdl-runtime-v22",
   "minShellVersion": 2,
-  "notes": "Đợt 3 — Hoàn Tất 120 Ảnh Icon Đồng Nhất Cho 10 Bộ Trang Bị Tiếp Theo SET_21 → SET_30 (Tổng 30/40 Bộ · 360 PNG Thật) (v2.16.8): Sinh trọn bộ lưới 4×3 đồng nhất chất liệu-màu-họa tiết, cắt tách nền alpha sạch viền 128×128px (4/4 góc alpha===0, 0 halo) cho 10 bộ SET_21 → SET_30 (Liệt Phong Trảm Ảnh, Phá Quân Thần Sát, Tru Tiên Kiếm Ý, Vô Thượng Sát Thần, Tử Điện Pháp Ấn, Cửu Tiêu Lôi Phạt, Thiên Kiếp Thần Lôi, Hỗn Nguyên Lôi Đế, Khinh Phong Vũ Y, Du Long Thân Ảnh) và đăng ký vào js/render/equipmentSetIcons.js. Giữ nguyên 100% ảnh SET_01 → SET_20, chỉ số 40 bộ, tên chuẩn [Tiền tố món] + [Tên Bộ], 138 chiêu VFX và toàn bộ hệ thống Bí Cảnh.",
+  "notes": "Đợt 4 (Chặng Cuối) — Hoàn Tất Trọn Bộ 40/40 Bộ Trang Bị · 480/480 Ảnh Icon PNG Đồng Nhất Toàn Game (`SET_31` → `SET_40`) + Tổng Kiểm Toán 40/40 Bộ (v2.16.9): Sinh trọn bộ lưới 4×3 đồng nhất chất liệu-màu-họa tiết, cắt tách nền alpha sạch viền 128×128px (4/4 góc alpha===0, 0 halo) cho 10 bộ cuối SET_31 → SET_40 (Lăng Ba Tiên Đạo, Tiêu Dao Cửu Thiên, Thanh Mộc Trường Sinh, Trường Sinh Đạo Quả, Vạn Cổ Bất Lão, Hồng Mông Tạo Hóa, Song Hút Huyền Ma, Vạn Pháp Quy Tông, Chiến Thần Phá Giới, Thiên Đạo Pháp Thân) và đăng ký đủ 40/40 bộ (480 PNG thật) vào js/render/equipmentSetIcons.js. Giữ nguyên 100% ảnh SET_01 → SET_30, chỉ số 40 bộ, tên chuẩn [Tiền tố món] + [Tên Bộ], 138 chiêu VFX và toàn bộ hệ thống Bí Cảnh.",
   "changelog": [
-    "120 Ảnh Icon Đồng Nhất Cho 10 Bộ Trang Bị Đợt 3 (`assets/sprites/items/sets/set_21..set_30/*.png`, `js/render/equipmentSetIcons.js`): Hoàn tất đủ 12/12 ô trang bị thật cho 10 bộ SET_21 → SET_30 (tổng 30/40 bộ · 360 ảnh PNG RGBA 128×128 không trùng lặp, sạch nền 4/4 góc alpha===0, 0 halo); 10 bảng màu và chất liệu riêng biệt không trùng 20 bộ Đợt 1 & Đợt 2; giữ nguyên tuyệt đối toàn bộ hệ thống khác"
+    "Hoàn Tất 40/40 Bộ Trang Bị · 480/480 Ảnh Icon PNG Đồng Nhất Toàn Game (`assets/sprites/items/sets/set_31..set_40/*.png`, `js/render/equipmentSetIcons.js`): Hoàn tất 120 ảnh PNG RGBA 128×128 cuối cùng cho 10 bộ SET_31 → SET_40 (tổng 40/40 bộ · 480/480 ảnh thật không trùng lặp, sạch nền 4/4 góc alpha===0, 0 halo, 0 fallback cũ); Tổng Kiểm Toán 40/40 Bộ + hồi quy toàn game PASS 100%"
   ],
-  "updatedAt": "2026-12-28T09:50:00+07:00",
+  "updatedAt": "2026-12-28T11:16:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",
