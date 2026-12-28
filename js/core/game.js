@@ -126,6 +126,7 @@ import { updateFX } from '../render/vfx.js';
 import { recordFrameTimingForBudget } from '../render/vfxPool.js';
 import { renderWorld, invalidatePropSpatialGrids } from '../render/renderer.js';
 import { canPlaceProp } from '../world/sceneryPlacementRules.js';
+import { getWorldParadiseScenery } from '../world/worldSceneryLayouts.js';
 import { applyLayoutOverridesToItems } from '../data/mapLayoutOverrides.js';
 import { initMapLayoutEditor } from '../dev/mapLayoutEditor.js';
 import { syncSkillButtons, getMinimapRect, getMobileHudHitRects } from '../render/hud.js';
@@ -240,6 +241,8 @@ const groundDetails = _rawOverworld.groundDetails.filter((d) => {
   }).ok;
 });
 
+// Build deterministic Paradise scenery BEFORE applying BUILDING/NPC overrides so every prop ID stays 100% stable!
+getWorldParadiseScenery();
 // Apply hard-locked MAP_LAYOUT_OVERRIDES (+ localhost draft if on localhost) to BUILDINGS, NPCS & solidProps!
 const _ttRect = REGIONS[0].cityRect;
 const _isInTT = (o) => {

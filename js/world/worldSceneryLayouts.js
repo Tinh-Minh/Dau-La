@@ -642,11 +642,14 @@ export function getWorldParadiseScenery() {
   const cleanDecals = decals.filter((it) => !isInTT(it));
 
   // Assign deterministic IDs & apply hard-locked MAP_LAYOUT_OVERRIDES (+ localhost draft if on localhost)
+  // Partition BEFORE applying overrides so moving a gate across the 1600px city border NEVER shifts region_0 indices!
   const ttOnlyProps = cleanProps.filter(isInTT);
+  const regPropBuckets = Array.from({ length: 10 }, (_, rid) =>
+    cleanProps.filter((it) => !isInTT(it) && (it.regionId ?? 0) === rid)
+  );
   applyLayoutOverridesToItems('thien_thanh', ttOnlyProps, 'PROP');
   for (let rid = 0; rid < 10; rid++) {
-    const regProps = cleanProps.filter((it) => !isInTT(it) && (it.regionId ?? 0) === rid);
-    if (regProps.length) applyLayoutOverridesToItems(`region_${rid}`, regProps, 'PROP');
+    if (regPropBuckets[rid].length) applyLayoutOverridesToItems(`region_${rid}`, regPropBuckets[rid], 'PROP');
   }
 
   _cachedBundle = {

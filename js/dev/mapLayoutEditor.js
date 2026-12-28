@@ -75,6 +75,7 @@ function getItemBounds(item) {
 }
 
 function resolveItemMapId(G, item) {
+  if (item && item._originMapId) return item._originMapId;
   if (G.inHomestead) return 'private_homestead';
   if (G.inSect) return 'private_sect';
   const tt = REGIONS[0]?.cityRect;

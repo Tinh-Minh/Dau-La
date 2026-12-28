@@ -1,18 +1,17 @@
 {
-  "version": "2.17.4",
-  "build": "202612290115",
+  "version": "2.17.5",
+  "build": "202612290258",
   "channel": "stable",
   "shellVersion": 2,
-  "shellCache": "dtdl-shell-v83",
+  "shellCache": "dtdl-shell-v84",
   "runtimeCache": "dtdl-runtime-v23",
   "minShellVersion": 2,
-  "notes": "Cổng Thành Đông Nhìn Nghiêng + Hàng Rào Kiểm Duyệt Hình Học (`canPlaceProp`) + Công Cụ Kéo-Thả Sửa Map `F9` (Localhost-Only) (v2.17.4): Tách nền sạch `tt_city_wall_gate_side.png` (giữ đủ 6 đèn lồng đỏ & vòm cổng trong suốt) thay cho cổng Đông Thiên Thành; xây dựng hàng rào `canPlaceProp` + dời xoắn ốc 16 điểm `resolveSafePropPlacement` trong `js/world/sceneryPlacementRules.js` cấm tuyệt đối đè hồ nước (`+50px`), đường mòn, nóc nhà (`+30px`), cửa nhà (`+70px`) & NPC (`95px`), dọn sạch Hồ Thanh Vân và toàn bộ nóc nhà Làng Thanh Khê / Trà Quán / Quán Trọ; tích hợp `js/data/mapLayoutOverrides.js` cùng `js/dev/mapLayoutEditor.js` (chỉ mở trên `localhost`/`127.0.0.1` bằng `F9` hoặc `?editor=1`, ẩn 100% trên Live).",
+  "notes": "Khóa Cứng 80 Tọa Độ Tinh Chỉnh Tay Thiên Thành & Thảo Nguyên (`mapLayoutOverrides.js`) (v2.17.5): Nhập trọn bộ 42 điểm Thiên Thành + 38 điểm Thảo Nguyên xuất từ F9 Map Layout Editor (khử trùng 2 cổng Đông/Nam bị ghi lặp qua biên 1600px về đúng tọa độ cuối `1633,888 ×1.56` & `816,1653 ×1.62`), cố định `_originMapId` và thứ tự nạp scenery trước override để `80/80` vật thể khớp tuyệt đối từng pixel trên cả Local và Live.",
   "changelog": [
-    "Pha 1 — Cổng Thành Đông Thiên Thành (`tt_city_wall_gate_side.png`): Tẩy sạch nền `#FF00FF`, khử viền hồng, giữ trọn 6 đèn lồng đỏ, gắn thay cho cổng thành tường Đông `(1572, 912)` với `r = 0` đi qua tự do (giữ nguyên `tt_city_wall_gate_ew.png` ở cổng Nam).",
-    "Pha 2 — `js/data/mapLayoutOverrides.js` & `js/dev/mapLayoutEditor.js` (CHỈ chạy trên `localhost` / `127.0.0.1`): Bấm `F9` hoặc `?editor=1` để click chọn, kéo-thả `(x, y)` trực tiếp trên Canvas, chỉnh `scale` (`[` / `]` / con lăn), lật ngang (`F`), ẩn/xóa (`Del`), hoàn tác (`Ctrl+Z`), bật lớp Khung Kiểm Duyệt Hình Học (`G`: Xanh=Nước, Vàng=Đường, Đỏ=Nhà, Xanh lá=NPC/Hồi Sinh), Lưu Nháp Local, Copy JSON & Xuất trọn bộ file `mapLayoutOverrides.js`.",
-    "Pha 3 — Hàng rào hình học `canPlaceProp` & `resolveSafePropPlacement` (`js/world/sceneryPlacementRules.js`): Áp dụng xuyên suốt `worldSceneryLayouts.js`, `dioramaClusters.js`, `mountainAndWaterSystem.js`, `worldData.js` và `game.js`; xác thực 0 lỗi đè nóc nhà Làng Thanh Khê & 0 vật thể cạn/đảo thừa trong Hồ Thanh Vân."
+    "Nhập 80 bản ghi tinh chỉnh tay từ `mapLayoutOverrides.js` (`42` công trình/NPC/cổng/prop Thiên Thành + `38` cụm diorama/cây/công trình Thảo Nguyên) vào `js/data/mapLayoutOverrides.js`.",
+    "Sửa triệt để lỗi lệch chỉ số `+2` & ghi lặp qua biên `1600px` giữa `thien_thanh` và `region_0` bằng `_originMapId` trong `js/data/mapLayoutOverrides.js`, `js/dev/mapLayoutEditor.js`, `js/world/worldSceneryLayouts.js` và `js/core/game.js` — xác thực `80/80` đối tượng khớp tọa độ chuẩn xác 100%."
   ],
-  "updatedAt": "2026-12-29T01:15:00+07:00",
+  "updatedAt": "2026-12-29T02:58:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",
