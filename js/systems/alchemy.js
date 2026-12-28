@@ -16,8 +16,8 @@ import { spreadRumor } from './rumorEngine.js';
 import { recalcStats, guardMax } from '../entities/player.js';
 import { applyPillToxicityOnConsume } from '../config/cultivationTalents.js';
 import { audio } from '../core/audio.js';
-import { openPage, closeAllPages } from '../core/uiManager.js';
-import { formatSpiritStones } from './currencyStore.js';
+import { openPersonalHubPage } from '../core/personalHubShell.js';
+import { formatSpiritStones, formatPriceOrReward } from './currencyStore.js';
 
 export const FURNACES = [
   {
@@ -845,19 +845,19 @@ export function openAlchemyUI(G) {
           <button type="button" class="ui-subtab ${alchemyTierFilter === 'su_thi' ? 'active' : ''}" data-altier="su_thi">Sử Thi</button>
           <button type="button" class="ui-subtab ${alchemyTierFilter === 'cap_than' ? 'active' : ''}" data-altier="cap_than">Cấp Thần</button>
         </div>
-        <div class="ui-scroll">${recipeHtml}</div>
+        <div class="ui-scroll" data-scroll-key="al_recipe_list">${recipeHtml}</div>
         <div style="display:flex;flex-direction:column;gap:5px;padding-top:6px;border-top:1px solid #d7be8f">
           <button type="button" class="ui-btn ui-btn-xs ui-btn-sec dtdl-btn-2tier" data-alact="buy_h100">
             <span class="dtdl-btn-title">+3 Linh Thảo 100 Năm</span>
-            <span class="dtdl-btn-cost">${formatSpiritStones(50)}</span>
+            <span class="dtdl-btn-cost">${formatPriceOrReward(50)}</span>
           </button>
           <button type="button" class="ui-btn ui-btn-xs ui-btn-sec dtdl-btn-2tier" data-alact="buy_h1000">
             <span class="dtdl-btn-title">+2 Linh Thảo 1000 Năm</span>
-            <span class="dtdl-btn-cost">${formatSpiritStones(140)}</span>
+            <span class="dtdl-btn-cost">${formatPriceOrReward(100)}</span>
           </button>
           <button type="button" class="ui-btn ui-btn-xs ui-btn-sec dtdl-btn-2tier" data-alact="buy_core">
             <span class="dtdl-btn-title">+2 Yêu Đan</span>
-            <span class="dtdl-btn-cost">${formatSpiritStones(90)}</span>
+            <span class="dtdl-btn-cost">${formatPriceOrReward(90)}</span>
           </button>
         </div>
       </section>
@@ -868,9 +868,9 @@ export function openAlchemyUI(G) {
           <span style="font-size:12px;color:#6e4e2e">Tinh Thần: <b>${P.attrs.men}</b> · Linh Lực: <b>${P.attrs.spi}</b></span>
         </div>
         ${talentHtml}
-        <div class="ui-scroll" style="display:flex;flex-direction:column;gap:10px">
-          <div style="display:flex;align-items:center;gap:14px;padding:12px;border-radius:4px;background:var(--popup-card,#FFFDF4);border:1.5px solid var(--popup-border,#C29F52);color:var(--popup-text,#1D1409)">
-            <img src="assets/sprites/${furnace.sprite}.png" alt="${furnace.name}" style="width:74px;height:74px;object-fit:contain;image-rendering:pixelated;flex-shrink:0;padding:4px;border-radius:4px;background:var(--popup-slot-bg,#EBD99E);border:1.5px solid var(--popup-slot-border,#9E7B34);filter:drop-shadow(0 1px 1px rgba(30,18,5,0.55))">
+        <div class="ui-scroll" style="display:flex;flex-direction:column;gap:6px">
+          <div style="display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:4px;background:var(--popup-card,#FFFDF4);border:1.5px solid var(--popup-border,#C29F52);color:var(--popup-text,#1D1409)">
+            <img src="assets/sprites/${furnace.sprite}.png" alt="${furnace.name}" style="width:58px;height:58px;object-fit:contain;image-rendering:pixelated;flex-shrink:0;padding:3px;border-radius:4px;background:var(--popup-slot-bg,#EBD99E);border:1.5px solid var(--popup-slot-border,#9E7B34);filter:drop-shadow(0 1px 1px rgba(30,18,5,0.55))">
             <div style="min-width:0;flex:1">
               <div style="font-size:15px;font-weight:800;color:var(--popup-title,#3B1E06)">${recipe.name}</div>
               <div style="font-size:12px;color:var(--popup-sub,#4D391F);margin-top:3px">${recipe.desc || ''}</div>
@@ -899,31 +899,22 @@ export function openAlchemyUI(G) {
         <div class="ui-panel-title">
           <span>🏺 Kho 32 Đan Lô (5 Cấp Thần)</span>
         </div>
-        <div class="ui-scroll">${furnaceHtml}</div>
+        <div class="ui-scroll" data-scroll-key="al_furnace_list">${furnaceHtml}</div>
       </aside>
     </div>
   `;
 
-  openPage(G, {
+  openPersonalHubPage(G, {
     id: 'alchemy',
-    icon: '🔥',
-    title: 'Đan Đường · Luyện Đan',
-    subtitle: '108 Công Thức Đan · Mini-game Khống Hỏa · 32 Đan Lô (5 Bảo Vật Cấp Thần)',
-    theme: 'parchment',
-    tabs: [
-      { id: 'bag', icon: '🎒', label: 'Túi Đồ' },
-      { id: 'forge', icon: '🔨', label: 'Lò Rèn' },
-      { id: 'alchemy', icon: '🔥', label: 'Đan Đường' },
-    ],
     activeTab: 'alchemy',
-    onTab: (tabId) => {
-      stopAlchemyLoop();
-      if (tabId === 'bag') G.openBag?.('bag');
-      else if (tabId === 'forge') G.openForge?.();
-    },
+    pageClass: 'jx-alchemy-hub-page',
+    contentClass: 'jx-hub-alchemy-pane',
+    icon: '🔥',
+    title: 'Đan Lô · Luyện Đan',
+    mobileTitle: 'Đan Lô',
     bodyHtml,
     footerLeftHtml: `<span class="ui-hk-hint">Giữ <b>Space</b> hoặc nút <b>Tăng Lửa</b> để giữ kim trong vùng Hỏa Hầu Hoàn Hảo</span>`,
-    footerRightHtml: `<button type="button" class="ui-btn ui-btn-sec" data-page-close="1">Đóng (ESC)</button>`,
+    footerRightHtml: `<button type="button" class="ui-btn ui-btn-sec ui-btn-xs" data-page-close="1">Đóng</button>`,
     reopen: () => openAlchemyUI(G),
     onClose: () => stopAlchemyLoop(),
     onMount: (pageEl) => {
@@ -1080,7 +1071,7 @@ export function openAlchemyUI(G) {
 
       pageEl.onclick = (ev) => {
         const b = ev.target.closest('button');
-        if (!b || b.id === 'alHeatBtn' || b.dataset.uitab || b.dataset.uiClose || b.dataset.uiBack || b.dataset.pageClose) return;
+        if (!b || b.id === 'alHeatBtn' || b.dataset.hubTab || b.dataset.hubClose || b.dataset.uitab || b.dataset.uiClose || b.dataset.uiBack || b.dataset.pageClose) return;
         audio.playUI();
 
         if (b.dataset.allearn) {
@@ -1171,10 +1162,10 @@ export function openAlchemyUI(G) {
           return;
         }
         if (act === 'buy_h1000') {
-          if (P.gold < 140) { alchemyLastResult = `Không đủ ${formatSpiritStones(140)}!`; alchemyLastClass = 'fail'; openAlchemyUI(G); return; }
+          if (P.gold < 100) { alchemyLastResult = `Không đủ ${formatPriceOrReward(100)}!`; alchemyLastClass = 'fail'; openAlchemyUI(G); return; }
           const mat = makeMaterial('herb_1000', 2);
           if (!canAddItemToBag(P, mat)) { alchemyLastResult = `Túi đồ đã đầy (${P.bag.length}/${MAX_BAG})!`; alchemyLastClass = 'fail'; openAlchemyUI(G); return; }
-          P.gold -= 140;
+          P.gold -= 100;
           addItemToBag(P, mat);
           audio.playPickup();
           G.autoSave();

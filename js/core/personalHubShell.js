@@ -32,9 +32,17 @@ export const PERSONAL_HUB_TABS = [
   { id: 'profile',      icon: '👤', label: 'Nhân Vật' },
   { id: 'martialArts',  icon: '🥋', label: 'Võ Học' },
   { id: 'mounts',       icon: '🐎', label: 'Thú Cưỡi' },
+  { id: 'forging',      icon: '🔨', label: 'Rèn Pháp Bảo' },
+  { id: 'alchemy',      icon: '🔥', label: 'Đan Lô' },
   { id: 'breakthrough', icon: '⚡', label: 'Đột Phá' },
   { id: 'settings',     icon: '⚙️', label: 'Cài Đặt' },
 ];
+
+let _activeHubTabToken = 0;
+
+export function getActivePersonalHubToken() {
+  return _activeHubTabToken;
+}
 
 function fmtNum(n) {
   const v = Math.round(Number(n) || 0);
@@ -52,16 +60,24 @@ function esc(s) {
 
 export function navigatePersonalHubTab(G, tabId, onBeforeLeave = null) {
   if (!G) return;
+  _activeHubTabToken += 1;
   if (typeof onBeforeLeave === 'function') {
     try { onBeforeLeave(); } catch { /* ignore */ }
   }
-  if (tabId === 'bag') G.openBag?.('bag');
-  else if (tabId === 'warehouse') G.openBag?.('warehouse');
-  else if (tabId === 'profile') G.openProfile?.();
-  else if (tabId === 'martialArts') G.openMartialArts?.();
-  else if (tabId === 'mounts') G.openMounts?.();
-  else if (tabId === 'breakthrough') G.openBreakthrough?.();
-  else if (tabId === 'settings') G.openSettings?.();
+  const normalized = tabId === 'forge' ? 'forging' : tabId;
+  if (normalized === 'bag') G.openBag?.('bag');
+  else if (normalized === 'warehouse') G.openBag?.('warehouse');
+  else if (normalized === 'profile') G.openProfile?.();
+  else if (normalized === 'martialArts') G.openMartialArts?.();
+  else if (normalized === 'mounts') G.openMounts?.();
+  else if (normalized === 'forging') G.openForge?.();
+  else if (normalized === 'alchemy') G.openAlchemy?.();
+  else if (normalized === 'breakthrough') G.openBreakthrough?.();
+  else if (normalized === 'settings') G.openSettings?.();
+}
+
+export function openPersonalHub(G, tabId = 'bag') {
+  navigatePersonalHubTab(G, tabId || 'bag');
 }
 
 function bindPersistentHubDelegation(hubRoot) {

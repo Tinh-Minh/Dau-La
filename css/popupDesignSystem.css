@@ -316,7 +316,7 @@ body.is-mobile .ui-page.jx-hub-page {
   flex: 0 0 176px !important;
   display: flex !important;
   flex-direction: column !important;
-  gap: 5px !important;
+  gap: 4px !important;
   padding: 6px !important;
   border-radius: var(--dtdl-radius-card) !important;
   background: linear-gradient(180deg, #F6E6B8 0%, #EED99E 100%) !important;
@@ -337,13 +337,13 @@ body.is-mobile .ui-page.jx-hub-page {
 .ui-page.jx-hub-page .jx-hub-vrail .jx-vtab {
   flex: 0 0 auto !important;
   width: 100% !important;
-  min-height: 40px !important;
+  min-height: 36px !important;
   display: flex !important;
   flex-direction: row !important;
   align-items: center !important;
   justify-content: flex-start !important;
   gap: 8px !important;
-  padding: 8px 11px !important;
+  padding: 6px 10px !important;
   border-radius: 8px !important;
   border: 1.5px solid transparent !important;
   background: rgba(255, 253, 245, 0.78) !important;
@@ -976,5 +976,56 @@ body.is-mobile .ui-page.jx-hub-page {
   }
   .ui-page.dtdl-trade-hub-page > .ui-footer {
     display: none !important;
+  }
+}
+
+/* ============================================================================
+   10. EMBEDDED FORGE & ALCHEMY INSIDE PERSONAL HUB SHELL (v2.16.17)
+   Full-height 3-column layout inside `.jx-hub-content` with 0 overflow-x!
+   ============================================================================ */
+.jx-hub-content.jx-hub-forge-pane,
+.jx-hub-content.jx-hub-alchemy-pane {
+  display: flex !important;
+  flex-direction: column !important;
+  height: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+}
+
+.jx-hub-forge-pane > .fg-layout-3,
+.jx-hub-alchemy-pane > .ui-cols-3 {
+  flex: 1 1 auto !important;
+  height: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  display: grid !important;
+  grid-template-columns: minmax(215px, 28%) minmax(0, 1fr) minmax(225px, 30%) !important;
+  gap: 8px !important;
+  overflow: hidden !important;
+}
+
+.jx-hub-forge-pane .ui-panel,
+.jx-hub-alchemy-pane .ui-panel {
+  min-width: 0 !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+.jx-hub-forge-pane .ui-scroll,
+.jx-hub-alchemy-pane .ui-scroll {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+}
+
+@media (max-width: 900px), (max-height: 520px) {
+  .jx-hub-forge-pane > .fg-layout-3,
+  .jx-hub-alchemy-pane > .ui-cols-3 {
+    grid-template-columns: minmax(175px, 28%) minmax(0, 1fr) minmax(195px, 31%) !important;
+    gap: 5px !important;
   }
 }
