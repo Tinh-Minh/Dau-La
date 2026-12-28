@@ -1,6 +1,7 @@
 import { assets } from '../core/assetLoader.js';
 import { getPlotProgress, getPlotSpriteKey, CROP_DEFS } from '../systems/farming.js';
 import { getChildSprite } from '../systems/familySystem.js';
+import { drawPointLightHalo } from './worldParadiseArtPass.js';
 
 // =============================================================================
 // SHARED CONSTANTS & LAYOUTS FOR SƠN MÔN (2800x2000) & GIA VIÊN (2200x1600)
@@ -174,11 +175,49 @@ function drawCurvedStreamBase(ctx, points, width) {
   ctx.restore();
 }
 
+function paintOrganicSanctuaryGrass(ctx, ox, oy, w, h, mapW, mapH, seed) {
+  const meadowImg = assets.getImage('env_ground_meadow_rich');
+  if (meadowImg) {
+    const tileSz = 256;
+    const minX = Math.max(0, Math.floor(ox / tileSz) * tileSz);
+    const maxX = Math.min(mapW, ox + w + tileSz);
+    const minY = Math.max(0, Math.floor(oy / tileSz) * tileSz);
+    const maxY = Math.min(mapH, oy + h + tileSz);
+    ctx.save();
+    ctx.globalAlpha = 0.88;
+    for (let ty = minY; ty < maxY; ty += tileSz) {
+      for (let tx = minX; tx < maxX; tx += tileSz) {
+        const hv = hash2d(tx / tileSz, ty / tileSz, seed);
+        ctx.save();
+        ctx.translate(tx + tileSz * 0.5, ty + tileSz * 0.5);
+        if (hv > 0.5) ctx.scale(-1, 1);
+        if (Math.floor(hv * 10) % 2 === 1) ctx.scale(1, -1);
+        ctx.drawImage(meadowImg, -tileSz * 0.5, -tileSz * 0.5, tileSz, tileSz);
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+  }
+  // Soft sunlit dappled mottling to erase any rectangular seam
+  ctx.save();
+  const patch = 190;
+  for (let py = Math.floor(oy / patch) * patch; py <= oy + h + patch; py += patch) {
+    for (let px = Math.floor(ox / patch) * patch; px <= ox + w + patch; px += patch) {
+      const hv = hash2d(px, py, seed + 5);
+      ctx.fillStyle = hv > 0.5 ? 'rgba(195, 212, 118, 0.12)' : 'rgba(24, 58, 40, 0.11)';
+      ctx.beginPath();
+      ctx.ellipse(px + (hv - 0.5) * 60, py + (hash2d(py, px, seed) - 0.5) * 60, 82 + hv * 58, 56 + hv * 40, hv * 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
 function paintSectTerrain(ctx, ox, oy, w, h) {
   ctx.save();
   ctx.translate(-ox, -oy);
 
-  // Base mountain grass tiles (multi-variant)
+  // Base mountain grass tiles + anti-tiling organic sanctuary meadow blend!
   const t1 = assets.getImage('tile_grass_1');
   const t2 = assets.getImage('tile_grass_2');
   const tf = assets.getImage('tile_forest');
@@ -199,26 +238,24 @@ function paintSectTerrain(ctx, ox, oy, w, h) {
         ctx.fillStyle = edgeDist < 192 ? '#234237' : (hv < 0.5 ? '#355f47' : '#3d694f');
         ctx.fillRect(tx, ty, step, step);
       }
-      // Subtle mountain mist tint near cliff perimeter
       if (edgeDist < 140) {
         ctx.fillStyle = `rgba(20, 44, 48, ${(1 - edgeDist / 140) * 0.45})`;
         ctx.fillRect(tx, ty, step, step);
       }
     }
   }
+  paintOrganicSanctuaryGrass(ctx, ox, oy, w, h, SECT_W, SECT_H, 107);
 
   // Outer cloud abyss border strip
   ctx.strokeStyle = 'rgba(215, 245, 250, 0.42)';
   ctx.lineWidth = 34;
   ctx.strokeRect(24, 24, SECT_W - 48, SECT_H - 48);
 
-  // Grand stone avenues & sacred terraces
-  // Main North-South avenue (Gate -> Training -> Main Hall)
-  drawStonePathSegment(ctx, 1320, 500, 160, 1270, 'tile_city_stone');
-  // Grand Upper Terrace (Main Hall)
-  drawStonePathSegment(ctx, 1080, 250, 640, 355, 'tile_city_stone', 'rgba(218, 188, 118, 0.55)');
-  // Luyện Võ Trường Courtyard
-  drawStonePathSegment(ctx, 1110, 955, 580, 350, 'tile_city_stone', 'rgba(218, 188, 118, 0.48)');
+  // Grand stone avenues & sacred terraces (using organic carved flagstones!)
+  const stoneKey = assets.getImage('env_ground_city_flagstone') ? 'env_ground_city_flagstone' : 'tile_city_stone';
+  drawStonePathSegment(ctx, 1320, 500, 160, 1270, stoneKey);
+  drawStonePathSegment(ctx, 1080, 250, 640, 355, stoneKey, 'rgba(218, 188, 118, 0.55)');
+  drawStonePathSegment(ctx, 1110, 955, 580, 350, stoneKey, 'rgba(218, 188, 118, 0.48)');
   // West branch path to Tàng Kinh Các (crossing West Jade Bridge at x=900, y=980)
   drawStonePathSegment(ctx, 470, 935, 680, 92, 'tile_road_cobble');
   drawStonePathSegment(ctx, 470, 740, 100, 285, 'tile_road_cobble');
@@ -295,12 +332,12 @@ function paintHomesteadTerrain(ctx, ox, oy, w, h) {
       }
     }
   }
+  paintOrganicSanctuaryGrass(ctx, ox, oy, w, h, HOMESTEAD_W, HOMESTEAD_H, 211);
 
-  // Warm courtyard stone plaza & winding garden paths
-  // Main South-North path (Gate -> Central Courtyard -> House)
+  // Warm courtyard stone plaza & winding garden paths (using hand-painted flagstones!)
+  const hsStoneKey = assets.getImage('env_ground_city_flagstone') ? 'env_ground_city_flagstone' : 'tile_city_stone';
   drawStonePathSegment(ctx, 1044, 445, 112, 995, 'tile_road_cobble');
-  // Central courtyard stone terrace
-  drawStonePathSegment(ctx, 900, 560, 400, 250, 'tile_city_stone', 'rgba(182, 152, 104, 0.52)');
+  drawStonePathSegment(ctx, 900, 560, 400, 250, hsStoneKey, 'rgba(182, 152, 104, 0.52)');
   // West branch to Forge / Alchemy / Stove
   drawStonePathSegment(ctx, 320, 650, 620, 74, 'tile_road_cobble');
   drawStonePathSegment(ctx, 320, 495, 76, 225, 'tile_road_cobble');
@@ -377,23 +414,36 @@ function buildSectScenery() {
     props.push({ x: SECT_W - 110, y, w: 145, h: 132, sprite: 'prop_cloud_cliff' });
   }
 
-  // Pine & Bamboo groves framing the mountain sanctuary
+  // Pine, Bamboo, Peach, Ginkgo, Maple & Willow Hero Groves framing the mountain sanctuary
   const treeSpots = [
-    [260, 320, 'prop_tree_pine'], [240, 560, 'prop_tree_bamboo'], [270, 820, 'prop_tree_bamboo'],
-    [250, 1140, 'prop_tree_pine'], [310, 1460, 'prop_tree_pine'], [460, 1680, 'prop_tree_ancient'],
-    [760, 1680, 'prop_tree_pine'], [1040, 1740, 'prop_tree_pine'], [1760, 1740, 'prop_tree_pine'],
-    [2520, 340, 'prop_tree_pine'], [2560, 580, 'prop_tree_bamboo'], [2540, 920, 'prop_tree_bamboo'],
-    [2520, 1620, 'prop_tree_pine'], [860, 310, 'prop_tree_pine'], [960, 260, 'prop_peach'],
-    [1840, 260, 'prop_peach'], [1950, 320, 'prop_tree_pine'], [640, 560, 'prop_tree_bamboo'],
-    [390, 620, 'prop_tree_bamboo'], [2050, 540, 'prop_peach'], [2460, 760, 'prop_tree_bamboo'],
-    [1940, 1140, 'prop_willow'], [2460, 1240, 'prop_willow'], [1140, 1520, 'prop_peach'],
+    [260, 320, 'env_tree_ancient_pine'], [240, 560, 'env_tree_bamboo_grove'], [270, 820, 'env_tree_bamboo_grove'],
+    [250, 1140, 'env_tree_ancient_pine'], [310, 1460, 'env_tree_maple_crimson'], [460, 1680, 'env_tree_spirit_luminous'],
+    [760, 1680, 'env_tree_ginkgo_gold'], [1040, 1740, 'env_tree_ancient_pine'], [1760, 1740, 'env_tree_ancient_pine'],
+    [2520, 340, 'env_tree_ancient_pine'], [2560, 580, 'env_tree_bamboo_grove'], [2540, 920, 'env_tree_bamboo_grove'],
+    [2520, 1620, 'env_tree_maple_crimson'], [860, 310, 'env_tree_ancient_pine'], [960, 260, 'env_tree_peach_blossom'],
+    [1840, 260, 'env_tree_peach_blossom'], [1950, 320, 'env_tree_ginkgo_gold'], [640, 560, 'env_tree_bamboo_grove'],
+    [390, 620, 'env_tree_bamboo_grove'], [2050, 540, 'env_tree_peach_blossom'], [2460, 760, 'env_tree_bamboo_grove'],
+    [1940, 1140, 'env_tree_weeping_willow'], [2460, 1240, 'env_tree_weeping_willow'], [1140, 1520, 'env_tree_peach_blossom'],
+    [1680, 1520, 'env_tree_ginkgo_gold'], [1020, 1040, 'env_tree_maple_crimson'], [1780, 1040, 'env_tree_peach_blossom'],
   ];
   treeSpots.forEach(([x, y, sp], idx) => {
     props.push({
-      x, y, w: sp === 'prop_tree_ancient' ? 140 : 112, h: sp === 'prop_tree_ancient' ? 148 : 124,
-      sprite: sp, sway: 0.032, phase: idx * 0.9, shadowRx: 34, shadowRy: 13,
+      x, y, w: 205, h: 208,
+      sprite: sp, sway: 0.034, phase: idx * 0.9, shadowRx: 58, shadowRy: 20, flipX: idx % 2 === 1,
     });
   });
+
+  // Handcrafted Sect Paradise Landmarks: Guardian Lions, Bronze Incense Burner, Octagonal Pavilion, Wisteria, Ancient Sword, Waterfall!
+  props.push({ x: 1235, y: 1735, w: 108, h: 114, sprite: 'env_guardian_lion_statue', shadowRx: 36, shadowRy: 14 });
+  props.push({ x: 1565, y: 1735, w: 108, h: 114, sprite: 'env_guardian_lion_statue', flipX: true, shadowRx: 36, shadowRy: 14 });
+  props.push({ x: 1400, y: 568, w: 108, h: 124, sprite: 'env_bronze_incense_burner', shadowRx: 36, shadowRy: 14 });
+  props.push({ x: 1685, y: 1210, w: 220, h: 232, sprite: 'env_octagonal_pavilion', shadowRx: 78, shadowRy: 26 });
+  props.push({ x: 1055, y: 1215, w: 188, h: 184, sprite: 'env_wisteria_trellis', shadowRx: 64, shadowRy: 22 });
+  props.push({ x: 1125, y: 1100, w: 96, h: 98, sprite: 'env_ancient_sword_stone', shadowRx: 30, shadowRy: 11 });
+  props.push({ x: 460, y: 245, w: 196, h: 196, sprite: 'env_waterfall_mist_rock', shadowRx: 62, shadowRy: 22 });
+  props.push({ x: 2030, y: 1475, w: 108, h: 72, sprite: 'env_meditation_flat_stone', shadowRx: 32, shadowRy: 11 });
+  props.push({ x: 1965, y: 1285, w: 88, h: 82, sprite: 'env_reeds_tall', sway: 0.065, phase: 0.5 });
+  props.push({ x: 2415, y: 1385, w: 88, h: 82, sprite: 'env_reeds_tall', sway: 0.065, phase: 1.8, flipX: true });
 
   // Carved marble railings along Main Hall terrace & South cliff overlook
   for (let x = 1120; x <= 1280; x += 80) {
@@ -405,13 +455,12 @@ function buildSectScenery() {
   props.push({ x: 1400, y: 622, w: 120, h: 86, sprite: 'prop_stone_steps' });
   props.push({ x: 1400, y: 1855, w: 120, h: 86, sprite: 'prop_stone_steps' });
 
-  // Sacred props: Incense Burner, Sect Banners, Sword Racks, Training Dummies, Outdoor Cauldron, Stone Lanterns
-  props.push({ x: 1400, y: 568, w: 74, h: 84, sprite: 'prop_incense_burner', shadowRx: 26, shadowRy: 10 });
+  // Silk Prayer Banners & Warm Stone Lanterns lining grand avenues
   const banners = [
-    [1180, 560], [1620, 560], [1160, 995], [1640, 995], [1160, 1285], [1640, 1285], [1235, 1745], [1565, 1745],
+    [1180, 560], [1620, 560], [1160, 995], [1640, 995], [1160, 1285], [1640, 1285], [1235, 1635], [1565, 1635],
   ];
   banners.forEach(([x, y], idx) => {
-    props.push({ x, y, w: 56, h: 82, sprite: 'prop_sect_banner', sway: 0.045, phase: idx * 1.1, shadowRx: 14, shadowRy: 6 });
+    props.push({ x, y, w: 82, h: 114, sprite: 'env_prayer_banners', sway: 0.052, phase: idx * 1.1, shadowRx: 22, shadowRy: 8, flipX: idx % 2 === 1 });
   });
 
   // Luyện Võ Trường sword racks & wooden dummies
@@ -420,31 +469,32 @@ function buildSectScenery() {
   props.push({ x: 1225, y: 1215, w: 48, h: 80, sprite: 'prop_training_dummy', shadowRx: 16, shadowRy: 7 });
   props.push({ x: 1575, y: 1215, w: 48, h: 80, sprite: 'prop_training_dummy', shadowRx: 16, shadowRy: 7 });
 
-  // Outdoor Alchemy Cauldron & Rockery at Dược Viên
+  // Outdoor Alchemy Cauldron & Taihu Rock at Dược Viên
   props.push({ x: 2095, y: 805, w: 86, h: 94, sprite: 'prop_pill_cauldron_outdoor', shadowRx: 30, shadowRy: 12 });
-  props.push({ x: 2425, y: 820, w: 82, h: 86, sprite: 'prop_rockery_bonsai', shadowRx: 28, shadowRy: 11 });
+  props.push({ x: 2425, y: 820, w: 112, h: 106, sprite: 'env_rock_taihu_moss', shadowRx: 38, shadowRy: 14 });
 
-  // Tàng Kinh Các stele & tea table
+  // Tàng Kinh Các stele & stone tea table
   props.push({ x: 675, y: 820, w: 58, h: 84, sprite: 'prop_stele', shadowRx: 18, shadowRy: 8 });
-  props.push({ x: 380, y: 865, w: 78, h: 56, sprite: 'prop_tea_table', shadowRx: 26, shadowRy: 10 });
+  props.push({ x: 380, y: 865, w: 96, h: 68, sprite: 'env_tea_table_stone', shadowRx: 32, shadowRy: 11 });
 
-  // Stone Lanterns along avenues
+  // Warm Glowing Stone Lanterns along avenues
   const lanterns = [
     [1300, 740], [1500, 740], [1300, 1540], [1500, 1540],
     [1290, 1690], [1510, 1690], [645, 920], [1740, 920], [2130, 1610], [2390, 1610],
   ];
-  lanterns.forEach(([x, y]) => {
-    props.push({ x, y, w: 40, h: 64, sprite: 'prop_stone_lantern', shadowRx: 14, shadowRy: 6 });
+  lanterns.forEach(([x, y], idx) => {
+    props.push({ x, y, w: 74, h: 96, sprite: 'env_stone_lantern_warm', shadowRx: 22, shadowRy: 8, flipX: idx % 2 === 1 });
   });
 
-  // Ground flowers & grass tufts
-  for (let i = 0; i < 36; i++) {
+  // Rich ground flowers, petal carpets, ferns & moss mushrooms
+  for (let i = 0; i < 42; i++) {
     const gx = 240 + hash2d(i, 3, 99) * (SECT_W - 480);
     const gy = 240 + hash2d(i, 7, 99) * (SECT_H - 480);
-    if (Math.abs(gx - 1400) < 280 && gy > 300 && gy < 1780) continue;
+    if (Math.abs(gx - 1400) < 260 && gy > 300 && gy < 1780) continue;
     props.push({
-      x: gx, y: gy, w: 42, h: 36,
-      sprite: i % 3 === 0 ? 'prop_flowers' : i % 3 === 1 ? 'prop_grass_tuft' : 'prop_rock_cluster',
+      x: gx, y: gy, w: 78, h: 56,
+      sprite: i % 4 === 0 ? 'env_wildflower_patch' : i % 4 === 1 ? 'env_petal_carpet_pink' : i % 4 === 2 ? 'env_bush_ferns' : 'env_moss_mushrooms',
+      flipX: i % 2 === 1,
     });
   }
   return props;
@@ -464,44 +514,54 @@ function buildHomesteadScenery() {
     props.push({ x: HOMESTEAD_W - 118, y, w: 54, h: 86, sprite: 'prop_bamboo_fence_v' });
   }
 
-  // Lush outer & garden trees (peach, willow, bamboo, pine, ancient)
+  // Lush Hero Trees (Peach Blossom, Bamboo Grove, Ginkgo Gold, Weeping Willow, Ancient Pine, Luminous Spirit Tree)
   const trees = [
-    [195, 240, 'prop_peach'], [390, 220, 'prop_tree_bamboo'], [640, 210, 'prop_peach'],
-    [1560, 210, 'prop_peach'], [1820, 230, 'prop_tree_bamboo'], [2010, 260, 'prop_tree_ancient'],
-    [195, 760, 'prop_tree_bamboo'], [190, 1290, 'prop_peach'], [420, 1410, 'prop_willow'],
-    [760, 1410, 'prop_peach'], [1420, 1410, 'prop_willow'], [1840, 1380, 'prop_willow'],
-    [1990, 1180, 'prop_willow'], [1995, 760, 'prop_peach'], [1960, 520, 'prop_tree_bamboo'],
-    [910, 390, 'prop_peach'], [1290, 390, 'prop_peach'], [1860, 860, 'prop_willow'],
+    [210, 245, 'env_tree_peach_blossom'], [420, 225, 'env_tree_bamboo_grove'], [655, 215, 'env_tree_ginkgo_gold'],
+    [1545, 215, 'env_tree_peach_blossom'], [1795, 235, 'env_tree_bamboo_grove'], [1995, 265, 'env_tree_spirit_luminous'],
+    [195, 760, 'env_tree_bamboo_grove'], [195, 1300, 'env_tree_maple_crimson'], [430, 1410, 'env_tree_weeping_willow'],
+    [775, 1410, 'env_tree_peach_blossom'], [1410, 1410, 'env_tree_weeping_willow'], [1845, 1380, 'env_tree_weeping_willow'],
+    [1995, 1180, 'env_tree_bamboo_grove'], [1995, 760, 'env_tree_peach_blossom'], [1960, 520, 'env_tree_bamboo_grove'],
+    [875, 420, 'env_tree_peach_blossom'], [1335, 420, 'env_tree_ginkgo_gold'], [1875, 860, 'env_tree_weeping_willow'],
   ];
   trees.forEach(([x, y, sp], idx) => {
     props.push({
-      x, y, w: sp === 'prop_tree_ancient' ? 136 : 108, h: sp === 'prop_tree_ancient' ? 142 : 118,
-      sprite: sp, sway: 0.032, phase: idx * 0.85, shadowRx: 32, shadowRy: 12,
+      x, y, w: 198, h: 200,
+      sprite: sp, sway: 0.034, phase: idx * 0.85, shadowRx: 56, shadowRy: 19, flipX: idx % 2 === 1,
     });
   });
 
-  // Stone lanterns at Gate & House courtyard
+  // Handcrafted Homestead Paradise Vignettes: Octagonal Tea Pavilion, Wisteria Trellis, Taihu Rock, Tea Table, Reeds, Warm Lanterns!
+  props.push({ x: 1685, y: 785, w: 215, h: 226, sprite: 'env_octagonal_pavilion', shadowRx: 74, shadowRy: 25 });
+  props.push({ x: 1385, y: 635, w: 186, h: 180, sprite: 'env_wisteria_trellis', shadowRx: 62, shadowRy: 21 });
+  props.push({ x: 1340, y: 775, w: 112, h: 104, sprite: 'env_rock_taihu_moss', shadowRx: 38, shadowRy: 14 });
+  props.push({ x: 845, y: 775, w: 98, h: 70, sprite: 'env_tea_table_stone', shadowRx: 34, shadowRy: 12 });
+  props.push({ x: 1455, y: 895, w: 88, h: 82, sprite: 'env_reeds_tall', sway: 0.068, phase: 0.4 });
+  props.push({ x: 1915, y: 1075, w: 88, h: 82, sprite: 'env_reeds_tall', sway: 0.068, phase: 1.9, flipX: true });
+  props.push({ x: 1625, y: 1205, w: 88, h: 82, sprite: 'env_reeds_tall', sway: 0.068, phase: 3.1 });
+  props.push({ x: 960, y: 830, w: 94, h: 58, sprite: 'env_petal_carpet_pink' });
+  props.push({ x: 1245, y: 830, w: 94, h: 58, sprite: 'env_petal_carpet_pink', flipX: true });
+  props.push({ x: 920, y: 545, w: 94, h: 58, sprite: 'env_petal_carpet_pink' });
+  props.push({ x: 1280, y: 545, w: 94, h: 58, sprite: 'env_petal_carpet_pink', flipX: true });
+
+  // Warm Stone Lanterns at Gate, Courtyard & Koi Pond
   const lanterns = [
-    [1005, 1435], [1195, 1435], [965, 535], [1235, 535], [1400, 965],
+    [995, 1435], [1205, 1435], [955, 535], [1245, 535], [1405, 945], [1545, 815],
   ];
-  lanterns.forEach(([x, y]) => {
-    props.push({ x, y, w: 38, h: 60, sprite: 'prop_stone_lantern', shadowRx: 13, shadowRy: 5 });
+  lanterns.forEach(([x, y], idx) => {
+    props.push({ x, y, w: 72, h: 94, sprite: 'env_stone_lantern_warm', shadowRx: 21, shadowRy: 8, flipX: idx % 2 === 1 });
   });
 
-  // Scholar rockery & tea table in courtyard
-  props.push({ x: 1320, y: 745, w: 80, h: 84, sprite: 'prop_rockery_bonsai', shadowRx: 26, shadowRy: 10 });
-  props.push({ x: 870, y: 760, w: 78, h: 56, sprite: 'prop_tea_table', shadowRx: 26, shadowRy: 10 });
-
-  // Wildflowers, bushes, grass tufts
-  for (let i = 0; i < 34; i++) {
+  // Wildflowers, ferns & moss mushrooms dotting the lawn naturally
+  for (let i = 0; i < 40; i++) {
     const gx = 180 + hash2d(i, 11, 77) * (HOMESTEAD_W - 360);
     const gy = 180 + hash2d(i, 19, 77) * (HOMESTEAD_H - 360);
-    if (gx > 230 && gx < 920 && gy > 850 && gy < 1245) continue; // keep farm clear
+    if (gx > 225 && gx < 925 && gy > 845 && gy < 1250) continue; // keep farm clear
     if (Math.hypot((gx - HS_LOCS.pond.x) / HS_LOCS.pond.rx, (gy - HS_LOCS.pond.y) / HS_LOCS.pond.ry) < 1.18) continue;
     if (Math.abs(gx - 1100) < 120 && gy > 320 && gy < 1460) continue;
     props.push({
-      x: gx, y: gy, w: 40, h: 34,
-      sprite: i % 3 === 0 ? 'prop_flowers' : i % 3 === 1 ? 'prop_bush_green' : 'prop_grass_tuft',
+      x: gx, y: gy, w: 78, h: 56,
+      sprite: i % 4 === 0 ? 'env_wildflower_patch' : i % 4 === 1 ? 'env_bush_ferns' : i % 4 === 2 ? 'env_petal_carpet_pink' : 'env_moss_mushrooms',
+      flipX: i % 2 === 1,
     });
   }
   return props;
@@ -655,10 +715,10 @@ export function renderSectWorldRich(ctx, G, vLeft, vRight, vTop, vBottom, now, r
       ctx.ellipse(rx, ry, r, r * 0.45, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
-    const lotusImg = assets.getImage('prop_lotus');
+    const lotusImg = assets.getImage('env_lotus_cluster') || assets.getImage('prop_lotus');
     const lotusSpots = [[pd.x - 110, pd.y - 35], [pd.x + 85, pd.y - 40], [pd.x + 30, pd.y + 42], [pd.x - 45, pd.y + 52]];
     for (const [lx, ly] of lotusSpots) {
-      if (lotusImg) ctx.drawImage(lotusImg, lx - 22, ly - 18, 44, 36);
+      if (lotusImg) ctx.drawImage(lotusImg, lx - 44, ly - 34, 88, 68);
     }
     ctx.restore();
   }
@@ -698,9 +758,14 @@ export function renderSectWorldRich(ctx, G, vLeft, vRight, vTop, vBottom, now, r
     localLabels.push({ x: tp.x, y: tp.y - 60, text: '🌀 Trận Truyền Tống [E: Hạ Sơn]', color: '#80deea' });
   }
 
-  // 5. Push Scenic Props into Y-Sorted renderQueue
+  // 5. Push Scenic Props into Y-Sorted renderQueue + warm lantern ambient halos!
   for (const p of SECT_SCENERY) {
     pushProp(localQueue, vl, vr, vt, vb, { ...p, now });
+    if (p.sprite === 'env_stone_lantern_warm' || p.sprite === 'env_bronze_incense_burner') {
+      if (p.x >= vl - 140 && p.x <= vr + 140 && p.y >= vt - 140 && p.y <= vb + 140) {
+        drawPointLightHalo(ctx, p.x, p.y - 52, 98, '#ffca6b', 0.24);
+      }
+    }
   }
 
   // 6. Push 5 Major Sect Buildings into Y-Sorted renderQueue
@@ -716,6 +781,23 @@ export function renderSectWorldRich(ctx, G, vLeft, vRight, vTop, vBottom, now, r
     const { loc, w, h, footOff } = b;
     if (loc.x + w < vl || loc.x - w > vr || loc.y + h < vt || loc.y - h > vb) continue;
     const feetY = loc.y + footOff;
+    if (loc === SECT_LOCS.training) {
+      // Carved Imperial Bagua Martial Ring inlaid smoothly into the flagstone courtyard (replaces blocky placeholder!)
+      ctx.save();
+      ctx.translate(loc.x, loc.y);
+      ctx.strokeStyle = 'rgba(148, 114, 62, 0.58)';
+      ctx.fillStyle = 'rgba(226, 206, 166, 0.22)';
+      ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.ellipse(0, 0, 142, 92, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = 'rgba(182, 138, 66, 0.45)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([12, 8]);
+      ctx.beginPath(); ctx.ellipse(0, 0, 108, 68, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+      localLabels.push({ x: loc.x, y: loc.y - 106, text: b.label, color: b.color });
+      continue;
+    }
     localQueue.push({
       y: feetY,
       draw: () => {
@@ -862,10 +944,10 @@ export function renderHomesteadWorldRich(ctx, G, vLeft, vRight, vTop, vBottom, n
       ctx.ellipse(rx, ry, r, r * 0.44, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
-    const lotusImg = assets.getImage('prop_lotus');
+    const lotusImg = assets.getImage('env_lotus_cluster') || assets.getImage('prop_lotus');
     const lotusSpots = [[pd.x + 80, pd.y - 52], [pd.x + 125, pd.y + 42], [pd.x - 25, pd.y + 68], [pd.x - 50, pd.y - 70]];
     for (const [lx, ly] of lotusSpots) {
-      if (lotusImg) ctx.drawImage(lotusImg, lx - 22, ly - 18, 44, 36);
+      if (lotusImg) ctx.drawImage(lotusImg, lx - 46, ly - 35, 92, 70);
     }
     const koiCount = Math.max(2, Math.min(8, (hs.livestock?.koi || 0) + 2));
     const koiImg = assets.getImage('pet_spirit_koi');

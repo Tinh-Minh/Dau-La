@@ -196,7 +196,60 @@ const SPRITE_KEYS = [
     `skills/sk_${fid}_4`, `skills/sk_${fid}_5`, `skills/sk_${fid}_6`,
     `skills/sk_${fid}_p1`, `skills/sk_${fid}_p2`,
   ]),
+  // Environment Scenery Paradise Art Pass (36 PNGs in assets/sprites/environment/)
+  'env_tree_ancient_pine', 'env_tree_weeping_willow', 'env_tree_bamboo_grove', 'env_tree_spirit_luminous',
+  'env_tree_peach_blossom', 'env_tree_ginkgo_gold', 'env_tree_maple_crimson', 'env_wisteria_trellis',
+  'env_bush_ferns', 'env_reeds_tall', 'env_lotus_cluster', 'env_wildflower_patch',
+  'env_petal_carpet_pink', 'env_moss_mushrooms',
+  'env_rock_taihu_moss', 'env_rock_coastal_coral', 'env_sea_islet_rock',
+  'env_meditation_flat_stone', 'env_bridge_stone_arch', 'env_waterfall_mist_rock',
+  'env_octagonal_pavilion', 'env_silk_market_canopy', 'env_wooden_pier_boat',
+  'env_bronze_incense_burner', 'env_stone_lantern_warm', 'env_tea_table_stone',
+  'env_ancient_sword_stone', 'env_guardian_lion_statue', 'env_prayer_banners',
+  'env_dungeon_ruin_pillar', 'env_spirit_crystal_glow', 'env_coastal_shells_fire',
+  'env_ground_meadow_rich', 'env_ground_city_flagstone', 'env_ground_beach_sand', 'env_ground_dungeon_rune',
 ];
+
+export const ENVIRONMENT_SPRITE_PATHS = {
+  env_tree_ancient_pine: 'environment/foliage/env_tree_ancient_pine',
+  env_tree_weeping_willow: 'environment/foliage/env_tree_weeping_willow',
+  env_tree_bamboo_grove: 'environment/foliage/env_tree_bamboo_grove',
+  env_tree_spirit_luminous: 'environment/foliage/env_tree_spirit_luminous',
+  env_tree_peach_blossom: 'environment/foliage/env_tree_peach_blossom',
+  env_tree_ginkgo_gold: 'environment/foliage/env_tree_ginkgo_gold',
+  env_tree_maple_crimson: 'environment/foliage/env_tree_maple_crimson',
+  env_wisteria_trellis: 'environment/foliage/env_wisteria_trellis',
+  env_bush_ferns: 'environment/foliage/env_bush_ferns',
+  env_reeds_tall: 'environment/foliage/env_reeds_tall',
+  env_lotus_cluster: 'environment/foliage/env_lotus_cluster',
+  env_wildflower_patch: 'environment/foliage/env_wildflower_patch',
+  env_petal_carpet_pink: 'environment/foliage/env_petal_carpet_pink',
+  env_moss_mushrooms: 'environment/foliage/env_moss_mushrooms',
+  env_rock_taihu_moss: 'environment/terrain_water/env_rock_taihu_moss',
+  env_rock_coastal_coral: 'environment/terrain_water/env_rock_coastal_coral',
+  env_sea_islet_rock: 'environment/terrain_water/env_sea_islet_rock',
+  env_meditation_flat_stone: 'environment/terrain_water/env_meditation_flat_stone',
+  env_bridge_stone_arch: 'environment/terrain_water/env_bridge_stone_arch',
+  env_waterfall_mist_rock: 'environment/terrain_water/env_waterfall_mist_rock',
+  env_octagonal_pavilion: 'environment/architecture/env_octagonal_pavilion',
+  env_silk_market_canopy: 'environment/architecture/env_silk_market_canopy',
+  env_wooden_pier_boat: 'environment/architecture/env_wooden_pier_boat',
+  env_bronze_incense_burner: 'environment/props/env_bronze_incense_burner',
+  env_stone_lantern_warm: 'environment/props/env_stone_lantern_warm',
+  env_tea_table_stone: 'environment/props/env_tea_table_stone',
+  env_ancient_sword_stone: 'environment/props/env_ancient_sword_stone',
+  env_guardian_lion_statue: 'environment/props/env_guardian_lion_statue',
+  env_prayer_banners: 'environment/props/env_prayer_banners',
+  env_dungeon_ruin_pillar: 'environment/props/env_dungeon_ruin_pillar',
+  env_spirit_crystal_glow: 'environment/props/env_spirit_crystal_glow',
+  env_coastal_shells_fire: 'environment/props/env_coastal_shells_fire',
+  env_ground_meadow_rich: 'environment/ground/env_ground_meadow_rich',
+  env_ground_city_flagstone: 'environment/ground/env_ground_city_flagstone',
+  env_ground_beach_sand: 'environment/ground/env_ground_beach_sand',
+  env_ground_dungeon_rune: 'environment/ground/env_ground_dungeon_rune',
+};
+
+export const ALL_ENVIRONMENT_SPRITE_KEYS = Object.keys(ENVIRONMENT_SPRITE_PATHS);
 
 export const WALK_SHEET_MAP = {
   hero_thanh_van: 'walk_hero_thanh_van',
@@ -270,6 +323,7 @@ export function getClassWeaponSprite(soulId) {
 }
 
 const CORE_PREFIXES = [
+  'env_',
   'hero_lnt_', 'hero_htc_', 'hero_hph_', 'hero_8dir_', 'hero_showcase_', 'wpn_',
   'guard_', 'wander_', 'evil_',
   'bldg_', 'ico_', 'skicon_',
@@ -395,7 +449,7 @@ class AssetLoader {
         clearTimeout(this.retryTimers[key]);
         delete this.retryTimers[key];
       }
-      if (key.startsWith('tile_')) this._scheduleTileVersionBump();
+      if (key.startsWith('tile_') || key.startsWith('env_ground_')) this._scheduleTileVersionBump();
     };
     img.onerror = () => {
       this.loaded[key] = false;
@@ -410,7 +464,8 @@ class AssetLoader {
         }, delay);
       }
     };
-    img.src = attempt > 0 ? `assets/sprites/${key}.png?r=${attempt}` : `assets/sprites/${key}.png`;
+    const relPath = ENVIRONMENT_SPRITE_PATHS[key] || key;
+    img.src = attempt > 0 ? `assets/sprites/${relPath}.png?r=${attempt}` : `assets/sprites/${relPath}.png`;
     this.images[key] = img;
     this.loaded[key] = undefined;
   }

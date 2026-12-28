@@ -1,18 +1,18 @@
 {
-  "version": "2.16.17",
-  "build": "202612281945",
+  "version": "2.17.0",
+  "build": "202612282315",
   "channel": "stable",
   "shellVersion": 2,
-  "shellCache": "dtdl-shell-v78",
+  "shellCache": "dtdl-shell-v79",
   "runtimeCache": "dtdl-runtime-v23",
   "minShellVersion": 2,
-  "notes": "Gom Rèn Pháp Bảo & Đan Lô Vào Thanh Điều Hướng Dọc 9 Mục Trung Tâm Nhân Vật (v2.16.17): Đưa `🔨 Rèn Pháp Bảo` và `🔥 Đan Lô` trực tiếp lên thanh điều hướng dọc trái `.dtdl-nav-rail` của `PersonalHubShell` đồng bộ 100% kiểu dáng với `Thú Cưỡi` & `Đột Phá`; gỡ 2 nút trùng dưới `LỰC CHIẾN` trong `Bối Bao`; bỏ dải tab ngang phụ trùng lặp bên trong Lò Rèn & Đan Đường; thống nhất 100% mọi lối vào (`openPersonalHub`, `openForge`, `openForging`, `openAlchemy`, NPC Thợ Rèn / Dược Sư) vào 1 khung duy nhất không bật chồng modal và giữ nguyên vị trí cuộn `scrollTop`.",
+  "notes": "Đại Tu Mỹ Thuật Tiên Cảnh Toàn Thế Giới (v2.17.0): Sinh & cắt 36 tài nguyên phong cảnh vẽ tay chuẩn Tiên Hiệp × Studio Ghibli (32 sprite trong suốt 4/4 góc alpha=0 + 4 nền đất liền mạch 256×256); thiết kế lại toàn bộ Thiên Thành, Thảo Nguyên, Bờ Biển 4 lớp sóng, Gia Viên, Sơn Môn (luyện võ đài Bát Quái lát đá), 100 Bí Cảnh & 10 Đại Lục theo chuẩn 7 tầng Z-Depth, đổ bóng môi trường mềm, bóng mây trôi, tự động làm mờ tán cây khi đi qua, dấu chân/gợn sóng tương tác và hệ hạt sinh quyển mượt 60 FPS trên PC & Mobile.",
   "changelog": [
-    "Nâng cấp `js/core/personalHubShell.js`, `js/core/uiManager.js` & `css/popupDesignSystem.css`: mở rộng thanh điều hướng dọc trái `.dtdl-nav-rail` lên đúng 9 mục đồng nhất (`Bối Bao`, `Kho Đồ`, `Nhân Vật`, `Võ Học`, `Thú Cưỡi`, `🔨 Rèn Pháp Bảo`, `🔥 Đan Lô`, `⚡ Đột Phá`, `⚙️ Cài Đặt`), vừa khít khung PC `1280×720` không bị cắt mục cuối và cuộn ngang mượt đủ 9 mục trên Mobile `800×360`.",
-    "Tích hợp trọn vẹn `js/systems/forging.js` và `js/systems/alchemy.js` vào `openPersonalHubPage` (`Zero Feature Loss`): bỏ dải tab ngang phụ trùng lặp, giữ 100% tính năng cường hóa/đúc đồ/mua đá/bùa/khống hỏa/32 Đan Lô, bảo toàn `scrollTop` khi chọn trang bị phía dưới danh sách và tinh gọn nút Khai Lò không bị cấn đáy.",
-    "Gỡ bỏ 2 nút trùng `🔥 Đan Lô` và `🔨 Pháp Bảo` dưới khung `LỰC CHIẾN` trong `js/systems/inventoryUI.js`, căn giữa gọn nút `📊 Chỉ Số`, đồng thời nối thống nhất `G.openPersonalHub` và `G.openForging` trong `js/core/game.js`."
+    "Sinh trọn bộ 36 PNG phong cảnh vẽ tay sắc nét trong `assets/sprites/environment/` (`foliage/`, `terrain_water/`, `architecture/`, `props/`, `ground/`) và đăng ký 100% vào `js/core/assetLoader.js` (0 file thừa, 4/4 góc trong suốt sạch viền).",
+    "Xây dựng `js/world/worldSceneryLayouts.js` với bố cục thủ công Thiên Thành, cụm 3 tầng `Hero + Support + Clutter` dọc hai bờ sông & tuyến đường trên cả 10 Đại Lục, bờ biển 4 vùng (rừng thông nội địa → cầu tàu/đống lửa → rạn san hô bọt sóng → đảo đá ngoài khơi) và khung cổ tích phòng Boss Bí Cảnh — bảo toàn 100% lối đi, NPC, Lôi Đài, Cổng và Rương Boss.",
+    "Xây dựng động cơ nghệ thuật 7 tầng `js/render/worldParadiseArtPass.js` tích hợp vào `js/render/renderer.js` và `js/render/privateMaps.js`: chống lặp ô gạch đất trên offscreen chunk, sóng biển 4 dải bọt + ánh lấp lánh mặt nước, bóng mây đại dương trôi chậm, dấu chân cỏ & gợn sóng bước đi, đổ bóng mềm hướng Đông Nam, tự động hạ tán cây xuống alpha 0.62 khi nhân vật đi sau tán, quầng sáng đèn lồng/tinh thể/khói trầm và hạt không khí có pool tối ưu cho Mobile."
   ],
-  "updatedAt": "2026-12-28T19:45:00+07:00",
+  "updatedAt": "2026-12-28T23:15:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",

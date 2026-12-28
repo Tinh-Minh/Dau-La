@@ -61,6 +61,17 @@ import { drawCultivationAuraBack } from './cultivationAuraSystem.js';
 import { drawCharacterUnified, formatCharacterOverheadLabel } from './unifiedCharacterRenderer.js';
 import { getCharacterVisualBundle } from './characterAppearanceRegistry.js';
 import { SOULS } from '../config/souls.js';
+import {
+  paintOrganicChunkGround,
+  paintOrganicBeachRim,
+  paintOrganicCityFlagstone,
+  drawCoastalSurfAndCloudShadows,
+  drawGroundDecalsAndFootprints,
+  enqueueParadiseSceneryProps,
+  drawQueuedAmbientLights,
+  renderDungeonParadiseArtOverlay,
+  drawBiomeAtmosphereParticles,
+} from './worldParadiseArtPass.js';
 
 const CHUNK_SIZE = 512;
 const TILE_SIZE = 128;
@@ -254,6 +265,9 @@ function getChunk(cx, cy) {
       }
     }
 
+    // Layer 1B: Anti-Tiling Organic Hand-Painted Ground Blending (baked into 512x512 chunk!)
+    paintOrganicChunkGround(g, r, wx, wy, CHUNK_SIZE);
+
     // Layer 2B: Baked Nested Sub-Biomes (Terraced Fields, Flower Hills, Dark Forest Canopy Shade, Swamps, Lava Rifts, Ice)
     for (let si = 0; si < (SUB_BIOMES || []).length; si++) {
       const sb = SUB_BIOMES[si];
@@ -355,6 +369,7 @@ function getChunk(cx, cy) {
       g.strokeStyle = r.id === 8 ? 'rgba(235, 248, 255, 0.92)' : (r.id === 6 ? 'rgba(164, 112, 86, 0.84)' : 'rgba(245, 227, 174, 0.96)');
       g.lineWidth = 88;
       g.stroke();
+      paintOrganicBeachRim(g, r, wx, wy, CHUNK_SIZE, tracePoly);
       // Subtle coastal pebbles / coral dots along shoreline
       for (let i = 0; i < poly.length; i++) {
         const px = poly[i][0] - wx;
@@ -380,8 +395,11 @@ function getChunk(cx, cy) {
       const cy0 = Math.max(0, ct.y - wy);
       const cx1 = Math.min(CHUNK_SIZE, ct.x + ct.w - wx);
       const cy1 = Math.min(CHUNK_SIZE, ct.y + ct.h - wy);
-      const cityImg = assets.getImage(r.cityTile || 'tile_city_stone');
-      if (cityImg) {
+      const drewOrganicCity = paintOrganicCityFlagstone(g, r, wx, wy, cx0, cy0, cx1, cy1);
+      const cityImg = !drewOrganicCity ? assets.getImage(r.cityTile || 'tile_city_stone') : null;
+      if (drewOrganicCity) {
+        // Painted organic imperial flagstones + subtle golden wash baked cleanly into chunk
+      } else if (cityImg) {
         g.save();
         g.beginPath();
         g.rect(cx0, cy0, cx1 - cx0, cy1 - cy0);
@@ -1260,6 +1278,10 @@ export function renderWorld(ctx, G, VW, VH, now) {
         }
       }
       ctx.restore();
+      // Layer 2: Enhanced Coastal Surf Foam, Ocean Specular Glints & Giant Drifting Cloud Shadows
+      drawCoastalSurfAndCloudShadows(ctx, vLeft, vRight, vTop, vBottom, now, G.controlMode === 'mobile');
+      // Layer 3: Ground-hugging Paradise Decals (Petals, Wildflowers, Shells) & Tactile Footsteps
+      drawGroundDecalsAndFootprints(ctx, G, vLeft, vRight, vTop, vBottom, now);
     }
 
     // 4. Natural 4-Layer Organic Lakes, Animated River Currents/Fish, Waterfalls & Angle-Matched Bridges
@@ -1563,6 +1585,11 @@ export function renderWorld(ctx, G, VW, VH, now) {
         vLeft, vRight, vTop, vBottom, now, renderQueue
       );
 
+      // Layer 5: Hand-Crafted Paradise World Scenery Props (3-Tier Clusters, Landmarks, Lanterns, Coastal Piers, Canopy Auto-Fade)
+      const paradiseLights = [];
+      enqueueParadiseSceneryProps(ctx, G, renderQueue, paradiseLights, vLeft, vRight, vTop, vBottom, now);
+      G._paradiseLights = paradiseLights;
+
       const visibleProps = querySpatialGrid(G.props, true, vLeft, vRight, vTop, vBottom);
       for (const t of visibleProps) {
         if (t.x < vLeft - 180 || t.x > vRight + 180 || t.y < vTop - 180 || t.y > vBottom + 180) continue;
@@ -1659,7 +1686,9 @@ export function renderWorld(ctx, G, VW, VH, now) {
     }
   } else {
     // UNIFIED 2.5D LAYERED MULTI-FLOOR DUNGEON MAP (Offscreen-cached stonework, pillars, torches, traps & gates!)
+    G._paradiseLights = null;
     renderDungeonWorldRich(ctx, G, now, vLeft, vRight, vTop, vBottom);
+    renderDungeonParadiseArtOverlay(ctx, G, now, vLeft, vRight, vTop, vBottom);
   }
 
   if (!panoramic || dg) {
@@ -2040,6 +2069,11 @@ export function renderWorld(ctx, G, VW, VH, now) {
 
     renderQueue.sort((a, b) => a.y - b.y);
     for (const item of renderQueue) item.draw();
+    // Layer 6: Ambient Lantern / Crystal / Incense Point Lights after Y-Sorted world entities
+    if (Array.isArray(G._paradiseLights) && G._paradiseLights.length) {
+      drawQueuedAmbientLights(ctx, G._paradiseLights, now);
+      G._paradiseLights = null;
+    }
     drawLabelsAntiOverlap(ctx, labels, G.cam?.zoom || 1.0);
 
     // Bullets (faction-specific shaped basic attacks & elemental projectiles — ZERO shadowBlur, pre-baked fast glow + bright trails!)
@@ -2311,6 +2345,11 @@ export function renderWorld(ctx, G, VW, VH, now) {
     drawWeatherParticles(ctx, curReg, VW, VH, syncWaveT, syncedWeather);
     drawScreenClimateOverlay(ctx, VW, VH, G.envState, syncWaveT);
     drawDayNightTint(ctx, VW, VH, G.worldClock, syncedWeather);
+  }
+
+  // Layer 7: Pooled Biome Atmosphere Particles (Petals, Butterflies, Dandelions, Gulls, Dungeon Mist/Wisps)
+  if (!panoramic) {
+    drawBiomeAtmosphereParticles(ctx, G, VW, VH, now, G.controlMode === 'mobile');
   }
 
   if (G.tribulation && G.tribulation.skyAlpha > 0) {
