@@ -18,6 +18,7 @@ import { evaluateManualRisk, applyRootBoneInjury, hasRootBoneInjury, abolishSkil
 
 import { FACTIONS, FACTION_BY_ID, getFactionByIndex } from '../config/factions.js';
 import { SUMMON_SKELETON_SKILL_DEF } from './skeletonSummonSystem.js';
+import { preloadNonClassVfxForSkill } from '../render/skillVfxNonClass.js';
 import { audio } from '../core/audio.js';
 import { openPage, getCharacterNavTabs, handleCharacterNavTab, isMobilePopupViewport } from '../core/uiManager.js';
 import { openPersonalHubPage } from '../core/personalHubShell.js';
@@ -78,13 +79,13 @@ export function resolveSkillDef(P, skillId) {
   if (skillId === 'summon_skeleton') return SUMMON_SKELETON_SKILL_DEF;
   ensureLegacyWorldManualsTagged();
   if (ALL_FACTION_SKILLS[skillId]) return ALL_FACTION_SKILLS[skillId];
-  if (WORLD_MANUALS_300_BY_ID[skillId]) return WORLD_MANUALS_300_BY_ID[skillId];
-  if (MANUALS_300_BY_ID[skillId]) return MANUALS_300_BY_ID[skillId];
-  if (DIVINE_MANUALS_BY_ID[skillId]) return DIVINE_MANUALS_BY_ID[skillId];
+  if (WORLD_MANUALS_300_BY_ID[skillId]) { preloadNonClassVfxForSkill(WORLD_MANUALS_300_BY_ID[skillId]); return WORLD_MANUALS_300_BY_ID[skillId]; }
+  if (MANUALS_300_BY_ID[skillId]) { preloadNonClassVfxForSkill(MANUALS_300_BY_ID[skillId]); return MANUALS_300_BY_ID[skillId]; }
+  if (DIVINE_MANUALS_BY_ID[skillId]) { preloadNonClassVfxForSkill(DIVINE_MANUALS_BY_ID[skillId]); return DIVINE_MANUALS_BY_ID[skillId]; }
   if (P && Array.isArray(P.uniqueManuals)) {
     const um = P.uniqueManuals.find((m) => m.id === skillId);
     if (um) {
-      return {
+      const umDef = {
         id: um.id,
         factionId: null,
         manualCategory: 'world',
@@ -108,6 +109,8 @@ export function resolveSkillDef(P, skillId) {
         desc: um.desc || 'Công Pháp Hiếm Độc Nhất từ Cao Nhân Ẩn Thế.',
         uniqueManual: true,
       };
+      preloadNonClassVfxForSkill(umDef);
+      return umDef;
     }
   }
   return null;

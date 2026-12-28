@@ -1,18 +1,17 @@
 {
-  "version": "2.16.12",
-  "build": "202612281530",
+  "version": "2.16.13",
+  "build": "202612281755",
   "channel": "stable",
   "shellVersion": 2,
-  "shellCache": "dtdl-shell-v73",
-  "runtimeCache": "dtdl-runtime-v22",
+  "shellCache": "dtdl-shell-v74",
+  "runtimeCache": "dtdl-runtime-v23",
   "minShellVersion": 2,
-  "notes": "Cập Nhật Tổng Hợp (v2.16.12): (1) Bỏ ép nhảy tầng Bí Cảnh & tách xa Rương Boss khỏi Cửa Xuống Tầng (>= 260px, thực tế 405px); (2) Bỏ hoàn toàn Cửa Ra Ngoài ở Tầng 1 & thêm Cửa Quay Về Tầng Trước (N -> N-1) 2 chiều bảo toàn rương chưa mở và chống farm lại Boss (PostgreSQL `migration_032`); (3) Nối đủ hiệu ứng VFX Lô 1–4 cho kỹ năng truyền công của Đệ Tử / Con Cái (tự hydrate save cũ, không tốn MP/CD chủ nhân, đồng bộ Multiplayer); (4) Xuất bảng kiểm kê chỉ-đọc 100% 593 kỹ năng chủ động + 100 tâm pháp bị động ngoài 23 Class (`NON_CLASS_SKILLS_VFX_AUDIT_LIST.md`).",
+  "notes": "Đại Tu VFX 100% 590 Kỹ Năng Ngoài 23 Môn Phái (v2.16.13): Cắt sạch 60 PNG VFX trong suốt chuẩn studio (0 halo, 4/4 góc alpha = 0, tự lật hướng bắn trái) phủ trọn 590/590 công pháp chủ động ngoài 23 Class (5 Bí Kíp Truyền Công, 35 Công Pháp Độc Nhất Cao Nhân Ẩn Thế, 40 Công Pháp THẦN THÁNH 1%, 300 Công Pháp Giang Hồ Mới gồm 15 Cấp Thần + 7 hệ vũ khí, và 210 Công Pháp Đại Lục Cũ 14 hệ nguyên tố). Chạy đồng nhất cho Người Chơi, Đệ Tử/Con Cái và Đồng Bộ Multiplayer Realtime.",
   "changelog": [
-    "Cổng Bí Cảnh 2 chiều & Rương Boss tách xa 405px (`database/migration_032_dungeon_manual_floor_and_back_portal.sql`, `js/systems/dungeonEngine.js`, `js/systems/serverDungeonSync.js`, `js/services/supabaseCloud.js`, `js/systems/story.js`): Hủy tự nhảy tầng sau khi hạ Boss, mở Cửa Xuống Tầng N+1 cách Rương Boss 405px; hủy 100% cửa thoát Tầng 1 (Server từ chối EXIT_PORTAL_DISABLED_ON_FLOOR_1); thêm Cửa Về Tầng N-1 trên tầng >= 2 giữ nguyên rương chưa nhặt và chống respawn Boss; mở Cửa Hoàn Thành Bí Cảnh sau khi hạ Boss tầng cuối.",
-    "VFX đầy đủ cho Đệ Tử / Con Cái dùng kỹ năng truyền công (`js/systems/skillTeaching.js`, `js/render/skillVfxEngine.js`, `js/entities/companion.js`, `js/systems/companionTrain.js`, `js/services/realtimeMultiplayer.js`): Tự lưu và tự động bổ sung `vfxRecipeId`/`factionId`/`mechanicType` cho cả save cũ, phát đúng hoạt ảnh Lô 1–4 từ tọa độ Đệ Tử/Con (`casterType: 'companion'`, `compcast_*`), 0 ảnh hưởng MP/CD/buff của nhân vật chính và đồng bộ Realtime sang người chơi khác.",
-    "Kiểm kê chỉ-đọc 100% kỹ năng ngoài 23 Class (`NON_CLASS_SKILLS_VFX_AUDIT_LIST.md`): Quét đủ 593 kỹ năng chủ động (3 CÓ VFX RIÊNG, 590 VFX CHUNG, 0 CHƯA CÓ VFX) + 100 tâm pháp bị động, không sửa bất kỳ file kỹ năng ngoài Class nào."
+    "Thêm bộ 60 sprite VFX độc bản nền trong suốt (`assets/sprites/vfx/nonclass/*.png`) & engine hoạt ảnh 4 nhịp (`js/render/skillVfxNonClass.js`): `flight_strike`, `sky_drop`, `ground_formation`, `erupt_burst`, tự lật `scale(1, -1)` khi bắn sang trái, 0 `ctx.shadowBlur`, cache khóa lỗi chống spam 404.",
+    "Phủ 100% 590/590 kỹ năng chủ động ngoài 23 Class (`js/render/skillVfxEngine.js`, `js/systems/combat.js`, `js/systems/skillTeaching.js`, `js/systems/skillLoadout.js`): Thay toàn bộ vòng tròn thô & hiệu ứng mượn phái bằng VFX riêng đồng nhất cho Người Chơi, Đệ Tử / Con Cái (tự hydrate save cũ) và người chơi khác qua Multiplayer Realtime — bảo toàn 100% 138 chiêu gốc Lô 1–4 của 23 Class."
   ],
-  "updatedAt": "2026-12-28T15:30:00+07:00",
+  "updatedAt": "2026-12-28T17:55:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",

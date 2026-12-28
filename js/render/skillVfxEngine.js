@@ -32,6 +32,11 @@ import {
   drawLot4PersistentEntity,
   preloadLot4VfxForClass,
 } from './skillVfxLot4.js';
+import {
+  isNonClassVfxRecipe,
+  spawnNonClassSkillVfx,
+  drawNonClassSkillFx,
+} from './skillVfxNonClass.js';
 
 export const MOBA_MECHANIC_TYPES = [
   'cone_slash',
@@ -229,6 +234,9 @@ export function drawMobaSkillFx(ctx, f, prog, a) {
   }
   if (f && f.vfxRecipeId && isLot4VfxRecipe(f.vfxRecipeId)) {
     return drawLot4SkillFx(ctx, f, prog, a);
+  }
+  if (f && f.vfxRecipeId && isNonClassVfxRecipe(f.vfxRecipeId)) {
+    return drawNonClassSkillFx(ctx, f, prog, a);
   }
   const c1 = f.c || '#ffd54f';
   const c2 = f.c2 || '#ffffff';
@@ -1364,6 +1372,9 @@ export function playSkillVfx(G, rawEvent, { isRemote = false } = {}) {
   }
   if (ev.vfxRecipeId && isLot4VfxRecipe(ev.vfxRecipeId)) {
     return spawnLot4SkillVfx(G, ev, { isRemote });
+  }
+  if (ev.vfxRecipeId && isNonClassVfxRecipe(ev.vfxRecipeId)) {
+    return spawnNonClassSkillVfx(G, ev, { isRemote });
   }
 
   // 1. AOE DETONATION BURST (e.g., `Dị Độc Bạo Phá`): circular shockwave centered strictly at (targetX, targetY)!
