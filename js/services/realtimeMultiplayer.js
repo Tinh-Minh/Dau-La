@@ -584,9 +584,18 @@ export function broadcastSkillVfx(G = activeG, vfx = {}) {
   const selfId = getSelfId(G);
   const inDg = G.dungeon ? G.dungeon.id : null;
   const instId = dungeonRoomInstanceId || G.dungeon?.serverInstanceId || null;
+  const isComp = vfx && vfx.casterType === 'companion';
   const packet = (vfx && vfx.castId && vfx.mechanicType && Number.isFinite(Number(vfx.aimAngle)))
-    ? { ...vfx, fromId: selfId, casterId: selfId, casterUserId: selfId, inDungeon: inDg, instanceId: instId }
-    : buildSkillCastEvent(G, { ...vfx, fromId: selfId, casterId: selfId, casterUserId: selfId, inDungeon: inDg, instanceId: instId });
+    ? {
+        ...vfx,
+        fromId: selfId,
+        casterId: isComp ? (vfx.casterId || selfId) : selfId,
+        casterUserId: isComp ? (vfx.casterUserId || selfId) : selfId,
+        casterType: isComp ? 'companion' : 'player',
+        inDungeon: inDg,
+        instanceId: instId,
+      }
+    : buildSkillCastEvent(G, { ...vfx, fromId: selfId, casterId: isComp ? (vfx.casterId || selfId) : selfId, casterUserId: isComp ? (vfx.casterUserId || selfId) : selfId, inDungeon: inDg, instanceId: instId });
   if (dungeonRoomInstanceId) {
     broadcastDungeonRoomDelta(dungeonRoomInstanceId, packet, 'player_skill_cast');
   }

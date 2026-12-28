@@ -197,9 +197,22 @@ export function buildServerFloorConfigFromLayout(dungeonDef, layout, G = null) {
     cx: Math.round(r.cx),
     cy: Math.round(r.cy),
   }));
+  const brCx = Math.round(layout?.bossRoom?.cx ?? 2980);
+  const brCy = Math.round(layout?.bossRoom?.cy ?? 900);
   const bossRoom = layout?.bossRoom
-    ? { cx: Math.round(layout.bossRoom.cx), cy: Math.round(layout.bossRoom.cy) }
-    : { cx: 2980, cy: 900 };
+    ? {
+        x: Math.round(layout.bossRoom.x ?? (brCx - 360)),
+        y: Math.round(layout.bossRoom.y ?? (brCy - 280)),
+        w: Math.round(layout.bossRoom.w ?? 720),
+        h: Math.round(layout.bossRoom.h ?? 560),
+        cx: brCx,
+        cy: brCy,
+        chestX: Math.round(brCx - 170),
+        chestY: Math.round(brCy + 110),
+        nextGateX: Math.round(brCx + 170),
+        nextGateY: Math.round(brCy - 110),
+      }
+    : { cx: 2980, cy: 900, chestX: 2810, chestY: 1010, nextGateX: 3150, nextGateY: 790 };
   const entry = layout?.entry
     ? { x: Math.round(layout.entry.x), y: Math.round(layout.entry.y) }
     : { x: 260, y: 900 };
@@ -938,11 +951,91 @@ export async function syncServerDungeonOnEnter(G, dungeonDef, cycleKey, layout) 
     ok: true,
     created: !!res.created,
     stateSeq: _localStateSeq,
+    currentFloor: Number(res.currentFloor ?? res.instance?.current_floor) || 1,
+    maxFloors: Number(res.maxFloors ?? res.instance?.max_floors ?? dungeonDef.floors) || 8,
+    unlockedMaxFloor: Math.max(1, Number(res.unlockedMaxFloor ?? res.instance?.unlocked_max_floor) || 1),
+    clearedFloors: Array.isArray(res.clearedFloors) ? res.clearedFloors : (Array.isArray(res.instance?.cleared_floors) ? res.instance.cleared_floors : []),
+    nextPortalUnlocked: Boolean(res.nextPortalUnlocked),
+    prevPortalEnabled: Boolean(res.prevPortalEnabled),
+    exitPortalEnabled: false,
+    finalExitUnlocked: Boolean(res.finalExitUnlocked),
     expiresAtMs,
     spawnX: Number(res.spawnX ?? res.instance?.spawn_x ?? layout?.entry?.x) || 260,
     spawnY: Number(res.spawnY ?? res.instance?.spawn_y ?? layout?.entry?.y) || 900,
     safeSpawnRadius: Number(res.safeSpawnRadius ?? res.instance?.safe_spawn_radius) || 240,
     selfPlayerState: res.selfPlayerState || null,
+    instance: res.instance,
+    entities,
+    deadEntityIds: Array.isArray(res.deadEntityIds) ? res.deadEntityIds : [],
+    activeChests: hydrateServerChestsList(res.activeChests),
+    claimedChestIds: Array.isArray(res.claimedChestIds) ? res.claimedChestIds : [],
+    contributions: Array.isArray(res.contributions) ? res.contributions : [],
+    playerStates: Array.isArray(res.playerStates) ? res.playerStates : [],
+    serverNowMs: Number(res.serverNowMs) || getSyncedServerNow(),
+  };
+}
+
+/**
+ * Manual 2-Way Floor Navigation (`N -> N+1` via Next-Floor Gate OR `N -> N-1` via Return Gate).
+ * Calls `rpc_dungeon_change_floor` on PostgreSQL — NEVER respawns killed bosses/mobs or claimed chests!
+ */
+export async function changeServerDungeonFloor(G, targetFloor, layout) {
+  const dg = G?.dungeon;
+  if (!dg || !dg.isServerAuthoritative || !dg.serverInstanceId) {
+    return { ok: false, code: 'NO_ACTIVE_INSTANCE', error: 'Không có phòng Bí Cảnh trực tuyến.' };
+  }
+  if (!_transport || typeof _transport.changeFloor !== 'function') {
+    return { ok: false, code: 'NO_CHANGE_FLOOR_TRANSPORT', error: 'Chưa kết nối hàm chuyển tầng máy chủ.' };
+  }
+  // Flush pending hits cleanly before leaving current floor
+  try { await flushServerDungeonActions(G); } catch { /* ignore */ }
+
+  const floorConfig = layout ? buildServerFloorConfigFromLayout(dg.dungeonDef, layout, G) : null;
+  const t0 = Date.now();
+  const res = await _transport.changeFloor({
+    instanceId: dg.serverInstanceId,
+    targetFloor: Number(targetFloor),
+    floorConfig,
+  });
+  const t1 = Date.now();
+  if (isDungeonTimeoutPayload(res)) {
+    forceExitDungeonOnTimeout(G, res);
+    return res;
+  }
+  if (!res || !res.ok || !res.instance) {
+    return res || { ok: false, code: 'CHANGE_FLOOR_FAILED', error: 'Không thể chuyển tầng lúc này.' };
+  }
+  if (Number.isFinite(Number(res.serverNowMs))) {
+    applyServerNowSample(Number(res.serverNowMs), t0, t1);
+  }
+  const entities = (Array.isArray(res.entities) ? res.entities : [])
+    .map((row) => hydrateServerEntityToRenderMob(row, dg.dungeonDef))
+    .filter(Boolean);
+
+  _localStateSeq = Math.max(_localStateSeq, Number(res.stateSeq ?? res.instance?.state_seq) || 1);
+  _pendingHits = [];
+  _pendingDmgByEntity.clear();
+  _inFlightDmgByEntity.clear();
+  _processedMobAttackKeys.clear();
+  if (_batchTimer) { clearTimeout(_batchTimer); _batchTimer = null; }
+
+  return {
+    ok: true,
+    floor: Number(res.floor ?? res.currentFloor ?? res.instance?.current_floor) || Number(targetFloor),
+    direction: String(res.direction || 'next'),
+    stateSeq: _localStateSeq,
+    unlockedMaxFloor: Math.max(1, Number(res.unlockedMaxFloor ?? res.instance?.unlocked_max_floor) || 1),
+    clearedFloors: Array.isArray(res.clearedFloors) ? res.clearedFloors : [],
+    nextPortalUnlocked: Boolean(res.nextPortalUnlocked),
+    prevPortalEnabled: Boolean(res.prevPortalEnabled),
+    exitPortalEnabled: false,
+    finalExitUnlocked: Boolean(res.finalExitUnlocked),
+    destX: Number(res.destX),
+    destY: Number(res.destY),
+    spawnX: Number(res.spawnX ?? res.instance?.spawn_x ?? layout?.entry?.x) || 260,
+    spawnY: Number(res.spawnY ?? res.instance?.spawn_y ?? layout?.entry?.y) || 900,
+    safeSpawnRadius: Number(res.safeSpawnRadius ?? res.instance?.safe_spawn_radius) || 240,
+    expiresAtMs: Number(res.expiresAtMs ?? (res.instance?.expires_at ? Date.parse(res.instance.expires_at) : 0)) || dg.expiresAtMs,
     instance: res.instance,
     entities,
     deadEntityIds: Array.isArray(res.deadEntityIds) ? res.deadEntityIds : [],
@@ -1213,14 +1306,17 @@ export function applyServerDungeonState(G, payload, { fromBroadcast = false, isF
     _localStateSeq = incomingSeq;
   }
 
-  // Floor advance check on full snapshot
+  // Floor sync on full snapshot (only if room's authoritative floor changed via manual portal!)
   const snapFloor = Number(payload.currentFloor ?? payload.instance?.current_floor ?? dg.floor);
-  if (isFullSnapshot && snapFloor > Number(dg.floor) && Array.isArray(payload.aliveEntities)) {
+  if (isFullSnapshot && snapFloor !== Number(dg.floor) && Array.isArray(payload.aliveEntities)) {
     const hydratedNext = payload.aliveEntities
       .map((row) => hydrateServerEntityToRenderMob(row, dg.dungeonDef))
       .filter(Boolean);
     if (typeof _onFloorTransitionHook === 'function') {
-      _onFloorTransitionHook(G, snapFloor, payload.instance || dg.serverInstance, hydratedNext, payload.topContributions || []);
+      _onFloorTransitionHook(G, snapFloor, payload.instance || dg.serverInstance, hydratedNext, payload.topContributions || [], payload.activeChests || [], {
+        nextPortalUnlocked: payload.nextPortalUnlocked,
+        finalExitUnlocked: payload.finalExitUnlocked,
+      });
       return true;
     }
   }
@@ -1707,20 +1803,42 @@ export function applyServerDungeonDelta(G, delta, { fromBroadcast = false } = {}
     G.refreshChat?.(true);
   }
 
-  // AUTOMATIC SERVER-DRIVEN FLOOR TRANSITION (ALL PLAYERS TRANSITION TOGETHER!)
-  const inst = delta.instance || dg.serverInstance;
-  if (delta.floorAdvanced && Number(delta.newFloor) > Number(dg.floor) && Array.isArray(delta.newFloorEntities)) {
-    const hydratedNext = delta.newFloorEntities
-      .map((row) => hydrateServerEntityToRenderMob(row, dg.dungeonDef))
-      .filter(Boolean);
-    if (typeof _onFloorTransitionHook === 'function') {
-      _onFloorTransitionHook(G, Number(delta.newFloor), inst, hydratedNext, delta.topContributions || [], delta.newFloorChests || []);
+  // MANUAL FLOOR PROGRESSION (v2.16.12):
+  // NEVER auto-jump players to Floor N+1! Only unlock the separated Next-Floor Gate (or Final Completion Gate)
+  // so players stay on Floor N, calmly loot Boss Chest (>= 260px away), then walk to portal & press [E]!
+  const bossNowDead = Boolean(
+    delta.nextPortalUnlocked
+    || delta.finalExitUnlocked
+    || delta.bossKilled
+    || (dg.serverInstance && dg.serverInstance.boss_alive === false)
+  );
+  if (bossNowDead) {
+    if (!dg.isFinalFloor && dg.nextFloorGate && !dg.nextFloorGate.open) {
+      dg.nextFloorGate.open = true;
+      dg.floorClearBanner = {
+        text: `✨ Đã hạ Boss Tầng ${dg.floor}! Hãy nhặt Rương Boss rồi đến Cửa Xuống Tầng ${dg.floor + 1} bấm [E]!`,
+        timer: 6.0,
+      };
+      publishGameNotification(G, {
+        eventKey: `dg_next_gate_open:${dg.serverInstanceId || dg.id}:${dg.floor}`,
+        text: dg.floorClearBanner.text,
+        kind: 'success',
+        durationMs: 5200,
+      });
+      audio.playLevelUp?.();
+    } else if (dg.isFinalFloor && dg.finalExitGate && !dg.finalExitGate.open) {
+      dg.finalExitGate.open = true;
+      dg.settled = true;
+      const msg = `🏆 Đã hạ Boss Cuối [${dg.baseName || dg.name}]! Hãy nhặt Rương Boss rồi đến Cửa Hoàn Thành Bí Cảnh bấm [E] để về Thiên Thành!`;
+      dg.floorClearBanner = { text: msg, timer: 6.5 };
+      publishGameNotification(G, {
+        eventKey: `dg_final_exit_open:${dg.serverInstanceId || dg.id}`,
+        text: msg,
+        kind: 'success',
+        durationMs: 5800,
+      });
+      audio.playLevelUp?.();
     }
-  } else if (delta.cleared && !dg.settled) {
-    dg.settled = true;
-    const msg = `🏆 Toàn đội đã chinh phục [${dg.baseName || dg.name}] (${dg.maxFloors}/${dg.maxFloors} tầng)!`;
-    publishGameNotification(G, { eventKey: `dg_cleared:${dg.serverInstanceId || dg.id}`, text: msg, kind: 'success', durationMs: 5000 });
-    audio.playLevelUp?.();
   }
 
   return true;
