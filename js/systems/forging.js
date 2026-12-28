@@ -17,7 +17,7 @@ import { ensureEconomyState } from './economyEngine.js';
 import { spreadRumor } from './rumorEngine.js';
 import { recalcStats, computeDaoHanh } from '../entities/player.js';
 import { audio } from '../core/audio.js';
-import { openPage } from '../core/uiManager.js';
+import { openPersonalHubPage } from '../core/personalHubShell.js';
 
 // Target level 1..15 table (costs in totalHaPham: +1 50 Hạ -> +4 3 Thượng -> +7 25 Thượng -> +10 120 Thượng -> +12..14 1.200–4.500 Thượng -> +15 15.000 Thượng)
 export const ENHANCE_TABLE = [
@@ -430,7 +430,7 @@ export function openForgeUI(G, preselectId = null) {
         <div class="ui-panel-title">
           <span>⚔️ Chọn Trang Bị (${list.length})</span>
         </div>
-        <div class="ui-scroll fg-equip-list">${listHtml}</div>
+        <div class="ui-scroll fg-equip-list" data-scroll-key="fg_equip_list">${listHtml}</div>
         <div class="fg-mat-footer">
           <div class="fg-mat-counts">
             <span>Đá Cường Hóa: <b>${stones}</b></span>
@@ -510,26 +510,17 @@ export function openForgeUI(G, preselectId = null) {
     </div>
   `;
 
-  openPage(G, {
-    id: 'forge',
+  openPersonalHubPage(G, {
+    id: 'forging',
+    activeTab: 'forging',
+    pageClass: 'jx-forge-hub-page',
+    contentClass: 'jx-hub-forge-pane',
     icon: '🔨',
-    title: 'Lò Rèn Thần Binh (+1..+15)',
-    subtitle: 'Cường hóa trang bị, mở khóa 5 tầng Hào Quang Vũ Khí & Chúc Phúc',
-    theme: 'parchment',
-    tabs: [
-      { id: 'bag', icon: '🎒', label: 'Túi Đồ' },
-      { id: 'forge', icon: '🔨', label: 'Lò Rèn' },
-      { id: 'alchemy', icon: '🔥', label: 'Đan Đường' },
-    ],
-    activeTab: 'forge',
-    onTab: (tabId) => {
-      stopForgeAnim();
-      if (tabId === 'bag') G.openBag?.('bag');
-      else if (tabId === 'alchemy') G.openAlchemy?.();
-    },
+    title: 'Rèn Pháp Bảo · Thần Binh',
+    mobileTitle: 'Rèn Pháp Bảo',
     bodyHtml,
     footerLeftHtml: '',
-    footerRightHtml: `<button type="button" class="ui-btn ui-btn-sec" data-page-close="1">Đóng</button>`,
+    footerRightHtml: `<button type="button" class="ui-btn ui-btn-sec ui-btn-xs" data-page-close="1">Đóng</button>`,
     reopen: () => openForgeUI(G, forgeSelectedId),
     onClose: () => stopForgeAnim(),
     onMount: (pageEl) => {
@@ -541,7 +532,7 @@ export function openForgeUI(G, preselectId = null) {
 
       pageEl.onclick = (ev) => {
         const b = ev.target.closest('button');
-        if (!b || b.dataset.uitab || b.dataset.uiClose || b.dataset.uiBack || b.dataset.pageClose) return;
+        if (!b || b.dataset.hubTab || b.dataset.hubClose || b.dataset.uitab || b.dataset.uiClose || b.dataset.uiBack || b.dataset.pageClose) return;
         audio.playUI();
 
         if (b.dataset.fgsel) {

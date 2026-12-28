@@ -129,6 +129,7 @@ import { syncSkillButtons, getMinimapRect, getMobileHudHitRects } from '../rende
 import { openWorldMapModal } from '../render/worldMap.js';
 import { checkWorldMapWaypointArrival } from '../render/worldMapCamera.js';
 import { initUIManager, openPage, openLegacyModal, closeAllPages, syncMobileViewportClass } from './uiManager.js';
+import { openPersonalHub } from './personalHubShell.js';
 import { openSettingsUI } from '../systems/settingsUI.js';
 import { toggleKhinhCong, updateKhinhCong, canCrossDeepSea, isKhinhCongFlying, enforceDeepSeaShorelineBlock } from '../systems/khinhCong.js';
 import {
@@ -327,7 +328,9 @@ G.openSettings = () => openSettingsUI(G);
 G.broadcastAppearanceUpdate = () => broadcastAppearanceUpdate(G);
 G.showModal = (title, html, opts = {}) => openLegacyModal(G, title, html, opts);
 G.closeAllPages = () => closeAllPages(G);
+G.openPersonalHub = (tab = 'bag') => openPersonalHub(G, tab);
 G.openForge = (id = null) => { recordDailyActivity(G, 'forge', 1); return openForgeUI(G, id); };
+G.openForging = (id = null) => G.openForge(id);
 G.openAlchemy = () => { recordDailyActivity(G, 'alchemy', 1); return openAlchemyUI(G); };
 G.openTradeHub = (tab = 'shop') => { recordDailyActivity(G, 'trade_visit', 1); return openTradeHub(G, tab); };
 G.openStall = () => G.openTradeHub('stall');

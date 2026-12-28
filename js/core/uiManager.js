@@ -557,12 +557,14 @@ export function openLegacyModal(G, title, bodyHtml, opts = {}) {
 export function getCharacterNavTabs(P) {
   const pts = (P && P.statPts) || 0;
   return [
-    { id: 'bag', icon: '🎒', label: 'Túi Đồ' },
+    { id: 'bag', icon: '🎒', label: 'Bối Bao' },
     { id: 'warehouse', icon: '📦', label: 'Kho Đồ' },
-    { id: 'profile', icon: '👤', label: 'Thuộc Tính', badge: pts > 0 ? `+${pts}` : '' },
+    { id: 'profile', icon: '👤', label: 'Nhân Vật', badge: pts > 0 ? `+${pts}` : '' },
     { id: 'martialArts', icon: '🥋', label: 'Võ Học' },
     { id: 'mounts', icon: '🐎', label: 'Thú Cưỡi' },
-    { id: 'worldMap', icon: '🗺️', label: 'Bản Đồ' },
+    { id: 'forging', icon: '🔨', label: 'Rèn Pháp Bảo' },
+    { id: 'alchemy', icon: '🔥', label: 'Đan Lô' },
+    { id: 'breakthrough', icon: '⚡', label: 'Đột Phá' },
     { id: 'settings', icon: '⚙️', label: 'Cài Đặt' },
   ];
 }
@@ -574,6 +576,8 @@ export function handleCharacterNavTab(G, tabId) {
   else if (tabId === 'profile') G.openProfile?.();
   else if (tabId === 'martialArts') G.openMartialArts?.();
   else if (tabId === 'mounts') G.openMounts?.();
+  else if (tabId === 'forging' || tabId === 'forge') G.openForge?.();
+  else if (tabId === 'alchemy') G.openAlchemy?.();
   else if (tabId === 'breakthrough') G.openBreakthrough?.();
   else if (tabId === 'worldMap') G.openWorldMap?.();
   else if (tabId === 'settings') G.openSettings?.();

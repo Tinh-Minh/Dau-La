@@ -1,19 +1,18 @@
 {
-  "version": "2.16.16",
-  "build": "202612281930",
+  "version": "2.16.17",
+  "build": "202612281945",
   "channel": "stable",
   "shellVersion": 2,
-  "shellCache": "dtdl-shell-v77",
+  "shellCache": "dtdl-shell-v78",
   "runtimeCache": "dtdl-runtime-v23",
   "minShellVersion": 2,
-  "notes": "Tổng Tái Cân Bằng Kinh Tế Nhiệm Vụ, Rương Bí Cảnh Quay Độc Lập Hên Xui & Luật Đơn Mệnh Giá Linh Thạch Toàn Game (v2.16.16): Bể 50 Nhiệm Vụ Treo Thưởng cá nhân (5/ngày · 1★→5★ · 4★ tối đa 30 Hạ Phẩm · 5★ 1 Thượng Phẩm), 4 Nhiệm Vụ Hằng Ngày không trùng cơ chế (10–20 Hạ Phẩm · Reset cứng 00:00:00 UTC+7 kèm đồng hồ đếm ngược trực tiếp), Chính/Phụ tuyến + Sơn Môn & Thành Tựu chuẩn đơn mệnh giá, và PostgreSQL migration_034 nâng cấp Rương Bí Cảnh quay độc lập từng nhóm (Rương thường ~10.6% trống rỗng, B1–B4 tối đa Hiếm, B5 Cấp Thần đúng ~1.0% tổng).",
+  "notes": "Gom Rèn Pháp Bảo & Đan Lô Vào Thanh Điều Hướng Dọc 9 Mục Trung Tâm Nhân Vật (v2.16.17): Đưa `🔨 Rèn Pháp Bảo` và `🔥 Đan Lô` trực tiếp lên thanh điều hướng dọc trái `.dtdl-nav-rail` của `PersonalHubShell` đồng bộ 100% kiểu dáng với `Thú Cưỡi` & `Đột Phá`; gỡ 2 nút trùng dưới `LỰC CHIẾN` trong `Bối Bao`; bỏ dải tab ngang phụ trùng lặp bên trong Lò Rèn & Đan Đường; thống nhất 100% mọi lối vào (`openPersonalHub`, `openForge`, `openForging`, `openAlchemy`, NPC Thợ Rèn / Dược Sư) vào 1 khung duy nhất không bật chồng modal và giữ nguyên vị trí cuộn `scrollTop`.",
   "changelog": [
-    "Khóa Luật Đơn Mệnh Giá Linh Thạch Tuyệt Đối (`js/systems/currencyStore.js`, `js/config/balanceConstants.js`, `js/systems/tradeHubShell.js`, `js/systems/auctionHouse.js`, `js/systems/commissionBoard.js`, `js/systems/alchemy.js`, `js/systems/directTradeUI.js`): bổ sung `formatPriceOrReward`, `assertSingleStoneDenomination`, `normalizeSingleStonePrice` và `grantSingleStoneReward`; 100% giá mua/bán, thưởng, đấu giá, sạp hàng, đơn hàng và giao dịch 1-1 chỉ dùng đúng 1 loại (`Linh Thạch Hạ Phẩm` hoặc `Linh Thạch Thượng Phẩm`) trong khi bảo toàn 100% số dư tài khoản cũ.",
-    "Xây dựng Hệ Thống 50 Nhiệm Vụ Treo Thưởng cá nhân (`js/data/bountyQuests50.js`), 4 Nhiệm Vụ Hằng Ngày không trùng (`js/systems/dailyAndBountySystem.js`) và Đồng Hồ Reset Cứng `00:00:00` UTC+7 (`js/systems/dailyResetClock.js`, `js/systems/story.js`): bảng riêng từng người không ai tranh ai, đồng hồ đếm ngược trực tiếp không gây nháy popup, làm 1 lần/ngày và reset sạch đúng `00:00:00` bất kể đã làm hay chưa.",
-    "Tái cân bằng Chính Tuyến / Phụ Tuyến (`js/config/quests.js`), Nhiệm Vụ Ẩn (`js/systems/hiddenQuests.js`), Sơn Môn & Thành Tựu: nhiệm vụ thường `10–20 Linh Thạch Hạ Phẩm`, 4 mốc lớn Chính Tuyến & mốc khó Sơn Môn/Thành Tựu `5–10 Linh Thạch Thượng Phẩm`.",
-    "Áp dụng PostgreSQL `database/migration_034_dungeon_chest_independent_rng_and_single_stone.sql` lên Supabase Live (`iogyrqqdibtstzsltgny`) + đồng bộ `js/systems/serverDungeonSync.js`: Rương Bí Cảnh quay độc lập từng nhóm (Linh Thạch 60%/75%, Nguyên liệu 65%/75%, Công pháp/Đan phương 20%, Trang bị 5% với B1–B4 tối đa Cấp Hiếm & B5 đạt đúng ~1.0% tổng Cấp Thần, Kim Cương Boss 20%, Rương thường ~10.6% trống rỗng)."
+    "Nâng cấp `js/core/personalHubShell.js`, `js/core/uiManager.js` & `css/popupDesignSystem.css`: mở rộng thanh điều hướng dọc trái `.dtdl-nav-rail` lên đúng 9 mục đồng nhất (`Bối Bao`, `Kho Đồ`, `Nhân Vật`, `Võ Học`, `Thú Cưỡi`, `🔨 Rèn Pháp Bảo`, `🔥 Đan Lô`, `⚡ Đột Phá`, `⚙️ Cài Đặt`), vừa khít khung PC `1280×720` không bị cắt mục cuối và cuộn ngang mượt đủ 9 mục trên Mobile `800×360`.",
+    "Tích hợp trọn vẹn `js/systems/forging.js` và `js/systems/alchemy.js` vào `openPersonalHubPage` (`Zero Feature Loss`): bỏ dải tab ngang phụ trùng lặp, giữ 100% tính năng cường hóa/đúc đồ/mua đá/bùa/khống hỏa/32 Đan Lô, bảo toàn `scrollTop` khi chọn trang bị phía dưới danh sách và tinh gọn nút Khai Lò không bị cấn đáy.",
+    "Gỡ bỏ 2 nút trùng `🔥 Đan Lô` và `🔨 Pháp Bảo` dưới khung `LỰC CHIẾN` trong `js/systems/inventoryUI.js`, căn giữa gọn nút `📊 Chỉ Số`, đồng thời nối thống nhất `G.openPersonalHub` và `G.openForging` trong `js/core/game.js`."
   ],
-  "updatedAt": "2026-12-28T19:30:00+07:00",
+  "updatedAt": "2026-12-28T19:45:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",

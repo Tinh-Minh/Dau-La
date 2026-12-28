@@ -746,9 +746,7 @@ export function renderVisualInventory(G) {
             </div>
           </div>
 
-          <div class="jx-paperdoll-utils">
-            <button type="button" class="jx-util-btn" data-act="open_alchemy">🔥 Đan Lô</button>
-            <button type="button" class="jx-util-btn" data-act="open_forge">🔨 Pháp Bảo</button>
+          <div class="jx-paperdoll-utils" style="justify-content:center">
             <button type="button" class="jx-util-btn" data-act="toggle_qs">📊 Chỉ Số</button>
           </div>
 
