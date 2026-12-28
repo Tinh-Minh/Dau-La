@@ -320,6 +320,12 @@ export function updateStallSystem(G, dt) {
 }
 
 export function openStallUI(G) {
+  if (!G || !G.P || G.D) return;
+  if (typeof G.openTradeHub === 'function') return G.openTradeHub('stall');
+  import('./tradeHubShell.js').then((m) => m.openTradeHub(G, 'stall')).catch(() => {});
+}
+
+export function _legacyOpenStallUI(G) {
   if (!G.P || G.D) return;
   if (G.dungeon || G.inCelestialRealm) {
     G.say('Chỉ có thể Bày Sạp tại Khu Chợ Trời trong thành!', 3);

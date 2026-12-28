@@ -9,6 +9,8 @@ import { ensureEconomyState } from './economyEngine.js';
 import { spreadRumor } from './rumorEngine.js';
 import { audio } from '../core/audio.js';
 import { openPage, getCommerceNavTabs, handleCommerceNavTab, showToast } from '../core/uiManager.js';
+import { canCreateAuction } from './tradePermissionMatrix.js';
+import { addCanonicalGold, formatSpiritStones } from './currencyStore.js';
 
 const NPC_BIDDERS = [
   { name: 'Thiếu Gia Diệp Phong', trait: 'Hào Phóng', maxMult: 1.55 },
@@ -48,30 +50,127 @@ export function ensureAuctionState(P, clock = null) {
     }
   }
 
-  // Rotate auction lots once per game day
+  // Rotate auction lots once per game day (STRICTLY RARE / PRECIOUS ITEMS ONLY!)
   if (P.auctionState.day !== ci.day || !P.auctionState.lots.length) {
     const t = Math.min(5, Math.max(2, Math.floor((P.lv || 1) / 14) + 2));
     const lot1 = makeItem(t, 'weapon');
     const lot2 = makeItem(Math.min(5, t), 'armor');
-    const lot3 = makeMaterial('herb_1000', 2);
-    const makeLot = (id, item, base) => ({
+    const lot3 = makeItem(Math.min(5, t), 'talisman');
+    const now = Date.now();
+    const makeLot = (id, item, base, offsetMin = 20) => ({
       id,
       item,
       startBid: base,
       currentBid: base,
       highestBidder: 'Chưa có ai trả giá',
+      sellerName: 'Đấu Giá Hội Tụ Bảo Các',
+      isPlayerLot: false,
       isPlayerLeading: false,
       roundsLeft: 3,
+      endsAtMs: now + offsetMin * 60 * 1000,
       settled: false,
     });
+    const playerActiveLots = (P.auctionState.lots || []).filter((l) => l && l.isPlayerLot && !l.settled);
     P.auctionState.day = ci.day;
     P.auctionState.lots = [
-      makeLot(`auc_d${ci.day}_1`, lot1, Math.max(120, Math.round(getMarketPrice(lot1) * 0.75))),
-      makeLot(`auc_d${ci.day}_2`, lot2, Math.max(100, Math.round(getMarketPrice(lot2) * 0.75))),
-      makeLot(`auc_d${ci.day}_3`, lot3, Math.max(80, Math.round(getMarketPrice(lot3) * 1.4))),
+      ...playerActiveLots,
+      makeLot(`auc_d${ci.day}_1`, lot1, Math.max(120, Math.round(getMarketPrice(lot1) * 0.75)), 25),
+      makeLot(`auc_d${ci.day}_2`, lot2, Math.max(100, Math.round(getMarketPrice(lot2) * 0.75)), 20),
+      makeLot(`auc_d${ci.day}_3`, lot3, Math.max(110, Math.round(getMarketPrice(lot3) * 0.80)), 18),
     ];
+  } else {
+    // Backfill endsAtMs & replace any legacy common material lot on existing saves
+    const now = Date.now();
+    for (const l of P.auctionState.lots) {
+      if (!l) continue;
+      if (!l.endsAtMs) l.endsAtMs = now + 15 * 60 * 1000;
+      if (!l.sellerName) l.sellerName = l.isPlayerLot ? (P.name || 'Tu Sĩ') : 'Đấu Giá Hội Tụ Bảo Các';
+    }
   }
   return P.auctionState;
+}
+
+export function createPlayerAuctionLot(G, bagIdx, startBidHaPham = 200) {
+  if (!G || !G.P) return { ok: false, msg: 'Chưa có nhân vật.' };
+  const P = G.P;
+  if (!Array.isArray(P.bag) || bagIdx < 0 || bagIdx >= P.bag.length) {
+    return { ok: false, msg: 'Vật phẩm không còn tồn tại trong Bối Bao.' };
+  }
+  const it = P.bag[bagIdx];
+  const chk = canCreateAuction(it, P);
+  if (!chk.ok) {
+    return { ok: false, code: chk.code, msg: chk.reason };
+  }
+  if (it.kind === 'furnace' && it.furnaceId) {
+    const holder = findAnyFurnaceHolder(P, it.furnaceId);
+    if (holder) {
+      return { ok: false, msg: `Đan Lô [${it.n}] đang được ${holder.name} trang bị! Hãy tháo ra trước khi tạo phiên Đấu Giá.` };
+    }
+  }
+  const st = ensureAuctionState(P, G.worldClock);
+  const activePlayerLots = st.lots.filter((l) => l && l.isPlayerLot && !l.settled);
+  if (activePlayerLots.length >= 4) {
+    return { ok: false, msg: 'Bạn đã tạo tối đa 4 phiên Đấu Giá cùng lúc!' };
+  }
+  const baseBid = Math.max(50, Math.min(5000000, Math.floor(Number(startBidHaPham) || 200)));
+  P.bag.splice(bagIdx, 1);
+  if (it.kind === 'furnace' && it.furnaceId) detachFurnaceOwnership(P, it.furnaceId);
+  const lot = {
+    id: `pauc_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+    item: it,
+    startBid: baseBid,
+    currentBid: baseBid,
+    highestBidder: 'Chưa có ai trả giá',
+    sellerName: P.name || 'Tu Sĩ',
+    isPlayerLot: true,
+    isPlayerLeading: false,
+    roundsLeft: 3,
+    endsAtMs: Date.now() + 15 * 60 * 1000,
+    settled: false,
+  };
+  st.lots.unshift(lot);
+  audio.playPickup();
+  G.autoSave?.();
+  return {
+    ok: true,
+    lot,
+    msg: `🏛️ Đã mở phiên Đấu Giá cho [${it.n}] với giá khởi điểm ${formatSpiritStones(baseBid)}!`,
+  };
+}
+
+export function collectExpiredPlayerAuction(G, lotId) {
+  if (!G || !G.P) return { ok: false, msg: 'Chưa có nhân vật.' };
+  const P = G.P;
+  const st = ensureAuctionState(P, G.worldClock);
+  const lot = st.lots.find((l) => l && l.id === lotId && l.isPlayerLot);
+  if (!lot) return { ok: false, msg: 'Không tìm thấy phiên Đấu Giá của bạn.' };
+  if (lot.settled) return { ok: false, msg: 'Phiên Đấu Giá này đã tất toán xong.' };
+
+  const expired = Date.now() >= (lot.endsAtMs || 0);
+  if (!expired && lot.highestBidder === 'Chưa có ai trả giá') {
+    if (!canAddItemToBag(P, lot.item)) {
+      return { ok: false, msg: 'Bối Bao đã đầy! Hãy dọn 1 ô trống trước khi hủy phiên Đấu Giá.' };
+    }
+    addItemToBag(P, lot.item);
+    syncFurnaceOwnershipOnReceive(P, lot.item);
+    lot.settled = true;
+    G.autoSave?.();
+    return { ok: true, returned: true, msg: `📦 Đã hủy phiên và hoàn trả [${lot.item.n}] về Bối Bao.` };
+  }
+
+  const finalBid = lot.highestBidder === 'Chưa có ai trả giá'
+    ? Math.round(lot.startBid * 1.15)
+    : lot.currentBid;
+  const netPay = Math.max(1, Math.round(finalBid * 0.95));
+  addCanonicalGold(P, netPay, 'auction_player_payout');
+  lot.settled = true;
+  audio.playPickup();
+  G.autoSave?.();
+  return {
+    ok: true,
+    settledGold: netPay,
+    msg: `💰 Đã tất toán phiên Đấu Giá [${lot.item.n}], thực nhận ${formatSpiritStones(netPay)} (đã trừ 5% phí sàn)!`,
+  };
 }
 
 export function placeAuctionBid(G, lotId, rng = Math.random) {
@@ -221,6 +320,12 @@ export function redeemPawnedItem(G, pawnId) {
 }
 
 export function openAuctionHouseUI(G) {
+  if (!G || !G.P || G.D) return;
+  if (typeof G.openTradeHub === 'function') return G.openTradeHub('auction');
+  import('./tradeHubShell.js').then((m) => m.openTradeHub(G, 'auction')).catch(() => {});
+}
+
+export function _legacyOpenAuctionHouseUI(G) {
   if (!G.P || G.D) return;
   const render = () => {
     const P = G.P;

@@ -23,6 +23,7 @@ import { ensureDeterministicBagUids } from '../core/saveSystem.js';
 import { escapeHtml } from '../core/sanitize.js';
 import { formatSpiritStones, toHaPham } from './currencyStore.js';
 import { getActorId, getSocialInteractionTransport, DUEL_INVITE_TIMEOUT_MS } from './playerInteractionSystem.js';
+import { canTradeDirectly1v1 } from './tradePermissionMatrix.js';
 
 let _tradeBroadcaster = null;
 let _tradeSubmitting = false;
@@ -87,9 +88,7 @@ export async function flushSaveNow(G, reason = 'trade_pre_sync', opts = {}) {
 }
 
 export function isItemTradable(it) {
-  if (!it) return false;
-  if (it.isDivineUnique || it.bound || it.locked || it.equipped) return false;
-  return true;
+  return canTradeDirectly1v1(it).ok;
 }
 
 export function getTradableBagItems(P) {

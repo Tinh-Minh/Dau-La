@@ -249,6 +249,12 @@ export function turnInCommission(G, comId) {
 }
 
 export function openCommissionBoardUI(G) {
+  if (!G || !G.P || G.D) return;
+  if (typeof G.openTradeHub === 'function') return G.openTradeHub('commissions');
+  import('./tradeHubShell.js').then((m) => m.openTradeHub(G, 'commissions')).catch(() => {});
+}
+
+export function _legacyOpenCommissionBoardUI(G) {
   if (!G.P || G.D) return;
   const render = () => {
     const st = ensureCommissions(G.P, G.worldClock);
