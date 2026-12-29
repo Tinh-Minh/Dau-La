@@ -1,6 +1,6 @@
 {
   "name": "dau-tu-dai-luc-desktop",
-  "version": "2.18.4",
+  "version": "2.18.5",
   "description": "Đấu Tu Đại Lục — Thin Shell + GitHub In-App Delta OTA for Windows PC (Electron)",
   "main": "main.js",
   "scripts": {

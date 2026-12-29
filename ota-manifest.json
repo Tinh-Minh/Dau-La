@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
-  "version": "2.18.4",
-  "build": "202612291915",
+  "version": "2.18.5",
+  "build": "202612291935",
   "minShellVersion": 2,
   "mandatory": false,
-  "publishedAt": "2026-12-29T12:09:22.913Z",
+  "publishedAt": "2026-12-29T12:25:01.389Z",
   "baseUrl": "https://tinh-minh.github.io/Dau-La/",
   "fallbackBaseUrl": "https://dau-tu-dai-luc.pages.dev/",
   "totalFiles": 2559,
-  "totalBytes": 141429699,
+  "totalBytes": 141455227,
   "files": {
     "assets/icons/icon-192.png": {
       "sha256": "42466f9d4d2c5b8fbd775b958b88893dfd03f2bc4cd3dfd8279bb9f8feebcf42",
@@ -9911,8 +9911,8 @@
       "size": 12227
     },
     "js/services/realtimeMultiplayer.js": {
-      "sha256": "0340abff253b72fb1bf83743dae0de06e969b4e3c8add60501321df57e8f8fe2",
-      "size": 94299
+      "sha256": "090bb36db94df17f694efc81ac2a3032d3d5b7257f8c61a12bf5e968a5258d19",
+      "size": 99715
     },
     "js/services/saveRepository.js": {
       "sha256": "31e4546d788d8a3b0e444c393aaa840a5a59084bc5fa15f4f5b0e3361b5fd430",
@@ -10095,8 +10095,8 @@
       "size": 15127
     },
     "js/systems/pkKarmaSystem.js": {
-      "sha256": "317b2fcf7ae08fdf1268a10b18f3ca98e5d8d3d292f6afaf1e0b734e6670fd57",
-      "size": 29409
+      "sha256": "d729da6ee56b9f82c459765d7efcfc6f030a6a801bf3ff176f15a7570e1c2496",
+      "size": 49050
     },
     "js/systems/pkKarmaUI.js": {
       "sha256": "a5d77a3c882535eea37d5445b9533fb41c94801b837e9986734c9adbd46c87a2",
@@ -10243,8 +10243,8 @@
       "size": 1697
     },
     "version.json": {
-      "sha256": "7ad4f23ddc850bbb5763c061490fdb4a270740ffb1f78b040f16e4a45dd2824e",
-      "size": 2981
+      "sha256": "76d13c84a5916e60df55186219ee150d281ec0361a2981749c9d350f9a388a61",
+      "size": 3452
     }
   }
 }

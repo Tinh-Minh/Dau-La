@@ -41,6 +41,9 @@ import {
   recordPkAggressionServer,
   markDisconnectGhostServer,
   isCombatLocked,
+  getPkTier,
+  onPvpKillConfirmed,
+  applyVictimPvpDeathPenalty,
 } from '../systems/pkKarmaSystem.js';
 import { computeDaoHanh, playerAtk, playerPhysicalDef, playerMagicDef } from '../entities/player.js';
 import {
@@ -595,6 +598,8 @@ export function buildAppearanceSnapshot(G) {
     khinhCongAlt: Math.round(P.khinhCongAlt || 0),
     med: !!(P.med || P.absorbing),
     lv: P.lv || 1,
+    level: P.lv || 1,
+    accountId: getSelfId(G),
     realm: realmLabel(P.lv || 1),
     realmLayer: (((P.lv || 1) - 1) % 9) + 1,
     ascended: !!P.ascended,
@@ -603,6 +608,7 @@ export function buildAppearanceSnapshot(G) {
     sectName: P.sect?.name || '',
     pkMode: G.pkMode === 'pk' ? 'pk' : 'peace',
     pkKarma: Math.max(0, Math.floor(Number(P.pkKarma) || 0)),
+    pkColor: getPkTier(P),
     yellowUntilMs: Math.max(0, Number(P.yellowUntilMs) || 0),
     partyId: G.partyId || null,
     partyLeaderId: G.partyLeaderId || null,
@@ -671,7 +677,12 @@ function applyAppearanceToRemote(target, snap) {
   if (snap.khinhCongActive != null) target.khinhCongActive = !!snap.khinhCongActive;
   if (snap.khinhCongAlt != null) target.khinhCongAlt = Number(snap.khinhCongAlt) || 0;
   if (snap.med != null) target.med = !!snap.med;
-  if (snap.lv != null) target.lv = Math.max(1, Math.min(120, Number(snap.lv) || 1));
+  if (snap.accountId) target.accountId = String(snap.accountId).slice(0, 64);
+  if (snap.lv != null || snap.level != null) {
+    const resolvedLv = Math.max(1, Math.min(120, Number(snap.lv ?? snap.level) || 1));
+    target.lv = resolvedLv;
+    target.level = resolvedLv;
+  }
   if (snap.realm) target.realm = sanitizePlayerDisplay(snap.realm, 32);
   if (snap.ascended != null) target.ascended = !!snap.ascended;
   if (Array.isArray(snap.rings)) {
@@ -683,6 +694,7 @@ function applyAppearanceToRemote(target, snap) {
   if (snap.sectName !== undefined) target.sectName = sanitizePlayerDisplay(snap.sectName || '', 32);
   if (snap.pkMode) target.pkMode = snap.pkMode === 'pk' ? 'pk' : 'peace';
   if (snap.pkKarma != null) target.pkKarma = Math.max(0, Math.floor(Number(snap.pkKarma) || 0));
+  if (snap.pkColor) target.pkColor = String(snap.pkColor).slice(0, 16);
   if (snap.yellowUntilMs != null) target.yellowUntilMs = Math.max(0, Number(snap.yellowUntilMs) || 0);
   if (snap.partyId !== undefined) target.partyId = snap.partyId ? String(snap.partyId).slice(0, 64) : null;
   if (snap.partyLeaderId !== undefined) target.partyLeaderId = snap.partyLeaderId ? String(snap.partyLeaderId).slice(0, 64) : null;
@@ -764,7 +776,7 @@ function applyIncomingForcePosSync(G, senderId, payload) {
   return true;
 }
 
-function buildSelfSnapshot(G) {
+export function buildSelfSnapshot(G) {
   const P = G.P;
   if (!P) return null;
   const r = getRegionAt(P.x, P.y);
@@ -772,7 +784,10 @@ function buildSelfSnapshot(G) {
   return {
     ...app,
     id: getSelfId(G),
+    accountId: getSelfId(G),
     name: P.name || G.user?.displayName || 'Tu Sĩ',
+    lv: Math.max(1, Math.floor(Number(P.lv) || 1)),
+    level: Math.max(1, Math.floor(Number(P.lv) || 1)),
     x: Math.round(P.x),
     y: Math.round(P.y),
     face: +(P.face || 0).toFixed(2),
@@ -790,6 +805,7 @@ function buildSelfSnapshot(G) {
     mounted: !!P.mounted,
     pkMode: G.pkMode || 'peace', // 'peace' | 'pk'
     pkKarma: Math.max(0, Math.floor(Number(P.pkKarma) || 0)),
+    pkColor: getPkTier(P),
     yellowUntilMs: Math.max(0, Number(P.yellowUntilMs) || 0),
     duelTargetId: G.activeDuel?.targetId || null,
     partyId: G.partyId || null,
@@ -1295,6 +1311,30 @@ function handleIncomingBroadcast(G, evt, payload) {
           }
         }
       }
+      // If real Red PK / Self-Defense kill occurred & we are the attacker -> trigger authoritative onPvpKillConfirmed!
+      if (payload.pkKilled && !payload.duelEnded && String(payload.attackerUserId || '').toLowerCase() === String(selfId).toLowerCase()) {
+        const victimRp = G.remotePlayers.get(targetId);
+        onPvpKillConfirmed(G, {
+          killId: payload.killId || `pkkill_${payload.hitId || targetId}`,
+          victimAccountId: payload.victimAccountId || victimRp?.accountId || targetId,
+          victimPlayerId: targetId,
+          victimName: sanitizePlayerDisplay(payload.targetName || victimRp?.name || 'Tu Sĩ'),
+          victimLv: Number(payload.victimLv ?? victimRp?.lv ?? victimRp?.level ?? 15),
+          victimRealm: payload.victimRealm || victimRp?.realm || null,
+          victimTier: payload.victimTierBefore || victimRp?.pkColor || getPkTier(victimRp),
+          sameIpOrDevice: Boolean(payload.sameIpOrDevice || G._simulateSameIpForTest),
+          sameSectOrPartyOrFriend48h: Boolean(
+            isPartyMember(G, targetId)
+            || (G.P?.sect?.id && victimRp?.sectId && G.P.sect.id === victimRp.sectId)
+          ),
+          broadcastKillPenalty: (pen) => broadcastGameEvent('pvp_kill_penalty', { fromId: selfId, ...pen }),
+          broadcastAppearanceOrPos: (gRef) => {
+            broadcastAppearanceUpdate(gRef);
+            const s = buildSelfSnapshot(gRef);
+            if (s) broadcastGameEvent('pos', s);
+          },
+        }).catch((err) => console.error('[PK][ERROR] onPvpKillConfirmed (pvp_damage_confirmed):', err));
+      }
       // If duel ended on target & we are the attacker -> finish duel cleanly as Winner!
       if (payload.duelEnded && String(payload.attackerUserId || '').toLowerCase() === String(selfId).toLowerCase()) {
         const isActiveDuel = Boolean(G.activeDuel && String(G.activeDuel.targetId).toLowerCase() === targetId.toLowerCase());
@@ -1342,8 +1382,47 @@ function handleIncomingBroadcast(G, evt, payload) {
         finishActiveDuel(G, { won: true, reason: payload.reason || 'ko', opponentName: sanitizePlayerDisplay(payload.fromName) });
       } else {
         onRemotePlayerKilledInSiege(G, senderId);
-        G.say(`⚔️ Bạn đã đánh bại ${sanitizePlayerDisplay(payload.fromName)}!`, 4.5);
+        onPvpKillConfirmed(G, {
+          killId: payload.killId || `pkkill_${senderId}_${Date.now()}`,
+          victimAccountId: payload.accountId || loserRp?.accountId || senderId,
+          victimPlayerId: senderId,
+          victimName: sanitizePlayerDisplay(payload.fromName || loserRp?.name || 'Tu Sĩ'),
+          victimLv: Number(payload.fromLv ?? loserRp?.lv ?? loserRp?.level ?? 15),
+          victimRealm: payload.fromRealm || loserRp?.realm || null,
+          victimTier: payload.victimTier || loserRp?.pkColor || getPkTier(loserRp),
+          sameIpOrDevice: Boolean(payload.sameIpOrDevice || G._simulateSameIpForTest),
+          sameSectOrPartyOrFriend48h: Boolean(
+            isPartyMember(G, senderId)
+            || (G.P?.sect?.id && loserRp?.sectId && G.P.sect.id === loserRp.sectId)
+          ),
+          broadcastKillPenalty: (pen) => broadcastGameEvent('pvp_kill_penalty', { fromId: selfId, ...pen }),
+          broadcastAppearanceOrPos: (gRef) => {
+            broadcastAppearanceUpdate(gRef);
+            const s = buildSelfSnapshot(gRef);
+            if (s) broadcastGameEvent('pos', s);
+          },
+        }).catch((err) => console.error('[PK][ERROR] onPvpKillConfirmed (pk_defeat):', err));
       }
+      break;
+    }
+
+    case 'pvp_kill_penalty': {
+      const targetId = String(payload.victimId || payload.toId || '').toLowerCase();
+      const targetAcc = String(payload.victimAccountId || '').toLowerCase();
+      const myAcc = String(G.P?.accountId || G.accountId || '').toLowerCase();
+      const matchesSelf = (targetId && targetId === String(selfId).toLowerCase()) || (targetAcc && myAcc && targetAcc === myAcc);
+      if (!matchesSelf) break;
+      applyVictimPvpDeathPenalty(G, {
+        killId: payload.killId || null,
+        killerId: payload.killerId || senderId,
+        killerName: sanitizePlayerDisplay(payload.killerName || 'Đối thủ'),
+        victimTierBefore: payload.victimTierBefore || null,
+        serverPenalty: payload.victimPenalty || null,
+        serverNowMs: payload.serverNowMs || null,
+        isDuel: false,
+      });
+      const snapAfter = buildSelfSnapshot(G);
+      if (snapAfter) broadcastGameEvent('pos', snapAfter);
       break;
     }
 
@@ -1501,12 +1580,15 @@ export function dispatchPvpDamage(G, {
 
   if (!rule.isDuel) {
     applyLocalCombatLock(G.P);
-    const aggKey = String(rp.id || '').toLowerCase();
-    if (!G._pkAggressionSentAt) G._pkAggressionSentAt = new Map();
-    const lastSent = Number(G._pkAggressionSentAt.get(aggKey) || 0);
-    if (Date.now() - lastSent >= 8000) {
-      G._pkAggressionSentAt.set(aggKey, Date.now());
-      recordPkAggressionServer(G, rp.id, rp.lv || 15, isInsideHostileSiegeTerritory(G, rp.x, rp.y)).catch(() => {});
+    if (!rule.isSelfDefense) {
+      const targetAccId = rp.accountId || rp.id;
+      const aggKey = String(targetAccId || '').toLowerCase();
+      if (!G._pkAggressionSentAt) G._pkAggressionSentAt = new Map();
+      const lastSent = Number(G._pkAggressionSentAt.get(aggKey) || 0);
+      if (Date.now() - lastSent >= 8000) {
+        G._pkAggressionSentAt.set(aggKey, Date.now());
+        recordPkAggressionServer(G, targetAccId, rp.lv || rp.level || 15, isInsideHostileSiegeTerritory(G, rp.x, rp.y)).catch(() => {});
+      }
     }
   }
 
@@ -1573,7 +1655,8 @@ export function handleIncomingPvpHit(G, senderId, payload) {
   }
 
   const attackerRp = G.remotePlayers?.get(senderId);
-  const allowSelfDefense = G.pkMode === 'pk' || Boolean(payload.isReflect);
+  const defenderTier = getPkTier(G.P);
+  const allowSelfDefense = G.pkMode === 'pk' || defenderTier !== 'white' || Boolean(payload.isReflect);
   const hitCheck = validateIncomingPkHit({
     payload,
     attackerRp,
@@ -1699,9 +1782,22 @@ export function handleIncomingPvpHit(G, senderId, payload) {
 
   const duelEnded = Boolean(inDuelWithAttacker && P.hp <= 1);
   const pkKilled = Boolean(!inDuelWithAttacker && !isImmortal && P.hp <= 0);
+  const killId = pkKilled ? `pkkill_${hitId}` : null;
+  const victimTierBefore = pkKilled ? getPkTier(P) : null;
 
   // 9. Broadcast authoritative confirmation IMMEDIATELY back to Machine A & bystanders!
-  emitConfirmed({ finalDamage, hpDamage, shieldAbsorbed, duelEnded });
+  emitConfirmed({
+    finalDamage,
+    hpDamage,
+    shieldAbsorbed,
+    duelEnded,
+    pkKilled,
+    killId,
+    victimAccountId: selfId,
+    victimLv: Math.max(1, Math.floor(Number(P.lv) || 1)),
+    victimRealm: realmLabel(P.lv || 1),
+    victimTierBefore,
+  });
 
   // 10. Handle Duel Finish or Red PK Defeat
   if (duelEnded) {
@@ -1718,20 +1814,35 @@ export function handleIncomingPvpHit(G, senderId, payload) {
     finishActiveDuel(G, { won: false, reason: 'ko', opponentName: winnerName });
   } else if (pkKilled) {
     const winnerName = sanitizePlayerDisplay(attackerRp?.name || payload.fromName || 'Đối thủ');
+    grantTeleportGrace(selfId, 3000);
+    // Apply exact tier PvP death penalty immediately & force cloud save (reconciled idempotently by killId on pvp_kill_penalty)
+    applyVictimPvpDeathPenalty(G, {
+      killId,
+      killerId: senderId,
+      killerName: winnerName,
+      victimTierBefore,
+      isDuel: false,
+    });
     broadcastGameEvent('pk_defeat', {
+      killId,
       fromId: selfId,
+      accountId: selfId,
       fromName: P.name,
+      fromLv: Math.max(1, Math.floor(Number(P.lv) || 1)),
+      fromRealm: realmLabel(P.lv || 1),
+      victimTier: victimTierBefore,
       toId: senderId,
       isDuel: false,
     });
-    grantTeleportGrace(selfId, 3000);
-    G.say?.(`💀 Bạn bị ${winnerName} đánh bại! Hồi sinh tại Thiên Thành.`, 5);
-    P.hp = P.mhp;
-    P.x = 460;
-    P.y = 460;
+    const respawnSnap = buildSelfSnapshot(G);
+    if (respawnSnap) broadcastGameEvent('pos', respawnSnap);
   }
 
-  return { ok: true, finalDamage, hpDamage, shieldAbsorbed, newHp: P.hp, duelEnded };
+  return { ok: true, finalDamage, hpDamage, shieldAbsorbed, newHp: P.hp, duelEnded, pkKilled, killId };
+}
+
+export function ingestBroadcastEventForTest(G, evt, payload) {
+  return handleIncomingBroadcast(G, evt, payload);
 }
 
 export function tryDamageRemotePlayers(G, originX, originY, radius, rawDmg, isSkillOrOpts = false) {

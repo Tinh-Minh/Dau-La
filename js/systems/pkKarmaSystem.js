@@ -28,7 +28,8 @@ import {
   addCanonicalGold,
   formatSpiritStones,
 } from './currencyStore.js';
-import { recalcStats } from '../entities/player.js';
+import { recalcStats, applyHeavyWound } from '../entities/player.js';
+import { chatService } from '../services/chatService.js';
 import { audio } from '../core/audio.js';
 import { inCity, getRegionAt } from '../config/worldData.js';
 import { realmLabel } from '../config/constants.js';
@@ -109,6 +110,13 @@ let _lastWantedPushAt = 0;
 let _lastLightningCheckAt = 0;
 let _lastMonsterCleanseAt = 0;
 let _pkRedConfirmedThisSession = false;
+const _resolvedKillerKillIds = new Set();
+const _appliedVictimKillRecords = new Map();
+
+export function resetPkKillTrackingForTest() {
+  _resolvedKillerKillIds.clear();
+  _appliedVictimKillRecords.clear();
+}
 
 export function setPkTransport(t) {
   _pkTransport = t && typeof t === 'object' ? t : null;
@@ -378,6 +386,493 @@ export function extractUnlockedBagDrops(P, dropPct = 0.25, rng = Math.random) {
     }
   }
   return dropped;
+}
+
+// ---------------- END-TO-END PVP KILL PENALTY & CONFIRMATION ENGINE ----------------
+export function applyEquippedDurabilityLoss(P, amount = 10) {
+  if (!P || !P.eq || amount <= 0 || !getFeatureFlag('gear_durability', true)) {
+    return { wornCount: 0, lowItems: [], crossedLow: false };
+  }
+  let wornCount = 0;
+  let crossedLow = false;
+  const lowItems = [];
+  for (const s of EQUIP_SLOTS) {
+    const it = P.eq[s];
+    if (!it) continue;
+    if (it.maxDurability == null) it.maxDurability = 100;
+    if (it.durability == null) it.durability = it.maxDurability;
+    const prev = it.durability;
+    it.durability = Math.max(0, Math.floor(it.durability - amount));
+    if (it.durability < prev) wornCount++;
+    if (prev >= 20 && it.durability < 20) crossedLow = true;
+    if (it.durability < 20) lowItems.push(it);
+  }
+  if (crossedLow) recalcStats(P);
+  return { wornCount, lowItems, crossedLow };
+}
+
+function isRawMaterialItem(it) {
+  if (!isItemDroppableOnPkDeath(it)) return false;
+  return Boolean(it.type === 'material' || it.kind === 'material' || it.s === 'mat' || it.s === 'material' || (!EQUIP_SLOTS.includes(it.s) && (it.stack || 1) >= 1));
+}
+
+export function extractUnlockedMaterialsOnPkDeath(P, { mode = 'raw_materials', pct = 0.12, rng = Math.random } = {}) {
+  if (!P || !Array.isArray(P.bag) || mode === 'none') return [];
+  if (mode === 'unlocked_bag') {
+    return extractUnlockedBagDrops(P, pct, rng);
+  }
+  const matIndices = [];
+  for (let i = 0; i < P.bag.length; i++) {
+    if (isRawMaterialItem(P.bag[i])) matIndices.push(i);
+  }
+  if (!matIndices.length) return [];
+
+  if (mode === 'one_material') {
+    const idx = matIndices[Math.floor(rng() * matIndices.length)];
+    const it = P.bag[idx];
+    if (!it) return [];
+    if ((it.stack || 1) > 1) {
+      it.stack -= 1;
+      return [{ ...it, stack: 1 }];
+    }
+    return [P.bag.splice(idx, 1)[0]];
+  }
+
+  // White victim (Lv.8+): drop 10-15% unlocked raw materials
+  const clampedPct = Math.max(0.10, Math.min(0.15, Number(pct) || 0.12));
+  const dropped = [];
+  for (let i = matIndices.length - 1; i >= 0; i--) {
+    const idx = matIndices[i];
+    const it = P.bag[idx];
+    if (!it) continue;
+    const curStack = Math.max(1, Math.floor(Number(it.stack) || 1));
+    const dropQty = curStack > 1 ? Math.max(1, Math.round(curStack * clampedPct)) : (rng() <= clampedPct ? 1 : 0);
+    if (dropQty <= 0) continue;
+    if (curStack > dropQty) {
+      it.stack = curStack - dropQty;
+      dropped.push({ ...it, stack: dropQty });
+    } else {
+      dropped.push(P.bag.splice(idx, 1)[0]);
+    }
+  }
+  return dropped;
+}
+
+export function getVictimPvpPenaltySpec(tier = 'white', lv = 15, serverPenalty = null) {
+  const normTier = ['white', 'yellow', 'red', 'crimson'].includes(String(tier || '').toLowerCase())
+    ? String(tier).toLowerCase()
+    : 'white';
+  const safeLv = Math.max(1, Math.floor(Number(lv) || 1));
+
+  let base;
+  if (normTier === 'crimson') {
+    base = {
+      tier: 'crimson',
+      xpLossPct: 0.25,
+      durabilityLoss: 35,
+      dropMode: 'unlocked_bag',
+      dropPct: 0.40,
+      prisonMinutes: 25,
+      prisonTasks: 15,
+      crippleEquipped: true,
+    };
+  } else if (normTier === 'red') {
+    base = {
+      tier: 'red',
+      xpLossPct: 0.15,
+      durabilityLoss: 25,
+      dropMode: 'unlocked_bag',
+      dropPct: 0.25,
+      prisonMinutes: 10,
+      prisonTasks: 6,
+      crippleEquipped: false,
+    };
+  } else if (normTier === 'yellow') {
+    base = {
+      tier: 'yellow',
+      xpLossPct: 0.08,
+      durabilityLoss: 15,
+      dropMode: 'one_material',
+      dropPct: 0.10,
+      prisonMinutes: 0,
+      prisonTasks: 0,
+      crippleEquipped: false,
+    };
+  } else if (safeLv >= 8) {
+    base = {
+      tier: 'white',
+      xpLossPct: 0.05,
+      durabilityLoss: 10,
+      dropMode: 'raw_materials',
+      dropPct: 0.12,
+      prisonMinutes: 0,
+      prisonTasks: 0,
+      crippleEquipped: false,
+    };
+  } else {
+    base = {
+      tier: 'white',
+      xpLossPct: 0,
+      durabilityLoss: 0,
+      dropMode: 'none',
+      dropPct: 0,
+      prisonMinutes: 0,
+      prisonTasks: 0,
+      crippleEquipped: false,
+    };
+  }
+
+  if (serverPenalty && typeof serverPenalty === 'object') {
+    // Server penalty may elevate or confirm values, NEVER exempting XP/Durability/Prison/Cripple due to anti-clone!
+    const srvXp = Number(serverPenalty.xpLossPct);
+    const srvDur = Number(serverPenalty.durabilityLoss);
+    const srvDrop = Number(serverPenalty.dropUnlockedBagPct);
+    const srvPrison = Number(serverPenalty.prisonMinutes);
+    const srvTasks = Number(serverPenalty.prisonTasks);
+    return {
+      ...base,
+      xpLossPct: Number.isFinite(srvXp) ? Math.max(base.xpLossPct, srvXp) : base.xpLossPct,
+      durabilityLoss: Number.isFinite(srvDur) ? Math.max(base.durabilityLoss, srvDur) : base.durabilityLoss,
+      dropPct: Number.isFinite(srvDrop) && srvDrop > 0 ? srvDrop : base.dropPct,
+      prisonMinutes: Number.isFinite(srvPrison) ? Math.max(base.prisonMinutes, srvPrison) : base.prisonMinutes,
+      prisonTasks: Number.isFinite(srvTasks) ? Math.max(base.prisonTasks, srvTasks) : base.prisonTasks,
+      crippleEquipped: Boolean(base.crippleEquipped || serverPenalty.crippleEquipped),
+    };
+  }
+  return base;
+}
+
+/**
+ * Victim-side authoritative PvP Death Penalty applicator (NEVER fires for friendly Duels!).
+ * Idempotent by `killId` so immediate local death + incoming `pvp_kill_penalty` NEVER double-deduct XP/durability.
+ * Forces immediate cloud save (`G.saveNowMilestone`) and posts both Toast + System Chat notices.
+ */
+export function applyVictimPvpDeathPenalty(G, {
+  killId = null,
+  killerId = null,
+  killerName = 'Đối thủ',
+  victimTierBefore = null,
+  serverPenalty = null,
+  serverNowMs = null,
+  isDuel = false,
+  nowMs = Date.now(),
+  rng = Math.random,
+} = {}) {
+  if (isDuel || !G || !G.P) return { ok: false, skipped: true, reason: isDuel ? 'duel' : 'no_player' };
+  const P = G.P;
+  ensurePlayerPkState(P);
+
+  const resolvedKillId = String(killId || `pkkill_${killerId || 'unk'}_${Math.floor(nowMs / 1000)}`);
+  const existing = _appliedVictimKillRecords.get(resolvedKillId);
+  const parsedServerNow = (serverNowMs != null && serverNowMs !== '') ? Number(serverNowMs) : NaN;
+  const effectiveNow = (Number.isFinite(parsedServerNow) && parsedServerNow > 1_000_000_000_000) ? parsedServerNow : nowMs;
+  const tier = victimTierBefore || existing?.tier || getPkTier(P, effectiveNow);
+  const spec = getVictimPvpPenaltySpec(tier, P.lv || 1, serverPenalty);
+
+  // If already applied locally for this killId, ONLY reconcile server-authoritative Prison/Cripple without double-deducting XP/durability!
+  if (existing) {
+    let reconciled = false;
+    if (spec.prisonMinutes > 0 && !existing.imprisoned) {
+      P.prisonUntilMs = effectiveNow + spec.prisonMinutes * 60_000;
+      P.prisonTasksRequired = spec.prisonTasks || (spec.prisonMinutes >= 25 ? 15 : 6);
+      P.prisonTasksDone = 0;
+      existing.imprisoned = true;
+      reconciled = true;
+    }
+    if (spec.crippleEquipped && !existing.crippledItemName) {
+      const crippled = crippleOneEquippedItem(P);
+      if (crippled?.item) {
+        existing.crippledItemName = crippled.item.n || crippled.slot;
+        reconciled = true;
+      }
+    }
+    if (reconciled) {
+      G.saveNowMilestone?.('pk_death_penalty_reconcile', { force: true });
+    }
+    return { ok: true, deduped: true, reconciled, summary: existing };
+  }
+
+  // 1. Deduct exact % of current tier XP
+  const prevXp = Math.max(0, Math.floor(Number(P.xp) || 0));
+  const xpLost = spec.xpLossPct > 0 ? Math.floor(prevXp * spec.xpLossPct) : 0;
+  P.xp = Math.max(0, prevXp - xpLost);
+
+  // 2. Deduct equipped gear durability
+  const durRes = spec.durabilityLoss > 0
+    ? applyEquippedDurabilityLoss(P, spec.durabilityLoss)
+    : { wornCount: 0, lowItems: [], crossedLow: false };
+
+  // 3. Extract unlocked drops (100% protects bound, questBound, Diamonds, uniqueManual, furnaces!)
+  const droppedItems = extractUnlockedMaterialsOnPkDeath(P, {
+    mode: spec.dropMode,
+    pct: spec.dropPct,
+    rng,
+  });
+
+  // 4. Apply Heavy Wound (120s), clear combat lock & Yellow flag on death
+  applyHeavyWound(P, 120, effectiveNow);
+  P.combatLockUntilMs = 0;
+  P.yellowUntilMs = 0;
+
+  // 5. Cripple 1 equipped item if Crimson (NEVER deletes item!)
+  let crippledItemName = null;
+  if (spec.crippleEquipped) {
+    const crippled = crippleOneEquippedItem(P);
+    if (crippled?.item) crippledItemName = crippled.item.n || crippled.slot;
+  }
+
+  // 6. Imprison immediately if Red (10 min) or Crimson (25 min)
+  let imprisoned = false;
+  if (spec.prisonMinutes > 0) {
+    P.prisonUntilMs = effectiveNow + spec.prisonMinutes * 60_000;
+    P.prisonTasksRequired = spec.prisonTasks || (spec.prisonMinutes >= 25 ? 15 : 6);
+    P.prisonTasksDone = 0;
+    P.bountyPoolHa = 0;
+    imprisoned = true;
+  }
+
+  // 7. Teleport to Thiên Thành, recalculate final stats (including Heavy Wound / Crippled), then set exact 35% HP & MP!
+  P.x = 460;
+  P.y = 460;
+  recalcStats(P);
+  P.hp = Math.max(1, Math.round((P.mhp || 100) * 0.35));
+  P.mp = Math.max(0, Math.round((P.mmp || 50) * 0.35));
+
+  // 8. Build crystal-clear Vietnamese Toast + System Chat notice
+  const tierLabel = (PK_TIER_STYLES[tier] || PK_TIER_STYLES.white).label;
+  const parts = [];
+  if (xpLost > 0) parts.push(`-${xpLost.toLocaleString('vi-VN')} Tu Vi (${Math.round(spec.xpLossPct * 100)}%)`);
+  if (spec.durabilityLoss > 0) parts.push(`-${spec.durabilityLoss}% độ bền trang bị`);
+  if (droppedItems.length > 0) parts.push(`rơi ${droppedItems.length} vật phẩm không khóa`);
+  parts.push('Trọng Thương 120s (hồi sinh 35% Sinh/Linh Lực)');
+  if (crippledItemName) parts.push(`Tàn Phế [${crippledItemName}]`);
+  if (imprisoned) parts.push(`giam Thiên Lao ${spec.prisonMinutes} phút`);
+
+  const notice = `💀 Bạn (${tierLabel}) bị ${killerName} hạ gục! Hình phạt: ${parts.join(' · ')}.`;
+  G.say?.(notice, 6.5);
+  try {
+    chatService.postSystemNotice?.(notice);
+  } catch { /* ignore */ }
+
+  const summary = {
+    killId: resolvedKillId,
+    tier,
+    killerId,
+    killerName,
+    xpLost,
+    xpLossPct: spec.xpLossPct,
+    durabilityLoss: spec.durabilityLoss,
+    wornCount: durRes.wornCount,
+    droppedCount: droppedItems.length,
+    droppedItems,
+    heavyWoundSec: 120,
+    crippledItemName,
+    imprisoned,
+    prisonMinutes: spec.prisonMinutes,
+    notice,
+  };
+  _appliedVictimKillRecords.set(resolvedKillId, summary);
+  if (_appliedVictimKillRecords.size > 100) {
+    const firstKey = _appliedVictimKillRecords.keys().next().value;
+    if (firstKey) _appliedVictimKillRecords.delete(firstKey);
+  }
+
+  // 9. Force immediate authoritative cloud save so victim cannot Alt+F4 to dodge penalty!
+  try {
+    if (typeof G.saveNowMilestone === 'function') {
+      G.saveNowMilestone('pk_death_penalty', { force: true });
+    } else if (typeof G.autoSave === 'function') {
+      G.autoSave();
+    }
+  } catch (err) {
+    console.error('[PK][ERROR] Lưu hình phạt tử vong PvP thất bại:', err);
+  }
+
+  return { ok: true, deduped: false, summary };
+}
+
+/**
+ * Killer-side authoritative PvP Kill Confirmation (`onPvpKillConfirmed`):
+ * Calls `rpc_pk_resolve_kill`, logs loudly on missing params or RPC error (NEVER swallows silently!),
+ * enforces that `isAntiFarmBlocked` NEVER exempts Killer's Karma gain or Victim's death penalty,
+ * updates Killer's `pkKarma` & `pkColor` immediately, broadcasts updated snapshot + `pvp_kill_penalty` to Victim!
+ */
+export async function onPvpKillConfirmed(G, {
+  killId = null,
+  victimAccountId,
+  victimPlayerId = null,
+  victimName = 'Tu Sĩ',
+  victimLv = 15,
+  victimRealm = null,
+  victimTier = 'white',
+  sameIpOrDevice = false,
+  sameSectOrPartyOrFriend48h = false,
+  broadcastKillPenalty = null,
+  broadcastAppearanceOrPos = null,
+  nowMs = Date.now(),
+} = {}) {
+  if (!G || !G.P) {
+    console.error('[PK][ERROR] onPvpKillConfirmed thiếu trạng thái nhân vật G.P.');
+    return { ok: false, code: 'NO_PLAYER' };
+  }
+  const cleanVictimId = String(victimAccountId || '').trim();
+  const cleanVictimRealtimeId = String(victimPlayerId || cleanVictimId || '').trim();
+  if (!cleanVictimId) {
+    console.error('[PK][ERROR] onPvpKillConfirmed thiếu victimAccountId — không thể gọi rpc_pk_resolve_kill.');
+    return { ok: false, code: 'MISSING_VICTIM_ID' };
+  }
+  const resolvedKillId = String(killId || `pkkill_${cleanVictimId}_${Math.floor(nowMs / 1000)}`);
+  if (_resolvedKillerKillIds.has(resolvedKillId)) {
+    return { ok: true, deduped: true, killId: resolvedKillId };
+  }
+  _resolvedKillerKillIds.add(resolvedKillId);
+  if (_resolvedKillerKillIds.size > 150) {
+    const first = _resolvedKillerKillIds.values().next().value;
+    if (first) _resolvedKillerKillIds.delete(first);
+  }
+
+  const P = G.P;
+  ensurePlayerPkState(P);
+  const killerLv = Math.max(1, Math.floor(Number(P.lv) || 1));
+  const safeVictimLv = Math.max(1, Math.floor(Number(victimLv) || 15));
+  const reg = getRegionAt(P.x || 0, P.y || 0);
+  const killerTierBefore = getPkTier(P, nowMs);
+
+  let res;
+  try {
+    res = await resolvePkKillServer(G, {
+      victimAccountId: cleanVictimId,
+      killerLv,
+      victimLv: safeVictimLv,
+      sameIpOrDevice: Boolean(sameIpOrDevice),
+      sameSectOrPartyOrFriend48h: Boolean(sameSectOrPartyOrFriend48h),
+      victimPenaltyHa: 0,
+      victimName: String(victimName || 'Tu Sĩ'),
+      victimRealm: victimRealm || realmLabel(safeVictimLv),
+      regionId: reg ? reg.id : 0,
+      posX: Math.round(P.x || 0),
+      posY: Math.round(P.y || 0),
+    });
+  } catch (err) {
+    console.error('[PK][ERROR] Lỗi ngoại lệ khi gọi rpc_pk_resolve_kill:', err);
+    return { ok: false, code: 'RPC_EXCEPTION', error: String(err?.message || err) };
+  }
+
+  if (!res || !res.ok) {
+    if (res?.code === 'NO_TRANSPORT') {
+      console.warn('[PK][WARN] Không có _pkTransport (môi trường cục bộ/test) — tính toán fallback chuẩn cho onPvpKillConfirmed.');
+      const vTierNorm = ['white', 'yellow', 'red', 'crimson'].includes(String(victimTier || '').toLowerCase())
+        ? String(victimTier).toLowerCase()
+        : 'white';
+      const isSelfDefense = vTierNorm !== 'white';
+      const lvGap = Math.max(0, killerLv - safeVictimLv);
+      const isAntiFarm = Boolean(sameIpOrDevice || sameSectOrPartyOrFriend48h);
+      // Anti-Clone NEVER exempts Killer Karma gain or Victim Penalty!
+      const karmaDelta = isSelfDefense ? 0 : (lvGap > 15 ? 300 : 100);
+      const killerKarmaAfter = Math.max(0, (P.pkKarma || 0) + karmaDelta);
+      P.pkKarma = killerKarmaAfter;
+      P.yellowUntilMs = 0;
+      const killerTierAfter = getPkTier(P, nowMs);
+      const rewardAllowed = !isAntiFarm && lvGap <= 15;
+      const bloodlustAllowed = !isSelfDefense && rewardAllowed;
+      const bloodPearlsAwarded = (!isSelfDefense && rewardAllowed) ? 2 : 0;
+      if (bloodPearlsAwarded > 0) P.bloodPearls = (P.bloodPearls || 0) + bloodPearlsAwarded;
+      if (bloodlustAllowed) grantBloodlustStack(P, nowMs);
+      const vSpec = getVictimPvpPenaltySpec(vTierNorm, safeVictimLv);
+      res = {
+        ok: true,
+        fallbackLocal: true,
+        isSelfDefense,
+        isAntiFarmBlocked: isAntiFarm,
+        karmaDelta,
+        killerKarmaAfter,
+        killerTierBefore,
+        killerTierAfter,
+        victimTierBefore: vTierNorm,
+        bloodlustAllowed,
+        bloodPearlsAwarded,
+        bountyClaimedHa: 0,
+        victimPenalty: {
+          xpLossPct: vSpec.xpLossPct,
+          durabilityLoss: vSpec.durabilityLoss,
+          dropUnlockedBagPct: vSpec.dropPct,
+          prisonMinutes: vSpec.prisonMinutes,
+          prisonTasks: vSpec.prisonTasks,
+          crippleEquipped: vSpec.crippleEquipped,
+        },
+        serverNowMs: nowMs,
+      };
+    } else {
+      console.error(`[PK][ERROR] rpc_pk_resolve_kill thất bại (victim=${cleanVictimId}):`, res);
+      G.say?.(`⚠️ Máy chủ chưa xác nhận kết quả Đồ Sát (${res?.code || 'ERROR'}): ${res?.error || 'Lỗi không xác định'}`, 4.5);
+      return res || { ok: false, code: 'RPC_FAILED' };
+    }
+  } else {
+    // Hard client-side assertion: ensure anti-clone NEVER stripped Killer's Karma when murdering a White player!
+    const vTierFromSrv = String(res.victimTierBefore || victimTier || 'white').toLowerCase();
+    if (!res.isSelfDefense && vTierFromSrv === 'white') {
+      const minDelta = (killerLv - safeVictimLv) > 15 ? 300 : 100;
+      const expectedMinKarma = Math.max(Number(res.killerKarmaAfter) || 0, minDelta);
+      if ((P.pkKarma || 0) < expectedMinKarma) {
+        P.pkKarma = expectedMinKarma;
+      }
+      P.yellowUntilMs = 0;
+    }
+  }
+
+  const newColor = getPkTier(P, nowMs);
+  if (!res.isSelfDefense && (res.karmaDelta || 0) > 0) {
+    const colorLabel = (PK_TIER_STYLES[newColor] || PK_TIER_STYLES.red).label;
+    const msg = `⚔️ Bạn đã Đồ Sát ${victimName}: +${res.karmaDelta} Sát Khí (Tổng ${P.pkKarma} · ${colorLabel})${res.isAntiFarmBlocked ? ' · Chặn thưởng chống cày clone' : ''}!`;
+    G.say?.(msg, 5.0);
+    try { chatService.postSystemNotice?.(msg); } catch { /* ignore */ }
+  } else if (res.isSelfDefense) {
+    const msg = `🛡️ Tự Vệ / Trừ Ma thành công trước ${victimName} (+0 Sát Khí)!`;
+    G.say?.(msg, 4.5);
+  }
+
+  // Immediately sync Killer's updated pkKarma + pkColor to all nearby players via Realtime!
+  if (typeof broadcastAppearanceOrPos === 'function') {
+    try { broadcastAppearanceOrPos(G); } catch { /* ignore */ }
+  }
+
+  // Immediately push authoritative `pvp_kill_penalty` directly to Victim B via Realtime!
+  if (typeof broadcastKillPenalty === 'function') {
+    try {
+      broadcastKillPenalty({
+        fromId: G.user?.id || null,
+        killId: resolvedKillId,
+        killerId: G.user?.id || null,
+        killerName: P.name || 'Tu Sĩ',
+        victimId: cleanVictimRealtimeId,
+        victimAccountId: cleanVictimId,
+        toId: cleanVictimRealtimeId,
+        victimTierBefore: res.victimTierBefore || victimTier || 'white',
+        victimPenalty: res.victimPenalty || null,
+        isSelfDefense: Boolean(res.isSelfDefense),
+        isAntiFarmBlocked: Boolean(res.isAntiFarmBlocked),
+        karmaDelta: Number(res.karmaDelta || 0),
+        killerKarmaAfter: Number(P.pkKarma || 0),
+        killerPkColor: newColor,
+        serverNowMs: res.serverNowMs || nowMs,
+      });
+    } catch (err) {
+      console.error('[PK][ERROR] Gửi sự kiện pvp_kill_penalty thất bại:', err);
+    }
+  }
+
+  // Force immediate save on Killer so new pkKarma & Red/Crimson status persist right away!
+  try {
+    G.saveNowMilestone?.('pk_kill_resolved', { force: true });
+  } catch { /* ignore */ }
+
+  return {
+    ok: true,
+    killId: resolvedKillId,
+    killerKarmaAfter: P.pkKarma,
+    killerPkColor: newColor,
+    serverResult: res,
+  };
 }
 
 // ---------------- CRIPPLED EQUIPPED ITEM (CRIMSON DEATH — NEVER DELETES!) ----------------

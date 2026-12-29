@@ -33,6 +33,7 @@ import {
 import {
   ensurePlayerPkState,
   getPkTier,
+  isInPrison,
   evaluatePvpLegality,
   checkEscapeBlocked,
   applyLocalCombatLock,
@@ -44,7 +45,17 @@ import {
   shouldCityGuardAttackPlayer,
   getRighteousNpcPriceMultiplier,
   isRighteousNpcBlocked,
+  setPkTransport,
+  applyVictimPvpDeathPenalty,
+  resetPkKillTrackingForTest,
 } from '../js/systems/pkKarmaSystem.js';
+import {
+  buildSelfSnapshot,
+  dispatchPvpDamage,
+  handleIncomingPvpHit,
+  ingestBroadcastEventForTest,
+  setRealtimeBroadcastInterceptorForTest,
+} from '../js/services/realtimeMultiplayer.js';
 import { teleportToRegion } from '../js/systems/teleport.js';
 import { enterHomestead } from '../js/systems/homestead.js';
 import { requestEnterDungeon100Portal } from '../js/systems/dungeonPortalScheduler.js';
@@ -517,6 +528,248 @@ await test('Zero locked files modified compared to main', async () => {
   ];
   const violations = changed.filter((f) => forbiddenPatterns.some((rx) => rx.test(f)));
   assert.deepEqual(violations, [], `LOCK VIOLATION: ${violations.join(', ')}`);
+}, { unhappy: true });
+
+// ============================================================================
+// GATE 8: END-TO-END 2-CLIENT REAL PK SIMULATION (A kills White B with same_ip=true -> B self-defense kills Red A)
+// ============================================================================
+console.log('\n[GATE 8] End-to-End 2-Client Real PK Kill Wiring (Snapshots, Karma, Penalties, Prison & Self-Defense)');
+
+await test('E2E 2-Client PK: A (Lv.20 Red PK, same_ip=true) kills White B (Lv.20) -> B loses 5% XP, -10% dur, Heavy Wound; A +100 Karma & Red; then B self-defense kills Red A -> A loses 15% XP & 10m Prison, B +0 Karma', async () => {
+  resetPkKillTrackingForTest();
+  resetFeatureFlagsToDefaults();
+
+  const makeClient = (id, name, lv, x, y, pkMode) => {
+    const P = createPlayer(name, 'thatsatkiem');
+    P.lv = lv;
+    P.x = x;
+    P.y = y;
+    recalcStats(P);
+    P.hp = 120;
+    P.mhp = 600;
+    P.mp = 200;
+    P.mmp = 200;
+    P.xp = 10000;
+    const weapon = makeItem('weapon', 1, 0, 'thatsatkiem');
+    weapon.durability = 100;
+    weapon.maxDurability = 100;
+    P.eq.weapon = weapon;
+    const rawMat = makeMaterial('herb_10', 10);
+    rawMat.bound = false;
+    P.bag.push(rawMat);
+    const savedReasons = [];
+    const notices = [];
+    return {
+      user: { id, username: id, displayName: name, isGuest: false },
+      P,
+      sp: { id: 'thatsatkiem', n: 'Thất Sát Kiếm', damageType: 'physical' },
+      soulIdx: 3,
+      gender: 'male',
+      pkMode,
+      remotePlayers: new Map(),
+      FX: [],
+      isSafe: () => false,
+      say: (m) => notices.push(m),
+      saveNowMilestone: (reason) => savedReasons.push(reason),
+      autoSave: () => savedReasons.push('auto'),
+      _savedReasons: savedReasons,
+      _notices: notices,
+      _simulateSameIpForTest: true,
+    };
+  };
+
+  // Both players stand outside safe city in open world (x=1800, y=1400)
+  const G_A = makeClient('acc_e2e_killer_A', 'Huyết Kiếm A', 20, 1800, 1400, 'pk');
+  const G_B = makeClient('acc_e2e_victim_B', 'Lương Thiện B', 20, 1840, 1400, 'peace');
+
+  // Verify snapshots carry full accountId, level, pkKarma, pkColor
+  const snapA = buildSelfSnapshot(G_A);
+  const snapB = buildSelfSnapshot(G_B);
+  assert.equal(snapA.accountId, 'acc_e2e_killer_A');
+  assert.equal(snapA.level, 20);
+  assert.equal(snapA.pkKarma, 0);
+  assert.equal(snapA.pkColor, 'white');
+  assert.equal(snapB.accountId, 'acc_e2e_victim_B');
+  assert.equal(snapB.level, 20);
+  assert.equal(snapB.pkKarma, 0);
+  assert.equal(snapB.pkColor, 'white');
+
+  // Seed mutual remotePlayers maps from real snapshots
+  G_A.remotePlayers.set(snapB.id, { ...snapB, tx: snapB.x, ty: snapB.y });
+  G_B.remotePlayers.set(snapA.id, { ...snapA, tx: snapA.x, ty: snapA.y });
+
+  // Stateful server mock matching migration_036 rpc_pk_resolve_kill contract
+  const serverProfiles = new Map([
+    ['acc_e2e_killer_A', { pkKarma: 0, yellowUntilMs: 0, prisonUntilMs: 0 }],
+    ['acc_e2e_victim_B', { pkKarma: 0, yellowUntilMs: 0, prisonUntilMs: 0 }],
+  ]);
+  const rpcCalls = [];
+  let activeCallerId = 'acc_e2e_killer_A';
+
+  setPkTransport({
+    async recordAggression() {
+      return { ok: true, combatLockUntilMs: Date.now() + 45_000, yellowUntilMs: Date.now() + 90_000 };
+    },
+    async resolveKill(payload) {
+      rpcCalls.push({ caller: activeCallerId, ...payload });
+      const kProf = serverProfiles.get(activeCallerId);
+      const vProf = serverProfiles.get(payload.victimAccountId);
+      const vTier = vProf.pkKarma >= 300 ? 'crimson' : (vProf.pkKarma >= 100 ? 'red' : 'white');
+      const kTierBefore = kProf.pkKarma >= 300 ? 'crimson' : (kProf.pkKarma >= 100 ? 'red' : 'white');
+      const isAntiFarm = Boolean(payload.sameIpOrDevice || payload.sameSectOrPartyOrFriend48h);
+
+      if (vTier === 'white') {
+        // Anti-clone blocks ONLY rewards (pearls/bloodlust/bounty), NEVER Karma gain or Victim penalty!
+        const karmaDelta = (payload.killerLv - payload.victimLv) > 15 ? 300 : 100;
+        kProf.pkKarma += karmaDelta;
+        const kTierAfter = kProf.pkKarma >= 300 ? 'crimson' : 'red';
+        return {
+          ok: true,
+          isSelfDefense: false,
+          isAntiFarmBlocked: isAntiFarm,
+          karmaDelta,
+          killerKarmaAfter: kProf.pkKarma,
+          killerTierBefore: kTierBefore,
+          killerTierAfter: kTierAfter,
+          victimTierBefore: 'white',
+          bloodPearlsAwarded: isAntiFarm ? 0 : 2,
+          bloodlustAllowed: !isAntiFarm,
+          bountyClaimedHa: 0,
+          victimPenalty: { xpLossPct: 0.05, durabilityLoss: 10, dropUnlockedBagPct: 0.12, prisonMinutes: 0, prisonTasks: 0, crippleEquipped: false },
+          serverNowMs: Date.now(),
+        };
+      } else {
+        // Self-Defense kill of Red / Crimson player -> +0 Karma for killer, 15%/25% XP loss + Prison for Red/Crimson victim!
+        const isCrim = vTier === 'crimson';
+        const pMins = isCrim ? 25 : 10;
+        vProf.prisonUntilMs = Date.now() + pMins * 60_000;
+        return {
+          ok: true,
+          isSelfDefense: true,
+          isAntiFarmBlocked: isAntiFarm,
+          karmaDelta: 0,
+          killerKarmaAfter: kProf.pkKarma,
+          killerTierBefore: kTierBefore,
+          killerTierAfter: kTierBefore,
+          victimTierBefore: vTier,
+          righteousDelta: isAntiFarm ? 0 : (isCrim ? 80 : 30),
+          bloodPearlsAwarded: 0,
+          bloodlustAllowed: false,
+          bountyClaimedHa: 0,
+          victimPenalty: {
+            xpLossPct: isCrim ? 0.25 : 0.15,
+            durabilityLoss: isCrim ? 35 : 25,
+            dropUnlockedBagPct: isCrim ? 0.40 : 0.25,
+            prisonMinutes: pMins,
+            prisonTasks: isCrim ? 15 : 6,
+            crippleEquipped: isCrim,
+          },
+          serverNowMs: Date.now(),
+        };
+      }
+    },
+  });
+
+  // Wire bidirectional Realtime bus between Client A and Client B!
+  const routedEvents = [];
+  setRealtimeBroadcastInterceptorForTest((evtName, payload) => {
+    routedEvents.push({ evtName, payload });
+    const sender = String(payload.fromId || payload.attackerUserId || payload.killerId || '');
+    const targetG = sender === G_A.user.id ? G_B : G_A;
+    if (evtName === 'pvp_damage_event') {
+      handleIncomingPvpHit(targetG, sender, payload);
+    } else if (evtName === 'pos' || evtName === 'player_appearance_update') {
+      const existing = targetG.remotePlayers.get(sender) || { id: sender };
+      targetG.remotePlayers.set(sender, { ...existing, ...payload });
+    } else {
+      ingestBroadcastEventForTest(targetG, evtName, payload);
+    }
+  });
+
+  try {
+    // PHASE 1: A (Lv.20, pkMode='pk', same_ip=true) lands lethal PvP hit on White B (Lv.20, xp=10000, dur=100)
+    activeCallerId = 'acc_e2e_killer_A';
+    const sent1 = dispatchPvpDamage(G_A, {
+      attackerUserId: G_A.user.id,
+      targetUserId: G_B.user.id,
+      rawDamage: 900,
+      damageType: 'true',
+      skillId: 'basic',
+    });
+    assert.equal(sent1, true, 'Red PK lethal hit from A to B must dispatch cleanly');
+    await new Promise((r) => setTimeout(r, 40));
+
+    // Verify Victim B penalties (White Lv.20: -5% XP, -10% durability, 35% HP/MP respawn, Heavy Wound 120s, forced save)
+    assert.equal(G_B.P.xp, 9500, `Victim B must lose exact 5% XP (10000 -> 9500), got ${G_B.P.xp}`);
+    assert.equal(G_B.P.eq.weapon.durability, 90, `Victim B weapon durability must drop -10% (100 -> 90), got ${G_B.P.eq.weapon.durability}`);
+    assert.equal(G_B.P.hp, Math.round(G_B.P.mhp * 0.35), 'Victim B must respawn at 35% HP');
+    assert.equal(G_B.P.mp, Math.round(G_B.P.mmp * 0.35), 'Victim B must respawn at 35% MP');
+    assert.ok((G_B.P.heavyWoundUntil || 0) > Date.now() + 60_000, 'Victim B must suffer Heavy Wound (120s)');
+    assert.ok(G_B._savedReasons.includes('pk_death_penalty'), 'Victim B must force immediate save on PK death');
+    assert.ok(G_B._notices.some((n) => n.includes('500') && n.includes('10%') && n.includes('Trọng Thương')), 'Victim B toast must explain exact penalties');
+
+    // Verify Killer A karma & color EVEN WITH same_ip=true (anti-clone ONLY blocks rewards!)
+    assert.equal(rpcCalls.length, 1, 'rpc_pk_resolve_kill must be called STRICTLY ONCE');
+    assert.equal(rpcCalls[0].sameIpOrDevice, true);
+    assert.equal(G_A.P.pkKarma, 100, 'Killer A must receive +100 Karma even when same_ip=true');
+    assert.equal(getPkTier(G_A.P), 'red', 'Killer A must immediately flip to Red name');
+    assert.equal(G_A.P.bloodPearls || 0, 0, 'Anti-clone must block Blood Pearls when same_ip=true');
+    assert.equal(getBloodlustModifiers(G_A.P).stacks, 0, 'Anti-clone must block Bloodlust when same_ip=true');
+    assert.equal(G_B.remotePlayers.get(G_A.user.id)?.pkColor, 'red', 'Nearby players (B) must immediately see A turn Red via Realtime');
+    assert.ok(routedEvents.some((e) => e.evtName === 'pvp_kill_penalty' && e.payload.victimId === G_B.user.id), 'Must send pvp_kill_penalty Realtime event directly to Victim B');
+
+    // PHASE 2: B (Peace Mode, White) comes back to open world and retaliates in Self-Defense to kill Red A!
+    G_B.P.x = 1830;
+    G_B.P.y = 1400;
+    G_A.P.x = 1800;
+    G_A.P.y = 1400;
+    G_A.P.hp = 100;
+    G_A.P.xp = 20000;
+    G_A.P.eq.weapon.durability = 100;
+    G_A.pkMode = 'peace'; // Even if Red A toggles off PK mode, Self-Defense MUST still kill Red A!
+    G_A.remotePlayers.set(G_B.user.id, { ...buildSelfSnapshot(G_B), x: 1830, y: 1400 });
+    G_B.remotePlayers.set(G_A.user.id, { ...buildSelfSnapshot(G_A), x: 1800, y: 1400 });
+
+    activeCallerId = 'acc_e2e_victim_B';
+    const sent2 = dispatchPvpDamage(G_B, {
+      attackerUserId: G_B.user.id,
+      targetUserId: G_A.user.id,
+      rawDamage: 900,
+      damageType: 'true',
+      skillId: 'basic',
+    });
+    assert.equal(sent2, true, 'Self-defense hit from Peace B against Red A must be allowed');
+    await new Promise((r) => setTimeout(r, 40));
+
+    // Verify Red A penalties (-15% XP = 3000 -> 17000, -25% durability -> 75, Prison 10m) & B +0 Karma (Self-Defense)
+    assert.equal(G_A.P.xp, 17000, `Red A must lose exact 15% XP (20000 -> 17000), got ${G_A.P.xp}`);
+    assert.equal(G_A.P.eq.weapon.durability, 75, `Red A durability must drop -25% (100 -> 75), got ${G_A.P.eq.weapon.durability}`);
+    assert.equal(isInPrison(G_A.P), true, 'Red A must be imprisoned in Thiên Lao (10 minutes) upon PvP death');
+    assert.ok(G_A.P.prisonUntilMs >= Date.now() + 9 * 60_000, 'Red A prison duration must be ~10 minutes');
+    assert.equal(G_B.P.pkKarma, 0, 'Self-defense killer B must receive +0 Karma');
+    assert.equal(getPkTier(G_B.P), 'white', 'Self-defense killer B must remain White');
+
+    // PHASE 3: Crimson death penalty check (-25% XP, -35% durability, Crippled 1 equipped item, 25m Prison)
+    const G_C = makeClient('acc_e2e_crimson_C', 'Ma Đầu C', 40, 2000, 1500, 'pk');
+    G_C.P.pkKarma = 350;
+    G_C.P.xp = 40000;
+    const penC = applyVictimPvpDeathPenalty(G_C, {
+      killId: 'pkkill_crimson_verify',
+      killerId: 'acc_hero_D',
+      killerName: 'Chính Đạo D',
+      victimTierBefore: 'crimson',
+      isDuel: false,
+    });
+    assert.equal(penC.ok, true);
+    assert.equal(G_C.P.xp, 30000, 'Crimson must lose exact 25% XP (40000 -> 30000)');
+    assert.equal(G_C.P.eq.weapon.durability, 65, 'Crimson weapon durability must drop -35% (100 -> 65)');
+    assert.equal(G_C.P.eq.weapon.crippled, true, 'Crimson death must cripple 1 equipped item without deleting it');
+    assert.equal(isInPrison(G_C.P), true, 'Crimson must be imprisoned in Thiên Lao');
+    assert.ok(G_C.P.prisonUntilMs >= Date.now() + 24 * 60_000, 'Crimson prison duration must be ~25 minutes');
+  } finally {
+    setRealtimeBroadcastInterceptorForTest(null);
+    setPkTransport(null);
+  }
 }, { unhappy: true });
 
 console.log(`\n=== SUMMARY: ${passed}/${totalCases} PASSED, ${failed} FAILED (Unhappy-Cases: ${unhappyCount}/${totalCases} = ${Math.round((unhappyCount / Math.max(1, totalCases)) * 100)}%) ===\n`);

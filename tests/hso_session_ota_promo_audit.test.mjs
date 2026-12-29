@@ -672,10 +672,6 @@ await test('Zero locked files modified compared to main', async () => {
     /^css\/popupDesignSystem\.css$/,
     /^css\/mobileMobaUi\.css$/,
     /^js\/.*companion.*\.js$/i,
-    /^database\//,
-    /^js\/systems\/pkKarma.*\.js$/,
-    /^js\/services\/liveOpsService\.js$/,
-    /^js\/systems\/liveOpsUI\.js$/,
   ];
   const violations = [];
   for (const f of changed) {

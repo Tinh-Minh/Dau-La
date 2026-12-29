@@ -1,12 +1,12 @@
 {
-  "version": "2.18.4",
-  "build": "202612291915",
+  "version": "2.18.5",
+  "build": "202612291935",
   "channel": "stable",
   "shellVersion": 2,
-  "shellCache": "dtdl-shell-v93",
+  "shellCache": "dtdl-shell-v94",
   "runtimeCache": "dtdl-runtime-v23",
   "minShellVersion": 2,
-  "notes": "Chống Treo Đơ & Game Ma Khi Alt+Tab Trên App PC Electron (v2.18.4): ① Bổ sung 3 cờ chống đóng băng nền Chromium (disable-renderer-backgrounding, disable-background-timer-throttling, disable-backgrounding-occluded-windows), giữ backgroundThrottling=false, bật powerSaveBlocker('prevent-app-suspension') khi mở game và đẩy sự kiện IPC focus/blur mượt mà trong desktop/main.js & preload.js; ② Kẹp cứng dt = Math.min(Math.max(rawDt, 0), 0.05) chống sốc khung hình khi quay lại cửa sổ, theo dõi trạng thái kênh Realtime (CLOSED/TIMED_OUT/CHANNEL_ERROR), tự reconnect trong 1-2s khi focus và khóa cứng G.pause + auto-save sau hạn 5 giây hoặc khi SESSION_DISPLACED để tuyệt đối không chạy game ma.",
+  "notes": "Nối Dây End-to-End Luồng Đồ Sát (PK Đỏ) Thật & Hình Phạt Nạn Nhân (v2.18.5): ① Đồng bộ đủ accountId, level, pkKarma, pkColor cho mọi remote player qua Realtime; ② Nối thẳng đòn kết liễu PvP (không phải Tỉ Thí) vào onPvpKillConfirmed -> rpc_pk_resolve_kill (ghi log lỗi rõ ràng, không nuốt lỗi) và gửi sự kiện Realtime pvp_kill_penalty trực tiếp về nạn nhân; ③ Áp dụng đầy đủ hình phạt tử vong PvP theo 4 màu tên (Trắng Lv.8+: -5% Tu Vi, -10% độ bền, Trọng Thương 120s, hồi sinh 35% HP/MP, rơi 10-15% nguyên liệu không khóa; Vàng: -8% Tu Vi, -15% độ bền, rơi 1 nguyên liệu; Đỏ: -15% Tu Vi, -25% độ bền, rơi 25% đồ không khóa, Thiên Lao 10 phút; Đỏ Thẫm: -25% Tu Vi, -35% độ bền, rơi 40% đồ không khóa, Tàn Phế 1 món đang mặc, Thiên Lao 25 phút), hiện Toast + Chat Hệ Thống và ép lưu ngay; ④ Khóa luật chống clone chỉ chặn thưởng Truy Nã / Huyết Châu / Buff Huyết Sát, tuyệt đối không miễn cộng Sát Khí hay hình phạt tử vong; cho phép Tự Vệ đánh trả kẻ Tên Vàng/Đỏ/Đỏ Thẫm kể cả khi kẻ đó tắt cờ PK.",
   "changelog": [
     "Khóa Phiên Chống Offline Ma Kiểu HSO (`js/services/sessionGuard.js`, `js/core/saveSystem.js`, `js/core/smartSaveManager.js`, `js/services/supabaseCloud.js`, `js/core/game.js`): Cô lập token theo cửa sổ/tab bằng sessionStorage + RAM, chống ghi đè chéo qua sự kiện storage, hủy lệnh lưu ngay khi lệch expected_account_id dù 1 ký tự, tự động kiểm tra phiên & nối lại Realtime khi quay lại tab, và ép G.pause = true + Overlay nền mờ tiếng Việt 100% khi SESSION_DISPLACED / NETWORK_LOST.",
     "OTA Delta Hot-Update Không Cần VPS (`scripts/build_ota_bundle.mjs`, `config/ota-config.json`, `desktop/otaEngine.js`, `desktop/ota-splash.html`, `desktop/main.js`, `desktop/preload.js`, `mobile/android-plugins/OtaDeltaUpdater.java`, `mobile/ota-splash.html`, `.github/workflows/release-app-and-ota.yml`, `js/core/appOnlyGate.js`): Sinh ota-manifest.json có SHA-256 toàn bộ ruột game, tải chênh lệch vào .ota_staging/, xác thực 100% SHA-256 trước khi hoán đổi nguyên tử, tự động rollback giữ nguyên bản cũ nếu đứt mạng / HTTP 500 / sai SHA-256, và hỗ trợ khóa chơi web qua cờ appOnlyMode.",
