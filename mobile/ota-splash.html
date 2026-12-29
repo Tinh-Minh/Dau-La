@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Đấu Tu Đại Lục — Cập Nhật Tài Nguyên</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #0b0806; color: #fdf6e3;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  .slides { position: fixed; inset: 0; z-index: 1; }
+  .slide {
+    position: absolute; inset: 0; background-size: cover; background-position: center;
+    opacity: 0; transition: opacity 1.1s ease;
+  }
+  .slide.active { opacity: 1; }
+  .scrim {
+    position: fixed; inset: 0; z-index: 2;
+    background: linear-gradient(180deg, rgba(10,7,4,0.34) 0%, rgba(10,7,4,0.25) 45%, rgba(10,7,4,0.92) 92%);
+  }
+  .panel {
+    position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%);
+    z-index: 4; width: min(94vw, 680px); padding: 14px 18px; border-radius: 12px;
+    background: rgba(18, 13, 9, 0.86); border: 1.5px solid rgba(212,166,74,0.68);
+    backdrop-filter: blur(10px);
+  }
+  .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .title { font-family: Georgia, serif; font-size: 17px; font-weight: 800; color: #ffd875; }
+  .ver { font-size: 11.5px; font-weight: 700; color: #fde68a; }
+  .track { width: 100%; height: 10px; border-radius: 999px; overflow: hidden; background: rgba(255,240,200,0.16); border: 1px solid rgba(212,166,74,0.4); }
+  .fill { height: 100%; width: 5%; background: linear-gradient(90deg, #b7791f, #f6c453, #fff0b8); transition: width 0.2s ease; }
+  .meta { display: flex; justify-content: space-between; margin-top: 6px; font-size: 12px; color: #f3e4c3; }
+  .err { display: none; margin-top: 10px; padding: 10px; border-radius: 8px; background: rgba(127,29,29,0.38); border: 1px solid #f87171; font-size: 12px; }
+  .acts { display: flex; gap: 8px; margin-top: 8px; }
+  button { padding: 7px 14px; border-radius: 6px; border: 1px solid #f6d57a; background: #c2851e; color: #1b1104; font-weight: 800; font-size: 12.5px; }
+  button.sec { background: rgba(34,24,14,0.92); color: #fde68a; }
+</style>
+</head>
+<body>
+  <div class="slides" id="slides"></div>
+  <div class="scrim"></div>
+  <div class="panel">
+    <div class="head">
+      <div class="title" id="capTitle">Độ Kiếp Phi Thăng</div>
+      <div class="ver" id="verText">Đang kiểm tra tài nguyên...</div>
+    </div>
+    <div class="track"><div class="fill" id="barFill"></div></div>
+    <div class="meta">
+      <span id="statusText">Đang đồng bộ ota-manifest.json...</span>
+      <span id="pctText">0%</span>
+    </div>
+    <div class="err" id="errBox">
+      <div id="errText"></div>
+      <div class="acts">
+        <button type="button" id="retryBtn">Thử Tải Lại</button>
+        <button type="button" id="oldBtn" class="sec" style="display:none">Vào Bản Hiện Tại</button>
+      </div>
+    </div>
+  </div>
+  <script>
+    const BASE = 'https://tinh-minh.github.io/Dau-La/';
+    const SLIDES = [
+      { path: 'assets/promo/cover_do_kiep_phi_thang.jpg', title: 'Độ Kiếp Phi Thăng' },
+      { path: 'assets/promo/promo_son_mon_gia_vien.jpg', title: 'Sơn Môn & Gia Viên' },
+      { path: 'assets/promo/promo_luyen_dan_ren_binh.jpg', title: 'Luyện Đan · Rèn Binh' },
+      { path: 'assets/promo/promo_loi_dai_ty_thi.jpg', title: 'Lôi Đài · Tỷ Thí' },
+      { path: 'assets/promo/promo_dau_gia_thuong_hoi.jpg', title: 'Đấu Giá · Thương Hội' },
+      { path: 'assets/promo/promo_pho_ban_san_boss.jpg', title: 'Phó Bản · Săn Boss' },
+      { path: 'assets/promo/promo_thanh_thien_gioi.jpg', title: 'Thánh Thiên Giới' }
+    ];
+    const root = document.getElementById('slides');
+    SLIDES.forEach((s, i) => {
+      const el = document.createElement('div');
+      el.className = 'slide' + (i === 0 ? ' active' : '');
+      el.style.backgroundImage = `url('${BASE}${s.path}')`;
+      root.appendChild(el);
+    });
+    let idx = 0;
+    setInterval(() => {
+      const all = root.querySelectorAll('.slide');
+      all[idx]?.classList.remove('active');
+      idx = (idx + 1) % SLIDES.length;
+      all[idx]?.classList.add('active');
+      document.getElementById('capTitle').textContent = SLIDES[idx].title;
+    }, 5000);
+
+    window.__DTDL_OTA_PROGRESS__ = (pct, dlBytes, totBytes, ver, msg) => {
+      const p = Math.max(0, Math.min(100, Number(pct) || 0));
+      document.getElementById('barFill').style.width = p + '%';
+      if (ver) document.getElementById('verText').textContent = 'v' + ver;
+      if (msg) document.getElementById('statusText').textContent = msg;
+      const mb = ((Number(dlBytes) || 0) / (1024 * 1024)).toFixed(2);
+      const totMb = ((Number(totBytes) || 0) / (1024 * 1024)).toFixed(2);
+      document.getElementById('pctText').textContent = totBytes > 0 ? `${p}% · ${mb}/${totMb} MB` : `${p}%`;
+    };
+    window.__DTDL_OTA_ERROR__ = (msg, canFallback) => {
+      document.getElementById('errBox').style.display = 'block';
+      document.getElementById('errText').textContent = msg || 'Tải cập nhật thất bại.';
+      document.getElementById('oldBtn').style.display = canFallback ? 'inline-block' : 'none';
+    };
+    document.getElementById('retryBtn').onclick = () => {
+      document.getElementById('errBox').style.display = 'none';
+      if (window.DtdlAndroidOta?.retrySync) window.DtdlAndroidOta.retrySync();
+      else location.replace('https://dau-tu-dai-luc.pages.dev/game.html');
+    };
+    document.getElementById('oldBtn').onclick = () => {
+      if (window.DtdlAndroidOta?.launchCurrent) window.DtdlAndroidOta.launchCurrent();
+      else location.replace('https://dau-tu-dai-luc.pages.dev/game.html');
+    };
+  </script>
+</body>
+</html>

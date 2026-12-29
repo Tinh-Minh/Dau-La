@@ -18,6 +18,7 @@ import {
   stripNestedSlots,
 } from './characterSlots.js';
 import { normalizeVisibilityPrefs } from '../render/cultivationAuraSystem.js';
+import { assertExpectedAccountForSave } from '../services/sessionGuard.js';
 
 /**
  * Recursively sanitizes any save payload before sending to Supabase Cloud:
@@ -90,6 +91,15 @@ export function buildSavePayload(G) {
   const uid = (G.user && G.user.id) || null;
   if (!uid || uid === 'guest_offline') return null;
   if (G.activeSlot === null) return null;
+  const accountGuard = assertExpectedAccountForSave({
+    currentLoadedAccountId: G.loadedAccountId || uid,
+    expectedAccountId: uid,
+    payloadUserId: uid,
+    source: 'saveSystem.buildSavePayload',
+    enforceLock: false,
+    G,
+  });
+  if (!accountGuard.ok) return null;
   const P = G.P;
   if (P._classIntegrityMismatch) return null;
   const activeSlot = clampSlotIndex(G.activeSlot ?? 0);

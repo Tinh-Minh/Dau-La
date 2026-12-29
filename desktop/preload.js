@@ -17,13 +17,22 @@ if (!IS_DEV) {
   }, { capture: true });
 }
 
-// Strict, minimal pure-URL thin-shell bridge (sandboxed, contextIsolation=true, nodeIntegration=false)
+// Strict, minimal thin-shell + in-app OTA bridge (sandboxed, contextIsolation=true, nodeIntegration=false)
 contextBridge.exposeInMainWorld('__DTDL_SHELL__', Object.freeze({
   platform: 'desktop',
   shellVersion: SHELL_VERSION,
   mode: 'thin-shell',
+  otaCapable: true,
   toggleFullscreen: () => ipcRenderer.invoke('shell:toggleFullscreen'),
   isFullscreen: () => ipcRenderer.invoke('shell:isFullscreen'),
   openExternalSafe: (url) => ipcRenderer.invoke('shell:openExternalSafe', String(url || '')),
   retryLaunch: () => ipcRenderer.invoke('shell:retryLaunch'),
+  startOtaSync: () => ipcRenderer.invoke('shell:startOtaSync'),
+  launchCurrentVersion: () => ipcRenderer.invoke('shell:launchCurrentVersion'),
+  onOtaProgress: (cb) => {
+    if (typeof cb !== 'function') return () => {};
+    const listener = (_evt, payload) => cb(payload);
+    ipcRenderer.on('ota:progress', listener);
+    return () => ipcRenderer.removeListener('ota:progress', listener);
+  },
 }));

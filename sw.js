@@ -3,10 +3,14 @@
 //   Cloudflare Pages deploy takes effect IMMEDIATELY upon opening the Web / APK / EXE thin shell!
 // - Only static sprite images under /assets/sprites/* use Cache-First in RUNTIME_CACHE to save 4G data.
 
-const SHELL_CACHE = 'dtdl-shell-v90';
+const SHELL_CACHE = 'dtdl-shell-v91';
 const RUNTIME_CACHE = 'dtdl-runtime-v23';
 const SHELL_PRECACHE_URLS = [
   'css/popupDesignSystem.css',
+  'js/services/sessionGuard.js',
+  'js/config/promoMedia.js',
+  'js/core/appOnlyGate.js',
+  'js/ui/promoBackdrop.js',
   'js/services/liveOpsService.js',
   'js/systems/liveOpsUI.js',
   'js/systems/pkKarmaSystem.js',
@@ -90,6 +94,8 @@ self.addEventListener('fetch', (event) => {
     url.pathname.endsWith('/version.json') ||
     url.pathname.endsWith('version.json') ||
     url.pathname.endsWith('/live-release.json') ||
+    url.pathname.endsWith('/ota-config.json') ||
+    url.pathname.endsWith('/ota-manifest.json') ||
     url.pathname.endsWith('/sw.js')
   ) {
     event.respondWith(fetch(req, { cache: 'no-store' }));

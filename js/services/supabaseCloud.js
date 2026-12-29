@@ -17,6 +17,7 @@ import { setDungeon100Transport } from '../systems/dungeonPortalScheduler.js';
 import { setServerDungeonTransport } from '../systems/serverDungeonSync.js';
 import { setLiveOpsTransport } from './liveOpsService.js';
 import { setPkTransport } from '../systems/pkKarmaSystem.js';
+import { activeSessionStore, assertExpectedAccountForSave } from './sessionGuard.js';
 
 export const SUPABASE_URL = 'https://iogyrqqdibtstzsltgny.supabase.co';
 export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_hu6lZzwXiOQ8IFvlGyB84g_DrvtFnDy';
@@ -40,10 +41,11 @@ export function setGlobalSessionReplacedHandler(fn) {
   _globalSessionReplacedHandler = typeof fn === 'function' ? fn : null;
 }
 export function getActiveSessionToken() {
-  return _ramActiveSessionToken || '';
+  return _ramActiveSessionToken || activeSessionStore.getActiveSession().sessionId || '';
 }
 export function setActiveSessionToken(token) {
   _ramActiveSessionToken = token ? String(token) : '';
+  activeSessionStore.updateSessionId(_ramActiveSessionToken);
 }
 
 const cloudState = {
@@ -55,17 +57,24 @@ const cloudState = {
 };
 
 function getCloudToken() {
-  return _ramCloudToken || '';
+  return _ramCloudToken || activeSessionStore.getActiveSession().authToken || '';
 }
 
-function setCloudToken(token, _ignoredRemember = false, ownerUserId = null) {
+function setCloudToken(token, _ignoredRemember = false, ownerUserId = null, username = '') {
   if (!token) {
     _ramCloudToken = '';
     _ramCloudTokenOwner = null;
     _ramActiveSessionToken = '';
+    activeSessionStore.clearActiveSession();
   } else {
     _ramCloudToken = String(token);
     _ramCloudTokenOwner = ownerUserId ? String(ownerUserId) : null;
+    activeSessionStore.setActiveSession({
+      authToken: _ramCloudToken,
+      accountId: _ramCloudTokenOwner || '',
+      sessionId: _ramActiveSessionToken || '',
+      username: username || '',
+    });
   }
   purgeLegacyAuthStorage();
 }
@@ -173,7 +182,7 @@ export const HybridSupabaseAuthAdapter = {
         return res || { ok: false, error: 'Không thể đăng ký tài khoản trên máy chủ.' };
       }
       const user = { ...res.user, isCloud: true, isGuest: false };
-      setCloudToken(res.sessionToken, false, user.id);
+      setCloudToken(res.sessionToken, false, user.id, user.username || u);
       persistLocalSessionMirror(user);
       cloudState.mode = 'cloud';
       cloudState.lastSyncAt = Date.now();
@@ -196,7 +205,7 @@ export const HybridSupabaseAuthAdapter = {
       });
       if (!res || !res.ok) return res || { ok: false, error: 'Tài khoản hoặc mật khẩu không chính xác.' };
       const user = { ...res.user, isCloud: true, isGuest: false };
-      setCloudToken(res.sessionToken, false, user.id);
+      setCloudToken(res.sessionToken, false, user.id, user.username || u);
       persistLocalSessionMirror(user);
       cloudState.mode = 'cloud';
       cloudState.lastSyncAt = Date.now();
@@ -869,9 +878,21 @@ export function initSupabaseCloud() {
       }
       return res || { ok: false, valid: false, code: 'CHECK_FAILED' };
     },
-    async smartSave({ sessionToken, expectedRevision, isMilestone, milestoneReason, payload, keepalive = false }) {
+    async smartSave({ sessionToken, expectedRevision, expectedAccountId = null, isMilestone, milestoneReason, payload, keepalive = false }) {
       const token = getCloudToken();
       if (!token) return { ok: false, code: 'NO_TOKEN' };
+      const activeAccountId = _ramCloudTokenOwner || activeSessionStore.getActiveSession().accountId || '';
+      const loadedId = expectedAccountId || payload?.userId || '';
+      const guard = assertExpectedAccountForSave({
+        currentLoadedAccountId: loadedId,
+        expectedAccountId: loadedId,
+        activeAccountId,
+        payloadUserId: payload?.userId || loadedId,
+        source: 'supabaseCloud.smart_save_player',
+      });
+      if (!guard.ok) {
+        return { ok: false, aborted: true, code: guard.code, error: guard.error };
+      }
       return sbFetch('/rest/v1/rpc/smart_save_player', {
         method: 'POST',
         keepalive,

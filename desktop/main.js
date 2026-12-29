@@ -1,11 +1,40 @@
-const { app, BrowserWindow, Menu, globalShortcut, ipcMain, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, globalShortcut, ipcMain, protocol, session, shell } = require('electron');
 const fs = require('fs');
 const path = require('path');
+const {
+  readLocalManifest,
+  hasValidLocalRuntime,
+  runTransactionalOtaUpdate,
+} = require('./otaEngine.js');
 
 const IS_DEV = process.argv.includes('--dev') || process.env.NODE_ENV === 'development';
 const DEFAULT_LIVE_URL = 'https://dau-tu-dai-luc.pages.dev/game.html';
+const OTA_PROTOCOL = 'dtdl-ota';
+const OTA_RUNTIME_ENTRY_URL = `${OTA_PROTOCOL}://app/game.html`;
+
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: OTA_PROTOCOL,
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      corsEnabled: true,
+      stream: true,
+    },
+  },
+]);
 
 let mainWindow = null;
+
+function isSafeHttpsUrl(rawUrl) {
+  try {
+    const parsed = new URL(String(rawUrl || ''));
+    return parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
 
 function loadReleaseConfig() {
   const defaults = {
@@ -13,6 +42,7 @@ function loadReleaseConfig() {
     liveGameUrl: DEFAULT_LIVE_URL,
     allowedOrigins: [
       'https://dau-tu-dai-luc.pages.dev',
+      'https://tinh-minh.github.io',
       'https://challenges.cloudflare.com',
     ],
     fallbackLocal: false,
@@ -43,24 +73,115 @@ function loadReleaseConfig() {
   return defaults;
 }
 
-const RELEASE_CONFIG = loadReleaseConfig();
-const OFFLINE_PAGE = path.join(__dirname, 'offline.html');
-
-function isSafeHttpsUrl(rawUrl) {
-  try {
-    const parsed = new URL(String(rawUrl || ''));
-    return parsed.protocol === 'https:';
-  } catch {
-    return false;
+function loadOtaConfig() {
+  const defaults = {
+    otaEnabled: true,
+    appOnlyMode: false,
+    minShellVersion: 2,
+    manifestUrl: 'https://tinh-minh.github.io/Dau-La/ota-manifest.json',
+    fallbackManifestUrl: 'https://dau-tu-dai-luc.pages.dev/ota-manifest.json',
+    baseUrl: 'https://tinh-minh.github.io/Dau-La/',
+    fallbackBaseUrl: 'https://dau-tu-dai-luc.pages.dev/',
+  };
+  const candidates = [
+    path.join(__dirname, 'ota-config.json'),
+    path.join(__dirname, '..', 'config', 'ota-config.json'),
+  ];
+  for (const p of candidates) {
+    try {
+      if (fs.existsSync(p)) {
+        const parsed = JSON.parse(fs.readFileSync(p, 'utf8'));
+        return {
+          ...defaults,
+          ...parsed,
+          manifestUrl: isSafeHttpsUrl(parsed.manifestUrl) ? parsed.manifestUrl : defaults.manifestUrl,
+          fallbackManifestUrl: isSafeHttpsUrl(parsed.fallbackManifestUrl) ? parsed.fallbackManifestUrl : defaults.fallbackManifestUrl,
+          baseUrl: isSafeHttpsUrl(parsed.baseUrl) ? parsed.baseUrl : defaults.baseUrl,
+          fallbackBaseUrl: isSafeHttpsUrl(parsed.fallbackBaseUrl) ? parsed.fallbackBaseUrl : defaults.fallbackBaseUrl,
+        };
+      }
+    } catch { /* ignore */ }
   }
+  return defaults;
+}
+
+const RELEASE_CONFIG = loadReleaseConfig();
+const OTA_CONFIG = loadOtaConfig();
+const OFFLINE_PAGE = path.join(__dirname, 'offline.html');
+const OTA_SPLASH_PAGE = path.join(__dirname, 'ota-splash.html');
+
+function getOtaPaths() {
+  const root = path.join(app.getPath('userData'), 'ota');
+  return {
+    root,
+    runtimeDir: path.join(root, 'current'),
+    stagingDir: path.join(root, '.ota_staging'),
+    backupDir: path.join(root, '.ota_backup'),
+  };
+}
+
+function getMimeType(filePath) {
+  const ext = path.extname(filePath).toLowerCase();
+  const table = {
+    '.html': 'text/html; charset=utf-8',
+    '.js': 'application/javascript; charset=utf-8',
+    '.mjs': 'application/javascript; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
+    '.json': 'application/json; charset=utf-8',
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.webp': 'image/webp',
+    '.svg': 'image/svg+xml',
+    '.woff2': 'font/woff2',
+    '.mp3': 'audio/mpeg',
+    '.ogg': 'audio/ogg',
+    '.wav': 'audio/wav',
+  };
+  return table[ext] || 'application/octet-stream';
+}
+
+function registerOtaProtocol() {
+  protocol.handle(OTA_PROTOCOL, (request) => {
+    try {
+      const parsed = new URL(request.url);
+      const rel = decodeURIComponent(parsed.pathname || '/game.html').replace(/^\/+/, '') || 'game.html';
+      if (rel.includes('..') || rel.includes('\0')) {
+        return new Response('Forbidden', { status: 403 });
+      }
+      const { runtimeDir } = getOtaPaths();
+      const abs = path.resolve(runtimeDir, rel);
+      const rootAbs = path.resolve(runtimeDir);
+      if (!abs.startsWith(rootAbs + path.sep) && abs !== rootAbs) {
+        return new Response('Forbidden', { status: 403 });
+      }
+      if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) {
+        return new Response('Not Found', { status: 404 });
+      }
+      const data = fs.readFileSync(abs);
+      return new Response(data, {
+        status: 200,
+        headers: {
+          'Content-Type': getMimeType(abs),
+          'Cache-Control': 'no-cache',
+        },
+      });
+    } catch {
+      return new Response('Internal Error', { status: 500 });
+    }
+  });
 }
 
 function isAllowedNavigationUrl(rawUrl) {
   try {
     const parsed = new URL(String(rawUrl || ''));
+    if (parsed.protocol === `${OTA_PROTOCOL}:`) {
+      return parsed.hostname === 'app';
+    }
     if (parsed.protocol === 'file:') {
-      return path.resolve(decodeURIComponent(parsed.pathname).replace(/^\/([A-Za-z]:)/, '$1')).toLowerCase()
-        === path.resolve(OFFLINE_PAGE).toLowerCase();
+      const resolved = path.resolve(decodeURIComponent(parsed.pathname).replace(/^\/([A-Za-z]:)/, '$1')).toLowerCase();
+      return resolved === path.resolve(OFFLINE_PAGE).toLowerCase()
+        || resolved === path.resolve(OTA_SPLASH_PAGE).toLowerCase();
     }
     if (parsed.protocol !== 'https:') return false;
     const origin = parsed.origin.toLowerCase();
@@ -72,7 +193,7 @@ function isAllowedNavigationUrl(rawUrl) {
 
 /**
  * Ensures HTML/JS/CSS/JSON always revalidate fresh against Cloudflare Pages on launch & reload,
- * while preserving the immutable disk cache for /assets/sprites/* so 955+ sprites load instantaneously.
+ * while preserving the immutable disk cache for /assets/sprites/* so sprites load instantaneously.
  */
 function configureFreshCodeCaching() {
   const ses = session.defaultSession;
@@ -90,6 +211,78 @@ function configureFreshCodeCaching() {
     }
     callback({ requestHeaders: headers });
   });
+}
+
+async function fetchJsonWithFallback(urls) {
+  let lastErr = null;
+  for (const raw of urls) {
+    if (!isSafeHttpsUrl(raw)) continue;
+    try {
+      const sep = raw.includes('?') ? '&' : '?';
+      const res = await fetch(`${raw}${sep}t=${Date.now()}`, { cache: 'no-store' });
+      if (!res.ok) {
+        const err = new Error(`HTTP ${res.status}`);
+        err.status = res.status;
+        lastErr = err;
+        continue;
+      }
+      return await res.json();
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr || new Error('Không thể tải ota-manifest.json từ máy chủ cập nhật.');
+}
+
+async function fetchOtaAssetBuffer(relPath, remoteManifest) {
+  const bases = [remoteManifest.baseUrl, remoteManifest.fallbackBaseUrl, OTA_CONFIG.baseUrl, OTA_CONFIG.fallbackBaseUrl]
+    .filter((u, idx, arr) => isSafeHttpsUrl(u) && arr.indexOf(u) === idx);
+  let lastErr = null;
+  for (const base of bases) {
+    const targetUrl = new URL(String(relPath).replace(/^\/+/, ''), base).toString();
+    try {
+      const res = await fetch(targetUrl, { cache: 'no-store' });
+      if (!res.ok) {
+        const err = new Error(`HTTP ${res.status}`);
+        err.status = res.status;
+        lastErr = err;
+        continue;
+      }
+      return Buffer.from(await res.arrayBuffer());
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr || new Error(`Không thể tải tệp ${relPath}`);
+}
+
+async function launchGameEntry() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const { runtimeDir } = getOtaPaths();
+  if (OTA_CONFIG.otaEnabled && hasValidLocalRuntime(runtimeDir)) {
+    await mainWindow.loadURL(OTA_RUNTIME_ENTRY_URL);
+    return;
+  }
+  await loadLiveUrl();
+}
+
+async function loadLiveUrl() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  try {
+    await mainWindow.loadURL(RELEASE_CONFIG.liveGameUrl, {
+      extraHeaders: 'pragma: no-cache\ncache-control: no-cache\n',
+    });
+  } catch {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      await mainWindow.loadFile(OFFLINE_PAGE).catch(() => {});
+    }
+  }
+}
+
+function sendOtaProgress(payload) {
+  if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents) {
+    mainWindow.webContents.send('ota:progress', payload);
+  }
 }
 
 function setupShellIpc() {
@@ -117,19 +310,57 @@ function setupShellIpc() {
     await loadLiveUrl();
     return { ok: true };
   });
-}
 
-async function loadLiveUrl() {
-  if (!mainWindow || mainWindow.isDestroyed()) return;
-  try {
-    await mainWindow.loadURL(RELEASE_CONFIG.liveGameUrl, {
-      extraHeaders: 'pragma: no-cache\ncache-control: no-cache\n',
-    });
-  } catch {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      await mainWindow.loadFile(OFFLINE_PAGE).catch(() => {});
+  ipcMain.handle('shell:launchCurrentVersion', async () => {
+    await launchGameEntry();
+    return { ok: true };
+  });
+
+  ipcMain.handle('shell:startOtaSync', async () => {
+    const { runtimeDir, stagingDir, backupDir } = getOtaPaths();
+    if (!OTA_CONFIG.otaEnabled) {
+      await loadLiveUrl();
+      return { ok: true, skipped: true };
     }
-  }
+    try {
+      sendOtaProgress({
+        phase: 'checking',
+        percent: 8,
+        downloadedBytes: 0,
+        totalBytes: 0,
+        message: 'Đang kiểm tra ota-manifest.json trên GitHub...',
+      });
+      const remoteManifest = await fetchJsonWithFallback([
+        OTA_CONFIG.manifestUrl,
+        OTA_CONFIG.fallbackManifestUrl,
+      ]);
+      const localManifest = readLocalManifest(runtimeDir);
+      const res = await runTransactionalOtaUpdate({
+        remoteManifest,
+        localManifest,
+        runtimeDir,
+        stagingDir,
+        backupDir,
+        shellVersion: RELEASE_CONFIG.shellVersion,
+        fetchFileBuffer: fetchOtaAssetBuffer,
+        onProgress: sendOtaProgress,
+      });
+      if (res.ok) {
+        await launchGameEntry();
+      }
+      return res;
+    } catch (err) {
+      const hasPrev = hasValidLocalRuntime(runtimeDir);
+      return {
+        ok: false,
+        rolledBack: true,
+        code: 'NETWORK_ERROR',
+        hasPreviousVersion: hasPrev,
+        mandatory: false,
+        error: `Không thể kết nối máy chủ cập nhật OTA (${String(err?.message || err)}). ${hasPrev ? 'Bạn có thể vào bản hiện tại hoặc bấm Thử Tải Lại.' : 'Vui lòng kiểm tra Internet rồi bấm Thử Tải Lại.'}`,
+      };
+    }
+  });
 }
 
 function hardenWindow(win) {
@@ -156,10 +387,10 @@ function hardenWindow(win) {
       return;
     }
 
-    // F5 / Ctrl+R always reloads fresh from live URL
+    // F5 / Ctrl+R always reloads cleanly
     if (key === 'f5' || (ctrlOrCmd && key === 'r')) {
       event.preventDefault();
-      loadLiveUrl().catch(() => {});
+      launchGameEntry().catch(() => {});
       return;
     }
 
@@ -194,7 +425,7 @@ function hardenWindow(win) {
     }
   });
 
-  // 5. Pure remote-URL shell: on load error, show ONLY offline.html with Retry button (ZERO local game fallback!)
+  // 5. On load error, show offline.html with Retry button (ZERO local game bundle shipped in installer!)
   wc.on('did-fail-load', (_event, errorCode, _errDesc, validatedUrl, isMainFrame) => {
     if (!isMainFrame || errorCode === -3) return;
     if (/^https?:\/\//i.test(String(validatedUrl || ''))) {
@@ -215,7 +446,7 @@ function createWindow() {
     minHeight: 600,
     title: 'Đấu Tu Đại Lục',
     icon: path.join(__dirname, 'icon.png'),
-    backgroundColor: '#0e1d33',
+    backgroundColor: '#0b0806',
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -230,7 +461,12 @@ function createWindow() {
 
   mainWindow.setMenuBarVisibility(false);
   hardenWindow(mainWindow);
-  loadLiveUrl().catch(() => {});
+
+  if (OTA_CONFIG.otaEnabled && fs.existsSync(OTA_SPLASH_PAGE)) {
+    mainWindow.loadFile(OTA_SPLASH_PAGE).catch(() => loadLiveUrl().catch(() => {}));
+  } else {
+    loadLiveUrl().catch(() => {});
+  }
 
   mainWindow.on('closed', () => {
     mainWindow = null;
@@ -238,6 +474,7 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+  registerOtaProtocol();
   configureFreshCodeCaching();
   setupShellIpc();
   createWindow();

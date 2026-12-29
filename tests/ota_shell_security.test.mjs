@@ -225,7 +225,11 @@ async function run() {
 
     const deskPkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'desktop/package.json'), 'utf8'));
     const files = deskPkg.build?.files || [];
-    assert.deepEqual(files.sort(), ['icon.png', 'live-release.json', 'main.js', 'offline.html', 'preload.js'], 'desktop/package.json build.files must ONLY bundle thin-shell files');
+    assert.deepEqual(
+      files.sort(),
+      ['icon.png', 'live-release.json', 'main.js', 'offline.html', 'ota-config.json', 'ota-splash.html', 'otaEngine.js', 'preload.js'],
+      'desktop/package.json build.files must ONLY bundle thin-shell & OTA files (zero game code)'
+    );
     assert.ok(!fs.existsSync(path.join(ROOT, 'desktop/www')), 'desktop/www MUST NOT exist');
 
     const deskMain = fs.readFileSync(path.join(ROOT, 'desktop/main.js'), 'utf8');

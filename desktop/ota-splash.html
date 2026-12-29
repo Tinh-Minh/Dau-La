@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Đấu Tu Đại Lục — Đang Cập Nhật Tài Nguyên</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #0b0806; color: #fdf6e3;
+    font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+  }
+  .slides { position: fixed; inset: 0; z-index: 1; }
+  .slide {
+    position: absolute; inset: 0;
+    background-size: cover; background-position: center;
+    opacity: 0; transform: scale(1.03);
+    transition: opacity 1.1s ease, transform 6s ease;
+  }
+  .slide.active { opacity: 1; transform: scale(1); }
+  .scrim {
+    position: fixed; inset: 0; z-index: 2;
+    background: linear-gradient(180deg, rgba(10,7,4,0.38) 0%, rgba(10,7,4,0.22) 44%, rgba(10,7,4,0.88) 84%, rgba(8,5,3,0.96) 100%);
+  }
+  .top-badge {
+    position: fixed; top: 18px; left: 22px; z-index: 4;
+    display: inline-flex; align-items: center; gap: 10px;
+    padding: 8px 14px; border-radius: 999px;
+    background: rgba(18,13,9,0.78); border: 1px solid rgba(212,166,74,0.62);
+    backdrop-filter: blur(8px); font-size: 13px; font-weight: 700; color: #ffe293;
+  }
+  .panel {
+    position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%);
+    z-index: 4; width: min(92vw, 760px);
+    padding: 18px 22px; border-radius: 14px;
+    background: rgba(18, 13, 9, 0.84);
+    border: 1.5px solid rgba(212, 166, 74, 0.68);
+    backdrop-filter: blur(12px);
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+  }
+  .row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 8px; flex-wrap: wrap; }
+  .caption-title { font-family: "Times New Roman", Georgia, serif; font-size: 20px; font-weight: 800; color: #ffd875; }
+  .ver-pill { font-size: 12.5px; font-weight: 700; color: #fde68a; background: rgba(212,166,74,0.16); padding: 3px 10px; border-radius: 999px; border: 1px solid rgba(212,166,74,0.4); }
+  .caption-sub { font-size: 13px; color: #e8dab8; margin-bottom: 12px; }
+  .bar-track {
+    width: 100%; height: 12px; border-radius: 999px; overflow: hidden;
+    background: rgba(255, 240, 200, 0.14); border: 1px solid rgba(212,166,74,0.38);
+  }
+  .bar-fill {
+    height: 100%; width: 4%; border-radius: 999px;
+    background: linear-gradient(90deg, #b7791f 0%, #f6c453 55%, #fff0b8 100%);
+    transition: width 0.2s ease;
+  }
+  .meta-row { display: flex; justify-content: space-between; margin-top: 8px; font-size: 12.5px; color: #f3e4c3; gap: 10px; }
+  .err-box {
+    display: none; margin-top: 12px; padding: 12px 14px; border-radius: 10px;
+    background: rgba(127, 29, 29, 0.34); border: 1px solid rgba(248, 113, 113, 0.6);
+    color: #fee2e2; font-size: 13px; line-height: 1.5;
+  }
+  .err-actions { display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+  button {
+    padding: 9px 16px; border-radius: 8px; font-size: 13.5px; font-weight: 800; cursor: pointer;
+    border: 1.5px solid #f6d57a; background: linear-gradient(180deg, #d89b2b, #9b6210); color: #1b1104;
+  }
+  button.sec {
+    background: rgba(34, 24, 14, 0.9); color: #fde68a; border-color: rgba(212,166,74,0.62);
+  }
+</style>
+</head>
+<body>
+  <div class="slides" id="slides"></div>
+  <div class="scrim"></div>
+  <div class="top-badge">⚔️ ĐẤU TU ĐẠI LỤC · CẬP NHẬT TÀI NGUYÊN TRONG ỨNG DỤNG</div>
+
+  <div class="panel">
+    <div class="row">
+      <div class="caption-title" id="capTitle">Độ Kiếp Phi Thăng</div>
+      <div class="ver-pill" id="verBadge">Đang kiểm tra phiên bản...</div>
+    </div>
+    <div class="caption-sub" id="capSub">16 Đại Cảnh Giới · 7 Tầng Tu Luyện · Vượt Thiên Lôi Đột Phá Phi Thăng</div>
+    <div class="bar-track"><div class="bar-fill" id="barFill"></div></div>
+    <div class="meta-row">
+      <span id="statusText">Đang kiểm tra bản cập nhật từ máy chủ...</span>
+      <span id="bytesText">0% · 0.00 MB</span>
+    </div>
+    <div class="err-box" id="errBox">
+      <div id="errMsg"></div>
+      <div class="err-actions">
+        <button type="button" id="retryBtn">🔄 Thử Tải Lại</button>
+        <button type="button" id="fallbackBtn" class="sec" style="display:none">▶ Vào Bản Hiện Tại</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const PROMO_BASE = 'https://tinh-minh.github.io/Dau-La/';
+    const PROMO_SLIDES = [
+      { path: 'assets/promo/cover_do_kiep_phi_thang.jpg', title: 'Độ Kiếp Phi Thăng', sub: '16 Đại Cảnh Giới · 7 Tầng Tu Luyện · Vượt Thiên Lôi Đột Phá Phi Thăng' },
+      { path: 'assets/promo/promo_son_mon_gia_vien.jpg', title: 'Sơn Môn & Gia Viên', sub: 'Khai Tông Lập Phái · Trồng Linh Dược · Nuôi Dạy Đệ Tử & Đạo Lữ' },
+      { path: 'assets/promo/promo_luyen_dan_ren_binh.jpg', title: 'Luyện Đan · Rèn Binh', sub: '108 Phương Thuốc Đan Dược · 40 Bộ Trang Bị · Đúc Pháp Bảo Thần Khí' },
+      { path: 'assets/promo/promo_loi_dai_ty_thi.jpg', title: 'Lôi Đài · Tỷ Thí', sub: '23 Môn Phái · 138 Chiêu Thức Độc Bản · Quyết Đấu Tranh Bảng Xếp Hạng' },
+      { path: 'assets/promo/promo_dau_gia_thuong_hoi.jpg', title: 'Đấu Giá · Thương Hội', sub: 'Tụ Bảo Các · Chợ Tự Do · Bày Sạp Hàng · Đấu Giá Liên Máy Chủ' },
+      { path: 'assets/promo/promo_pho_ban_san_boss.jpg', title: 'Phó Bản · Săn Boss', sub: '100 Bí Cảnh 10 Chủ Đề · Đồng Bộ Máy Chủ 100% · Tranh Đoạt Rương Boss' },
+      { path: 'assets/promo/promo_thanh_thien_gioi.jpg', title: 'Thánh Thiên Giới', sub: 'Ngự Kiếm Khinh Công · Thần Thú Cưỡi Mây · Chinh Phục Cửu Trùng Thiên' }
+    ];
+
+    const slidesEl = document.getElementById('slides');
+    PROMO_SLIDES.forEach((s, idx) => {
+      const d = document.createElement('div');
+      d.className = 'slide' + (idx === 0 ? ' active' : '');
+      d.style.backgroundImage = `url('${PROMO_BASE}${s.path}')`;
+      slidesEl.appendChild(d);
+    });
+    let activeIdx = 0;
+    setInterval(() => {
+      const all = slidesEl.querySelectorAll('.slide');
+      all[activeIdx]?.classList.remove('active');
+      activeIdx = (activeIdx + 1) % PROMO_SLIDES.length;
+      all[activeIdx]?.classList.add('active');
+      document.getElementById('capTitle').textContent = PROMO_SLIDES[activeIdx].title;
+      document.getElementById('capSub').textContent = PROMO_SLIDES[activeIdx].sub;
+    }, 5000);
+
+    function applyProgress(p) {
+      if (!p) return;
+      const pct = Math.max(0, Math.min(100, Number(p.percent) || 0));
+      document.getElementById('barFill').style.width = pct + '%';
+      if (p.version) document.getElementById('verBadge').textContent = 'Phiên bản v' + p.version;
+      if (p.message) document.getElementById('statusText').textContent = p.message;
+      const dlMb = ((Number(p.downloadedBytes) || 0) / (1024 * 1024)).toFixed(2);
+      const totMb = ((Number(p.totalBytes) || 0) / (1024 * 1024)).toFixed(2);
+      document.getElementById('bytesText').textContent = p.totalBytes > 0
+        ? `${pct}% · ${dlMb} MB / ${totMb} MB`
+        : `${pct}%`;
+    }
+
+    function showError(err, canContinueOld) {
+      document.getElementById('errBox').style.display = 'block';
+      document.getElementById('errMsg').textContent = err || 'Không thể tải bản cập nhật. Bản cũ vẫn an toàn.';
+      document.getElementById('fallbackBtn').style.display = canContinueOld ? 'inline-block' : 'none';
+    }
+
+    async function beginCheck() {
+      document.getElementById('errBox').style.display = 'none';
+      if (window.__DTDL_SHELL__ && typeof window.__DTDL_SHELL__.startOtaSync === 'function') {
+        const res = await window.__DTDL_SHELL__.startOtaSync();
+        if (res && !res.ok) {
+          showError(res.error, Boolean(res.hasPreviousVersion && !res.mandatory));
+        }
+      }
+    }
+
+    if (window.__DTDL_SHELL__ && typeof window.__DTDL_SHELL__.onOtaProgress === 'function') {
+      window.__DTDL_SHELL__.onOtaProgress((p) => applyProgress(p));
+    }
+
+    document.getElementById('retryBtn').addEventListener('click', () => beginCheck());
+    document.getElementById('fallbackBtn').addEventListener('click', () => {
+      if (window.__DTDL_SHELL__ && typeof window.__DTDL_SHELL__.launchCurrentVersion === 'function') {
+        window.__DTDL_SHELL__.launchCurrentVersion();
+      }
+    });
+
+    beginCheck();
+  </script>
+</body>
+</html>
