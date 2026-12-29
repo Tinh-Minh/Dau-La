@@ -94,16 +94,23 @@ const _guardState = {
   monitoring: false,
   heartbeatTimer: null,
   realtimeReconnectTimer: null,
+  reconnectDeadlineTimer: null,
+  windowFocused: true,
   lastVerifyAt: 0,
   lastMismatchLog: null,
   boundGameRef: null,
   keyBlocker: null,
   listenersAttached: false,
   boundListeners: null,
+  shellFocusUnsub: null,
 };
+
+export const RECONNECT_DEADLINE_MS = 5000;
+const UNHEALTHY_REALTIME_STATES = new Set(['CLOSED', 'TIMED_OUT', 'CHANNEL_ERROR']);
 
 let _hooks = {
   checkSession: null,           // async (sessionId) => { ok, valid, status, code, error, message }
+  getRealtimeStatus: null,      // () => 'JOINED' | 'CONNECTING' | 'CLOSED' | 'TIMED_OUT' | 'CHANNEL_ERROR'
   isRealtimeConnected: null,    // () => boolean
   reconnectRealtime: null,      // (G) => void
   stopRealtime: null,           // () => void
@@ -522,6 +529,10 @@ export function enforceHsoDisconnectLock(
     clearTimeout(_guardState.realtimeReconnectTimer);
     _guardState.realtimeReconnectTimer = null;
   }
+  if (_guardState.reconnectDeadlineTimer) {
+    clearTimeout(_guardState.reconnectDeadlineTimer);
+    _guardState.reconnectDeadlineTimer = null;
+  }
 
   // Hard-freeze gameplay state: G.pause = true, wipe live inputs, block movement & combat!
   if (G) {
@@ -655,10 +666,23 @@ export async function attemptHsoReconnect(G = _guardState.boundGameRef, { doc = 
 // ============================================================================
 // 5. CONTINUOUS HSO MONITOR (offline/online + visibilitychange + heartbeat)
 // ============================================================================
+function isRealtimeCurrentlyHealthy() {
+  if (typeof _hooks.getRealtimeStatus === 'function') {
+    const st = String(_hooks.getRealtimeStatus() || '').toUpperCase();
+    if (UNHEALTHY_REALTIME_STATES.has(st)) return false;
+    if (st === 'JOINED' || st === 'SUBSCRIBED') return true;
+  }
+  if (typeof _hooks.isRealtimeConnected === 'function') {
+    return Boolean(_hooks.isRealtimeConnected());
+  }
+  return true;
+}
+
 export async function verifySessionOnVisibilityReturn(
   G = _guardState.boundGameRef,
   {
     realtimeReconnectDelayMs = 1200,
+    reconnectDeadlineMs = RECONNECT_DEADLINE_MS,
     doc = typeof document !== 'undefined' ? document : null,
   } = {},
 ) {
@@ -688,7 +712,26 @@ export async function verifySessionOnVisibilityReturn(
     return { ok: false, code: 'NETWORK_LOST' };
   }
 
-  if (typeof _hooks.checkSession !== 'function') return { ok: true, skipped: true };
+  // 1. Immediately check Realtime channel health (CLOSED / TIMED_OUT / CHANNEL_ERROR) and trigger reconnect in 1-2s
+  const rtHealthyBefore = isRealtimeCurrentlyHealthy();
+  let realtimeScheduled = false;
+  if (!rtHealthyBefore && typeof _hooks.reconnectRealtime === 'function') {
+    realtimeScheduled = true;
+    if (_guardState.realtimeReconnectTimer) clearTimeout(_guardState.realtimeReconnectTimer);
+    if (realtimeReconnectDelayMs <= 0) {
+      try { _hooks.reconnectRealtime(G); } catch { /* ignore */ }
+    } else {
+      _guardState.realtimeReconnectTimer = setTimeout(() => {
+        _guardState.realtimeReconnectTimer = null;
+        if (!_guardState.locked && G && G.P) {
+          try { _hooks.reconnectRealtime(G); } catch { /* ignore */ }
+        }
+      }, Math.min(2000, Math.max(500, realtimeReconnectDelayMs)));
+    }
+  }
+
+  // 2. Verify active session with Supabase (`check_game_session` / `rpc_verify_active_session`)
+  if (typeof _hooks.checkSession !== 'function') return { ok: true, skipped: true, realtimeReconnecting: realtimeScheduled };
   _guardState.lastVerifyAt = Date.now();
   try {
     const res = await _hooks.checkSession(active.sessionId);
@@ -705,23 +748,39 @@ export async function verifySessionOnVisibilityReturn(
       if (_guardState.locked && _guardState.lockReason === 'NETWORK_LOST') {
         unlockHsoDisconnectLock(G, { doc });
       }
-      // If Realtime WebSocket dropped while backgrounded, auto-reconnect cleanly within 1-2s!
-      const rtUp = typeof _hooks.isRealtimeConnected === 'function' ? Boolean(_hooks.isRealtimeConnected()) : true;
-      let realtimeScheduled = false;
-      if (!rtUp && typeof _hooks.reconnectRealtime === 'function') {
-        realtimeScheduled = true;
-        if (_guardState.realtimeReconnectTimer) clearTimeout(_guardState.realtimeReconnectTimer);
-        if (realtimeReconnectDelayMs <= 0) {
-          _hooks.reconnectRealtime(G);
+
+      // 3. Anti-"Ghost Game" 5-second hard deadline: if Realtime STILL isn't healthy after 5s, lock & pause immediately!
+      if (!isRealtimeCurrentlyHealthy()) {
+        if (_guardState.reconnectDeadlineTimer) clearTimeout(_guardState.reconnectDeadlineTimer);
+        if (reconnectDeadlineMs <= 0) {
+          if (!isRealtimeCurrentlyHealthy()) {
+            enforceHsoDisconnectLock(
+              G,
+              'NETWORK_LOST',
+              'Mất kết nối máy chủ. Không thể khôi phục kênh trực tuyến sau 5 giây — vui lòng kết nối lại.',
+              { doc },
+            );
+            return { ok: false, code: 'REALTIME_RECONNECT_TIMEOUT' };
+          }
         } else {
-          _guardState.realtimeReconnectTimer = setTimeout(() => {
-            _guardState.realtimeReconnectTimer = null;
-            if (!_guardState.locked && G && G.P) {
-              try { _hooks.reconnectRealtime(G); } catch { /* ignore */ }
+          _guardState.reconnectDeadlineTimer = setTimeout(() => {
+            _guardState.reconnectDeadlineTimer = null;
+            if (_guardState.locked || !G || !G.P) return;
+            if (!isRealtimeCurrentlyHealthy()) {
+              enforceHsoDisconnectLock(
+                G,
+                'NETWORK_LOST',
+                'Mất kết nối máy chủ. Không thể khôi phục kênh trực tuyến sau 5 giây — vui lòng kết nối lại.',
+                { doc },
+              );
             }
-          }, Math.min(2000, Math.max(500, realtimeReconnectDelayMs)));
+          }, reconnectDeadlineMs);
         }
+      } else if (_guardState.reconnectDeadlineTimer) {
+        clearTimeout(_guardState.reconnectDeadlineTimer);
+        _guardState.reconnectDeadlineTimer = null;
       }
+
       return { ok: true, status: 'ACTIVE', realtimeReconnecting: realtimeScheduled };
     }
     enforceHsoDisconnectLock(G, 'NETWORK_LOST', 'Mất kết nối máy chủ. Đang thử kết nối lại...', { doc });
@@ -749,10 +808,30 @@ export function startHsoSessionMonitor(G, { heartbeatMs = 9000 } = {}) {
         attemptHsoReconnect(gRef);
       }
     };
-    const onVisibility = () => {
+    const handleFocusReturn = () => {
+      _guardState.windowFocused = true;
       const gRef = _guardState.boundGameRef;
-      if (typeof document !== 'undefined' && document.visibilityState === 'visible' && gRef && gRef.P) {
-        verifySessionOnVisibilityReturn(gRef).catch(() => {});
+      if (gRef && gRef.P) {
+        verifySessionOnVisibilityReturn(gRef, {
+          realtimeReconnectDelayMs: 1200,
+          reconnectDeadlineMs: RECONNECT_DEADLINE_MS,
+        }).catch(() => {});
+      }
+    };
+    const onVisibility = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        handleFocusReturn();
+      } else {
+        _guardState.windowFocused = false;
+      }
+    };
+    const onWindowFocus = () => handleFocusReturn();
+    const onWindowBlur = () => {
+      _guardState.windowFocused = false;
+      // Clear held keys on Alt+Tab without stopping heartbeat so connection stays alive in background!
+      const gRef = _guardState.boundGameRef;
+      if (gRef && gRef.input && gRef.input.keys) {
+        for (const k of Object.keys(gRef.input.keys)) gRef.input.keys[k] = 0;
       }
     };
     const onStorage = (ev) => {
@@ -761,20 +840,32 @@ export function startHsoSessionMonitor(G, { heartbeatMs = 9000 } = {}) {
 
     window.addEventListener('offline', onOffline);
     window.addEventListener('online', onOnline);
+    window.addEventListener('focus', onWindowFocus);
+    window.addEventListener('blur', onWindowBlur);
     window.addEventListener('storage', onStorage);
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', onVisibility);
     }
+    if (window.__DTDL_SHELL__ && typeof window.__DTDL_SHELL__.onWindowFocusChange === 'function') {
+      _guardState.shellFocusUnsub = window.__DTDL_SHELL__.onWindowFocusChange((ev) => {
+        if (ev && ev.focused) handleFocusReturn();
+        else onWindowBlur();
+      });
+    }
     _guardState.listenersAttached = true;
-    _guardState.boundListeners = { onOffline, onOnline, onVisibility, onStorage };
+    _guardState.boundListeners = { onOffline, onOnline, onVisibility, onWindowFocus, onWindowBlur, onStorage };
   }
 
   if (_guardState.heartbeatTimer) clearInterval(_guardState.heartbeatTimer);
   if (heartbeatMs > 0) {
+    // Lightweight heartbeat runs continuously even while window is blurred (non-throttled on Electron PC App)
     _guardState.heartbeatTimer = setInterval(() => {
       const gRef = _guardState.boundGameRef;
       if (!gRef || !gRef.P || !gRef.user || gRef.user.isGuest || _guardState.locked) return;
-      verifySessionOnVisibilityReturn(gRef, { realtimeReconnectDelayMs: 1200 }).catch(() => {});
+      verifySessionOnVisibilityReturn(gRef, {
+        realtimeReconnectDelayMs: 1200,
+        reconnectDeadlineMs: RECONNECT_DEADLINE_MS,
+      }).catch(() => {});
     }, heartbeatMs);
   }
 }
@@ -788,6 +879,10 @@ export function stopHsoSessionMonitor() {
   if (_guardState.realtimeReconnectTimer) {
     clearTimeout(_guardState.realtimeReconnectTimer);
     _guardState.realtimeReconnectTimer = null;
+  }
+  if (_guardState.reconnectDeadlineTimer) {
+    clearTimeout(_guardState.reconnectDeadlineTimer);
+    _guardState.reconnectDeadlineTimer = null;
   }
 }
 

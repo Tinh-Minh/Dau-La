@@ -77,7 +77,7 @@ import { resolveEntityCollisions, pointInRect } from './collision.js';
 import { hasSave, saveGameState, loadGameState, saveRawAccountPayload, clearSave } from './saveSystem.js';
 import { authService, purgeLegacyAuthStorage } from '../services/authService.js';
 import { initSupabaseCloud, getCloudStatus, setGlobalSessionReplacedHandler, rollOrGetInnateTalentCloud } from '../services/supabaseCloud.js';
-import { initRealtimeMultiplayer, updateRealtimeMultiplayer, stopRealtimeMultiplayer, getSelfPlayerId, setSessionLockHandlers, announceSessionClaimed, broadcastAppearanceUpdate, broadcastForcePosSync, canDealPvpDamageTo, dispatchPvpDamage, realtimeState } from '../services/realtimeMultiplayer.js';
+import { initRealtimeMultiplayer, updateRealtimeMultiplayer, stopRealtimeMultiplayer, getSelfPlayerId, setSessionLockHandlers, announceSessionClaimed, broadcastAppearanceUpdate, broadcastForcePosSync, canDealPvpDamageTo, dispatchPvpDamage, realtimeState, getRealtimeChannelStatus, reconnectRealtimeIfNeeded } from '../services/realtimeMultiplayer.js';
 import { clearAndHidePartyChat } from '../systems/partyChatSystem.js';
 import { normalizeVisibilityPrefs } from '../render/cultivationAuraSystem.js';
 import { grantTeleportGrace } from '../services/antiCheat.js';
@@ -197,6 +197,7 @@ import {
   ensureGuardedGameArrays,
   createLoopTimingState,
   stepMainLoopTiming,
+  clampFrameDt,
   onTabHideReset,
   onTabResumeCleanSync,
   enforceProjectileHardCap,
@@ -1540,11 +1541,14 @@ setSmartSaveUiHandlers({
 
 configureSessionGuardHooks({
   checkSession: async () => verifyAndResyncSession(G, { bypassRecentSkip: true, bypassInFlight: true }),
-  isRealtimeConnected: () => Boolean(realtimeState.connected),
+  getRealtimeStatus: () => getRealtimeChannelStatus(),
+  isRealtimeConnected: () => getRealtimeChannelStatus() === 'JOINED',
   reconnectRealtime: (gRef) => {
     if (!gRef || !gRef.P || !gRef.user || gRef.user.isGuest || gRef.networkFrozen) return;
-    stopRealtimeMultiplayer();
-    initRealtimeMultiplayer(gRef);
+    if (!reconnectRealtimeIfNeeded(gRef)) {
+      stopRealtimeMultiplayer();
+      initRealtimeMultiplayer(gRef);
+    }
   },
   stopRealtime: () => stopRealtimeMultiplayer(),
   lockAutoSave: () => cancelAllQueuedSavesForSlotTransition(),
@@ -3144,7 +3148,8 @@ function loop(ts) {
     syncSkillButtons(G);
     return;
   }
-  update(step.dt);
+  const dt = clampFrameDt(step.dt);
+  update(dt);
   renderWorld(ctx, G, VW, VH, ts / 1000);
   syncSkillButtons(G);
 }

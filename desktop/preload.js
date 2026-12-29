@@ -43,4 +43,10 @@ contextBridge.exposeInMainWorld('__DTDL_SHELL__', Object.freeze({
     ipcRenderer.on('ota:progress', listener);
     return () => ipcRenderer.removeListener('ota:progress', listener);
   },
+  onWindowFocusChange: (cb) => {
+    if (typeof cb !== 'function') return () => {};
+    const listener = (_evt, payload) => cb(payload);
+    ipcRenderer.on('shell:windowFocusChanged', listener);
+    return () => ipcRenderer.removeListener('shell:windowFocusChanged', listener);
+  },
 }));

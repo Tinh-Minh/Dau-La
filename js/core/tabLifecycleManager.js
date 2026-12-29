@@ -22,6 +22,22 @@
 export const MAX_FRAME_DT_SEC = 0.05;      // Hard 50ms frame delta ceiling
 export const RESUME_GAP_THRESHOLD_SEC = 0.5; // >500ms gap = tab resumed from freeze
 
+/**
+ * Pure frame-delta clamp: guarantees 0 <= dt <= 0.05s (50ms max) regardless of rawDt spikes
+ * (e.g. 15,000ms after OS/window focus switch). Accepts seconds or raw milliseconds via clampFrameDtMs.
+ */
+export function clampFrameDt(rawDtSec) {
+  const n = Number(rawDtSec);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.min(Math.max(n, 0), MAX_FRAME_DT_SEC);
+}
+
+export function clampFrameDtMs(rawDtMs) {
+  const n = Number(rawDtMs);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return clampFrameDt(n / 1000);
+}
+
 export const VFX_HARD_CAPS = Object.freeze({
   particles: 250,
   floatingTexts: 60,

@@ -40,6 +40,12 @@ import {
 import { buildSavePayload } from '../js/core/saveSystem.js';
 import { createPlayer } from '../js/entities/player.js';
 import { evaluateAppOnlyGate } from '../js/core/appOnlyGate.js';
+import {
+  clampFrameDt,
+  clampFrameDtMs,
+  createLoopTimingState,
+  stepMainLoopTiming,
+} from '../js/core/tabLifecycleManager.js';
 import { buildOtaManifest, computeOtaDelta, shouldExcludeFromOta } from '../scripts/build_ota_bundle.mjs';
 
 const require = createRequire(import.meta.url);
@@ -815,6 +821,152 @@ await test('Isolated Native App sessionGuard writes ZERO keys to shared localSto
     if (prevWin === undefined) delete globalThis.window;
     else globalThis.window = prevWin;
     resetSessionGuardState({ clearSession: true });
+  }
+}, { unhappy: true });
+
+// ---------------------------------------------------------------------------
+// 16. HAPPY: Electron Anti-Background-Throttling Switches, powerSaveBlocker & Focus IPC
+// ---------------------------------------------------------------------------
+await test('desktop/main.js sets all 3 anti-background switches before whenReady, backgroundThrottling=false & powerSaveBlocker', async () => {
+  const deskMain = fs.readFileSync(path.join(ROOT, 'desktop/main.js'), 'utf8');
+  const readyIdx = deskMain.indexOf('app.whenReady()');
+  assert.ok(readyIdx > 0, 'app.whenReady() must exist');
+
+  for (const sw of [
+    "app.commandLine.appendSwitch('disable-renderer-backgrounding')",
+    "app.commandLine.appendSwitch('disable-background-timer-throttling')",
+    "app.commandLine.appendSwitch('disable-backgrounding-occluded-windows')",
+  ]) {
+    const idx = deskMain.indexOf(sw);
+    assert.ok(idx > 0 && idx < readyIdx, `${sw} must run BEFORE app.whenReady()`);
+  }
+  assert.ok(deskMain.includes('backgroundThrottling: false'));
+  assert.ok(deskMain.includes("powerSaveBlocker.start('prevent-app-suspension')"));
+  assert.ok(deskMain.includes('powerSaveBlocker.stop(powerSaveBlockerId)'));
+  assert.ok(deskMain.includes("'shell:windowFocusChanged'"));
+
+  const deskPreload = fs.readFileSync(path.join(ROOT, 'desktop/preload.js'), 'utf8');
+  assert.ok(deskPreload.includes('onWindowFocusChange'));
+});
+
+// ---------------------------------------------------------------------------
+// 17. UNHAPPY: 15,000ms Background dt Spike Clamped Safely <= 0.05s (Zero Freeze)
+// ---------------------------------------------------------------------------
+await test('Simulating rawDt=15000ms (15s Alt+Tab background) clamps dt <= 0.05s with zero loop freeze', async () => {
+  assert.equal(clampFrameDtMs(15000), 0.05);
+  assert.equal(clampFrameDt(15), 0.05);
+  assert.equal(clampFrameDt(-5), 0);
+  assert.equal(clampFrameDt(Number.NaN), 0);
+  assert.equal(clampFrameDt(0.016), 0.016);
+
+  const timing = createLoopTimingState();
+  const s1 = stepMainLoopTiming(1000, timing);
+  assert.equal(s1.dt, 0);
+  // Jump 15,000ms forward (Alt+Tab for 15 seconds)
+  const s2 = stepMainLoopTiming(16000, timing);
+  assert.equal(s2.resumed, true);
+  assert.ok(s2.dt <= 0.05, `dt after 15s gap must be <= 0.05, got ${s2.dt}`);
+  assert.equal(timing.fixedAccumulator, 0);
+  // Next normal frame (16ms later)
+  const s3 = stepMainLoopTiming(16016, timing);
+  assert.equal(s3.resumed, false);
+  assert.ok(s3.dt > 0 && s3.dt <= 0.05);
+  // Large sub-resume spike (250ms)
+  const s4 = stepMainLoopTiming(16266, timing);
+  assert.equal(s4.dt, 0.05);
+}, { unhappy: true });
+
+// ---------------------------------------------------------------------------
+// 18. UNHAPPY: Alt+Tab Realtime Drop -> Reconnect OK vs 5s Deadline Freeze & SESSION_DISPLACED
+// ---------------------------------------------------------------------------
+await test('Alt+Tab return reconnects dropped Realtime, freezes after 5s timeout & freezes immediately on SESSION_DISPLACED', async () => {
+  const tabStore = makeMemStorage();
+
+  // Case A: Channel TIMED_OUT on focus return -> auto-reconnects cleanly, gameplay stays unlocked!
+  {
+    resetSessionGuardState({ clearSession: true });
+    activeSessionStore.setActiveSession({
+      authToken: 'tok_rt_1',
+      accountId: 'acc_rt_1',
+      sessionId: 'sess_rt_1',
+      username: 'rthero',
+      sessionStorageImpl: tabStore,
+      broadcastNotice: false,
+    });
+    let channelStatus = 'TIMED_OUT';
+    let reconnectCalls = 0;
+    configureSessionGuardHooks({
+      checkSession: async () => ({ ok: true, valid: true, status: 'ACTIVE' }),
+      getRealtimeStatus: () => channelStatus,
+      isRealtimeConnected: () => channelStatus === 'JOINED',
+      reconnectRealtime: () => { reconnectCalls++; channelStatus = 'JOINED'; },
+      stopRealtime: () => { channelStatus = 'CLOSED'; },
+      lockAutoSave: () => {},
+    });
+    const G = { user: { id: 'acc_rt_1', isGuest: false }, loadedAccountId: 'acc_rt_1', P: createPlayer('RtHero'), pause: false, networkFrozen: false, input: { keys: {}, btn: {} } };
+    const r = await verifySessionOnVisibilityReturn(G, { realtimeReconnectDelayMs: 0, reconnectDeadlineMs: 80, doc: null });
+    assert.equal(r.ok, true);
+    assert.equal(r.realtimeReconnecting, true);
+    assert.equal(reconnectCalls, 1);
+    assert.equal(channelStatus, 'JOINED');
+    assert.equal(G.pause, false);
+  }
+
+  // Case B: Channel stays CHANNEL_ERROR past deadline -> freezes game & locks auto-save (ZERO ghost game!)
+  {
+    resetSessionGuardState({ clearSession: true });
+    activeSessionStore.setActiveSession({
+      authToken: 'tok_rt_2',
+      accountId: 'acc_rt_2',
+      sessionId: 'sess_rt_2',
+      username: 'rthero2',
+      sessionStorageImpl: tabStore,
+      broadcastNotice: false,
+    });
+    let channelStatus = 'CHANNEL_ERROR';
+    configureSessionGuardHooks({
+      checkSession: async () => ({ ok: true, valid: true, status: 'ACTIVE' }),
+      getRealtimeStatus: () => channelStatus,
+      isRealtimeConnected: () => false,
+      reconnectRealtime: () => { /* simulated failed reconnect: stays CHANNEL_ERROR */ },
+      stopRealtime: () => { channelStatus = 'CLOSED'; },
+      lockAutoSave: () => {},
+    });
+    const G = { user: { id: 'acc_rt_2', isGuest: false }, loadedAccountId: 'acc_rt_2', P: createPlayer('RtHero2'), pause: false, networkFrozen: false, input: { keys: { w: 1 }, btn: {} } };
+    await verifySessionOnVisibilityReturn(G, { realtimeReconnectDelayMs: 0, reconnectDeadlineMs: 40, doc: null });
+    await new Promise((res) => setTimeout(res, 75));
+    assert.equal(G.pause, true, 'Must freeze game if Realtime fails to reconnect within deadline');
+    assert.equal(getSessionGuardState().lockReason, 'NETWORK_LOST');
+    assert.equal(getSessionGuardState().autoSaveLocked, true);
+  }
+
+  // Case C: Server returns SESSION_DISPLACED on focus return -> freezes immediately!
+  {
+    resetSessionGuardState({ clearSession: true });
+    activeSessionStore.setActiveSession({
+      authToken: 'tok_rt_3',
+      accountId: 'acc_rt_3',
+      sessionId: 'sess_rt_3',
+      username: 'rthero3',
+      sessionStorageImpl: tabStore,
+      broadcastNotice: false,
+    });
+    configureSessionGuardHooks({
+      checkSession: async () => ({ ok: false, valid: false, code: 'SESSION_REPLACED' }),
+      getRealtimeStatus: () => 'CLOSED',
+      isRealtimeConnected: () => false,
+      reconnectRealtime: () => {},
+      stopRealtime: () => {},
+      lockAutoSave: () => {},
+    });
+    const G = { user: { id: 'acc_rt_3', isGuest: false }, loadedAccountId: 'acc_rt_3', P: createPlayer('RtHero3'), pause: false, networkFrozen: false, input: { keys: { d: 1 }, btn: {} } };
+    const r = await verifySessionOnVisibilityReturn(G, { realtimeReconnectDelayMs: 0, reconnectDeadlineMs: 80, doc: null });
+    assert.equal(r.ok, false);
+    assert.equal(r.code, 'SESSION_DISPLACED');
+    assert.equal(G.pause, true);
+    assert.equal(G.input.keys.d, 0);
+    assert.equal(getSessionGuardState().lockReason, 'SESSION_DISPLACED');
+    assert.equal(getSessionGuardState().autoSaveLocked, true);
   }
 }, { unhappy: true });
 

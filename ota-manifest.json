@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
-  "version": "2.18.3",
-  "build": "202612291855",
+  "version": "2.18.4",
+  "build": "202612291915",
   "minShellVersion": 2,
   "mandatory": false,
-  "publishedAt": "2026-12-29T10:57:32.684Z",
+  "publishedAt": "2026-12-29T12:09:22.913Z",
   "baseUrl": "https://tinh-minh.github.io/Dau-La/",
   "fallbackBaseUrl": "https://dau-tu-dai-luc.pages.dev/",
   "totalFiles": 2559,
-  "totalBytes": 141423462,
+  "totalBytes": 141429699,
   "files": {
     "assets/icons/icon-192.png": {
       "sha256": "42466f9d4d2c5b8fbd775b958b88893dfd03f2bc4cd3dfd8279bb9f8feebcf42",
@@ -9687,8 +9687,8 @@
       "size": 130
     },
     "js/core/game.js": {
-      "sha256": "a1993345ca4eb39698cfcc17910c1470f551aef62ace1233eb337a9120bbc367",
-      "size": 155571
+      "sha256": "f1cbb428c11f4cf063539a4c22f802d45693ed8b498d54f3677b025a7f29e7de",
+      "size": 155792
     },
     "js/core/input.js": {
       "sha256": "4d8f40e24a29da2fa34ab5cd833c178de0ab41b35171f0edd8e62f4d6c44f439",
@@ -9719,8 +9719,8 @@
       "size": 60435
     },
     "js/core/tabLifecycleManager.js": {
-      "sha256": "d358d91796775996060de34bd928a5ef97519c4a2c61354a141942405f0eb495",
-      "size": 15206
+      "sha256": "b101c092ec146ac5d66a36cabd4add5afaf3fab66e3ee664bf0c34b4b9f42e2a",
+      "size": 15756
     },
     "js/core/uiManager.js": {
       "sha256": "b04c1734405a887d7535745c2e6d18ad1812d3d9822fe63a82323e9dba4c737d",
@@ -9911,16 +9911,16 @@
       "size": 12227
     },
     "js/services/realtimeMultiplayer.js": {
-      "sha256": "452b101003425cb004034f1b36cc52e13444746b912e49283c94d57b8ee9fd89",
-      "size": 92798
+      "sha256": "0340abff253b72fb1bf83743dae0de06e969b4e3c8add60501321df57e8f8fe2",
+      "size": 94299
     },
     "js/services/saveRepository.js": {
       "sha256": "31e4546d788d8a3b0e444c393aaa840a5a59084bc5fa15f4f5b0e3361b5fd430",
       "size": 2584
     },
     "js/services/sessionGuard.js": {
-      "sha256": "20edea256e90f4804d9aac0ec2055e52f4a70650ab53f2c90058b57ea0bf42af",
-      "size": 33634
+      "sha256": "12eae2c3deaefabf0a04c17dcc760e971d90b6a52451742f54a0702547776424",
+      "size": 37560
     },
     "js/services/supabaseCloud.js": {
       "sha256": "329d39aff477575ced0a39723367121c0ed19a1d982e99667baff93a847b8331",
@@ -10243,8 +10243,8 @@
       "size": 1697
     },
     "version.json": {
-      "sha256": "b133ad9815add0148fc540c995eb2980262b7a99c34eafd94b08ed7093da7bcb",
-      "size": 2942
+      "sha256": "7ad4f23ddc850bbb5763c061490fdb4a270740ffb1f78b040f16e4a45dd2824e",
+      "size": 2981
     }
   }
 }

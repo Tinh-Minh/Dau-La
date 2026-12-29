@@ -133,6 +133,8 @@ const _pendingDmBroadcasts = [];
 export const realtimeState = {
   connected: false,
   joined: false,
+  channelStatus: 'CLOSED', // 'JOINED' | 'CONNECTING' | 'CLOSED' | 'TIMED_OUT' | 'CHANNEL_ERROR'
+  lastFrameAt: 0,
   sessionLockJoined: false,
   sessionLockChannel: null,
   onlineCount: 1,
@@ -140,6 +142,33 @@ export const realtimeState = {
   channel: CHANNEL_TOPIC,
   workerHeartbeatActive: false,
 };
+
+export function getRealtimeChannelStatus() {
+  if (manuallyClosed) return 'CLOSED';
+  if (realtimeState.channelStatus === 'CHANNEL_ERROR') return 'CHANNEL_ERROR';
+  if (!ws || ws.readyState === 3 || ws.readyState === 2) return 'CLOSED';
+  if (realtimeState.connected && realtimeState.lastFrameAt > 0 && (Date.now() - realtimeState.lastFrameAt) > 45_000) {
+    realtimeState.channelStatus = 'TIMED_OUT';
+    return 'TIMED_OUT';
+  }
+  if (realtimeState.connected && realtimeState.joined && ws.readyState === 1) return 'JOINED';
+  return realtimeState.channelStatus || 'CONNECTING';
+}
+
+export function reconnectRealtimeIfNeeded(G = activeG) {
+  if (manuallyClosed || !G || !G.P) return false;
+  const st = getRealtimeChannelStatus();
+  if (st === 'CLOSED' || st === 'TIMED_OUT' || st === 'CHANNEL_ERROR') {
+    reconnectDelay = 1000;
+    if (ws) {
+      try { ws.close(); } catch { /* ignore */ }
+      ws = null;
+    }
+    connectSocket(G);
+    return true;
+  }
+  return false;
+}
 
 export function setSessionLockHandlers({ onSessionClaimed, onSessionHeartbeat } = {}) {
   if (typeof onSessionClaimed === 'function') _onSessionClaimedHandler = onSessionClaimed;
@@ -1882,9 +1911,11 @@ function connectSocket(G) {
   if (manuallyClosed || typeof WebSocket === 'undefined') return;
   if (ws && (ws.readyState === 0 || ws.readyState === 1)) return;
 
+  realtimeState.channelStatus = 'CONNECTING';
   try {
     ws = new WebSocket(getRealtimeWsUrl());
   } catch (err) {
+    realtimeState.channelStatus = 'CHANNEL_ERROR';
     realtimeState.lastError = String(err);
     scheduleReconnect(G);
     return;
@@ -1892,6 +1923,7 @@ function connectSocket(G) {
 
   ws.onopen = () => {
     realtimeState.connected = true;
+    realtimeState.lastFrameAt = Date.now();
     realtimeState.lastError = null;
     reconnectDelay = 2000;
     joinRef += 1;
@@ -1951,6 +1983,7 @@ function connectSocket(G) {
   };
 
   ws.onmessage = (ev) => {
+    realtimeState.lastFrameAt = Date.now();
     try {
       const msg = JSON.parse(ev.data);
       if (msg.event === 'phx_reply' && partyChatTopic && msg.topic === partyChatTopic && msg.payload?.status === 'ok') {
@@ -1978,6 +2011,7 @@ function connectSocket(G) {
       if (msg.event === 'phx_reply' && msg.topic === CHANNEL_TOPIC && msg.payload?.status === 'ok') {
         joined = true;
         realtimeState.joined = true;
+        realtimeState.channelStatus = 'JOINED';
         lastSentSig = '';
         // Immediately announce presence so other tabs see us in <300ms
         const snap = buildSelfSnapshot(activeG || G);
@@ -2126,12 +2160,14 @@ function connectSocket(G) {
   };
 
   ws.onerror = () => {
+    realtimeState.channelStatus = 'CHANNEL_ERROR';
     realtimeState.lastError = 'ws_error';
   };
 
   ws.onclose = () => {
     realtimeState.connected = false;
     realtimeState.joined = false;
+    realtimeState.channelStatus = 'CLOSED';
     dungeonLobbyJoined = false;
     dungeonRoomJoined = false;
     realtimeState.sessionLockJoined = false;
@@ -2195,6 +2231,7 @@ export function stopRealtimeMultiplayer() {
   _pendingSessionClaim = null;
   realtimeState.connected = false;
   realtimeState.joined = false;
+  realtimeState.channelStatus = 'CLOSED';
   realtimeState.sessionLockJoined = false;
   realtimeState.sessionLockChannel = null;
 }

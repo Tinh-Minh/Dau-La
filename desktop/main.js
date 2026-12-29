@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, globalShortcut, ipcMain, protocol, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, globalShortcut, ipcMain, powerSaveBlocker, protocol, session, shell } = require('electron');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
@@ -8,10 +8,17 @@ const {
   runTransactionalOtaUpdate,
 } = require('./otaEngine.js');
 
+// Mandatory Chromium Anti-Background-Throttling Switches (MUST run BEFORE app.whenReady!)
+// Prevents Windows/Chromium from freezing timers, WebSockets, or game rendering on Alt+Tab / window switch.
+app.commandLine.appendSwitch('disable-renderer-backgrounding');
+app.commandLine.appendSwitch('disable-background-timer-throttling');
+app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
+
 const IS_DEV = process.argv.includes('--dev') || process.env.NODE_ENV === 'development';
 const DEFAULT_LIVE_URL = 'https://dau-tu-dai-luc.pages.dev/game.html';
 const OTA_PROTOCOL = 'dtdl-ota';
 const OTA_RUNTIME_ENTRY_URL = `${OTA_PROTOCOL}://app/game.html`;
+let powerSaveBlockerId = null;
 
 // Strict Per-Process App Isolation: every launched PC App gets a unique INSTANCE_ID and its own
 // ephemeral Chromium memory partition (NO "persist:" prefix!) -> ZERO shared localStorage,
@@ -480,6 +487,25 @@ function createWindow() {
   mainWindow.setMenuBarVisibility(false);
   hardenWindow(mainWindow);
 
+  // Prevent Windows from suspending this App process while player Alt+Tabs to other windows
+  if (powerSaveBlocker && (powerSaveBlockerId === null || !powerSaveBlocker.isStarted(powerSaveBlockerId))) {
+    try {
+      powerSaveBlockerId = powerSaveBlocker.start('prevent-app-suspension');
+    } catch { /* ignore */ }
+  }
+
+  // Forward OS-level focus/blur cleanly to renderer so game can verify session & keep Realtime alive without timer freeze
+  mainWindow.on('focus', () => {
+    if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents) {
+      mainWindow.webContents.send('shell:windowFocusChanged', { focused: true, ts: Date.now() });
+    }
+  });
+  mainWindow.on('blur', () => {
+    if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents) {
+      mainWindow.webContents.send('shell:windowFocusChanged', { focused: false, ts: Date.now() });
+    }
+  });
+
   if (OTA_CONFIG.otaEnabled && fs.existsSync(OTA_SPLASH_PAGE)) {
     mainWindow.loadFile(OTA_SPLASH_PAGE).catch(() => loadLiveUrl().catch(() => {}));
   } else {
@@ -487,6 +513,10 @@ function createWindow() {
   }
 
   mainWindow.on('closed', () => {
+    if (powerSaveBlocker && powerSaveBlockerId !== null && powerSaveBlocker.isStarted(powerSaveBlockerId)) {
+      try { powerSaveBlocker.stop(powerSaveBlockerId); } catch { /* ignore */ }
+      powerSaveBlockerId = null;
+    }
     mainWindow = null;
   });
 }
@@ -510,6 +540,10 @@ app.whenReady().then(() => {
 });
 
 app.on('will-quit', () => {
+  if (powerSaveBlocker && powerSaveBlockerId !== null && powerSaveBlocker.isStarted(powerSaveBlockerId)) {
+    try { powerSaveBlocker.stop(powerSaveBlockerId); } catch { /* ignore */ }
+    powerSaveBlockerId = null;
+  }
   globalShortcut.unregisterAll();
 });
 
