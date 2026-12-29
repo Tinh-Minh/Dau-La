@@ -78,6 +78,7 @@ import { hasSave, saveGameState, loadGameState, saveRawAccountPayload, clearSave
 import { authService, purgeLegacyAuthStorage } from '../services/authService.js';
 import { initSupabaseCloud, getCloudStatus, setGlobalSessionReplacedHandler, rollOrGetInnateTalentCloud } from '../services/supabaseCloud.js';
 import { initRealtimeMultiplayer, updateRealtimeMultiplayer, stopRealtimeMultiplayer, getSelfPlayerId, setSessionLockHandlers, announceSessionClaimed, broadcastAppearanceUpdate, broadcastForcePosSync, canDealPvpDamageTo, dispatchPvpDamage, realtimeState, getRealtimeChannelStatus, reconnectRealtimeIfNeeded } from '../services/realtimeMultiplayer.js';
+import { updateRealtimeStatusBadge, hideRealtimeStatusBadge } from '../ui/realtimeStatusBadge.js';
 import { clearAndHidePartyChat } from '../systems/partyChatSystem.js';
 import { normalizeVisibilityPrefs } from '../render/cultivationAuraSystem.js';
 import { grantTeleportGrace } from '../services/antiCheat.js';
@@ -463,6 +464,7 @@ G.forceReturnToLogin = async () => {
   G.user = null;
   G.loadedAccountId = null;
   G.P = null;
+  hideRealtimeStatusBadge();
   G.pause = 0;
   G.networkFrozen = false;
   G.networkFreezeReason = null;
@@ -2476,6 +2478,7 @@ function update(dt) {
   updatePortalRespawns(G, dt);
   updateMonsterCampStreamer(G, dt);
   updateRealtimeMultiplayer(G, dt);
+  updateRealtimeStatusBadge(G);
   updateActiveDuelState(G);
   if (Array.isArray(G.partyMembers) && G.partyMembers.length >= 2) {
     G._partyHudTick = (G._partyHudTick || 0) + dt;

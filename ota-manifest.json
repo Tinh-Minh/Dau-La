@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
-  "version": "2.18.5",
-  "build": "202612291935",
+  "version": "2.18.6",
+  "build": "202612291945",
   "minShellVersion": 2,
   "mandatory": false,
-  "publishedAt": "2026-12-29T12:25:01.389Z",
+  "publishedAt": "2026-12-29T12:36:17.982Z",
   "baseUrl": "https://tinh-minh.github.io/Dau-La/",
   "fallbackBaseUrl": "https://dau-tu-dai-luc.pages.dev/",
-  "totalFiles": 2559,
-  "totalBytes": 141455227,
+  "totalFiles": 2560,
+  "totalBytes": 141488987,
   "files": {
     "assets/icons/icon-192.png": {
       "sha256": "42466f9d4d2c5b8fbd775b958b88893dfd03f2bc4cd3dfd8279bb9f8feebcf42",
@@ -9547,8 +9547,8 @@
       "size": 427
     },
     "config/ota-config.json": {
-      "sha256": "4308069bb32280247bf85eddd27bd17110fd584cbb14c9cd0e28c5cf6f37dbfe",
-      "size": 1016
+      "sha256": "f5c111ab536078c5bd955e6143a79bebc128f80eebc905aa1e84ea444593a6a5",
+      "size": 1033
     },
     "css/hud-jx2.css": {
       "sha256": "6758f1d58b7cac2847bd7787d930cd06013d07d7cbff754a4f9df688581505a9",
@@ -9639,8 +9639,8 @@
       "size": 69997
     },
     "js/config/promoMedia.js": {
-      "sha256": "832f799ca7c91e79ec73abdc7ef520464d7efc2a2bdfad7221e0df8517412f9b",
-      "size": 4421
+      "sha256": "a69d97382b93b749d0f3c4d9799f4369b7055d0022da24a967aea5112ba39e30",
+      "size": 4507
     },
     "js/config/quests.js": {
       "sha256": "3e7e22cd0cd09aac21900a5d7b43be8af009058ee03c8525dcfd67708906a2f3",
@@ -9659,8 +9659,8 @@
       "size": 99605
     },
     "js/core/appOnlyGate.js": {
-      "sha256": "5999de2eecf98b1845b001702d679c78a8148e686a9b763bfcc9d27a526fb365",
-      "size": 7304
+      "sha256": "2e5bbcccb86bb169c873f2690badcb76bb7d2e157149933841e017686a7d8e4d",
+      "size": 7447
     },
     "js/core/assetLoader.js": {
       "sha256": "936ac8f086c89519d4608e0ee3e7f62f3461de4caa5e6a788b8512b90afcaf23",
@@ -9687,8 +9687,8 @@
       "size": 130
     },
     "js/core/game.js": {
-      "sha256": "f1cbb428c11f4cf063539a4c22f802d45693ed8b498d54f3677b025a7f29e7de",
-      "size": 155792
+      "sha256": "ae7a25b89b2b596baab81be84d6f2a0b5ead216376535fca0e82138bbf52e2c8",
+      "size": 155955
     },
     "js/core/input.js": {
       "sha256": "4d8f40e24a29da2fa34ab5cd833c178de0ab41b35171f0edd8e62f4d6c44f439",
@@ -9879,8 +9879,8 @@
       "size": 53140
     },
     "js/services/antiCheat.js": {
-      "sha256": "68bc358a4365c7987132c38f36dcb66c2b21a8e5675edfcaabe04bf98f75e912",
-      "size": 8114
+      "sha256": "896ddc7326df47447f64d1dee644379f640d42b0955db65607133107aef8061b",
+      "size": 8713
     },
     "js/services/arenaService.js": {
       "sha256": "5b5890ed85d6b42dfecd30484cd63cdce62873d03bff1fa8a9fbd2c97fbfaa18",
@@ -9911,8 +9911,8 @@
       "size": 12227
     },
     "js/services/realtimeMultiplayer.js": {
-      "sha256": "090bb36db94df17f694efc81ac2a3032d3d5b7257f8c61a12bf5e968a5258d19",
-      "size": 99715
+      "sha256": "8b53c6abcb72b3444f16399163c18cc7864e85b975fb3fcb0bd96ff7066bcbb2",
+      "size": 128559
     },
     "js/services/saveRepository.js": {
       "sha256": "31e4546d788d8a3b0e444c393aaa840a5a59084bc5fa15f4f5b0e3361b5fd430",
@@ -10215,8 +10215,12 @@
       "size": 131
     },
     "js/ui/promoBackdrop.js": {
-      "sha256": "9952924a75a8321e3e4f11b5a6e37098883fe03d6f0d0ce813c35c6537cec0e4",
-      "size": 8228
+      "sha256": "e76e06a99b334b626e1c3081d4d330f2dc4acf9daaa4d3c70ec3dcabd6d65476",
+      "size": 8479
+    },
+    "js/ui/realtimeStatusBadge.js": {
+      "sha256": "068d9bb239ade05cf74834f5c0922948a2bc8e17973ccc1c39ab212f09a8a329",
+      "size": 4025
     },
     "js/world/dioramaClusters.js": {
       "sha256": "51420441c6a065c1aa480b1a749da789e99f4ab6d6ccbdb5d8869d29962348da",
@@ -10239,12 +10243,12 @@
       "size": 41005
     },
     "manifest.json": {
-      "sha256": "7f6f10a3234d8fb29cc63a8597cdadd671cc72002dbbaafd646a5bbb45e247a5",
-      "size": 1697
+      "sha256": "9149242a0aa460e9a8acfdf20878b58824965f099bcdc5ec98b8ddd25f7b1196",
+      "size": 1754
     },
     "version.json": {
-      "sha256": "76d13c84a5916e60df55186219ee150d281ec0361a2981749c9d350f9a388a61",
-      "size": 3452
+      "sha256": "1741932b775e7b8f194277b03ccc6242c3c44d32c03877dfabccb7eff45af782",
+      "size": 3027
     }
   }
 }

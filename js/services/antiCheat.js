@@ -81,7 +81,11 @@ export function validateEnvelope(payload, eventName) {
   if (!payload || typeof payload !== 'object') {
     return { ok: false, reason: 'invalid_payload' };
   }
-  const senderId = String(eventName === 'pos' ? (payload.id || '') : (payload.fromId || ''));
+  const senderId = String(
+    (eventName === 'pos' || eventName === 'player_hello' || eventName === 'player_hello_ack')
+      ? (payload.fromId || payload.id || '')
+      : (payload.fromId || ''),
+  );
   if (!senderId || senderId.length > 64) {
     return { ok: false, reason: 'missing_sender_id' };
   }
@@ -106,12 +110,20 @@ export function validateEnvelope(payload, eventName) {
 
   let tracker = playerTrackers.get(senderId);
   if (!tracker) {
-    tracker = { lastSeq: 0, x: null, y: null, layer: null, posTs: 0, lastHitAt: 0 };
+    tracker = { lastSeq: 0, connId: payload.connId ? String(payload.connId) : null, x: null, y: null, layer: null, posTs: 0, lastHitAt: 0 };
     playerTrackers.set(senderId, tracker);
     if (playerTrackers.size > MAX_SEQ_HISTORY) {
       const oldestKey = playerTrackers.keys().next().value;
       if (oldestKey) playerTrackers.delete(oldestKey);
     }
+  }
+  const incomingConnId = payload.connId ? String(payload.connId) : null;
+  if (incomingConnId && tracker.connId && incomingConnId !== tracker.connId) {
+    // Player reconnected with a fresh app/socket session -> allow seq to restart cleanly without false replay drops
+    tracker.connId = incomingConnId;
+    tracker.lastSeq = 0;
+  } else if (incomingConnId && !tracker.connId) {
+    tracker.connId = incomingConnId;
   }
   if (seq <= tracker.lastSeq) {
     return { ok: false, reason: 'replay_seq' };

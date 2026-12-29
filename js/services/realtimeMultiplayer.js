@@ -3,6 +3,7 @@
 // see each other, move, chat, duel, PK, party, trade & emote in real time!
 
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, setChatRealtimeBroadcaster } from './supabaseCloud.js';
+import { activeSessionStore } from './sessionGuard.js';
 import { ingestIncomingChatMessage } from './chatService.js';
 import { setPrivateDmBroadcaster, ingestIncomingPrivateDm } from './privateChatService.js';
 import { realmLabel } from '../config/constants.js';
@@ -84,17 +85,50 @@ function getRealtimeWsUrl() {
 }
 const CHANNEL_TOPIC = 'realtime:dtdl_world';
 const DUNGEON_LOBBY_TOPIC = 'realtime:dungeon_lobby_global';
+const REGION_CHANNEL_PREFIX = 'dtdl:world:region:';
 const SYNC_INTERVAL_MS = 100; // 10 Hz smooth real-time broadcast
-const IDLE_HEARTBEAT_POS_MS = 2200;
-const STALE_PLAYER_MS = 22000;
+const IDLE_HEARTBEAT_POS_MS = 2500; // 2.5s periodic presence/position heartbeat even while standing still
+const PRESENCE_RETRACK_MS = 9000; // Refresh Phoenix Presence metadata periodically for latecomers
+const STALE_PLAYER_MS = 15000; // 15s timeout to evict silent/ghost remote players
+const HELLO_REPLY_COOLDOWN_MS = 1200;
 const PHX_HEARTBEAT_MS = 20000;
 const BG_WORKER_TICK_MS = 2000;
 const SESSION_WORKER_VERIFY_MS = 9000; // 9-second backup single-device verification heartbeat inside Web Worker (Layer 1 Realtime handles <1s kick)
+
+const REGION_SCOPED_EVENTS = new Set([
+  'pos',
+  'player_hello',
+  'player_hello_ack',
+  'force_pos_sync',
+  'player_appearance_update',
+  'skill_vfx_broadcast',
+  'player_basic_attack',
+  'pvp_damage_event',
+  'pvp_damage_confirmed',
+  'pk_hit',
+  'pk_defeat',
+  'pvp_kill_penalty',
+  'hp_sync',
+  'emote',
+  'emote_wave',
+  'ally_buff_sync',
+  'companions_sync',
+]);
 
 let ws = null;
 let joinRef = 1;
 let msgRef = 1;
 let joined = false;
+let currentRegionId = 0;
+let regionChannelName = `${REGION_CHANNEL_PREFIX}0`;
+let regionTopic = `realtime:${REGION_CHANNEL_PREFIX}0`;
+let regionJoined = false;
+let regionJoinRef = 0;
+let regionPresenceState = {};
+let lastPresenceTrackAt = 0;
+let clientConnId = `conn_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+const _helloReplySentAt = new Map();
+let _lastMissingIdentityWarnAt = 0;
 let sessionLockTopic = null;
 let sessionLockJoined = false;
 let sessionLockJoinRef = 0;
@@ -133,14 +167,34 @@ let activeG = null;
 let manuallyClosed = false;
 const _pendingDmBroadcasts = [];
 
+export function getCanonicalRegionChannelName(regionId = 0) {
+  const num = Math.max(0, Math.floor(Number(regionId) || 0));
+  return `${REGION_CHANNEL_PREFIX}${num}`;
+}
+
+export function getCanonicalRegionTopic(regionId = 0) {
+  return `realtime:${getCanonicalRegionChannelName(regionId)}`;
+}
+
+function resolveRegionIdFromGame(G) {
+  if (!G || !G.P) return 0;
+  if (Number.isFinite(Number(G.P.regionId))) return Math.max(0, Math.floor(Number(G.P.regionId)));
+  const r = getRegionAt(Number(G.P.x) || 0, Number(G.P.y) || 0);
+  return Math.max(0, Math.floor(Number(r?.id) || 0));
+}
+
 export const realtimeState = {
   connected: false,
   joined: false,
-  channelStatus: 'CLOSED', // 'JOINED' | 'CONNECTING' | 'CLOSED' | 'TIMED_OUT' | 'CHANNEL_ERROR'
+  regionJoined: false,
+  channelStatus: 'CLOSED', // 'SUBSCRIBED' | 'JOINED' | 'CONNECTING' | 'CLOSED' | 'TIMED_OUT' | 'CHANNEL_ERROR'
   lastFrameAt: 0,
   sessionLockJoined: false,
   sessionLockChannel: null,
   onlineCount: 1,
+  sameRegionCount: 1,
+  regionId: 0,
+  regionChannel: `${REGION_CHANNEL_PREFIX}0`,
   lastError: null,
   channel: CHANNEL_TOPIC,
   workerHeartbeatActive: false,
@@ -154,8 +208,68 @@ export function getRealtimeChannelStatus() {
     realtimeState.channelStatus = 'TIMED_OUT';
     return 'TIMED_OUT';
   }
-  if (realtimeState.connected && realtimeState.joined && ws.readyState === 1) return 'JOINED';
+  if (realtimeState.connected && (realtimeState.regionJoined || realtimeState.joined) && ws.readyState === 1) return 'JOINED';
   return realtimeState.channelStatus || 'CONNECTING';
+}
+
+export function getRealtimePresenceSummary(G = activeG) {
+  const curReg = resolveRegionIdFromGame(G);
+  const chName = getCanonicalRegionChannelName(curReg);
+  let sameRegionRemotes = 0;
+  let totalRemotes = 0;
+  if (G && G.remotePlayers) {
+    totalRemotes = G.remotePlayers.size;
+    for (const rp of G.remotePlayers.values()) {
+      if (!rp || !isSameLayer(G, rp)) continue;
+      if (G.dungeon || G.inHomestead || G.inSect || G.inCelestialRealm) {
+        sameRegionRemotes += 1;
+      } else {
+        const rpReg = Number.isFinite(Number(rp.regionId))
+          ? Math.max(0, Math.floor(Number(rp.regionId)))
+          : Math.max(0, Math.floor(Number(getRegionAt(Number(rp.x) || 0, Number(rp.y) || 0)?.id) || 0));
+        if (rpReg === curReg) sameRegionRemotes += 1;
+      }
+    }
+  }
+  const sameRegionCount = 1 + sameRegionRemotes;
+  const totalOnlineCount = 1 + totalRemotes;
+  realtimeState.sameRegionCount = sameRegionCount;
+  realtimeState.onlineCount = totalOnlineCount;
+  realtimeState.regionId = curReg;
+  realtimeState.regionChannel = chName;
+
+  const rawStatus = getRealtimeChannelStatus();
+  if (rawStatus === 'JOINED') {
+    return {
+      status: 'SUBSCRIBED',
+      dot: 'green',
+      label: `Online • ${sameRegionCount} người cùng vùng`,
+      regionId: curReg,
+      channelName: chName,
+      sameRegionCount,
+      totalOnlineCount,
+    };
+  }
+  if (rawStatus === 'CONNECTING') {
+    return {
+      status: 'RECONNECTING',
+      dot: 'yellow',
+      label: 'Đang kết nối lại...',
+      regionId: curReg,
+      channelName: chName,
+      sameRegionCount,
+      totalOnlineCount,
+    };
+  }
+  return {
+    status: rawStatus === 'TIMED_OUT' ? 'TIMED_OUT' : 'CHANNEL_ERROR',
+    dot: 'red',
+    label: 'Mất kết nối kênh',
+    regionId: curReg,
+    channelName: chName,
+    sameRegionCount,
+    totalOnlineCount,
+  };
 }
 
 export function reconnectRealtimeIfNeeded(G = activeG) {
@@ -237,21 +351,77 @@ export function announceSessionClaimed(userId, newSessionToken) {
   return true;
 }
 
-function getSelfId(G) {
-  if (G?.user?.id) return String(G.user.id);
-  if (!G._guestRtId) {
-    try {
-      const saved = sessionStorage.getItem('dtdl_rt_guest_id');
-      if (saved) G._guestRtId = saved;
-      else {
-        G._guestRtId = `guest_${Math.random().toString(36).slice(2, 10)}`;
-        sessionStorage.setItem('dtdl_rt_guest_id', G._guestRtId);
-      }
-    } catch {
-      G._guestRtId = `guest_${Math.random().toString(36).slice(2, 10)}`;
-    }
+function normalizeIdentityToken(val) {
+  if (val == null) return '';
+  const s = String(val).trim();
+  if (!s || s === 'undefined' || s === 'null') return '';
+  return s;
+}
+
+/**
+ * Resolves authoritative player identity strictly from activeSessionStore (RAM / sessionStorage)
+ * and live game state `G.user` — NEVER depends on shared `localStorage` (safe in isolated v2.18.3+ App!).
+ */
+export function resolveSelfIdentity(G, { sessionStorageImpl, sessionStore = activeSessionStore } = {}) {
+  const sess = (sessionStore && typeof sessionStore.getActiveSession === 'function')
+    ? (sessionStore.getActiveSession(sessionStorageImpl !== undefined ? { sessionStorageImpl } : undefined) || {})
+    : {};
+  const fromUser = normalizeIdentityToken(G?.user?.id);
+  const fromLoaded = normalizeIdentityToken(G?.loadedAccountId);
+  const fromSession = normalizeIdentityToken(sess.accountId);
+  const fromPlayer = normalizeIdentityToken(G?.P?.accountId);
+  const accountId = fromUser || fromSession || fromLoaded || fromPlayer;
+  const sessionId = normalizeIdentityToken(sess.sessionId);
+  const authToken = normalizeIdentityToken(sess.authToken);
+
+  if (accountId) {
+    return { accountId, playerId: accountId, sessionId, authToken, isGuest: Boolean(G?.user?.isGuest), isMissing: false };
   }
-  return G._guestRtId;
+
+  // Guest fallback strictly in RAM / per-window sessionStorage (NEVER localStorage!)
+  if (G?.user?.isGuest) {
+    if (!G._guestRtId) {
+      try {
+        const ss = sessionStorageImpl !== undefined ? sessionStorageImpl : (typeof sessionStorage !== 'undefined' ? sessionStorage : null);
+        const saved = ss ? normalizeIdentityToken(ss.getItem('dtdl_rt_guest_id')) : '';
+        if (saved) G._guestRtId = saved;
+        else {
+          G._guestRtId = `guest_${Math.random().toString(36).slice(2, 10)}`;
+          if (ss) ss.setItem('dtdl_rt_guest_id', G._guestRtId);
+        }
+      } catch {
+        G._guestRtId = `guest_${Math.random().toString(36).slice(2, 10)}`;
+      }
+    }
+    return { accountId: G._guestRtId, playerId: G._guestRtId, sessionId, authToken, isGuest: true, isMissing: false };
+  }
+
+  const now = Date.now();
+  if (now - _lastMissingIdentityWarnAt > 5000) {
+    _lastMissingIdentityWarnAt = now;
+    console.warn('[Realtime] Thiếu accountId trong activeSessionStore (RAM/sessionStorage) và G.user — không dùng localStorage và không tự lọc nhầm người chơi khác!');
+  }
+  return { accountId: '', playerId: '', sessionId, authToken, isGuest: false, isMissing: true };
+}
+
+/**
+ * Guards against the fatal `undefined === undefined` self-filtering bug:
+ * If either `myId` or `remoteId` is missing/empty, logs a clear warning and returns `false`
+ * so remote players are NEVER mistakenly hidden!
+ */
+export function isSameAccountOrPlayer(myId, remoteId, context = 'realtime') {
+  const cleanMy = normalizeIdentityToken(myId);
+  const cleanRemote = normalizeIdentityToken(remoteId);
+  if (!cleanMy || !cleanRemote) {
+    console.warn(`[Realtime] Cảnh báo thiếu định danh khi so sánh (${context}): myId="${cleanMy || 'EMPTY'}", remoteId="${cleanRemote || 'EMPTY'}" — KHÔNG tự lọc ẩn người chơi!`);
+    return false;
+  }
+  return cleanMy.toLowerCase() === cleanRemote.toLowerCase();
+}
+
+function getSelfId(G, opts) {
+  const ident = resolveSelfIdentity(G, opts);
+  return ident.playerId || '';
 }
 
 export function getSelfPlayerId(G = activeG) {
@@ -489,15 +659,19 @@ export function broadcastDungeonLobbyEvent(payload) {
 
 setDungeonOccupancyBroadcaster((payload) => broadcastDungeonLobbyEvent(payload));
 
-export function broadcastGameEvent(eventName, payload) {
-  const senderId = String(payload?.fromId || payload?.id || getSelfPlayerId(activeG) || '');
-  if (!senderId) return false;
+export function broadcastGameEvent(eventName, payload, opts = {}) {
+  const senderId = normalizeIdentityToken(payload?.fromId || payload?.id || getSelfPlayerId(activeG));
+  if (!senderId) {
+    console.warn(`[Realtime] Không thể phát sự kiện "${eventName}" vì thiếu định danh senderId!`);
+    return false;
+  }
   localSeq += 1;
   const ts = Date.now();
   const sig = computeEnvelopeDigest(senderId, eventName, localSeq, ts);
   const fullPayload = {
     ...payload,
-    fromId: payload?.fromId || senderId,
+    fromId: normalizeIdentityToken(payload?.fromId) || senderId,
+    connId: clientConnId,
     seq: localSeq,
     ts,
     sig,
@@ -506,7 +680,18 @@ export function broadcastGameEvent(eventName, payload) {
     _testBroadcastInterceptor(eventName, fullPayload);
     return true;
   }
-  if (!joined || !ws || ws.readyState !== 1) return false;
+  if (!ws || ws.readyState !== 1) return false;
+  const preferRegion = opts.topic
+    ? opts.topic
+    : (REGION_SCOPED_EVENTS.has(eventName) && regionJoined ? regionTopic : null);
+  if (preferRegion) {
+    return sendFrame(preferRegion, 'broadcast', {
+      type: 'broadcast',
+      event: eventName,
+      payload: fullPayload,
+    });
+  }
+  if (!joined) return false;
   return sendFrame(CHANNEL_TOPIC, 'broadcast', {
     type: 'broadcast',
     event: eventName,
@@ -776,15 +961,241 @@ function applyIncomingForcePosSync(G, senderId, payload) {
   return true;
 }
 
-export function buildSelfSnapshot(G) {
-  const P = G.P;
+export function buildPresencePayload(G, opts = {}) {
+  const snap = buildSelfSnapshot(G, opts);
+  if (!snap) return null;
+  const ident = resolveSelfIdentity(G, opts);
+  return {
+    accountId: ident.accountId || snap.accountId || snap.id,
+    id: ident.playerId || snap.id,
+    name: snap.name,
+    x: snap.x,
+    y: snap.y,
+    face: snap.face,
+    dir8: snap.dir8,
+    regionId: Number(snap.regionId) || 0,
+    faction: snap.classId || 'lamnganthao',
+    classId: snap.classId || 'lamnganthao',
+    soulIdx: snap.soulIdx || 0,
+    soulName: snap.soulName || 'Tán Tu',
+    gender: snap.gender || 'male',
+    level: snap.level || snap.lv || 1,
+    lv: snap.lv || snap.level || 1,
+    realm: snap.realm || 'Phàm Nhân',
+    pkColor: snap.pkColor || 'white',
+    pkKarma: snap.pkKarma || 0,
+    pkMode: snap.pkMode || 'peace',
+    hp: snap.hp,
+    mhp: snap.mhp,
+    outfitKey: snap.outfitKey || '',
+    weaponSprite: snap.weaponSprite || '',
+    mountId: snap.mountId || 'wind_wolf',
+    isMounted: Boolean(snap.isMounted),
+    mounted: Boolean(snap.mounted),
+    inDungeon: snap.inDungeon || null,
+    inCelestial: Boolean(snap.inCelestial),
+    inHomestead: Boolean(snap.inHomestead),
+    inSect: Boolean(snap.inSect),
+    safe: Boolean(snap.safe),
+    ts: Date.now(),
+  };
+}
+
+/**
+ * Unified, null-safe remote player upserter used by Presence (`presence_state` / `presence_diff`),
+ * `player_hello`, `player_hello_ack`, and `pos` broadcasts.
+ * NEVER drops a player because of `undefined === undefined`!
+ */
+export function upsertRemotePlayerFromState(G, rawState, { fallbackKey = '', source = 'presence', nowMs = Date.now(), sessionOpts = undefined } = {}) {
+  if (!G || !rawState || typeof rawState !== 'object') return null;
+  if (!G.remotePlayers) G.remotePlayers = new Map();
+  const selfId = getSelfId(G, sessionOpts);
+  const remoteId = normalizeIdentityToken(rawState.accountId || rawState.id || rawState.fromId || fallbackKey);
+  if (!remoteId) {
+    console.warn(`[Realtime] Nhận gói ${source} thiếu accountId/id — bỏ qua không thể gán khóa bản đồ.`);
+    return null;
+  }
+  if (isSameAccountOrPlayer(selfId, remoteId, source)) return null;
+
+  const px = Number(rawState.x);
+  const py = Number(rawState.y);
+  const safeX = Number.isFinite(px) ? px : 460;
+  const safeY = Number.isFinite(py) ? py : 460;
+  const safeLv = Math.max(1, Math.min(120, Number(rawState.level ?? rawState.lv) || 1));
+  const safeMhp = Math.max(50, Math.min(5000000, Number(rawState.mhp) || 100));
+  const safeHp = Math.max(0, Math.min(safeMhp, Number(rawState.hp ?? safeMhp) || 0));
+  const safeName = sanitizePlayerDisplay(rawState.name || 'Tu Sĩ', 28);
+  const safeRegion = Number.isFinite(Number(rawState.regionId))
+    ? Math.max(0, Math.floor(Number(rawState.regionId)))
+    : Math.max(0, Math.floor(Number(getRegionAt(safeX, safeY)?.id) || 0));
+
+  const existing = G.remotePlayers.get(remoteId);
+  const tabHiddenNow = isTabHidden();
+  if (existing) {
+    existing.tx = safeX;
+    existing.ty = safeY;
+    if (tabHiddenNow || source === 'presence_state' || source === 'player_hello' || source === 'player_hello_ack') {
+      if (Math.hypot(safeX - existing.x, safeY - existing.y) > 160 || tabHiddenNow) {
+        existing.x = safeX;
+        existing.y = safeY;
+      }
+    }
+    if (Number.isFinite(Number(rawState.face))) existing.face = Number(rawState.face);
+    if (Number.isInteger(rawState.dir8)) existing.dir8 = ((rawState.dir8 % 8) + 8) % 8;
+    if (typeof rawState.animState === 'string') existing.animState = rawState.animState;
+    if (rawState.isMounted != null || rawState.mounted != null) {
+      existing.isMounted = Boolean(rawState.isMounted ?? rawState.mounted);
+      existing.mounted = existing.isMounted;
+    }
+    const hpRecentlyConfirmed = existing._lastHpSyncAt && (nowMs - existing._lastHpSyncAt) < 1200;
+    existing.hp = (rawState.isSpectating || rawState.isSpectator) ? 0 : ((!hpRecentlyConfirmed || safeHp <= existing.hp) ? safeHp : existing.hp);
+    existing.isSpectating = Boolean(rawState.isSpectating || rawState.isSpectator);
+    existing.isSpectator = existing.isSpectating;
+    existing.mhp = safeMhp;
+    existing.lv = safeLv;
+    existing.level = safeLv;
+    existing.accountId = normalizeIdentityToken(rawState.accountId) || remoteId;
+    existing.name = safeName;
+    existing.regionId = safeRegion;
+    if (rawState.realm) existing.realm = sanitizePlayerDisplay(rawState.realm, 32);
+    applyAppearanceToRemote(existing, { ...rawState, classId: rawState.classId || rawState.faction });
+    existing.inDungeon = rawState.inDungeon ? String(rawState.inDungeon) : null;
+    existing.inCelestial = Boolean(rawState.inCelestial);
+    existing.inHomestead = Boolean(rawState.inHomestead);
+    existing.inSect = Boolean(rawState.inSect);
+    existing.safe = Boolean(rawState.safe);
+    existing.lastSeen = nowMs;
+    return existing;
+  }
+
+  const rec = {
+    ...rawState,
+    id: remoteId,
+    accountId: normalizeIdentityToken(rawState.accountId) || remoteId,
+    name: safeName,
+    lv: safeLv,
+    level: safeLv,
+    hp: safeHp,
+    mhp: safeMhp,
+    x: safeX,
+    y: safeY,
+    tx: safeX,
+    ty: safeY,
+    face: Number(rawState.face) || 0,
+    dir8: Number.isInteger(rawState.dir8) ? ((rawState.dir8 % 8) + 8) % 8 : 0,
+    animState: typeof rawState.animState === 'string' ? rawState.animState : (rawState.mounted ? 'mounted' : 'idle'),
+    isMounted: Boolean(rawState.isMounted ?? rawState.mounted),
+    mounted: Boolean(rawState.isMounted ?? rawState.mounted),
+    regionId: safeRegion,
+    inDungeon: rawState.inDungeon ? String(rawState.inDungeon) : null,
+    inCelestial: Boolean(rawState.inCelestial),
+    inHomestead: Boolean(rawState.inHomestead),
+    inSect: Boolean(rawState.inSect),
+    safe: Boolean(rawState.safe),
+    pkMode: rawState.pkMode === 'pk' ? 'pk' : 'peace',
+    pkColor: String(rawState.pkColor || 'white').slice(0, 16),
+    pkKarma: Math.max(0, Math.floor(Number(rawState.pkKarma) || 0)),
+    companions: Array.isArray(rawState.companions)
+      ? rawState.companions.slice(0, 6).map((c) => ({ ...c, tx: Number(c.x) || safeX, ty: Number(c.y) || safeY }))
+      : [],
+    lastSeen: nowMs,
+  };
+  applyAppearanceToRemote(rec, { ...rawState, classId: rawState.classId || rawState.faction });
+  G.remotePlayers.set(remoteId, rec);
+  realtimeState.onlineCount = 1 + G.remotePlayers.size;
+  return rec;
+}
+
+function extractPresenceMetas(entry) {
+  if (!entry) return [];
+  if (Array.isArray(entry)) return entry;
+  if (Array.isArray(entry.metas)) return entry.metas;
+  if (typeof entry === 'object') return [entry];
+  return [];
+}
+
+/**
+ * Hydrates `G.remotePlayers` IMMEDIATELY from a Phoenix/Supabase `presenceState()` map
+ * so a late-joining player sees everyone already standing still on the map with zero wait!
+ */
+export function hydrateRemotePlayersFromPresenceState(G, presenceMap, { nowMs = Date.now(), sessionOpts = undefined } = {}) {
+  if (!G || !presenceMap || typeof presenceMap !== 'object') return 0;
+  let hydrated = 0;
+  for (const [key, entry] of Object.entries(presenceMap)) {
+    const metas = extractPresenceMetas(entry);
+    if (!metas.length) continue;
+    // Prefer the latest meta in the list
+    const latest = metas[metas.length - 1];
+    const rec = upsertRemotePlayerFromState(G, latest, { fallbackKey: key, source: 'presence_state', nowMs, sessionOpts });
+    if (rec) hydrated += 1;
+  }
+  return hydrated;
+}
+
+export function applyPresenceDiffToGame(G, presenceStoreObj, diffPayload, { nowMs = Date.now(), sessionOpts = undefined } = {}) {
+  if (!presenceStoreObj || typeof presenceStoreObj !== 'object' || !diffPayload || typeof diffPayload !== 'object') {
+    return { joined: 0, left: 0 };
+  }
+  let joinedCount = 0;
+  let leftCount = 0;
+  const joins = diffPayload.joins && typeof diffPayload.joins === 'object' ? diffPayload.joins : {};
+  const leaves = diffPayload.leaves && typeof diffPayload.leaves === 'object' ? diffPayload.leaves : {};
+
+  for (const [key, entry] of Object.entries(joins)) {
+    const incomingMetas = extractPresenceMetas(entry);
+    const existingMetas = extractPresenceMetas(presenceStoreObj[key]);
+    const merged = [...existingMetas];
+    for (const m of incomingMetas) {
+      if (!m) continue;
+      const phxRef = m.phx_ref || m.phx_ref_prev || null;
+      if (phxRef) {
+        const idx = merged.findIndex((x) => x && x.phx_ref === phxRef);
+        if (idx >= 0) merged[idx] = m;
+        else merged.push(m);
+      } else {
+        merged.push(m);
+      }
+    }
+    presenceStoreObj[key] = merged;
+    if (merged.length > 0 && G) {
+      const rec = upsertRemotePlayerFromState(G, merged[merged.length - 1], { fallbackKey: key, source: 'presence_diff', nowMs, sessionOpts });
+      if (rec) joinedCount += 1;
+    }
+  }
+
+  for (const [key, entry] of Object.entries(leaves)) {
+    const leavingMetas = extractPresenceMetas(entry);
+    const leavingRefs = new Set(leavingMetas.map((m) => m?.phx_ref).filter(Boolean));
+    const existingMetas = extractPresenceMetas(presenceStoreObj[key]);
+    const remaining = leavingRefs.size > 0
+      ? existingMetas.filter((m) => !m?.phx_ref || !leavingRefs.has(m.phx_ref))
+      : [];
+    if (remaining.length > 0) {
+      presenceStoreObj[key] = remaining;
+    } else {
+      delete presenceStoreObj[key];
+      const selfId = G ? getSelfId(G, sessionOpts) : '';
+      if (G && G.remotePlayers && !isSameAccountOrPlayer(selfId, key, 'presence_leave')) {
+        if (G.remotePlayers.delete(key)) leftCount += 1;
+      }
+    }
+  }
+  if (G && G.remotePlayers) realtimeState.onlineCount = 1 + G.remotePlayers.size;
+  return { joined: joinedCount, left: leftCount };
+}
+
+export function buildSelfSnapshot(G, opts = undefined) {
+  const P = G?.P;
   if (!P) return null;
   const r = getRegionAt(P.x, P.y);
   const app = buildAppearanceSnapshot(G);
+  const ident = resolveSelfIdentity(G, opts);
+  const resolvedId = ident.playerId || '';
+  const resolvedRegionId = Number.isFinite(Number(P.regionId)) ? Math.max(0, Math.floor(Number(P.regionId))) : (r ? r.id : 0);
   return {
     ...app,
-    id: getSelfId(G),
-    accountId: getSelfId(G),
+    id: resolvedId,
+    accountId: ident.accountId || resolvedId,
     name: P.name || G.user?.displayName || 'Tu Sĩ',
     lv: Math.max(1, Math.floor(Number(P.lv) || 1)),
     level: Math.max(1, Math.floor(Number(P.lv) || 1)),
@@ -810,7 +1221,7 @@ export function buildSelfSnapshot(G) {
     duelTargetId: G.activeDuel?.targetId || null,
     partyId: G.partyId || null,
     partyLeaderId: G.partyLeaderId || null,
-    regionId: r ? r.id : 0,
+    regionId: resolvedRegionId,
     inDungeon: G.dungeon ? G.dungeon.id : null,
     inCelestial: !!G.inCelestialRealm,
     inHomestead: !!G.inHomestead,
@@ -968,10 +1379,15 @@ export function processRealtimeBroadcast(G, evt, payload) {
   return handleIncomingBroadcast(G, evt, payload);
 }
 
-function handleIncomingBroadcast(G, evt, payload) {
+function handleIncomingBroadcast(G, evt, payload, opts = {}) {
   if (!G || !G.P || !payload) return;
-  const selfId = getSelfId(G);
-  if (payload.fromId === selfId || (evt === 'pos' && payload.id === selfId)) return;
+  const selfId = getSelfId(G, opts.sessionOpts);
+  const incomingId = normalizeIdentityToken(
+    (evt === 'pos' || evt === 'player_hello' || evt === 'player_hello_ack')
+      ? (payload.accountId || payload.fromId || payload.id)
+      : (payload.fromId || payload.accountId || payload.id),
+  );
+  if (isSameAccountOrPlayer(selfId, incomingId, `broadcast:${evt}`)) return;
 
   // 1. Verify envelope integrity, monotonic seq & anti-replay
   const envCheck = validateEnvelope(payload, evt);
@@ -979,8 +1395,8 @@ function handleIncomingBroadcast(G, evt, payload) {
   const senderId = envCheck.senderId;
 
   // 2. Per-sender rate limit
-  if (evt === 'pos' || evt === 'force_pos_sync') {
-    if (!checkRateLimit(`rt_pos:${senderId}`, 24, 1000)) return;
+  if (evt === 'pos' || evt === 'force_pos_sync' || evt === 'player_hello' || evt === 'player_hello_ack') {
+    if (!checkRateLimit(`rt_pos:${senderId}`, 28, 1000)) return;
   } else if (evt === 'pk_hit' || evt === 'pvp_damage_event' || evt === 'pvp_damage_confirmed' || evt === 'hp_sync' || evt === 'skill_vfx_broadcast' || evt === 'player_basic_attack' || evt === 'ally_buff_sync') {
     if (!checkRateLimit(`rt_vfx:${senderId}`, 36, 1000)) return;
   } else if (evt === 'player_appearance_update' || evt === 'companions_sync') {
@@ -1000,6 +1416,36 @@ function handleIncomingBroadcast(G, evt, payload) {
   if (!G.remotePlayers) G.remotePlayers = new Map();
 
   switch (evt) {
+    case 'player_hello': {
+      upsertRemotePlayerFromState(G, { ...payload, id: senderId, accountId: payload.accountId || senderId }, {
+        fallbackKey: senderId,
+        source: 'player_hello',
+        sessionOpts: opts.sessionOpts,
+      });
+      const now = Date.now();
+      const lastReplied = Number(_helloReplySentAt.get(senderId) || 0);
+      if (now - lastReplied >= HELLO_REPLY_COOLDOWN_MS) {
+        _helloReplySentAt.set(senderId, now);
+        const snap = buildSelfSnapshot(G, opts.sessionOpts);
+        if (snap) {
+          if (typeof opts.sendReply === 'function') {
+            opts.sendReply('player_hello_ack', snap);
+          } else {
+            broadcastGameEvent('player_hello_ack', snap);
+          }
+        }
+      }
+      break;
+    }
+
+    case 'player_hello_ack': {
+      upsertRemotePlayerFromState(G, { ...payload, id: senderId, accountId: payload.accountId || senderId }, {
+        fallbackKey: senderId,
+        source: 'player_hello_ack',
+        sessionOpts: opts.sessionOpts,
+      });
+      break;
+    }
     case 'sect_sync': {
       ingestRealtimeSectChange(G, payload);
       break;
@@ -1964,8 +2410,8 @@ function runBackgroundHeartbeatTick() {
   if (ws && ws.readyState === 1 && bgTickCount % 10 === 0) {
     sendFrame('phoenix', 'heartbeat', {});
   }
-  // 3) Send player position presence heartbeat every 2s EVEN WHEN TAB IS HIDDEN (defeats rAF freeze!)
-  if (joined && activeG && activeG.P) {
+  // 3) Send player position presence heartbeat every 2.5s EVEN WHEN STANDING STILL OR TAB IS HIDDEN (defeats rAF freeze!)
+  if ((regionJoined || joined) && activeG && activeG.P) {
     if (now - lastBroadcastAt >= IDLE_HEARTBEAT_POS_MS - 250) {
       const snap = buildSelfSnapshot(activeG);
       if (snap) {
@@ -1973,7 +2419,56 @@ function runBackgroundHeartbeatTick() {
         broadcastGameEvent('pos', snap);
       }
     }
+    if (regionJoined && now - lastPresenceTrackAt >= PRESENCE_RETRACK_MS) {
+      trackRegionPresence(activeG);
+    }
   }
+}
+
+function trackRegionPresence(G) {
+  if (!G || !G.P || !ws || ws.readyState !== 1 || !regionJoined || !regionTopic) return false;
+  const payload = buildPresencePayload(G);
+  if (!payload) return false;
+  lastPresenceTrackAt = Date.now();
+  return sendFrame(regionTopic, 'presence', {
+    type: 'presence',
+    event: 'track',
+    payload,
+  }, nextRef(), regionJoinRef);
+}
+
+function joinRegionChannel(G, targetRegionId) {
+  if (!G || !ws || ws.readyState !== 1) return false;
+  const nextReg = Math.max(0, Math.floor(Number(targetRegionId) || 0));
+  const nextChName = getCanonicalRegionChannelName(nextReg);
+  const nextTopic = getCanonicalRegionTopic(nextReg);
+  if (regionTopic && regionTopic !== nextTopic && regionJoined) {
+    sendFrame(regionTopic, 'phx_leave', {}, nextRef(), regionJoinRef || null);
+  }
+  currentRegionId = nextReg;
+  regionChannelName = nextChName;
+  regionTopic = nextTopic;
+  regionJoined = false;
+  regionPresenceState = {};
+  realtimeState.regionJoined = false;
+  realtimeState.regionId = nextReg;
+  realtimeState.regionChannel = nextChName;
+  regionJoinRef = ++joinRef;
+  const myKey = getSelfId(G) || `anon_${clientConnId}`;
+  return sendFrame(nextTopic, 'phx_join', {
+    config: {
+      broadcast: { ack: false, self: false },
+      presence: { key: myKey },
+    },
+  }, nextRef(), regionJoinRef);
+}
+
+function switchRegionChannelIfNeeded(G) {
+  if (!G || !G.P || !ws || ws.readyState !== 1) return false;
+  const nextReg = resolveRegionIdFromGame(G);
+  const nextTopic = getCanonicalRegionTopic(nextReg);
+  if (nextTopic === regionTopic && (regionJoined || regionJoinRef > 0)) return false;
+  return joinRegionChannel(G, nextReg);
 }
 
 export function startBackgroundHeartbeatWorker() {
@@ -2033,15 +2528,17 @@ function connectSocket(G) {
   }
 
   ws.onopen = () => {
+    clientConnId = `conn_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
     realtimeState.connected = true;
     realtimeState.lastFrameAt = Date.now();
     realtimeState.lastError = null;
     reconnectDelay = 2000;
+    const myKey = getSelfId(activeG || G) || `anon_${clientConnId}`;
     joinRef += 1;
     sendFrame(CHANNEL_TOPIC, 'phx_join', {
       config: {
         broadcast: { ack: false, self: false },
-        presence: { key: getSelfId(G) },
+        presence: { key: myKey },
         postgres_changes: [
           { event: 'INSERT', schema: 'public', table: 'world_chat_messages' },
           { event: '*', schema: 'public', table: 'open_world_sects' },
@@ -2049,6 +2546,10 @@ function connectSocket(G) {
         ],
       },
     }, nextRef(), joinRef);
+
+    // Canonical per-region visibility channel (EXACT name: dtdl:world:region:<regionId>, NEVER instanceId/partition!)
+    const targetG = activeG || G;
+    joinRegionChannel(targetG, resolveRegionIdFromGame(targetG));
 
     // Dedicated global channel for 100-Dungeon Lobby occupancy & join/leave events (<200ms sync)
     dungeonLobbyJoined = false;
@@ -2063,7 +2564,7 @@ function connectSocket(G) {
     }, nextRef(), dungeonLobbyJoinRef);
 
     // LAYER 1 — Subscribe to private per-account session lock channel: realtime:session_lock:<user_id>
-    const lockUid = _pendingSessionClaim?.userId || (activeG?.user?.id || G?.user?.id);
+    const lockUid = _pendingSessionClaim?.userId || resolveSelfIdentity(targetG).accountId;
     if (lockUid) {
       joinSessionLockChannel(lockUid);
     }
@@ -2097,6 +2598,43 @@ function connectSocket(G) {
     realtimeState.lastFrameAt = Date.now();
     try {
       const msg = JSON.parse(ev.data);
+      const targetG = activeG || G;
+      if (msg.event === 'phx_error' || (msg.event === 'phx_reply' && msg.payload?.status === 'error' && (msg.topic === regionTopic || msg.topic === CHANNEL_TOPIC))) {
+        realtimeState.channelStatus = 'CHANNEL_ERROR';
+        realtimeState.lastError = String(msg.payload?.response?.reason || 'channel_error');
+        if (!manuallyClosed) scheduleReconnect(targetG);
+        return;
+      }
+      if (msg.event === 'presence_state' && msg.topic === regionTopic && msg.payload) {
+        regionPresenceState = { ...(msg.payload || {}) };
+        hydrateRemotePlayersFromPresenceState(targetG, regionPresenceState);
+        getRealtimePresenceSummary(targetG);
+        return;
+      }
+      if (msg.event === 'presence_diff' && msg.topic === regionTopic && msg.payload) {
+        applyPresenceDiffToGame(targetG, regionPresenceState, msg.payload);
+        getRealtimePresenceSummary(targetG);
+        return;
+      }
+      if (msg.event === 'phx_reply' && msg.topic === regionTopic && msg.payload?.status === 'ok') {
+        regionJoined = true;
+        realtimeState.regionJoined = true;
+        realtimeState.joined = true;
+        realtimeState.channelStatus = 'SUBSCRIBED';
+        lastSentSig = '';
+        // 1. Immediately track full Presence metadata on canonical region channel
+        trackRegionPresence(targetG);
+        // 2. Immediately hydrate anyone already in presenceState (even if standing still!)
+        hydrateRemotePlayersFromPresenceState(targetG, regionPresenceState);
+        // 3. Immediately broadcast `player_hello` so existing players see us & reply instantly!
+        const snap = buildSelfSnapshot(targetG);
+        if (snap) {
+          lastBroadcastAt = Date.now();
+          broadcastGameEvent('player_hello', snap, { topic: regionTopic });
+        }
+        getRealtimePresenceSummary(targetG);
+        return;
+      }
       if (msg.event === 'phx_reply' && partyChatTopic && msg.topic === partyChatTopic && msg.payload?.status === 'ok') {
         partyChatJoined = true;
         while (_pendingPartyChatMsgs.length > 0) {
@@ -2109,7 +2647,7 @@ function connectSocket(G) {
       }
       if (msg.event === 'broadcast' && partyChatTopic && msg.topic === partyChatTopic && msg.payload) {
         if (msg.payload.event === 'party_chat_msg' && msg.payload.payload) {
-          ingestIncomingPartyChatMessage(activeG || G, msg.payload.payload);
+          ingestIncomingPartyChatMessage(targetG, msg.payload.payload);
         }
         return;
       }
@@ -2122,17 +2660,11 @@ function connectSocket(G) {
       if (msg.event === 'phx_reply' && msg.topic === CHANNEL_TOPIC && msg.payload?.status === 'ok') {
         joined = true;
         realtimeState.joined = true;
-        realtimeState.channelStatus = 'JOINED';
+        if (realtimeState.channelStatus !== 'SUBSCRIBED') realtimeState.channelStatus = 'SUBSCRIBED';
         lastSentSig = '';
-        // Immediately announce presence so other tabs see us in <300ms
-        const snap = buildSelfSnapshot(activeG || G);
-        if (snap) {
-          lastBroadcastAt = Date.now();
-          broadcastGameEvent('pos', snap);
-        }
         while (_pendingDmBroadcasts.length > 0) {
           const pending = _pendingDmBroadcasts.shift();
-          broadcastGameEvent('private_dm', pending);
+          broadcastGameEvent('private_dm', pending, { topic: CHANNEL_TOPIC });
         }
         return;
       }
@@ -2278,11 +2810,14 @@ function connectSocket(G) {
   ws.onclose = () => {
     realtimeState.connected = false;
     realtimeState.joined = false;
+    realtimeState.regionJoined = false;
     realtimeState.channelStatus = 'CLOSED';
     dungeonLobbyJoined = false;
     dungeonRoomJoined = false;
     realtimeState.sessionLockJoined = false;
     joined = false;
+    regionJoined = false;
+    regionPresenceState = {};
     sessionLockJoined = false;
     if (!manuallyClosed) scheduleReconnect(G);
   };
@@ -2290,6 +2825,7 @@ function connectSocket(G) {
 
 function scheduleReconnect(G) {
   if (reconnectTimer) clearTimeout(reconnectTimer);
+  realtimeState.channelStatus = 'CONNECTING';
   reconnectTimer = setTimeout(() => {
     reconnectTimer = null;
     connectSocket(G);
@@ -2314,11 +2850,12 @@ export function initRealtimeMultiplayer(G) {
       if (document.hidden || manuallyClosed || !activeG || !activeG.P) return;
       if (!ws || ws.readyState === 3) {
         connectSocket(activeG);
-      } else if (joined) {
+      } else if (regionJoined || joined) {
+        trackRegionPresence(activeG);
         const snap = buildSelfSnapshot(activeG);
         if (snap) {
           lastBroadcastAt = Date.now();
-          broadcastGameEvent('pos', snap);
+          broadcastGameEvent('player_hello', snap);
         }
       }
     });
@@ -2334,6 +2871,8 @@ export function stopRealtimeMultiplayer() {
     ws = null;
   }
   joined = false;
+  regionJoined = false;
+  regionPresenceState = {};
   sessionLockJoined = false;
   sessionLockTopic = null;
   partyChatJoined = false;
@@ -2342,6 +2881,7 @@ export function stopRealtimeMultiplayer() {
   _pendingSessionClaim = null;
   realtimeState.connected = false;
   realtimeState.joined = false;
+  realtimeState.regionJoined = false;
   realtimeState.channelStatus = 'CLOSED';
   realtimeState.sessionLockJoined = false;
   realtimeState.sessionLockChannel = null;
@@ -2351,7 +2891,12 @@ export function updateRealtimeMultiplayer(G, dt) {
   if (!G || !G.P) return;
   if (!G.remotePlayers) G.remotePlayers = new Map();
 
-  // 1. Interpolate remote players & their companions smoothly, tick remote attack anims & prune stale ones
+  // 0. Switch canonical region channel if player crossed into a new region
+  if (ws && ws.readyState === 1) {
+    switchRegionChannelIfNeeded(G);
+  }
+
+  // 1. Interpolate remote players & their companions smoothly, tick remote attack anims & prune stale ones (15s)
   const now = Date.now();
   const lerp = Math.min(1, dt * 12);
   let removed = false;
@@ -2384,19 +2929,168 @@ export function updateRealtimeMultiplayer(G, dt) {
       }
     }
   }
-  if (removed) realtimeState.onlineCount = 1 + G.remotePlayers.size;
+  if (removed) getRealtimePresenceSummary(G);
 
-  // 2. Broadcast local player position & full visual presence (throttled 10 Hz + idle keepalive)
-  if (!joined) return;
+  // 2. Broadcast local player position & full visual presence (throttled 10 Hz + 2.5s idle heartbeat)
+  if (!regionJoined && !joined) return;
   if (now - lastBroadcastAt < SYNC_INTERVAL_MS) return;
   const snap = buildSelfSnapshot(G);
   if (!snap) return;
   const vis = snap.visibilityPrefs || {};
-  const sig = `${snap.x}|${snap.y}|${snap.hp}|${snap.mounted ? 1 : 0}|${snap.outfitKey}|${snap.weaponSprite}|${snap.mountId}|${snap.lv}|${snap.companions?.length || 0}|${vis.showRealm ? 1 : 0}${vis.showSpiritRings ? 1 : 0}${vis.showAura ? 1 : 0}${vis.showLevel ? 1 : 0}|${snap.pkMode}|${snap.duelTargetId || ''}|${snap.partyId || ''}|${snap.inDungeon || ''}|${snap.inCelestial ? 1 : 0}|${snap.inHomestead ? 1 : 0}|${snap.inSect ? 1 : 0}`;
+  const sig = `${snap.x}|${snap.y}|${snap.hp}|${snap.mounted ? 1 : 0}|${snap.outfitKey}|${snap.weaponSprite}|${snap.mountId}|${snap.lv}|${snap.companions?.length || 0}|${vis.showRealm ? 1 : 0}${vis.showSpiritRings ? 1 : 0}${vis.showAura ? 1 : 0}${vis.showLevel ? 1 : 0}|${snap.pkMode}|${snap.pkColor}|${snap.duelTargetId || ''}|${snap.partyId || ''}|${snap.regionId}|${snap.inDungeon || ''}|${snap.inCelestial ? 1 : 0}|${snap.inHomestead ? 1 : 0}|${snap.inSect ? 1 : 0}`;
   if (sig === lastSentSig && (now - lastBroadcastAt) < IDLE_HEARTBEAT_POS_MS) return;
 
   lastSentSig = sig;
   lastBroadcastAt = now;
   broadcastGameEvent('pos', snap);
+  if (regionJoined && (now - lastPresenceTrackAt) >= PRESENCE_RETRACK_MS) {
+    trackRegionPresence(G);
+  }
+}
+
+/**
+ * Isolated Multi-Client Channel Session (used for 2-client E2E verification & strict per-instance testing).
+ * Executes the EXACT same identity, canonical region channel naming, Phoenix Presence `track` / `presence_state` /
+ * `presence_diff`, `player_hello` / `player_hello_ack`, 2.5s heartbeat & 15s prune logic as the live singleton!
+ */
+export function createIsolatedRealtimeChannelClient(G, { WebSocketImpl, sessionStorageImpl, sessionStore = activeSessionStore } = {}) {
+  if (!G.remotePlayers) G.remotePlayers = new Map();
+  let sock = null;
+  let seq = 0;
+  let ref = 1;
+  let jRef = 1;
+  let curRegionId = resolveRegionIdFromGame(G);
+  let chName = getCanonicalRegionChannelName(curRegionId);
+  let topic = getCanonicalRegionTopic(curRegionId);
+  let isJoined = false;
+  let status = 'CLOSED';
+  let presenceState = {};
+  let lastSendAt = 0;
+  const connId = `iso_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+  const sessionOpts = { sessionStorageImpl, sessionStore };
+
+  const sendRaw = (t, event, payload, joinRefVal = null) => {
+    if (!sock || sock.readyState !== 1) return false;
+    ref += 1;
+    sock.send(JSON.stringify({
+      topic: t,
+      event,
+      payload,
+      ref: String(ref),
+      ...(joinRefVal ? { join_ref: String(joinRefVal) } : {}),
+    }));
+    return true;
+  };
+
+  const broadcast = (eventName, payload) => {
+    const senderId = normalizeIdentityToken(payload?.fromId || payload?.id || getSelfId(G, sessionOpts));
+    if (!senderId || !isJoined) return false;
+    seq += 1;
+    const ts = Date.now();
+    const sig = computeEnvelopeDigest(senderId, eventName, seq, ts);
+    return sendRaw(topic, 'broadcast', {
+      type: 'broadcast',
+      event: eventName,
+      payload: { ...payload, fromId: senderId, connId, seq, ts, sig },
+    });
+  };
+
+  const trackPresence = () => {
+    const p = buildPresencePayload(G, sessionOpts);
+    if (!p || !isJoined) return false;
+    return sendRaw(topic, 'presence', { type: 'presence', event: 'track', payload: p }, jRef);
+  };
+
+  const connect = () => {
+    status = 'CONNECTING';
+    const WS = WebSocketImpl || (typeof WebSocket !== 'undefined' ? WebSocket : null);
+    if (!WS) throw new Error('WebSocket implementation required');
+    sock = new WS(getRealtimeWsUrl());
+    sock.onopen = () => {
+      curRegionId = resolveRegionIdFromGame(G);
+      chName = getCanonicalRegionChannelName(curRegionId);
+      topic = getCanonicalRegionTopic(curRegionId);
+      jRef += 1;
+      const myKey = getSelfId(G, sessionOpts) || `anon_${connId}`;
+      sendRaw(topic, 'phx_join', {
+        config: { broadcast: { ack: false, self: false }, presence: { key: myKey } },
+      }, jRef);
+    };
+    sock.onmessage = (ev) => {
+      const msg = typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data;
+      if (msg.event === 'phx_error' || (msg.event === 'phx_reply' && msg.payload?.status === 'error')) {
+        status = 'CHANNEL_ERROR';
+        isJoined = false;
+        return;
+      }
+      if (msg.event === 'presence_state' && msg.topic === topic) {
+        presenceState = { ...(msg.payload || {}) };
+        hydrateRemotePlayersFromPresenceState(G, presenceState, { sessionOpts });
+        return;
+      }
+      if (msg.event === 'presence_diff' && msg.topic === topic) {
+        applyPresenceDiffToGame(G, presenceState, msg.payload || {}, { sessionOpts });
+        return;
+      }
+      if (msg.event === 'phx_reply' && msg.topic === topic && msg.payload?.status === 'ok') {
+        isJoined = true;
+        status = 'SUBSCRIBED';
+        trackPresence();
+        hydrateRemotePlayersFromPresenceState(G, presenceState, { sessionOpts });
+        const snap = buildSelfSnapshot(G, sessionOpts);
+        if (snap) {
+          lastSendAt = Date.now();
+          broadcast('player_hello', snap);
+        }
+        return;
+      }
+      if (msg.event === 'broadcast' && msg.topic === topic && msg.payload) {
+        handleIncomingBroadcast(G, msg.payload.event, msg.payload.payload, {
+          sessionOpts,
+          sendReply: (replyEvt, replySnap) => broadcast(replyEvt, replySnap),
+        });
+      }
+    };
+    sock.onerror = () => { status = 'CHANNEL_ERROR'; };
+    sock.onclose = () => { status = 'CLOSED'; isJoined = false; };
+  };
+
+  const tick = (nowMs = Date.now()) => {
+    let pruned = 0;
+    for (const [id, rp] of G.remotePlayers.entries()) {
+      if (nowMs - (rp.lastSeen || 0) > STALE_PLAYER_MS) {
+        G.remotePlayers.delete(id);
+        pruned += 1;
+      }
+    }
+    let heartbeatSent = false;
+    if (isJoined && (nowMs - lastSendAt) >= IDLE_HEARTBEAT_POS_MS) {
+      const snap = buildSelfSnapshot(G, sessionOpts);
+      if (snap) {
+        lastSendAt = nowMs;
+        heartbeatSent = broadcast('pos', snap);
+      }
+    }
+    return { pruned, heartbeatSent };
+  };
+
+  const close = () => {
+    if (sock) { try { sock.close(); } catch { /* ignore */ } }
+    isJoined = false;
+    status = 'CLOSED';
+  };
+
+  return {
+    connect,
+    close,
+    tick,
+    broadcast,
+    trackPresence,
+    getStatus: () => status,
+    getChannelName: () => chName,
+    getTopic: () => topic,
+    getPresenceState: () => ({ ...presenceState }),
+    getIdentity: () => resolveSelfIdentity(G, sessionOpts),
+  };
 }
 
