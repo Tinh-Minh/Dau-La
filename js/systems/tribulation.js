@@ -13,7 +13,16 @@ import {
   TRIBULATION_FAIL_HP_PCT,
   TRIBULATION_FAIL_XP_LOSS_PCT,
   TRIBULATION_FAIL_COOLDOWN_SEC,
+  getBreakthroughItemForLevel,
 } from '../config/balanceConstants.js';
+import { countMaterialInBag, consumeMaterialFromBag } from '../config/items.js';
+import { damageEquippedDurability } from './forging.js';
+import {
+  getFeatureFlag,
+  beginTribulationSessionServer,
+  resolveTribulationSessionServer,
+  checkPendingTribulationServer,
+} from '../services/liveOpsService.js';
 import { computeInnateAndDantianBonuses } from '../config/cultivationTalents.js';
 import { recalcStats, guardMax, getDetailedStats } from '../entities/player.js';
 import { resetOverworldMonstersToHome } from '../entities/enemy.js';
@@ -44,24 +53,50 @@ export function createTribulationState() {
     damageMult: 1.0,
     warningBanner: '',
     warningTimer: 0,
+    sessionId: null,
+    consumedItemId: null,
   };
 }
 
 export function startTribulation(G, forceAscension = false) {
   const { P, tribulation: T } = G;
   if (!P || !T) return false;
+  G._lastTribulationError = null;
   if (G.inHomestead || G.inSect || G.dungeon) {
+    G._lastTribulationError = { code: 'SAFE_ZONE_BLOCKED', msg: 'Không thể độ kiếp bên trong Gia Viên, Sơn Môn hoặc Bí Cảnh!' };
     G.say?.('⚠️ Không thể độ kiếp bên trong Gia Viên, Sơn Môn hoặc Bí Cảnh! Hãy ra ngoài Đại Lục.', 3.5);
     return false;
   }
   const nowMs = Date.now();
   if ((P.tribCooldownUntil || 0) > nowMs) {
     const rem = Math.ceil((P.tribCooldownUntil - nowMs) / 1000);
+    G._lastTribulationError = { code: 'COOLDOWN', rem, msg: `Còn ${rem} giây hồi phục kinh mạch.` };
     G.say?.(`⏳ Kinh mạch đang hồi phục sau Lôi Kiếp thất bại, còn ${rem}s nữa mới có thể độ kiếp lại!`, 3.2);
     return false;
   }
   const targetLv = forceAscension ? (ASCENSION_BOTTLENECK_LV + 1) : (P.lv + 1);
   const isAscension = forceAscension || P.lv === ASCENSION_BOTTLENECK_LV;
+
+  // Stage 1: Mandatory Bottleneck Breakthrough Item (Tầng 7 -> Đại Cảnh Giới)
+  let consumedItemId = null;
+  if (getFeatureFlag('tribulation_bottleneck_item', true)) {
+    const reqItem = getBreakthroughItemForLevel(isAscension ? ASCENSION_BOTTLENECK_LV : P.lv);
+    if (reqItem) {
+      const have = countMaterialInBag(P, reqItem.id);
+      if (have < 1) {
+        G._lastTribulationError = {
+          code: 'MISSING_BREAKTHROUGH_ITEM',
+          item: reqItem,
+          msg: `Thiếu vật phẩm đột phá bắt buộc: [${reqItem.name}] (0/1)! Nơi kiếm: ${reqItem.sources}`,
+        };
+        G.say?.(`⚠️ Thiếu [${reqItem.name}] để vượt bình cảnh ${realmLabel(targetLv)}! Nguồn kiếm: ${reqItem.sources}`, 5.5);
+        return false;
+      }
+      consumeMaterialFromBag(P, reqItem.id, 1);
+      consumedItemId = reqItem.id;
+    }
+  }
+  damageEquippedDurability(P, 3);
   const prof = getTribulationProfile(targetLv, isAscension);
 
   T.active = true;
@@ -83,6 +118,25 @@ export function startTribulation(G, forceAscension = false) {
   T.damageMult = 1.0;
   T.warningBanner = '';
   T.warningTimer = 0;
+  T.sessionId = null;
+  T.consumedItemId = consumedItemId;
+
+  // Register anti-combat-logging session on Server (45s grace window)
+  if (P.characterUid) {
+    beginTribulationSessionServer({
+      characterUid: P.characterUid,
+      fromLv: P.lv,
+      toLv: targetLv,
+      itemId: consumedItemId || '',
+      isAscension,
+    }).then((res) => {
+      if (res && res.ok && res.sessionId && T.active) {
+        T.sessionId = res.sessionId;
+      }
+    }).catch(() => {});
+  }
+  if (typeof G.saveNowMilestone === 'function') G.saveNowMilestone('tribulation_begin');
+  else if (typeof G.autoSave === 'function') G.autoSave();
 
   P.med = false;
   P.absorbing = null;
@@ -457,6 +511,11 @@ function completeTribulation(G) {
   T.skyAlpha = 0;
   T.intruderActive = false;
   T.warningBanner = '';
+  const resolvedSessionId = T.sessionId;
+  T.sessionId = null;
+  if (resolvedSessionId) {
+    resolveTribulationSessionServer({ sessionId: resolvedSessionId, survived: true }).catch(() => {});
+  }
 
   audio.playBreakthrough();
   FX.push({ k: 'r', x: P.x, y: P.y, r: 280, c: '#ffd54a', life: 1.2, m: 1.2 });
@@ -478,6 +537,11 @@ function failTribulation(G) {
   T.skyAlpha = 0;
   T.intruderActive = false;
   T.warningBanner = '';
+  const failedSessionId = T.sessionId;
+  T.sessionId = null;
+  if (failedSessionId) {
+    resolveTribulationSessionServer({ sessionId: failedSessionId, survived: false }).catch(() => {});
+  }
   // Fair Failure Rules: revive at 30% HP, lose 15% current Tu Vi (NO level drop, NO gear break), 60s retry cooldown!
   P.xp = Math.max(0, Math.floor((P.xp || 0) * (1 - TRIBULATION_FAIL_XP_LOSS_PCT)));
   P.hp = Math.max(1, Math.round((P.mhp || 100) * TRIBULATION_FAIL_HP_PCT));
@@ -496,4 +560,30 @@ function failTribulation(G) {
   grantTeleportGrace(getSelfPlayerId(G), 3000);
   G.say(`💀 Độ Kiếp thất bại! Hồi sinh 30% HP, mất 15% Tu Vi hiện tại (không rớt cấp/không hỏng đồ). Hồi ${TRIBULATION_FAIL_COOLDOWN_SEC}s để độ kiếp lại!`, 5.5);
   G.autoSave();
+}
+
+/**
+ * Anti-Combat-Logging check on character load/login:
+ * If the player closed the tab or disconnected mid-Tribulation beyond the 45s Server grace window,
+ * apply the exact -15% current Tu Vi failure penalty and 60s cooldown (NEVER refunds breakthrough item!).
+ */
+export async function checkAndApplyPendingTribulationPenalty(G) {
+  const P = G?.P;
+  if (!P || !P.characterUid) return { penalized: false };
+  const res = await checkPendingTribulationServer(P.characterUid);
+  if (res && res.ok && res.hasPendingFailure) {
+    const xpLost = Math.floor((P.xp || 0) * TRIBULATION_FAIL_XP_LOSS_PCT);
+    P.xp = Math.max(0, (P.xp || 0) - xpLost);
+    P.hp = Math.max(1, Math.round((P.mhp || 100) * TRIBULATION_FAIL_HP_PCT));
+    P.mp = Math.max(0, Math.round((P.mmp || 50) * 0.5));
+    P.tribCooldownUntil = Date.now() + TRIBULATION_FAIL_COOLDOWN_SEC * 1000;
+    G.say?.(
+      res.message || `⚡ Phiên Độ Kiếp trước bị ngắt kết nối quá 45 giây nên tính thất bại (-15% Tu Vi hiện tại, không hoàn đan đột phá).`,
+      6.5
+    );
+    if (typeof G.saveNowMilestone === 'function') G.saveNowMilestone('tribulation_combat_log_penalty');
+    else if (typeof G.autoSave === 'function') G.autoSave();
+    return { penalized: true, xpLost, res };
+  }
+  return { penalized: false, res };
 }

@@ -151,6 +151,20 @@
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M5 19L19 5"/><path d="M15 5h4v4"/><path d="M5 5l14 14"/></svg>
           <span class="btn-lbl">Lôi Đài</span>
         </button>
+        <button data-k="leaderboard" title="Bảng Xếp Hạng Toàn Máy Chủ">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v6a5 5 0 0 1-10 0V4z"/><path d="M5 6H4a2 2 0 0 0 0 4h3"/><path d="M19 6h1a2 2 0 0 1 0 4h-3"/></svg>
+          <span class="btn-lbl">Xếp Hạng</span>
+        </button>
+        <button data-k="mailbox" title="Hộp Thư Hệ Thống" style="position:relative">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>
+          <span class="btn-lbl">Hộp Thư</span>
+          <span data-liveops-mail-badge hidden style="position:absolute;top:2px;right:4px;min-width:15px;height:15px;padding:0 3px;border-radius:9px;background:#dc2626;color:#fff;font-size:10px;font-weight:800;line-height:15px;text-align:center"></span>
+        </button>
+        <button data-k="checkin" title="Điểm Danh Hằng Ngày &amp; Mã Quà Tặng" style="position:relative">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><rect x="3" y="8" width="18" height="13" rx="2"/><path d="M12 8v13"/><path d="M3 12h18"/><path d="M8 8a2.5 2.5 0 1 1 4-2 2.5 2.5 0 1 1 4 2"/></svg>
+          <span class="btn-lbl">Điểm Danh</span>
+          <span data-liveops-checkin-badge hidden style="position:absolute;top:2px;right:4px;width:14px;height:14px;border-radius:50%;background:#dc2626;color:#fff;font-size:10px;font-weight:800;line-height:14px;text-align:center"></span>
+        </button>
         <button data-k="homestead" title="Gia Viên &amp; Nông Trại">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M3 11l9-7 9 7"/><path d="M6 10v10h12V10"/></svg>
           <span class="btn-lbl">Gia Viên</span>
@@ -205,8 +219,10 @@
         <button type="button" data-k="dungeons100" title="Sảnh 100 Bí Cảnh — Cổng Mở 15 Phút">🌀<span>Bí Cảnh</span></button>
         <button type="button" data-k="sect" title="Sơn Môn &amp; Đệ Tử">⛩️<span>Sơn Môn</span></button>
         <button type="button" data-k="market" title="Chợ Liên Tài Khoản &amp; Giao Dịch">⚖️<span>Chợ</span></button>
-        <button type="button" data-k="arena" title="Lôi Đài Tỉ Thí &amp; Xếp Hạng">⚔️<span>Xếp Hạng</span></button>
-        <button type="button" data-k="qlog" title="Nhiệm Vụ, Quà &amp; Thành Tựu (L)">📜<span>Quà</span></button>
+        <button type="button" data-k="leaderboard" title="Bảng Xếp Hạng Toàn Máy Chủ &amp; Lôi Đài">⚔️<span>Xếp Hạng</span></button>
+        <button type="button" data-k="mailbox" title="Hộp Thư Hệ Thống" style="position:relative">📬<span>Thư</span><span data-liveops-mail-badge hidden style="position:absolute;top:-4px;right:-3px;min-width:15px;height:15px;padding:0 3px;border-radius:9px;background:#dc2626;color:#fff;font-size:10px;font-weight:800;line-height:15px;text-align:center;box-shadow:0 0 0 1.5px #18130e"></span></button>
+        <button type="button" data-k="checkin" title="Điểm Danh 7 Ngày &amp; Mã Quà Tặng" style="position:relative">🎁<span>Điểm Danh</span><span data-liveops-checkin-badge hidden style="position:absolute;top:-4px;right:-3px;width:14px;height:14px;border-radius:50%;background:#dc2626;color:#fff;font-size:10px;font-weight:800;line-height:14px;text-align:center;box-shadow:0 0 0 1.5px #18130e"></span></button>
+        <button type="button" data-k="qlog" title="Nhiệm Vụ &amp; Thành Tựu (L)">📜<span>Nhiệm Vụ</span></button>
       </div>
       <button type="button" id="pcActToggleBtn" class="pc-act-toggle" title="Thu gọn / Mở rộng hàng hoạt động">▶</button>
     </div>

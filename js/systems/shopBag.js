@@ -15,14 +15,14 @@ import { getTotalSeedCount } from './farming.js';
 import { isItemQuickAssignable, pinBagItemToQuickSlot, syncQuickUseBar } from './quickUse.js';
 import { MAX_LV, realmLabel, xpNeed } from '../config/constants.js';
 import { APPEARANCES } from '../config/souls.js';
-import { recalcStats, computeDaoHanh } from '../entities/player.js';
+import { recalcStats, computeDaoHanh, clearHeavyWound } from '../entities/player.js';
 import { getCanonicalLocalPlayerAppearance } from '../render/characterAppearanceRegistry.js';
 import { getEquipmentItemIconSrc } from '../render/equipmentSetIcons.js';
 import { getPlayerOutfitSprite, getPlayerWeaponSprite } from '../core/assetLoader.js';
 import { audio } from '../core/audio.js';
 import { openPage, closeAllPages, getCharacterNavTabs, handleCharacterNavTab, getCommerceNavTabs, handleCommerceNavTab, showToast, isMobilePopupViewport } from '../core/uiManager.js';
 import { canAffordSpiritStones, spendSpiritStones, addCanonicalGold, spendCanonicalKnb, getCanonicalCurrencies, formatSpiritStones } from './currencyStore.js';
-import { THUONG, DIAMOND_SHOP_PRICES, calcSellPrice } from '../config/balanceConstants.js';
+import { THUONG, DIAMOND_SHOP_PRICES, calcSellPrice, getBreakthroughItemForLevel } from '../config/balanceConstants.js';
 import { openSectClaimPreview } from './openWorldSect.js';
 import { openVisualInventory } from './inventoryUI.js';
 
@@ -77,6 +77,17 @@ export function maybeDropLoot(G, enemy) {
   if ((enemy.t === 'wolf' || enemy.t === 'b') && Math.random() < (enemy.boss ? 0.85 : 0.35)) {
     addItemToBag(G.P, makeMaterial('beast_core', 1));
   }
+  // Stage 1: World Boss / Elite chance to drop realm-matched Bottleneck Breakthrough Item!
+  if ((enemy.boss && Math.random() < 0.35) || (enemy.elite && Math.random() < 0.08)) {
+    const eLv = Math.max(7, Math.floor((enemy.lv || G.P?.lv || 7) / 7) * 7);
+    const btDef = getBreakthroughItemForLevel(Math.min(105, Math.max(7, eLv)));
+    if (btDef) {
+      const btMat = makeMaterial(btDef.id, 1);
+      if (addItemToBag(G.P, btMat)) {
+        G.say(`✨ Rơi vật phẩm đột phá quý hiếm: [${btMat.n}]!`, 4.2);
+      }
+    }
+  }
   const rate = enemy.boss ? 0.90 : 0.32;
   if (Math.random() < rate && G.P.bag.length < MAX_BAG) {
     const tier = Math.min(5, Math.floor((enemy.lv || 1) / 18) + (enemy.boss ? 1 : 0));
@@ -91,13 +102,16 @@ export function maybeDropLoot(G, enemy) {
 
 export function usePotion(G) {
   const { P } = G;
-  if (!P || G.pause || G.D || P.pot < 1 || P.hp >= P.mhp) return;
+  if (!P || G.pause || G.D || P.pot < 1) return;
+  const curedWound = clearHeavyWound(P);
+  if (P.hp >= P.mhp && !curedWound) return;
   P.pot--;
+  if (curedWound) recalcStats(P);
   const heal = Math.round(P.mhp * 0.42);
   P.hp = Math.min(P.mhp, P.hp + heal);
   audio.playHeal();
   G.FX.push({ k: 'r', x: P.x, y: P.y, r: 54, c: '#69f0ae', life: 0.5, m: 0.5 });
-  G.FX.push({ k: 't', x: P.x, y: P.y - 24, txt: `+${heal}`, c: '#69f0ae', life: 0.85, m: 0.85 });
+  G.FX.push({ k: 't', x: P.x, y: P.y - 24, txt: curedWound ? `+${heal} · Hết Trọng Thương` : `+${heal}`, c: '#69f0ae', life: 0.85, m: 0.85 });
 }
 
 export function openBag(G, initialTab = 'bag') {
@@ -873,9 +887,11 @@ function renderBag(G) {
               const ok = useCraftedPill(G, it);
               if (!ok) return;
             } else if (it.kind === 'hp_pill') {
+              const curedWound = clearHeavyWound(P);
+              if (curedWound) recalcStats(P);
               const h = Math.round(P.mhp * 0.30);
               P.hp = Math.min(P.mhp, P.hp + h);
-              G.say(`Đã dùng ${it.n} (+${h} Sinh Mệnh — Đan Chợ Hạ Phẩm).`, 2.5);
+              G.say(`Đã dùng ${it.n} (+${h} Sinh Mệnh — Đan Chợ Hạ Phẩm)${curedWound ? ' · Đã hóa giải Trọng Thương!' : ''}.`, 2.8);
               audio.playHeal();
             } else if (it.kind === 'mp_pill') {
               const m = Math.round(P.mmp * 0.35);
@@ -1051,8 +1067,8 @@ export function openShop(G, type = 'shop') {
     items.push({ label: 'Tụ Khí Đan x3 (vào Túi)', desc: 'Hồi phục Nội Năng nhanh chóng', cat: 'supply', icon: 'ico_mp_pill', color: '#42a5f5', cost: 45, sold: false, buy: () => addItemToBag(P, makeConsumable('mp_pill', 3)) });
   } else if (inn) {
     items = [
-      { label: 'Nghỉ ngơi tại phòng thượng hạng', desc: 'Hồi phục 100% Sinh Lực & Nội Năng tức thì', cat: 'inn', icon: 'ico_hp_pill', color: '#69f0ae', cost: 10, sold: false, buy: () => { P.hp = P.mhp; P.mp = P.mmp; return true; } },
-      { label: 'Nhập định qua đêm (+85 Tu Vi)', desc: 'Tĩnh tâm hấp thu linh khí trong đêm thanh vắng', cat: 'inn', icon: 'ico_soul_crystal', color: '#ce93d8', cost: 35, sold: false, buy: () => { G.gainXP(85); return true; } },
+      { label: 'Nghỉ ngơi tại phòng thượng hạng', desc: 'Hồi phục 100% Sinh Lực, Nội Năng & hóa giải Trọng Thương tức thì', cat: 'inn', icon: 'ico_hp_pill', color: '#69f0ae', cost: 10, sold: false, buy: () => { const cured = clearHeavyWound(P); if (cured) recalcStats(P); P.hp = P.mhp; P.mp = P.mmp; return true; } },
+      { label: 'Nhập định qua đêm (+85 Tu Vi)', desc: 'Tĩnh tâm hấp thu linh khí trong đêm thanh vắng & xóa Trọng Thương', cat: 'inn', icon: 'ico_soul_crystal', color: '#ce93d8', cost: 35, sold: false, buy: () => { const cured = clearHeavyWound(P); if (cured) recalcStats(P); G.gainXP(85); return true; } },
       { label: 'Đổi Giới Tính / Ngoại Hình', desc: 'Chọn tạo hình Bản Môn Nam/Nữ (Miễn phí)', cat: 'inn', icon: 'ico_armor', color: '#ffd97d', cost: 0, sold: false, isAppearance: true, buy: () => true },
     ];
   } else {

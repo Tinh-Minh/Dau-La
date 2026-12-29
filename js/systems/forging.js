@@ -11,7 +11,8 @@ import {
 import { getFullStatLabel, formatSignedStatValue, getMaterialFullName } from '../config/statLabels.js';
 import { EQUIPMENT_SETS_40, getSetsByTierOrLevel } from '../data/equipmentSets40.js';
 import { getEquipmentItemIconSrc } from '../render/equipmentSetIcons.js';
-import { getCanonicalCurrencies, spendCanonicalGold, canAffordSpiritStones, formatSpiritStones } from './currencyStore.js';
+import { getCanonicalCurrencies, spendCanonicalGold, canAffordSpiritStones, formatSpiritStones, normalizeSingleStoneHaPham } from './currencyStore.js';
+import { getFeatureFlag } from '../services/liveOpsService.js';
 import { ENHANCE_GOLD_COSTS_HA_PHAM, THUONG } from '../config/balanceConstants.js';
 import { ensureEconomyState } from './economyEngine.js';
 import { spreadRumor } from './rumorEngine.js';
@@ -415,11 +416,15 @@ export function openForgeUI(G, preselectId = null) {
       const col = ITEM_COLORS[item.t] || '#3B3328';
       const enh = item.enh || 0;
       const active = selItem && item.id === selItem.id;
+      const dur = getItemDurability(item);
+      const durBadge = dur.cur < 20
+        ? ` · <span style="color:#c62828;font-weight:700">Độ bền ${dur.cur}/${dur.max} (-30%)</span>`
+        : ` · Độ bền ${dur.cur}/${dur.max}`;
       return `<button type="button" class="ui-mount-card fg-item-card ${active ? 'selected' : ''}" data-fgsel="${item.id}">
         <img src="${getEquipmentItemIconSrc(item)}" alt="${item.n}" class="fg-item-ico">
         <div class="fg-item-meta">
           <div class="fg-item-name" style="color:${col}">${item.n}${enh > 0 ? ` <span style="color:#b45309">+${enh}</span>` : ''}</div>
-          <div class="fg-item-sub">${SLOTS[item.s]} · ${RARITY_NAMES[item.t]}${equipped ? ' · <b>Đang mặc</b>' : ''}</div>
+          <div class="fg-item-sub">${SLOTS[item.s]} · ${RARITY_NAMES[item.t]}${equipped ? ' · <b>Đang mặc</b>' : ''}${durBadge}</div>
         </div>
       </button>`;
     }).join('');
@@ -493,7 +498,10 @@ export function openForgeUI(G, preselectId = null) {
           <button type="button" class="ui-btn ui-btn-gold fg-enhance-cta" data-fgact="enhance">🔨 ĐẬP CƯỜNG HÓA (+${info.nextEnh})</button>
         `}
         <div class="fg-craft-footer">
-          <button type="button" class="ui-btn ui-btn-xs ui-btn-sec fg-repair-btn" data-fgact="repair_all">🛠️ Sửa Toàn Bộ Trang Bị Đang Mặc</button>
+          <div class="fg-craft-grid" style="margin-bottom:6px">
+            <button type="button" class="ui-btn ui-btn-xs ui-btn-sec fg-repair-one-btn" data-fgact="repair_one" ${!selItem || getItemDurability(selItem).cur >= getItemDurability(selItem).max ? 'disabled' : ''}>🔧 Sửa Món Này${selItem && getItemDurability(selItem).cur < getItemDurability(selItem).max ? ` (${formatSpiritStones(calcRepairItemCostHaPham(selItem))})` : ''}</button>
+            <button type="button" class="ui-btn ui-btn-xs ui-btn-sec fg-repair-btn" data-fgact="repair_all">🛠️ Sửa Toàn Bộ${calcRepairAllEquippedCostHaPham(P) > 0 ? ` (${formatSpiritStones(calcRepairAllEquippedCostHaPham(P))})` : ''}</button>
+          </div>
           <div class="fg-craft-grid">
             <button type="button" class="ui-btn ui-btn-xs ui-btn-jade fg-cost-btn dtdl-btn-2tier" data-fgact="craft_wpn">
               <span class="fg-btn-main dtdl-btn-title">⚔️ Đúc Vũ Khí</span>
@@ -504,7 +512,7 @@ export function openForgeUI(G, preselectId = null) {
               <span class="fg-btn-cost dtdl-btn-cost">2 Đá Cường Hóa · 1 Yêu Đan · 70 Linh Thạch Hạ Phẩm</span>
             </button>
           </div>
-          ${selItem ? `<div class="fg-durability-line">Độ bền món chọn: <b>${getItemDurability(selItem).cur}/${getItemDurability(selItem).max}</b>${selItem.craftedBy ? ` · Chú tạo: <b>${selItem.craftedBy}</b>` : ''}</div>` : ''}
+          ${selItem ? `<div class="fg-durability-line" style="${getItemDurability(selItem).cur < 20 ? 'color:#c62828;font-weight:700' : ''}">Độ bền món chọn: <b>${getItemDurability(selItem).cur}/${getItemDurability(selItem).max}</b>${getItemDurability(selItem).cur < 20 ? ' (⚠️ Dưới 20 — giảm 30% chỉ số, không bao giờ mất đồ)' : ''}${selItem.craftedBy ? ` · Chú tạo: <b>${selItem.craftedBy}</b>` : ''}</div>` : ''}
         </div>
       </aside>
     </div>
@@ -562,6 +570,15 @@ export function openForgeUI(G, preselectId = null) {
           addItemToBag(P, mat);
           audio.playPickup();
           G.autoSave();
+          openForgeUI(G, forgeSelectedId);
+          return;
+        }
+        if (act === 'repair_one' && selItem) {
+          const repRes = repairItem(P, selItem);
+          forgeLastBanner = repRes.msg;
+          forgeLastOutcome = repRes.ok ? 'success' : 'fail';
+          if (repRes.ok) { audio.playPickup(); G.autoSave(); }
+          G.say(repRes.msg, 3);
           openForgeUI(G, forgeSelectedId);
           return;
         }
@@ -633,48 +650,77 @@ export const FORGE_BLUEPRINTS = [
 ];
 
 export function getItemDurability(item) {
-  if (!item) return { cur: 100, max: 100, broken: false };
-  const max = Math.max(20, item.maxDurability || 100);
-  const cur = Math.max(0, Math.min(max, item.durability == null ? max : item.durability));
-  return { cur, max, broken: cur <= 0 };
+  if (!item) return { cur: 100, max: 100, broken: false, low: false };
+  const max = Math.max(20, Math.floor(Number(item.maxDurability) || 100));
+  const cur = Math.max(0, Math.min(max, item.durability == null ? max : Math.floor(Number(item.durability) || 0)));
+  return { cur, max, broken: cur <= 0, low: cur < 20 };
+}
+
+export function calcRepairItemCostHaPham(item) {
+  if (!item) return 0;
+  const d = getItemDurability(item);
+  if (d.cur >= d.max) return 0;
+  const tierMult = 1 + Math.max(0, Number(item.t) || 0) * 0.25;
+  const raw = Math.max(5, Math.round((d.max - d.cur) * 0.30 * tierMult));
+  return normalizeSingleStoneHaPham(raw);
+}
+
+export function calcRepairAllEquippedCostHaPham(P) {
+  if (!P || !P.eq) return 0;
+  let sum = 0;
+  for (const slot of EQUIP_SLOTS) {
+    const it = P.eq[slot];
+    if (!it) continue;
+    const d = getItemDurability(it);
+    if (d.cur < d.max) sum += calcRepairItemCostHaPham(it);
+  }
+  return sum > 0 ? normalizeSingleStoneHaPham(sum) : 0;
 }
 
 export function damageEquippedDurability(P, amount = 1) {
-  if (!P || !P.eq || amount <= 0) return;
-  for (const s of ['weapon', 'armor', 'helm', 'pants', 'boots']) {
+  if (!P || !P.eq || amount <= 0 || !getFeatureFlag('gear_durability', true)) return { wornCount: 0, lowItems: [] };
+  let wornCount = 0;
+  let crossedLow = false;
+  const lowItems = [];
+  for (const s of EQUIP_SLOTS) {
     const it = P.eq[s];
     if (!it) continue;
     if (it.maxDurability == null) it.maxDurability = 100;
     if (it.durability == null) it.durability = it.maxDurability;
-    it.durability = Math.max(0, it.durability - amount);
+    const prev = it.durability;
+    it.durability = Math.max(0, Math.floor(it.durability - amount));
+    if (it.durability < prev) wornCount++;
+    if (prev >= 20 && it.durability < 20) crossedLow = true;
+    if (it.durability < 20) lowItems.push(it);
   }
+  if (crossedLow) recalcStats(P);
+  return { wornCount, lowItems, crossedLow };
 }
 
 export function repairItem(P, item) {
   if (!P || !item) return { ok: false, msg: 'Vật phẩm không hợp lệ.' };
   const d = getItemDurability(item);
   if (d.cur >= d.max) return { ok: false, msg: `[${item.n}] vẫn còn nguyên vẹn (${d.cur}/${d.max}).` };
-  const cost = Math.max(5, Math.min(25, Math.round((d.max - d.cur) * 0.25)));
+  const cost = calcRepairItemCostHaPham(item);
   if (!canAffordSpiritStones(P, cost)) return { ok: false, msg: `Cần ${formatSpiritStones(cost)} để sửa [${item.n}].` };
   spendCanonicalGold(P, cost, 'forge_repair_one');
+  item.maxDurability = d.max;
   item.durability = d.max;
+  recalcStats(P);
   return { ok: true, cost, msg: `🛠️ Đã sửa [${item.n}] về ${d.max}/${d.max} độ bền (-${formatSpiritStones(cost)}).` };
 }
 
 export function repairAllEquipped(P) {
   if (!P || !P.eq) return { ok: false, msg: 'Chưa có trang bị.' };
-  let totalCost = 0;
   let repairedCount = 0;
   for (const slot of EQUIP_SLOTS) {
     const it = P.eq[slot];
     if (!it) continue;
     const d = getItemDurability(it);
-    if (d.cur < d.max) {
-      totalCost += Math.max(5, Math.min(25, Math.round((d.max - d.cur) * 0.25)));
-      repairedCount++;
-    }
+    if (d.cur < d.max) repairedCount++;
   }
-  if (!repairedCount) return { ok: true, cost: 0, msg: 'Mọi trang bị đang mặc đều nguyên vẹn (100%).' };
+  if (!repairedCount) return { ok: true, cost: 0, count: 0, msg: 'Mọi trang bị đang mặc đều nguyên vẹn (100%).' };
+  const totalCost = calcRepairAllEquippedCostHaPham(P);
   if (!canAffordSpiritStones(P, totalCost)) return { ok: false, msg: `Cần ${formatSpiritStones(totalCost)} để sửa ${repairedCount} món đang mặc.` };
   spendCanonicalGold(P, totalCost, 'forge_repair_all');
   for (const slot of EQUIP_SLOTS) {
@@ -684,6 +730,7 @@ export function repairAllEquipped(P) {
     it.maxDurability = d.max;
     it.durability = d.max;
   }
+  recalcStats(P);
   return { ok: true, cost: totalCost, count: repairedCount, msg: `🛠️ Đã sửa ${repairedCount} trang bị đang mặc (-${formatSpiritStones(totalCost)}).` };
 }
 

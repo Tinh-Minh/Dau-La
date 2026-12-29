@@ -13,7 +13,7 @@ import {
 } from '../config/items.js';
 import { ensureEconomyState } from './economyEngine.js';
 import { spreadRumor } from './rumorEngine.js';
-import { recalcStats, guardMax } from '../entities/player.js';
+import { recalcStats, guardMax, clearHeavyWound } from '../entities/player.js';
 import { applyPillToxicityOnConsume } from '../config/cultivationTalents.js';
 import { audio } from '../core/audio.js';
 import { openPersonalHubPage } from '../core/personalHubShell.js';
@@ -211,6 +211,63 @@ export const PILL_RECIPES = [
     icon: 'ico_herb_10000',
     mats: [{ kind: 'herb_10000', qty: 1 }, { kind: 'beast_core', qty: 2 }],
     desc: 'Tẩy kinh phạt tủy: tăng vĩnh viễn Điểm Tiềm Năng (tối đa 15 lần/nhân vật).',
+  },
+  // Stage 1: Breakthrough Bottleneck Item Recipes (Alchemist craftable & tradable on Market!)
+  {
+    id: 'rec_bt_truc_co_dan',
+    name: 'Trúc Cơ Đan',
+    effect: 'breakthrough_material',
+    yieldMaterialKind: 'bt_truc_co_dan',
+    baseVal: 1,
+    minMen: 10,
+    herbScore: 18,
+    gold: 60,
+    basePrice: 200,
+    icon: 'ico_hp_pill',
+    mats: [{ kind: 'herb_100', qty: 3 }, { kind: 'beast_core', qty: 1 }],
+    desc: 'Linh đan bắt buộc để vượt bình cảnh Luyện Khí Tầng 7 → Trúc Cơ. Có thể giao dịch tại Chợ Tự Do!',
+  },
+  {
+    id: 'rec_bt_ket_dan_linh_qua',
+    name: 'Kết Đan Linh Quả',
+    effect: 'breakthrough_material',
+    yieldMaterialKind: 'bt_ket_dan_linh_qua',
+    baseVal: 1,
+    minMen: 14,
+    herbScore: 24,
+    gold: 100,
+    basePrice: 400,
+    icon: 'ico_herb_1000',
+    mats: [{ kind: 'herb_1000', qty: 2 }, { kind: 'beast_core', qty: 2 }],
+    desc: 'Linh quả bắt buộc để đột phá Trúc Cơ Tầng 7 → Kết Đan. Có thể giao dịch tại Chợ Tự Do!',
+  },
+  {
+    id: 'rec_bt_nguyen_anh_dan',
+    name: 'Nguyên Anh Tụ Hồn Đan',
+    effect: 'breakthrough_material',
+    yieldMaterialKind: 'bt_nguyen_anh_dan',
+    baseVal: 1,
+    minMen: 18,
+    herbScore: 30,
+    gold: 200,
+    basePrice: 800,
+    icon: 'ico_soul_crystal',
+    mats: [{ kind: 'herb_1000', qty: 3 }, { kind: 'beast_core', qty: 3 }],
+    desc: 'Đan tụ hồn bắt buộc để đột phá Kết Đan Tầng 7 → Nguyên Anh. Có thể giao dịch tại Chợ Tự Do!',
+  },
+  {
+    id: 'rec_bt_hoa_than_chau',
+    name: 'Hóa Thần Linh Châu',
+    effect: 'breakthrough_material',
+    yieldMaterialKind: 'bt_hoa_than_chau',
+    baseVal: 1,
+    minMen: 22,
+    herbScore: 36,
+    gold: 400,
+    basePrice: 1500,
+    icon: 'ico_pill_divine',
+    mats: [{ kind: 'herb_10000', qty: 1 }, { kind: 'beast_core', qty: 3 }],
+    desc: 'Linh châu hóa thần bắt buộc để đột phá Nguyên Anh Tầng 7 → Hóa Thần.',
   },
 ];
 
@@ -434,32 +491,38 @@ export function resolveAlchemyBrew(P, recipe, flameAccuracy = 0.75, rng = Math.r
   const basePriceVal = recipe.basePrice != null ? recipe.basePrice : Math.round((recipe.matCostGold || 40) * 1.6);
   const buffNote = tempBuff ? ` · Buff Lò +${Math.round(tempBuff.val * 100)}% ${tempBuff.type.toUpperCase()} (${tempBuff.dur}s)` : '';
 
-  const pillItem = {
-    id: `pill_${recipe.id}_${qualityKey}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
-    n: qualityKey === 'waste' ? `Phế Đan (${recipe.name})` : `${recipe.name} · ${q.label}${tempBuff ? ' ✦' : ''}`,
-    s: 'consumable',
-    kind: `crafted_${recipe.id}_${qualityKey}`,
-    isCraftedPill: true,
-    recipeId: recipe.id,
-    pillEffect: recipe.effect,
-    pillQuality: qualityKey,
-    quality: qualityKey,
-    craftedBy: P.name || 'Tu Sĩ',
-    purity: qualityKey === 'waste' ? Math.round(12 + rng() * 20) : qualityKey === 'low' ? Math.round(45 + rng() * 15) : qualityKey === 'mid' ? Math.round(62 + rng() * 15) : qualityKey === 'high' ? Math.round(78 + rng() * 12) : qualityKey === 'supreme' ? Math.round(90 + rng() * 7) : 100,
-    hasDefect: qualityKey === 'waste',
-    isWaste: qualityKey === 'waste',
-    pillVal: powerVal,
-    pillDur: recipe.dur || 60,
-    tempBuff,
-    furnaceId: furnace.id,
-    furnaceName: furnace.name,
-    t: q.tier,
-    v: q.tier + 1,
-    icon: recipe.icon || q.icon,
-    stack: yieldCount,
-    price: qualityKey === 'waste' ? 4 : Math.max(8, Math.round(basePriceVal * q.priceMult)),
-    desc: buildPillDesc(recipe, q, powerVal) + buffNote,
-  };
+  const pillItem = (recipe.yieldMaterialKind && qualityKey !== 'waste')
+    ? (() => {
+      const m = makeMaterial(recipe.yieldMaterialKind, yieldCount);
+      m.craftedBy = P.name || 'Tu Sĩ';
+      return m;
+    })()
+    : {
+      id: `pill_${recipe.id}_${qualityKey}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+      n: qualityKey === 'waste' ? `Phế Đan (${recipe.name})` : `${recipe.name} · ${q.label}${tempBuff ? ' ✦' : ''}`,
+      s: 'consumable',
+      kind: `crafted_${recipe.id}_${qualityKey}`,
+      isCraftedPill: true,
+      recipeId: recipe.id,
+      pillEffect: recipe.effect,
+      pillQuality: qualityKey,
+      quality: qualityKey,
+      craftedBy: P.name || 'Tu Sĩ',
+      purity: qualityKey === 'waste' ? Math.round(12 + rng() * 20) : qualityKey === 'low' ? Math.round(45 + rng() * 15) : qualityKey === 'mid' ? Math.round(62 + rng() * 15) : qualityKey === 'high' ? Math.round(78 + rng() * 12) : qualityKey === 'supreme' ? Math.round(90 + rng() * 7) : 100,
+      hasDefect: qualityKey === 'waste',
+      isWaste: qualityKey === 'waste',
+      pillVal: powerVal,
+      pillDur: recipe.dur || 60,
+      tempBuff,
+      furnaceId: furnace.id,
+      furnaceName: furnace.name,
+      t: q.tier,
+      v: q.tier + 1,
+      icon: recipe.icon || q.icon,
+      stack: yieldCount,
+      price: qualityKey === 'waste' ? 4 : Math.max(8, Math.round(basePriceVal * q.priceMult)),
+      desc: buildPillDesc(recipe, q, powerVal) + buffNote,
+    };
 
   addItemToBag(P, pillItem);
   ensureEconomyState(P);
@@ -521,6 +584,8 @@ export function useCraftedPill(G, pill, rng = Math.random) {
   const eff = pill.pillEffect || pill.effect;
 
   if (eff === 'hp_pct') {
+    const curedWound = clearHeavyWound(P);
+    if (curedWound) recalcStats(P);
     const gain = Math.round(P.mhp * Math.min(1, val / 100));
     P.hp = Math.min(P.mhp, P.hp + gain);
     if (hasRootBoneInjury(P)) {
@@ -528,7 +593,7 @@ export function useCraftedPill(G, pill, rng = Math.random) {
       if (cure.cured) { recalcStats(P); P.hp = Math.min(P.mhp, P.hp + gain); G.say(cure.message, 4.5); }
       else { G.say(`Dùng ${pill.n} (+${gain} Sinh Mệnh). ⚠ ${cure.error}`, 4.0); }
     } else {
-      G.say(`Dùng ${pill.n} (+${gain} Sinh Mệnh).`, 2.6);
+      G.say(`Dùng ${pill.n} (+${gain} Sinh Mệnh)${curedWound ? ' · Đã hóa giải Trọng Thương!' : ''}.`, 2.8);
     }
   } else if (eff === 'mp_pct') {
     const gain = Math.round(P.mmp * Math.min(1, val / 100));
@@ -539,6 +604,8 @@ export function useCraftedPill(G, pill, rng = Math.random) {
     G.gainXP(toxRes.effectiveGain);
     G.say(`Hấp thụ ${pill.n} (+${toxRes.effectiveGain} Tu Vi · Hiệu suất ${Math.round(toxRes.efficiency * 100)}% · Đan Độc ${Math.round(toxRes.pillToxicity)}%)!`, 3.0);
   } else if (eff === 'antidote') {
+    const curedWound = clearHeavyWound(P);
+    if (curedWound) recalcStats(P);
     P.pillBuffs.poison = 0;
     P.pillToxicity = 0;
     P.pillToxicityUpdatedAt = Date.now();
@@ -551,7 +618,7 @@ export function useCraftedPill(G, pill, rng = Math.random) {
       if (cure.cured) { recalcStats(P); G.say(cure.message, 4.5); }
       else { G.say(`Đã hóa giải Đan Độc, nhưng ${cure.error}`, 4.0); }
     } else {
-      G.say(`Đã hóa giải Đan Độc (+${h} Sinh Mệnh, +${m} Nội Năng)!`, 2.8);
+      G.say(`Đã hóa giải Đan Độc${curedWound ? ' & Trọng Thương' : ''} (+${h} Sinh Mệnh, +${m} Nội Năng)!`, 2.8);
     }
   } else if (eff === 'buff_atk') {
     P.pillBuffs.atk = { mult: 1 + val / 100, t: pill.pillDur || 60 };

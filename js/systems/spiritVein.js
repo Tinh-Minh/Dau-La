@@ -162,7 +162,7 @@ export function updateWildVeins(G, dt) {
           v.state = 'captured';
           audio.playVeinCapture();
           G.FX.push({ k: 'r', x: v.x, y: v.y, r: v.r * 1.9, c: '#ffd54a', life: 1.1, m: 1.1 });
-          G.say(`🔥 Đã chiếm lĩnh Địa Mạch Hoang Dã tại ${v.regionName}! Thiền tại đây +200% tu vi (Tối đa 5/5 người)!`, 5.5);
+          G.say(`🔥 Đã chiếm lĩnh Địa Mạch Hoang Dã tại ${v.regionName}! Thiền tại đây +220% Tu Vi & có cơ hội nhận Mảnh Công Pháp (Tối đa 5/5 người)!`, 5.5);
         }
       }
     } else {

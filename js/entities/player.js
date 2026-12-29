@@ -25,7 +25,7 @@ import {
   syncPillToxicityDetox,
 } from '../config/cultivationTalents.js';
 import { FACTIONS, FACTION_BY_ID, getFactionByIndex } from '../config/factions.js';
-import { EQUIP_SLOTS, createEmptyEquip, checkItemRequirements, itemPowerScore, getEnhancedItemStats, migrateWeaponMagicStats } from '../config/items.js';
+import { EQUIP_SLOTS, createEmptyEquip, checkItemRequirements, itemPowerScore, getEnhancedItemStats, migrateWeaponMagicStats, ensurePlayerGearDurability } from '../config/items.js';
 import { computeEquippedSetBonuses } from '../data/equipmentSets40.js';
 
 export function safeNum(v, fallback = 0) {
@@ -240,8 +240,34 @@ export function normalizeLegacyPlayerDualStats(P, factionOverride = null) {
   if (legacyDef > 0 && !Number.isFinite(Number(P.magicDef))) {
     P.magicDef = Math.max(1, Math.round(legacyDef * (isPhys ? 0.9 : 1.1)));
   }
+  ensurePlayerGearDurability(P);
   recalcStats(P, fac);
   return P;
+}
+
+export function hasHeavyWound(P, nowMs = Date.now()) {
+  if (!P || typeof P !== 'object') return false;
+  const until = Number(P.heavyWoundUntil || 0);
+  return Number.isFinite(until) && until > nowMs;
+}
+
+export function getHeavyWoundRemainingSec(P, nowMs = Date.now()) {
+  if (!hasHeavyWound(P, nowMs)) return 0;
+  return Math.max(0, Math.ceil((Number(P.heavyWoundUntil) - nowMs) / 1000));
+}
+
+export function applyHeavyWound(P, durationSec = 120, nowMs = Date.now()) {
+  if (!P || typeof P !== 'object') return 0;
+  const dur = Math.max(10, Math.floor(Number(durationSec) || 120));
+  P.heavyWoundUntil = Math.max(Number(P.heavyWoundUntil || 0), nowMs + dur * 1000);
+  return P.heavyWoundUntil;
+}
+
+export function clearHeavyWound(P) {
+  if (!P || typeof P !== 'object') return false;
+  const had = hasHeavyWound(P);
+  P.heavyWoundUntil = 0;
+  return had;
 }
 
 export function computeCanonicalPlayerStats(P, factionOverride = null) {
@@ -341,15 +367,17 @@ export function computeCanonicalPlayerStats(P, factionOverride = null) {
   const physRaw = physBase + physAttr + innatePhys + equipPhysPower;
   const pillMult = safeP.pillBuffs && safeP.pillBuffs.atk ? finiteOr(safeP.pillBuffs.atk.mult, 1) : 1;
   const buffActiveMult = finiteOr(safeP.buff, 0) > 0 ? finiteOr(safeP.buffMult, 2.0) : 1;
+  const heavyWoundActive = hasHeavyWound(safeP);
+  const heavyWoundMult = heavyWoundActive ? 0.85 : 1.0;
   const physPartyMult = 1 + (finiteOr(safeP.partyBuffTimer, 0) > 0 ? finiteOr(safeP.partyBuffPct, 0) : 0) + sb.atkPct + (sb.physicalPowerPct || 0);
-  const physTotal = Math.max(1, Math.round(physRaw * buffActiveMult * pillMult * physPartyMult * finiteOr(rb.atkMult, 1)));
+  const physTotal = Math.max(1, Math.round(physRaw * buffActiveMult * pillMult * physPartyMult * finiteOr(rb.atkMult, 1) * heavyWoundMult));
 
   const magicBase = Math.round(calcCanonicalBasePower(lv, fac, 'magic') + finiteOr(safeP.wp, 0) * 5);
   const magicAttr = Math.round(spi * 2.0);
   const innateMagic = Math.round((magicBase + magicAttr) * finiteOr(innate.magicPct, 0));
   const magicRaw = magicBase + magicAttr + innateMagic + equipMagicPower;
   const magicPartyMult = 1 + (finiteOr(safeP.partyBuffTimer, 0) > 0 ? finiteOr(safeP.partyBuffPct, 0) : 0) + sb.atkPct + (sb.magicPowerPct || 0);
-  const magicTotal = Math.max(1, Math.round(magicRaw * buffActiveMult * pillMult * magicPartyMult * finiteOr(rb.atkMult, 1)));
+  const magicTotal = Math.max(1, Math.round(magicRaw * buffActiveMult * pillMult * magicPartyMult * finiteOr(rb.atkMult, 1) * heavyWoundMult));
 
   const facPDef = calcCanonicalBaseDef(lv, fac, 'physical');
   const facMDef = calcCanonicalBaseDef(lv, fac, 'magic');
@@ -513,6 +541,7 @@ export function recalcStats(P, factionOverride = null) {
   // Safe 1-time migration for any legacy magic weapon still holding Physical Power
   migrateWeaponMagicStats(P);
 
+  ensurePlayerGearDurability(P);
   const c = computeCanonicalPlayerStats(P, factionOverride);
   P.passiveBonuses = c.pb;
   P.factionDef = c.facDef;

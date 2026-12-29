@@ -29,7 +29,7 @@ import {
   getEnhancedItemStats,
 } from '../config/items.js';
 import { realmLabel } from '../config/constants.js';
-import { recalcStats, computeDaoHanh, getDetailedStats } from '../entities/player.js';
+import { recalcStats, computeDaoHanh, getDetailedStats, clearHeavyWound } from '../entities/player.js';
 import { getCanonicalLocalPlayerAppearance } from '../render/characterAppearanceRegistry.js';
 import { getEquipmentItemIconSrc, getSetBadgeInfo } from '../render/equipmentSetIcons.js';
 import { normalizeVisibilityPrefs, getCultivationAuraProfile } from '../render/cultivationAuraSystem.js';
@@ -565,9 +565,11 @@ function handleBagUseAction(G, idx) {
       const ok = useCraftedPill(G, it);
       if (!ok) return;
     } else if (it.kind === 'hp_pill') {
+      const curedWound = clearHeavyWound(P);
+      if (curedWound) recalcStats(P);
       const h = Math.round(P.mhp * 0.30);
       P.hp = Math.min(P.mhp, P.hp + h);
-      G.say(`Đã dùng ${it.n} (+${h} Sinh Mệnh).`, 2.4);
+      G.say(`Đã dùng ${it.n} (+${h} Sinh Mệnh)${curedWound ? ' · Đã hóa giải Trọng Thương!' : ''}.`, 2.6);
       audio.playHeal();
     } else if (it.kind === 'mp_pill') {
       const m = Math.round(P.mmp * 0.35);

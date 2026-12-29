@@ -608,3 +608,97 @@ export function calcBalancedMobXp(lv = 1, kind = 'normal') {
   if (kind === 'elite') return Math.round(base * 2.2);
   return base;
 }
+
+// ----------------------------------------------------------------------------
+// 8. STAGE 1 PROGRESSION FRICTION, DURABILITY & BREAKTHROUGH BOTTLENECK ITEMS
+// ----------------------------------------------------------------------------
+export const OPEN_WORLD_DEATH_MIN_LV = 8; // Lv.1..7 (Luyện Khí) exempt from open-world death penalty!
+export const OPEN_WORLD_DEATH_XP_LOSS_PCT = 0.05; // -5% current layer Tu Vi (NEVER drops level!)
+export const OPEN_WORLD_DEATH_DURABILITY_LOSS = 10; // -10 durability on equipped gear
+export const OPEN_WORLD_DEATH_RESPAWN_HP_PCT = 0.35;
+export const OPEN_WORLD_DEATH_RESPAWN_MP_PCT = 0.35;
+export const HEAVY_WOUND_DURATION_SEC = 120; // 2 minutes (-15% Phys/Magic Power, cleared by Pill/Inn/Homestead)
+export const HEAVY_WOUND_POWER_PENALTY = 0.15;
+
+export const DURABILITY_DEFAULT_MAX = 100;
+export const DURABILITY_LOW_THRESHOLD = 20; // < 20 triggers warning & -30% item stats (keeps 70% even at 0 — NEVER breaks!)
+export const DURABILITY_LOW_STAT_MULT = 0.70;
+
+export const HOMESTEAD_TIER4_VEIN_MULT = 1.65; // +65% Tu Vi (safe home meditation)
+export const HOMESTEAD_TIER4_PASSIVE_MULT = 1.30; // +30% away from home vein
+export const WILD_VEIN_CAPTURED_MULT = 3.20; // +220% Tu Vi (high risk / high reward wild vein)
+
+export const BREAKTHROUGH_BOTTLENECK_ITEMS = Object.freeze([
+  {
+    id: 'bt_truc_co_dan',
+    name: 'Trúc Cơ Đan',
+    minLv: 7,
+    maxLv: 7,
+    tier: 2,
+    buyPrice: 2 * THUONG,
+    sources: 'Đan Đường (Luyện Đan) · Điểm Danh Ngày 7 · Boss Thế Giới / Bí Cảnh Bậc 1 · Chợ Tự Do',
+  },
+  {
+    id: 'bt_ket_dan_linh_qua',
+    name: 'Kết Đan Linh Quả',
+    minLv: 14,
+    maxLv: 14,
+    tier: 3,
+    buyPrice: 4 * THUONG,
+    sources: 'Đan Đường (Luyện Đan) · Boss Thế Giới / Bí Cảnh Bậc 2 · Chợ Tự Do',
+  },
+  {
+    id: 'bt_nguyen_anh_dan',
+    name: 'Nguyên Anh Tụ Hồn Đan',
+    minLv: 21,
+    maxLv: 21,
+    tier: 3,
+    buyPrice: 8 * THUONG,
+    sources: 'Đan Đường (Luyện Đan) · Boss Thế Giới / Bí Cảnh Bậc 2–3 · Chợ Tự Do',
+  },
+  {
+    id: 'bt_hoa_than_chau',
+    name: 'Hóa Thần Linh Châu',
+    minLv: 28,
+    maxLv: 28,
+    tier: 4,
+    buyPrice: 15 * THUONG,
+    sources: 'Đan Đường (Luyện Đan) · Boss Thế Giới / Bí Cảnh Bậc 3 · Chợ Tự Do',
+  },
+  {
+    id: 'bt_hu_khong_tinh_hach',
+    name: 'Hư Không Tinh Hạch',
+    minLv: 35,
+    maxLv: 56,
+    tier: 4,
+    buyPrice: 25 * THUONG,
+    sources: 'Đan Đường (Luyện Đan) · Boss Thế Giới / Bí Cảnh Bậc 3–4 · Chợ Tự Do',
+  },
+  {
+    id: 'bt_phi_thang_tien_dan',
+    name: 'Phi Thăng Tiên Đan',
+    minLv: 63,
+    maxLv: 63,
+    tier: 5,
+    buyPrice: 50 * THUONG,
+    sources: 'Đan Đường (Luyện Đan Cực Phẩm) · Boss Bậc 4–5 · Chợ Tự Do',
+  },
+  {
+    id: 'bt_tien_dao_tinh_hoa',
+    name: 'Tiên Đạo Tinh Hoa',
+    minLv: 70,
+    maxLv: 105,
+    tier: 5,
+    buyPrice: 80 * THUONG,
+    sources: 'Boss Thánh Thiên Giới · Bí Cảnh Bậc 5 · Đan Đường · Chợ Tự Do',
+  },
+]);
+
+export function getBreakthroughItemForLevel(lv = 7) {
+  const l = clampLevel(lv);
+  if (!isBottleneckLevel(l)) return null;
+  for (const def of BREAKTHROUGH_BOTTLENECK_ITEMS) {
+    if (l >= def.minLv && l <= def.maxLv) return def;
+  }
+  return l >= 70 ? BREAKTHROUGH_BOTTLENECK_ITEMS[BREAKTHROUGH_BOTTLENECK_ITEMS.length - 1] : BREAKTHROUGH_BOTTLENECK_ITEMS[0];
+}

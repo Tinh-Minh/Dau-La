@@ -2,6 +2,9 @@ import { openPage, closeAllPages, isMobilePopupViewport } from '../core/uiManage
 import { openPersonalHubPage } from '../core/personalHubShell.js';
 import { getCanonicalLocalPlayerAppearance } from '../render/characterAppearanceRegistry.js';
 import { MAX_LV, SAFE_TIER_LIMIT, TIER_NAMES, TIER_COLORS, realmIndex, realmLabel, xpNeed, isBottleneckLevel, getRealmInfo } from '../config/constants.js';
+import { getBreakthroughItemForLevel } from '../config/balanceConstants.js';
+import { countMaterialInBag } from '../config/items.js';
+import { getFeatureFlag } from '../services/liveOpsService.js';
 import { recalcStats } from '../entities/player.js';
 import { audio } from '../core/audio.js';
 import { startTribulation } from './tribulation.js';
@@ -240,6 +243,11 @@ export function openBreakthroughHub(G) {
   const hasBreakPill = Boolean(pb.breakthrough && pb.breakthrough.t > 0);
   const hasTribPill = Boolean(pb.tribResist && pb.tribResist.t > 0);
   const safeZoneBlocked = isMajor && (G.inHomestead || G.inSect || (!G.dungeon && !G.inCelestialRealm && inCity(P.x, P.y)));
+  const reqBottleneckItem = (isMajor && getFeatureFlag('tribulation_bottleneck_item', true))
+    ? getBreakthroughItemForLevel(lv)
+    : null;
+  const haveBottleneckQty = reqBottleneckItem ? countMaterialInBag(P, reqBottleneckItem.id) : 0;
+  const missingBottleneck = Boolean(reqBottleneckItem && haveBottleneckQty < 1);
 
   const ringsHtml = [0, 1, 2, 3].map((i) => {
     const r = (P.rings || [])[i];
@@ -284,6 +292,15 @@ export function openBreakthroughHub(G) {
             ${hasBreakPill ? `✅ Đan Đột Phá (+${Math.round(pb.breakthrough.pct || 0)}%)` : 'Chưa dùng Đan Đột Phá'}
             ${hasTribPill ? ` · ✅ Kháng Lôi Kiếp (+${Math.round(pb.tribResist.pct || 0)}%)` : ''}
           </div>
+          ${reqBottleneckItem ? `
+            <div class="jx-break-card" style="background:${missingBottleneck ? '#FEF2F2' : '#ECFDF5'};border-color:${missingBottleneck ? '#DC2626' : '#16A34A'}">
+              <b>Vật Phẩm Đột Phá Bắt Buộc:</b>
+              <span style="color:${missingBottleneck ? '#B91C1C' : '#15803D'};font-weight:800">${reqBottleneckItem.name} (${haveBottleneckQty}/1)</span>
+              ${missingBottleneck
+                ? `<div style="margin-top:3px;font-size:11.5px;color:#7F1D1D">⚠️ Còn thiếu 1 <b>${reqBottleneckItem.name}</b> mới có thể dẫn Lôi Kiếp! Nguồn kiếm: ${reqBottleneckItem.sources}</div>`
+                : `<div style="margin-top:3px;font-size:11.5px;color:#166534">✅ Đã có sẵn — sẽ tiêu hao 1 ${reqBottleneckItem.name} ngay khi khai mở Lôi Kiếp.</div>`}
+            </div>
+          ` : ''}
           ${safeZoneBlocked ? `<div class="jx-break-card" style="background:#FEF3C7;border-color:#D97706">⚠️ Đang ở khu an toàn — hãy ra ngoài thành để gọi Thiên Kiếp!</div>` : ''}
           <div class="jx-break-rings-row">${ringsHtml}</div>
         </div>
