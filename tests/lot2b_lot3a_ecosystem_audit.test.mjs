@@ -78,7 +78,7 @@ console.log('  PASS 1B. All SECT_LOCS preserved 100% & Central Jade Bridge + Gat
 // 1C. Verify reusable DUNGEON_THEME_ASSETS registry covers ice_palace & fire_cavern cleanly
 assert.ok(DUNGEON_THEME_ASSETS.ice_palace, 'ice_palace missing in DUNGEON_THEME_ASSETS');
 assert.ok(DUNGEON_THEME_ASSETS.fire_cavern, 'fire_cavern missing in DUNGEON_THEME_ASSETS');
-assert.equal(DUNGEON_THEME_ASSETS.thunder_pool, undefined, 'Un-themed dungeons must fall back seamlessly');
+assert.equal(DUNGEON_THEME_ASSETS.beast_forest, undefined, 'Un-themed dungeons must fall back seamlessly');
 const iceCount = DUNGEONS_100.filter((d) => d.themeKey === 'ice_palace').length;
 const fireCount = DUNGEONS_100.filter((d) => d.themeKey === 'fire_cavern').length;
 assert.ok(iceCount >= 5 && fireCount >= 5, `Expected >=5 ice & fire dungeons in DUNGEONS_100 (got ice=${iceCount}, fire=${fireCount})`);

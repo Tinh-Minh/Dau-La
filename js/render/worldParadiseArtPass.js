@@ -640,6 +640,54 @@ export const DUNGEON_THEME_ASSETS = {
     bossRingCol: 'rgba(82, 255, 122, 0.28)',
     atmoPreset: 'dungeon_poison',
   },
+  thunder_pool: {
+    floorTile: 'dg_thunder_pool_floor_tile_256',
+    bossArena: 'dg_thunder_pool_boss_arena_1024',
+    pillar: 'dg_thunder_pool_pillar',
+    archway: 'dg_thunder_pool_archway',
+    trap: 'dg_thunder_pool_trap',
+    rubbleAltar: 'dg_thunder_pool_rubble_altar',
+    voidBg: '#080716',
+    wallTop: '#1b1933',
+    wallFace: '#2c2952',
+    wallEdge: '#7b8cff',
+    ambientGlow: '#78d2ff',
+    trapGlow: '#a855f7',
+    bossRingCol: 'rgba(120, 210, 255, 0.30)',
+    atmoPreset: 'dungeon_thunder',
+  },
+  sword_grave: {
+    floorTile: 'dg_sword_grave_floor_tile_256',
+    bossArena: 'dg_sword_grave_boss_arena_1024',
+    pillar: 'dg_sword_grave_pillar',
+    archway: 'dg_sword_grave_archway',
+    trap: 'dg_sword_grave_trap',
+    rubbleAltar: 'dg_sword_grave_rubble_altar',
+    voidBg: '#0b0b0e',
+    wallTop: '#24252b',
+    wallFace: '#373942',
+    wallEdge: '#d4af64',
+    ambientGlow: '#ffe082',
+    trapGlow: '#f5c55a',
+    bossRingCol: 'rgba(255, 224, 130, 0.28)',
+    atmoPreset: 'dungeon_sword',
+  },
+  sky_ruins: {
+    floorTile: 'dg_sky_ruins_floor_tile_256',
+    bossArena: 'dg_sky_ruins_boss_arena_1024',
+    pillar: 'dg_sky_ruins_pillar',
+    archway: 'dg_sky_ruins_archway',
+    trap: 'dg_sky_ruins_trap',
+    rubbleAltar: 'dg_sky_ruins_rubble_altar',
+    voidBg: '#0d1522',
+    wallTop: '#31445c',
+    wallFace: '#4b6380',
+    wallEdge: '#e6c57a',
+    ambientGlow: '#ffe599',
+    trapGlow: '#facc15',
+    bossRingCol: 'rgba(255, 229, 153, 0.30)',
+    atmoPreset: 'dungeon_sky',
+  },
 };
 
 let _themedDgFloorCacheKey = '';
@@ -1055,7 +1103,9 @@ export function drawBiomeAtmosphereParticles(ctx, G, VW, VH, now, isMobile = fal
           ? 'ember'
           : dgTheme.atmoPreset === 'dungeon_poison'
             ? 'firefly_mist'
-            : 'dungeon')
+            : dgTheme.atmoPreset === 'dungeon_sky'
+              ? 'sanctuary'
+              : 'dungeon')
       : 'dungeon';
   } else if (G.inHomestead || G.inSect) {
     preset = 'sanctuary';
