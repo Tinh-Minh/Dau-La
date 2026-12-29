@@ -26,6 +26,9 @@ import { SECT_W, SECT_H, SECT_LOCS, SECT_STREAM_POINTS, SECT_POND, SECT_BRIDGES,
 import { enterSectMap, exitSectMap } from '../systems/sectSystem.js';
 import { getAllOpenWorldSects, isSectShieldActive, getSectBounds } from '../systems/openWorldSect.js';
 import { enterHomestead, exitHomestead } from '../systems/homestead.js';
+import { getCachedBountyBoard, fetchBountyBoardServer } from '../systems/pkKarmaSystem.js';
+import { openBountyBoardModal } from '../systems/pkKarmaUI.js';
+import { formatSpiritStones } from '../systems/currencyStore.js';
 import {
   getCurrentlyOpenDungeons,
   requestEnterDungeon100Portal,
@@ -908,6 +911,64 @@ function drawInteractiveContinentMap(wcv, G, cam, state, nowSec) {
     });
   }
 
+  // F2. Stage 1B Crimson Wanted Skull Markers (☠️ Red Skull Pins on World Map!)
+  const wantedList = getCachedBountyBoard();
+  if (Array.isArray(wantedList) && wantedList.length > 0) {
+    for (const w of wantedList) {
+      const wx = Number(w.posX) || 0;
+      const wy = Number(w.posY) || 0;
+      const wp = toPt(wx, wy);
+      ctx.save();
+      const pulse = 1 + Math.sin(nowSec * 5.2) * 0.18;
+      ctx.strokeStyle = 'rgba(239, 68, 68, 0.85)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(wp.x, wp.y, 13 * pulse, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = '#991b1b';
+      ctx.strokeStyle = '#fecaca';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(wp.x, wp.y, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = '700 11px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText('☠', wp.x, wp.y + 0.5);
+      ctx.restore();
+
+      const wLabel = `☠️ ${w.targetName || 'Ma Đầu'} · ${formatSpiritStones(Number(w.bountyHa) || 200)}`;
+      labelQueue.push({
+        id: `wanted_${w.targetAccountId}`,
+        text: wLabel,
+        x: wp.x,
+        y: wp.y - 18,
+        w: measurePillWidth(ctx, wLabel, '700 10.5px system-ui, sans-serif', 210),
+        h: 19,
+        priority: 102,
+        forceShow: true,
+        bg: 'rgba(127, 29, 29, 0.94)',
+        fg: '#fef2f2',
+        border: '#f87171',
+        font: '700 10.5px system-ui, sans-serif',
+      });
+      hitTargets.push({
+        kind: 'wanted',
+        id: `wanted_${w.targetAccountId}`,
+        wanted: w,
+        wx,
+        wy,
+        sx: wp.x,
+        sy: wp.y,
+        r: 18,
+      });
+    }
+  }
+
   // G. Player Beacon (Crisp white + crimson directional chevron)
   if (!G.inCelestialRealm && !G.dungeon) {
     const pp = toPt(G.P.x, G.P.y);
@@ -1228,7 +1289,7 @@ export function openWorldMapModal(G, initialRealmTab = null) {
           <div class="ui-city-item" data-fly-xy="${Math.round(v.x)},${Math.round(v.y)}" style="cursor:pointer">
             <div class="ui-city-info">
               <div class="ui-city-name" style="color:${v.owner === 'player' ? '#146630' : '#9A4400'}">🔥 Địa Mạch #${idx + 1} (${v.owner === 'player' ? 'Đang chiếm' : 'Hoang dã'})</div>
-              <div class="ui-city-sub">Tọa độ (${Math.round(v.x / 10)}, ${Math.round(v.y / 10)}) · Tu vi +200%</div>
+              <div class="ui-city-sub">Tọa độ (${Math.round(v.x / 10)}, ${Math.round(v.y / 10)}) · Tu vi +220%</div>
             </div>
           </div>`).join('')
       : '<div style="font-size:12px;color:#4D391F;padding:6px">Hiện chưa có Địa Mạch Hoang Dã nào hoạt động.</div>';
@@ -1290,6 +1351,7 @@ export function openWorldMapModal(G, initialRealmTab = null) {
                   <button type="button" class="ui-wmap-ctrl-btn" id="wmapCenterMe" title="Bay về vị trí nhân vật">${isMob ? '🎯 Tôi' : '🎯 Về vị trí tôi'}</button>
                   <button type="button" class="ui-wmap-ctrl-btn" id="wmapOverview" title="Thu về toàn cảnh 10 lục địa">${isMob ? '🗺️ 10 Vùng' : '🗺️ Toàn cảnh'}</button>
                   <button type="button" class="ui-wmap-ctrl-btn ${pinMode ? 'active' : ''}" id="wmapPinToggle" title="Chạm lên bản đồ để ghim lộ trình">📍 Ghim</button>
+                  <button type="button" class="ui-wmap-ctrl-btn" id="wmapBountyBtn" title="Mở Bảng Lệnh Truy Nã Ma Đầu Đỏ Thẫm" style="background:rgba(153,27,27,0.92);color:#fef2f2;border-color:#f87171">☠️ Truy Nã</button>
                   <button type="button" class="ui-wmap-ctrl-btn" id="wmapClearPin" style="${G.mapWaypoint ? '' : 'display:none'}" title="Xóa ghim hiện tại">✕</button>
                 </div>
                 <div class="ui-wmap-popover" id="wmapPopover" hidden></div>
@@ -1366,6 +1428,15 @@ export function openWorldMapModal(G, initialRealmTab = null) {
         const msgEl = pageEl.querySelector('#wmapStatusMsg');
         const clearPinBtn = pageEl.querySelector('#wmapClearPin');
         const pinToggleBtn = pageEl.querySelector('#wmapPinToggle');
+        const bountyBtn = pageEl.querySelector('#wmapBountyBtn');
+        if (bountyBtn) {
+          bountyBtn.onclick = () => {
+            audio.playUI();
+            stopLoops();
+            openBountyBoardModal(G);
+          };
+        }
+        fetchBountyBoardServer().catch(() => {});
 
         const setStatus = (t) => {
           statusMsg = t;
@@ -1443,6 +1514,25 @@ export function openWorldMapModal(G, initialRealmTab = null) {
                   ? `<button type="button" class="ui-btn ui-btn-xs ui-btn-gold" data-pop-tp="${r.id}">⚡ Dịch Chuyển</button>`
                   : `<button type="button" class="ui-btn ui-btn-xs ui-btn-jade" data-pop-unlock="${r.id}">🔓 Mở (30 LT)</button>`}
                 <button type="button" class="ui-btn ui-btn-xs ui-btn-sec" data-pop-pin="${Math.round(sel.wx)},${Math.round(sel.wy)}" data-pop-pin-lbl="${escapeHtml(r.city)}">📍 Ghim Vị Trí</button>
+              </div>
+            `;
+          } else if (sel.kind === 'wanted') {
+            const w = sel.wanted;
+            const reg = REGIONS[w.regionId] || REGIONS[0];
+            html = `
+              <div class="ui-wmap-pop-head">
+                <div>
+                  <span style="font-size:10.5px;font-weight:700;color:#b91c1c">☠️ LỆNH TRUY NÃ ĐỎ THẪM</span>
+                  <div class="ui-wmap-pop-title">${escapeHtml(w.targetName || 'Ma Đầu')} · Cấp ${Number(w.targetLevel || 15)}</div>
+                </div>
+                <button type="button" class="ui-wmap-pop-close" data-pop-close="1" aria-label="Đóng">✕</button>
+              </div>
+              <div class="ui-wmap-pop-meta">
+                <div>Sát Khí: <b style="color:#b91c1c">${Number(w.pkKarma || 300)}</b> · Khu vực: <b>${escapeHtml(reg?.name || 'Đại Lục')}</b></div>
+                <div>💰 Tiền Truy Nã: <b>${escapeHtml(formatSpiritStones(Number(w.bountyHa) || 200))}</b></div>
+              </div>
+              <div class="ui-wmap-pop-actions">
+                <button type="button" class="ui-btn ui-btn-xs ui-btn-gold" data-pop-pin="${Math.round(sel.wx)},${Math.round(sel.wy)}" data-pop-pin-lbl="${escapeHtml('Truy Nã: ' + (w.targetName || 'Ma Đầu'))}">📍 Ghim Truy Sát</button>
               </div>
             `;
           } else if (sel.kind === 'sect') {

@@ -13,6 +13,7 @@ import { EQUIPMENT_SETS_40, getSetsByTierOrLevel } from '../data/equipmentSets40
 import { getEquipmentItemIconSrc } from '../render/equipmentSetIcons.js';
 import { getCanonicalCurrencies, spendCanonicalGold, canAffordSpiritStones, formatSpiritStones, normalizeSingleStoneHaPham } from './currencyStore.js';
 import { getFeatureFlag } from '../services/liveOpsService.js';
+import { redeemCrippledItem, calcRedeemCrippledCostHa } from './pkKarmaSystem.js';
 import { ENHANCE_GOLD_COSTS_HA_PHAM, THUONG } from '../config/balanceConstants.js';
 import { ensureEconomyState } from './economyEngine.js';
 import { spreadRumor } from './rumorEngine.js';
@@ -417,14 +418,17 @@ export function openForgeUI(G, preselectId = null) {
       const enh = item.enh || 0;
       const active = selItem && item.id === selItem.id;
       const dur = getItemDurability(item);
+      const crippleBadge = item.crippled
+        ? ` · <span style="color:#b91c1c;font-weight:800">[TÀN PHẾ — Vô Hiệu Chỉ Số]</span>`
+        : '';
       const durBadge = dur.cur < 20
         ? ` · <span style="color:#c62828;font-weight:700">Độ bền ${dur.cur}/${dur.max} (-30%)</span>`
         : ` · Độ bền ${dur.cur}/${dur.max}`;
-      return `<button type="button" class="ui-mount-card fg-item-card ${active ? 'selected' : ''}" data-fgsel="${item.id}">
+      return `<button type="button" class="ui-mount-card fg-item-card ${active ? 'selected' : ''}" data-fgsel="${item.id}" style="${item.crippled ? 'border:1.5px solid #dc2626;background:rgba(254,226,226,0.55)' : ''}">
         <img src="${getEquipmentItemIconSrc(item)}" alt="${item.n}" class="fg-item-ico">
         <div class="fg-item-meta">
           <div class="fg-item-name" style="color:${col}">${item.n}${enh > 0 ? ` <span style="color:#b45309">+${enh}</span>` : ''}</div>
-          <div class="fg-item-sub">${SLOTS[item.s]} · ${RARITY_NAMES[item.t]}${equipped ? ' · <b>Đang mặc</b>' : ''}${durBadge}</div>
+          <div class="fg-item-sub">${SLOTS[item.s]} · ${RARITY_NAMES[item.t]}${equipped ? ' · <b>Đang mặc</b>' : ''}${durBadge}${crippleBadge}</div>
         </div>
       </button>`;
     }).join('');
@@ -498,6 +502,11 @@ export function openForgeUI(G, preselectId = null) {
           <button type="button" class="ui-btn ui-btn-gold fg-enhance-cta" data-fgact="enhance">🔨 ĐẬP CƯỜNG HÓA (+${info.nextEnh})</button>
         `}
         <div class="fg-craft-footer">
+          ${selItem && selItem.crippled ? `
+            <button type="button" class="ui-btn ui-btn-gold fg-redeem-crippled-btn" data-fgact="redeem_crippled" style="width:100%;margin-bottom:6px;background:linear-gradient(135deg,#b91c1c,#dc2626);color:#fff;border-color:#991b1b">
+              🔓 Giải Phong / Chuộc Đồ Tàn Phế (${formatSpiritStones(Number(selItem.redeemCostHa) || calcRedeemCrippledCostHa(selItem))})
+            </button>
+          ` : ''}
           <div class="fg-craft-grid" style="margin-bottom:6px">
             <button type="button" class="ui-btn ui-btn-xs ui-btn-sec fg-repair-one-btn" data-fgact="repair_one" ${!selItem || getItemDurability(selItem).cur >= getItemDurability(selItem).max ? 'disabled' : ''}>🔧 Sửa Món Này${selItem && getItemDurability(selItem).cur < getItemDurability(selItem).max ? ` (${formatSpiritStones(calcRepairItemCostHaPham(selItem))})` : ''}</button>
             <button type="button" class="ui-btn ui-btn-xs ui-btn-sec fg-repair-btn" data-fgact="repair_all">🛠️ Sửa Toàn Bộ${calcRepairAllEquippedCostHaPham(P) > 0 ? ` (${formatSpiritStones(calcRepairAllEquippedCostHaPham(P))})` : ''}</button>
@@ -570,6 +579,16 @@ export function openForgeUI(G, preselectId = null) {
           addItemToBag(P, mat);
           audio.playPickup();
           G.autoSave();
+          openForgeUI(G, forgeSelectedId);
+          return;
+        }
+        if (act === 'redeem_crippled' && selItem) {
+          const rdRes = redeemCrippledItem(P, selItem);
+          forgeLastBanner = rdRes.msg;
+          forgeLastOutcome = rdRes.ok ? 'success' : 'fail';
+          if (rdRes.ok) { audio.playForgeSuccess?.(); triggerForgeBurst(true); G.saveNowMilestone?.('redeem_crippled'); }
+          else audio.playForgeFail?.();
+          G.say(rdRes.msg, 3.8);
           openForgeUI(G, forgeSelectedId);
           return;
         }

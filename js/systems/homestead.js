@@ -7,6 +7,7 @@ import { audio } from '../core/audio.js';
 import { countMaterialInBag, consumeMaterialFromBag } from '../config/items.js';
 import { HOMESTEAD_TIER4_VEIN_MULT, HOMESTEAD_TIER4_PASSIVE_MULT } from '../config/balanceConstants.js';
 import { clearHeavyWound, recalcStats } from '../entities/player.js';
+import { checkEscapeBlocked } from './pkKarmaSystem.js';
 import {
   ensureFarmState, syncFarmPlots, getPlotProgress, getPlotSpriteKey,
   openPlotActionModal, openSeedShopUI, buyLivestock, harvestLivestock, CROP_DEFS
@@ -146,6 +147,12 @@ export function upgradeHouseTier(P, targetTier, discount = 1.0) {
 
 export function enterHomestead(G) {
   if (!G || !G.P) return false;
+  const esc = checkEscapeBlocked(G, 'vào Gia Viên');
+  if (esc.blocked) {
+    G.say?.(esc.error, 4.0);
+    showToast?.(esc.error, 'error');
+    return false;
+  }
   const hs = ensureFarmState(G.P);
   if ((hs.landTier || 0) < 1) {
     G.say('Bạn chưa có đất Gia Viên! Hãy gặp Quan Địa Chính trong Thiên Thành để mua đất.', 3.5);

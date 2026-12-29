@@ -35,6 +35,13 @@ import {
 } from '../systems/playerInteractionSystem.js';
 import { setPartyChatTransport, ingestIncomingPartyChatMessage } from '../systems/partyChatSystem.js';
 import { setTradeBroadcaster, handleIncomingTradeEvent } from '../systems/directTradeUI.js';
+import {
+  evaluatePvpLegality,
+  applyLocalCombatLock,
+  recordPkAggressionServer,
+  markDisconnectGhostServer,
+  isCombatLocked,
+} from '../systems/pkKarmaSystem.js';
 import { computeDaoHanh, playerAtk, playerPhysicalDef, playerMagicDef } from '../entities/player.js';
 import {
   computeEnvelopeDigest,
@@ -566,6 +573,8 @@ export function buildAppearanceSnapshot(G) {
     visibilityPrefs: normalizeVisibilityPrefs(P.visibilityPrefs),
     sectName: P.sect?.name || '',
     pkMode: G.pkMode === 'pk' ? 'pk' : 'peace',
+    pkKarma: Math.max(0, Math.floor(Number(P.pkKarma) || 0)),
+    yellowUntilMs: Math.max(0, Number(P.yellowUntilMs) || 0),
     partyId: G.partyId || null,
     partyLeaderId: G.partyLeaderId || null,
   };
@@ -644,6 +653,8 @@ function applyAppearanceToRemote(target, snap) {
   }
   if (snap.sectName !== undefined) target.sectName = sanitizePlayerDisplay(snap.sectName || '', 32);
   if (snap.pkMode) target.pkMode = snap.pkMode === 'pk' ? 'pk' : 'peace';
+  if (snap.pkKarma != null) target.pkKarma = Math.max(0, Math.floor(Number(snap.pkKarma) || 0));
+  if (snap.yellowUntilMs != null) target.yellowUntilMs = Math.max(0, Number(snap.yellowUntilMs) || 0);
   if (snap.partyId !== undefined) target.partyId = snap.partyId ? String(snap.partyId).slice(0, 64) : null;
   if (snap.partyLeaderId !== undefined) target.partyLeaderId = snap.partyLeaderId ? String(snap.partyLeaderId).slice(0, 64) : null;
 }
@@ -749,6 +760,8 @@ function buildSelfSnapshot(G) {
     daoHanh: computeDaoHanh(P),
     mounted: !!P.mounted,
     pkMode: G.pkMode || 'peace', // 'peace' | 'pk'
+    pkKarma: Math.max(0, Math.floor(Number(P.pkKarma) || 0)),
+    yellowUntilMs: Math.max(0, Number(P.yellowUntilMs) || 0),
     duelTargetId: G.activeDuel?.targetId || null,
     partyId: G.partyId || null,
     partyLeaderId: G.partyLeaderId || null,
@@ -1402,7 +1415,7 @@ function handleIncomingBroadcast(G, evt, payload) {
   }
 }
 
-export function canDealPvpDamageTo(G, rp, nowMs = Date.now()) {
+export function canDealPvpDamageTo(G, rp, nowMs = Date.now(), { isAoE = false } = {}) {
   if (!G || !G.P || !rp) return { allowed: false, isDuel: false, duelId: null };
   const isDuelTarget = Boolean(G.activeDuel && String(G.activeDuel.targetId).toLowerCase() === String(rp.id).toLowerCase());
   if (isDuelTarget) {
@@ -1413,11 +1426,13 @@ export function canDealPvpDamageTo(G, rp, nowMs = Date.now()) {
   const inSectSiege = isInsideHostileSiegeTerritory(G, rp.x, rp.y);
   const mySafe = Boolean(G.isSafe?.() || inCity(G.P.x, G.P.y));
   if (!inSectSiege && (mySafe || rp.safe)) return { allowed: false, isDuel: false, reason: 'safe_zone', duelId: null };
-  const selfDefUntil = Number(G._selfDefenseAttackers?.get(String(rp.id).toLowerCase()) || 0);
-  const isSelfDefense = nowMs < selfDefUntil || rp.pkMode === 'pk';
-  const isRedPkAllowed = G.pkMode === 'pk' || inSectSiege || isSelfDefense;
-  if (!isRedPkAllowed) return { allowed: false, isDuel: false, reason: 'peace_mode', duelId: null };
-  return { allowed: true, isDuel: false, duelId: null, isSelfDefense };
+
+  // Stage 1B: Strict Newbie (< Lv.15) protection + Anti-PK-Baiting (Peace mode NEVER hits White targets, AoE included!)
+  const legality = evaluatePvpLegality(G, rp, { inWarZone: inSectSiege, isAoE, nowMs });
+  if (!legality.allowed) {
+    return { allowed: false, isDuel: false, reason: legality.code || 'peace_mode', duelId: null };
+  }
+  return { allowed: true, isDuel: false, duelId: null, isSelfDefense: Boolean(legality.isSelfDefense) };
 }
 
 /**
@@ -1454,6 +1469,17 @@ export function dispatchPvpDamage(G, {
 
   const rule = canDealPvpDamageTo(G, rp);
   if (!rule.allowed) return false;
+
+  if (!rule.isDuel) {
+    applyLocalCombatLock(G.P);
+    const aggKey = String(rp.id || '').toLowerCase();
+    if (!G._pkAggressionSentAt) G._pkAggressionSentAt = new Map();
+    const lastSent = Number(G._pkAggressionSentAt.get(aggKey) || 0);
+    if (Date.now() - lastSent >= 8000) {
+      G._pkAggressionSentAt.set(aggKey, Date.now());
+      recordPkAggressionServer(G, rp.id, rp.lv || 15, isInsideHostileSiegeTerritory(G, rp.x, rp.y)).catch(() => {});
+    }
+  }
 
   const dmgVal = Math.max(1, Math.round(Number(rawDamage) || 0));
   if (!Number.isFinite(dmgVal) || dmgVal <= 0) return false;

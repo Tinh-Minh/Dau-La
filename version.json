@@ -1,18 +1,18 @@
 {
-  "version": "2.18.0",
-  "build": "202612291545",
+  "version": "2.18.1",
+  "build": "202612291705",
   "channel": "stable",
   "shellVersion": 2,
-  "shellCache": "dtdl-shell-v89",
+  "shellCache": "dtdl-shell-v90",
   "runtimeCache": "dtdl-runtime-v23",
   "minShellVersion": 2,
-  "notes": "Giai Đoạn 1 — Vá Bảo Mật `app_private` (40/40 Bảng RLS) · Cân Bằng Độ Khó & Chống Soft-Lock / Combat-Logging · Hạ Tầng LiveOps & BXH Toàn Máy Chủ (v2.18.0): Khóa chặt schema `app_private`, bổ sung Feature Flags, Hộp Thư Hệ Thống, Điểm Danh 7 Ngày + Mã Quà Tặng, Bảng Xếp Hạng 4 Bảng (chốt thưởng Thứ Hai 00:00 UTC+7), Phạt Tử Vong Ngoài Đại Lục (Lv.8+, miễn Tân Thủ), Độ Bền Trang Bị & Sửa Đồ (giữ 70% chỉ số kể cả khi 0/100, không bao giờ mất đồ), Vật Phẩm Đột Phá Tầng 7 + Chống Alt+F4 Độ Kiếp, và Tái Cân Bằng Gia Viên (+65%) vs Địa Mạch Hoang Dã (+220%).",
+  "notes": "Giai Đoạn 1B — Hệ Thống Đồ Sát PK Đỏ · Sát Khí 4 Cấp · Lệnh Truy Nã Toàn Máy Chủ · Thiên Lao · Trạng Thái Tàn Phế & Chợ Đen Huyết Châu (v2.18.1): Bổ sung migration_036 (`pk_profiles`, `pk_kill_logs`, `bounty_board`, công tắc `pk_karma_bounty_prison` và 10 RPC nguyên tử `FOR UPDATE`), bảo hộ tân thủ < Lv.15, phạt ×3 Sát Khí khi chênh > 15 cấp, khóa chạy trốn 45 giây + bóng 30 giây khi ngắt mạng, chống clone farm & race condition Truy Nã, bảo vệ 100% đồ khóa/Kim Cương, khóa Tàn Phế 1 trang bị đang mặc (chuộc tại Lò Rèn, không xóa đồ), Thiên Lao (đập đá hồi 5s / tiền chuộc ×3 giữ 70% Sát Khí), Tịnh Tâm Đan luyện tại Đan Đường và Chợ Đen Huyết Châu (0 Kim Cương).",
   "changelog": [
-    "Bảo mật & Hạ tầng Supabase (`database/migration_035_stage1_security_friction_liveops.sql`): Bật RLS + REVOKE `anon/authenticated` trên toàn bộ 3 bảng `app_private` (`40/40` bảng đạt RLS 100%, 0 cảnh báo bảo mật) nhưng vẫn bảo toàn 100% các RPC xác thực `SECURITY DEFINER`; triển khai 7 Feature Flags, `system_mails`/`mail_claims`, `daily_checkins`, `gift_codes`/`gift_code_redemptions`, `leaderboard_snapshots`/`season_rewards` và `tribulation_sessions` (cửa sổ 45 giây chống thoát giữa chừng).",
-    "Cân bằng Độ Khó & Chống Soft-Lock (`js/core/game.js`, `js/config/items.js`, `js/entities/player.js`, `js/systems/forging.js`, `js/systems/tribulation.js`, `js/systems/cultivation.js`, `js/systems/alchemy.js`, `js/systems/homestead.js`): Tử vong ngoài Đại Lục (từ Lv.8 Trúc Cơ, miễn Tân Thủ < Lv.8) trừ 5% Tu Vi hiện tại (không rớt cấp), giảm 10 độ bền, hồi sinh 35% Sinh Mệnh/Nội Năng kèm Trọng Thương (-15% Sức Mạnh 2 phút, giải ngay bằng Đan Hồi Huyết / Quán Trọ / Gia Viên); Độ bền < 20 giảm 30% chỉ số (kể cả 0/100 vẫn giữ 70% và không bao giờ hỏng mất đồ) kèm nút Sửa 1 Món / Sửa Toàn Bộ đơn mệnh giá; Bắt buộc Linh Vật Đột Phá Tầng 7 (chế tại Đan Đường / Boss / Điểm Danh Ngày 7); Gia Viên Cấp 4 (+65% Tu Vi, hồi ×2 & giải Trọng Thương) vs Địa Mạch Hoang Dã (+220% Tu Vi + rơi Mảnh Công Pháp).",
-    "Giao diện LiveOps 100% tiếng Việt không viết tắt (`js/systems/liveOpsUI.js`, `js/services/liveOpsService.js`, `game.html`): Hộp Thư Hệ Thống (chấm đỏ đếm thư chưa nhận, kiểm tra đầy túi giữ nguyên thư), Điểm Danh 7 Ngày + Nhập Mã Quà Tặng (đồng hồ 00:00:00 UTC+7, 0 Kim Cương miễn phí) và Bảng Xếp Hạng Toàn Máy Chủ 4 Bảng (`Lực Chiến · Cảnh Giới · Lôi Đài · Sơn Môn`, đếm ngược Thứ Hai 00:00, kèm nút mở Lôi Đài Tỉ Thí riêng)."
+    "Database & RPC Server-Authoritative (`database/migration_036_stage1b_pk_karma_bounty_prison.sql`): Bật RLS 100% trên 3 bảng mới (`pk_profiles`, `pk_kill_logs`, `bounty_board`), bổ sung công tắc khẩn cấp `pk_karma_bounty_prison` và 10 RPC `SECURITY DEFINER` khóa dòng theo thứ tự `account_id ASC` (`rpc_pk_get_state`, `rpc_pk_record_aggression`, `rpc_pk_resolve_kill`, `rpc_pk_mark_disconnect_ghost`, `rpc_pk_get_bounty_board`, `rpc_pk_update_wanted_position`, `rpc_pk_prison_work`, `rpc_pk_prison_bail`, `rpc_pk_cleanse_karma`, `rpc_pk_buy_black_market`).",
+    "Cơ chế PK Đỏ & Chống Lách Luật (`js/systems/pkKarmaSystem.js`, `js/services/realtimeMultiplayer.js`, `js/render/renderer.js`, `js/systems/forging.js`, `js/systems/alchemy.js`, `js/systems/teleport.js`, `js/systems/homestead.js`, `js/systems/dungeonPortalScheduler.js`, `js/systems/shopBag.js`, `js/core/game.js`): 4 bậc màu tên & huy hiệu đầu lâu Đỏ Thẫm, Hòa Bình miễn thương tuyệt đối người Tên Trắng (kể cả AoE), Lính Canh truy đuổi & NPC Chính Đạo tăng giá +40% / từ chối Đỏ Thẫm, Buff Huyết Sát Cuồng Bạo (+12% Công, +8% Hút Máu, -10% Giáp ×3 tầng), khóa Truyền Tống/Gia Viên/Bí Cảnh trong 45s giao tranh + giữ bóng 30s khi thoát tab, bảo vệ đồ khóa & nút Giải Phong / Chuộc Đồ Tàn Phế tại Lò Rèn.",
+    "Giao diện Tiếng Việt 100% (`js/systems/pkKarmaUI.js`, `js/render/worldMap.js`, `game.html`): Hộp xác nhận bật Đồ Sát PK Đỏ, chấm đầu lâu đỏ Truy Nã trực tiếp trên Bản Đồ Thế Giới, Bảng Lệnh Truy Nã Toàn Máy Chủ, Giao diện Thiên Lao và Chợ Đen Huyết Châu (0 Kim Cương)."
   ],
-  "updatedAt": "2026-12-29T15:45:00+07:00",
+  "updatedAt": "2026-12-29T17:05:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",

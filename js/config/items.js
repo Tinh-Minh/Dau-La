@@ -509,6 +509,8 @@ export function getEnhanceMultiplier(enh = 0) {
 
 export function getEnhancedItemStats(it) {
   if (!it || !it.stats || typeof it.stats !== 'object') return {};
+  // Stage 1B: Crippled item (Crimson PK death) disables all stats until redeemed at Forge (NEVER deleted!)
+  if (it.crippled === true) return {};
   const enhRaw = Number(it.enh ?? it.enhance ?? 0);
   const enh = Math.max(0, Math.min(15, Number.isFinite(enhRaw) ? Math.floor(enhRaw) : 0));
   const mult = enh === 0 ? 1 : getEnhanceMultiplier(enh);
@@ -614,6 +616,10 @@ export function makeMaterial(kind = 'enhance_stone', count = 1) {
     bt_phi_thang_tien_dan:{ n: 'Phi Thăng Tiên Đan',    t: 5, icon: 'ico_pill_divine',  buyPrice: 50 * THUONG, price: calcSellPrice(50 * THUONG), stackable: true, maxStack: 99, desc: 'Tiên đan thượng cổ bắt buộc để vượt Cửu Trọng Phi Thăng Lôi Kiếp (Độ Kiếp Tầng 7 → Ngụy Tiên).' },
     bt_tien_dao_tinh_hoa: { n: 'Tiên Đạo Tinh Hoa',     t: 5, icon: 'ico_pill_divine',  buyPrice: 80 * THUONG, price: calcSellPrice(80 * THUONG), stackable: true, maxStack: 99, desc: 'Tinh hoa đại đạo bắt buộc để đột phá các Đại Cảnh Giới Tiên Giới (Ngụy Tiên → Đạo Tổ).' },
     manual_fragment:      { n: 'Mảnh Công Pháp Hoang Dã', t: 3, icon: 'ico_talisman',   buyPrice: 1 * THUONG,  price: calcSellPrice(1 * THUONG),  stackable: true, maxStack: 999, desc: 'Mảnh công pháp cổ kết tụ khi thiền định trọn vẹn tại Địa Mạch Hoang Dã (+220% Tu Vi). Có thể giao dịch tại Chợ Tự Do.' },
+    // Stage 1B: PK Karma Cleanse & Black Market Blood Pearl Items
+    tinh_tam_dan:           { n: 'Tịnh Tâm Đan',                      t: 3, icon: 'ico_herb_1000',   buyPrice: 3 * THUONG,  price: calcSellPrice(3 * THUONG),  stackable: true, maxStack: 99, desc: 'Linh đan thanh tâm do Đan Sư luyện chế — bấm Sử Dụng để rửa ngay 60 điểm Sát Khí.' },
+    bm_blood_poison_pill:   { n: 'Huyết Sát Độc Đan',                 t: 4, icon: 'ico_hp_pill',     buyPrice: 2 * THUONG,  price: calcSellPrice(2 * THUONG),  stackable: true, maxStack: 99, desc: 'Đan dược Tà Đạo từ Chợ Đen Huyết Ma Trấn — hồi sinh lực và tăng sát khí chiến đấu.' },
+    bm_blood_shadow_manual: { n: 'Bí Kíp Ma Đạo · Huyết Ảnh Chưởng',  t: 5, icon: 'ico_talisman',    buyPrice: 10 * THUONG, price: calcSellPrice(10 * THUONG), stackable: true, maxStack: 10, uniqueManual: true, desc: 'Bí kíp Ma Đạo đổi bằng Huyết Châu tại Chợ Đen Huyết Ma Trấn.' },
   };
   const d = DEFS[kind] || DEFS.enhance_stone;
   const buyPrice = d.buyPrice || Math.max(5, d.price || 15);
