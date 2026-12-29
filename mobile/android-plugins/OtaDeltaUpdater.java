@@ -16,6 +16,7 @@ import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * OtaDeltaUpdater — Transactional GitHub In-App Delta OTA Engine for Android (.apk).
@@ -53,6 +54,7 @@ public final class OtaDeltaUpdater {
 
     private static final int CONNECT_TIMEOUT_MS = 10000;
     private static final int READ_TIMEOUT_MS = 20000;
+    private static final Object OTA_SYNC_LOCK = new Object();
 
     private OtaDeltaUpdater() {}
 
@@ -76,10 +78,12 @@ public final class OtaDeltaUpdater {
         int shellVersion,
         ProgressListener listener
     ) {
+      synchronized (OTA_SYNC_LOCK) {
+        String runToken = UUID.randomUUID().toString().replace("-", "").substring(0, 12);
         File otaRoot = getOtaRoot(context);
         File currentDir = getCurrentRuntimeDir(context);
-        File stagingDir = new File(otaRoot, ".ota_staging");
-        File backupDir = new File(otaRoot, ".ota_backup");
+        File stagingDir = new File(otaRoot, ".ota_staging_" + runToken);
+        File backupDir = new File(otaRoot, ".ota_backup_" + runToken);
         boolean hasPrev = hasValidCurrentRuntime(context);
 
         try {
@@ -209,6 +213,7 @@ public final class OtaDeltaUpdater {
                 "Cập nhật thất bại: " + ex.getMessage() + " (Bản cũ vẫn được giữ nguyên an toàn)."
             );
         }
+      }
     }
 
     private static void emit(ProgressListener l, int pct, long dl, long tot, String ver, String msg) {
@@ -313,3 +318,4 @@ public final class OtaDeltaUpdater {
         target.delete();
     }
 }
+

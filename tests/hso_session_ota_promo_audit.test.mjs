@@ -680,5 +680,144 @@ await test('Zero locked files modified compared to main', async () => {
   assert.deepEqual(violations, [], `Forbidden locked files modified: ${violations.join(', ')}`);
 }, { unhappy: true });
 
+// ---------------------------------------------------------------------------
+// 13. UNHAPPY: Strict App-Only Lock (Default Block Web, Zero Web Play Link)
+// ---------------------------------------------------------------------------
+await test('APP_ONLY_MODE=true is locked on config, game.html pre-boot & index.html has zero web-play link', async () => {
+  const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'config/ota-config.json'), 'utf8'));
+  const deskCfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'desktop/ota-config.json'), 'utf8'));
+  assert.equal(cfg.appOnlyMode, true);
+  assert.equal(cfg.strictInstanceIsolation, true);
+  assert.equal(deskCfg.appOnlyMode, true);
+  assert.equal(deskCfg.strictInstanceIsolation, true);
+
+  // Even when otaConfig is null (e.g. blocked/failed fetch), default APP_ONLY_MODE MUST block public web browsers!
+  const publicWebWin = { location: { hostname: 'dau-tu-dai-luc.pages.dev', protocol: 'https:', search: '' }, navigator: { userAgent: 'Mozilla/5.0 Chrome/131' } };
+  const blockedDefault = evaluateAppOnlyGate({ otaConfig: null, win: publicWebWin });
+  assert.equal(blockedDefault.allowed, false);
+
+  // Simulated prod web on localhost (?simulateProdWeb=1) MUST also be blocked!
+  const simLocalWeb = { location: { hostname: '127.0.0.1', protocol: 'http:', search: '?simulateProdWeb=1' }, navigator: { userAgent: 'Mozilla/5.0 Chrome/131' } };
+  assert.equal(evaluateAppOnlyGate({ otaConfig: cfg, win: simLocalWeb }).allowed, false);
+
+  // Authentic dtdl-ota: protocol & ota.dautudailuc.local MUST pass!
+  const pcOtaWin = { location: { hostname: 'app', protocol: 'dtdl-ota:', search: '' }, navigator: { userAgent: 'Electron' } };
+  const andOtaWin = { location: { hostname: 'ota.dautudailuc.local', protocol: 'https:', search: '' }, navigator: { userAgent: 'DTDL-AndroidShell/2' } };
+  assert.equal(evaluateAppOnlyGate({ otaConfig: cfg, win: pcOtaWin }).allowed, true);
+  assert.equal(evaluateAppOnlyGate({ otaConfig: cfg, win: andOtaWin }).allowed, true);
+
+  const indexHtml = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  assert.ok(!indexHtml.includes('webPlayLink'), 'index.html must NOT have webPlayLink');
+  assert.ok(!indexHtml.includes('href="./game.html"'), 'index.html must NOT link to ./game.html');
+
+  const gameHtml = fs.readFileSync(path.join(ROOT, 'game.html'), 'utf8');
+  assert.ok(gameHtml.includes('__DTDL_WEB_BLOCKED__'), 'game.html must include synchronous pre-boot web blocker');
+}, { unhappy: true });
+
+// ---------------------------------------------------------------------------
+// 14. UNHAPPY: Strict Per-Instance Partition Isolation + Concurrent 2-App OTA Lock
+// ---------------------------------------------------------------------------
+await test('Each App instance uses isolated ephemeral partition & 2 concurrent Apps serialize OTA via .ota.lock cleanly', async () => {
+  const deskMain = fs.readFileSync(path.join(ROOT, 'desktop/main.js'), 'utf8');
+  assert.ok(deskMain.includes('const INSTANCE_PARTITION = `dtdl-app-${INSTANCE_ID}`'), 'Must use non-persistent per-process partition');
+  assert.ok(!deskMain.includes('persist:dtdl'), 'Must NOT use shared persistent partition across App windows');
+  assert.ok(!deskMain.includes('requestSingleInstanceLock'), 'Must allow multiple completely isolated App processes');
+  assert.ok(deskMain.includes('session.fromPartition(INSTANCE_PARTITION)'));
+  assert.ok(deskMain.includes('partition: INSTANCE_PARTITION'));
+  assert.ok(deskMain.includes('--dtdl-instance-id='));
+
+  const deskPreload = fs.readFileSync(path.join(ROOT, 'desktop/preload.js'), 'utf8');
+  assert.ok(deskPreload.includes('isolatedPartition: true'));
+  assert.ok(deskPreload.includes('appOnlyEnforced: true'));
+
+  const andHelper = fs.readFileSync(path.join(ROOT, 'mobile/android-plugins/ShellHardeningHelper.java'), 'utf8');
+  assert.ok(andHelper.includes('PROCESS_INSTANCE_ID'));
+  assert.ok(andHelper.includes('isolatedApp:true'));
+  assert.ok(andHelper.includes('removeSessionCookies'));
+
+  // Real concurrent 2-App OTA race simulation on shared runtimeDir
+  const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), 'dtdl-ota-race-'));
+  const runtimeDir = path.join(sandbox, 'current');
+  const lockPath = path.join(sandbox, '.ota.lock');
+  try {
+    const v1 = Buffer.from('<html>v1</html>');
+    fs.mkdirSync(runtimeDir, { recursive: true });
+    fs.writeFileSync(path.join(runtimeDir, 'game.html'), v1);
+    const m1 = { version: '2.18.2', build: '1', minShellVersion: 2, files: { 'game.html': { sha256: sha256(v1), size: v1.length } } };
+    fs.writeFileSync(path.join(runtimeDir, 'ota-manifest.json'), JSON.stringify(m1));
+
+    const v2 = Buffer.from('<html>v2-atomic</html>');
+    const m2 = { version: '2.18.3', build: '2', minShellVersion: 2, files: { 'game.html': { sha256: sha256(v2), size: v2.length } } };
+
+    let fetchCount = 0;
+    const slowFetch = async () => {
+      fetchCount++;
+      await new Promise((r) => setTimeout(r, 120));
+      return v2;
+    };
+
+    const [rA, rB] = await Promise.all([
+      otaEngine.runTransactionalOtaUpdate({
+        remoteManifest: m2,
+        runtimeDir,
+        stagingDir: path.join(sandbox, '.ota_staging_app1'),
+        backupDir: path.join(sandbox, '.ota_backup_app1'),
+        lockPath,
+        instanceId: 'app1',
+        fetchFileBuffer: slowFetch,
+      }),
+      otaEngine.runTransactionalOtaUpdate({
+        remoteManifest: m2,
+        runtimeDir,
+        stagingDir: path.join(sandbox, '.ota_staging_app2'),
+        backupDir: path.join(sandbox, '.ota_backup_app2'),
+        lockPath,
+        instanceId: 'app2',
+        fetchFileBuffer: slowFetch,
+      }),
+    ]);
+
+    assert.equal(rA.ok, true);
+    assert.equal(rB.ok, true);
+    assert.equal(fetchCount, 1, 'Second concurrent App must see v2 after lock release and skip redundant download!');
+    assert.equal([rA.updated, rB.updated].filter(Boolean).length, 1);
+    assert.equal([rA.skipped, rB.skipped].filter(Boolean).length, 1);
+    assert.equal(fs.existsSync(lockPath), false, '.ota.lock must be cleaned after completion');
+    assert.equal(fs.readFileSync(path.join(runtimeDir, 'game.html'), 'utf8'), '<html>v2-atomic</html>');
+  } finally {
+    fs.rmSync(sandbox, { recursive: true, force: true });
+  }
+}, { unhappy: true });
+
+// ---------------------------------------------------------------------------
+// 15. UNHAPPY: Isolated Native App Writes ZERO Keys to Shared localStorage
+// ---------------------------------------------------------------------------
+await test('Isolated Native App sessionGuard writes ZERO keys to shared localStorage', async () => {
+  const prevWin = globalThis.window;
+  try {
+    globalThis.window = { __DTDL_SHELL__: { platform: 'desktop', isolatedPartition: true, instanceId: 'pc_iso_99' } };
+    resetSessionGuardState({ clearSession: true });
+    const appSessionStorage = makeMemStorage();
+    const sharedLocal = makeMemStorage();
+
+    activeSessionStore.setActiveSession({
+      authToken: 'tok_iso_1',
+      accountId: 'acc_iso_1',
+      sessionId: 'sess_iso_1',
+      username: 'iso_hero',
+      sessionStorageImpl: appSessionStorage,
+      localStorageImpl: sharedLocal,
+    });
+
+    assert.deepEqual(sharedLocal.dump(), {}, 'Isolated Native App must write ZERO keys to shared localStorage!');
+    assert.equal(activeSessionStore.getActiveSession({ sessionStorageImpl: appSessionStorage }).accountId, 'acc_iso_1');
+  } finally {
+    if (prevWin === undefined) delete globalThis.window;
+    else globalThis.window = prevWin;
+    resetSessionGuardState({ clearSession: true });
+  }
+}, { unhappy: true });
+
 console.log(`\n=== SUMMARY: ${passed}/${totalCases} PASSED, ${failed} FAILED (Unhappy-Cases: ${unhappyCount}/${totalCases} = ${Math.round((unhappyCount / Math.max(1, totalCases)) * 100)}%) ===\n`);
 if (failed > 0) process.exit(1);
+

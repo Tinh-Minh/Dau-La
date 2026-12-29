@@ -1,6 +1,7 @@
 {
   "otaEnabled": true,
-  "appOnlyMode": false,
+  "appOnlyMode": true,
+  "strictInstanceIsolation": true,
   "minShellVersion": 2,
   "manifestUrl": "https://tinh-minh.github.io/Dau-La/ota-manifest.json",
   "fallbackManifestUrl": "https://dau-tu-dai-luc.pages.dev/ota-manifest.json",

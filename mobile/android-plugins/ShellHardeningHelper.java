@@ -2,6 +2,7 @@ package com.dautudailuc.game;
 
 import android.content.Intent;
 import android.net.Uri;
+import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -24,6 +25,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * ShellHardeningHelper — Pure Remote-URL Android WebView Thin Shell (v2) for Đấu Tu Đại Lục.
@@ -42,6 +44,7 @@ public final class ShellHardeningHelper {
     private static final String OTA_VIRTUAL_ORIGIN = "https://ota.dautudailuc.local";
     private static final String OTA_SPLASH_ASSET = "file:///android_asset/public/ota-splash.html";
     private static final String OFFLINE_ERROR_ASSET = "file:///android_asset/public/offline-error.html";
+    private static final String PROCESS_INSTANCE_ID = "and_" + UUID.randomUUID().toString();
 
     private ShellHardeningHelper() {}
 
@@ -63,8 +66,11 @@ public final class ShellHardeningHelper {
         settings.setDomStorageEnabled(true);
         settings.setCacheMode(WebSettings.LOAD_DEFAULT);
 
-        // Clear stale in-memory cache on cold start so updated HTML/JS from Cloudflare Pages loads immediately
+        // Clear stale in-memory cache & session cookies on cold start so every App launch is 100% pristine & isolated
         webView.clearCache(false);
+        try {
+            CookieManager.getInstance().removeSessionCookies(null);
+        } catch (Exception ignored) {}
 
         String ua = settings.getUserAgentString();
         if (ua != null && !ua.contains("DTDL-AndroidShell/")) {
@@ -233,10 +239,11 @@ public final class ShellHardeningHelper {
     }
 
     private static void injectShellIdentity(WebView view, int shellVersion) {
+        String safeInst = PROCESS_INSTANCE_ID.replace("'", "");
         String js = "(function(){"
             + "if(!window.__DTDL_SHELL__){"
             + "Object.defineProperty(window,'__DTDL_SHELL__',{"
-            + "value:Object.freeze({platform:'android',shellVersion:" + shellVersion + ",mode:'thin-shell'}),"
+            + "value:Object.freeze({platform:'android',shellVersion:" + shellVersion + ",mode:'thin-shell',instanceId:'" + safeInst + "',isolatedApp:true,appOnlyEnforced:true}),"
             + "writable:false,configurable:false});"
             + "}"
             + "})();";

@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
-  "version": "2.18.2",
-  "build": "202612291830",
+  "version": "2.18.3",
+  "build": "202612291855",
   "minShellVersion": 2,
   "mandatory": false,
-  "publishedAt": "2026-12-29T10:26:12.326Z",
+  "publishedAt": "2026-12-29T10:57:32.684Z",
   "baseUrl": "https://tinh-minh.github.io/Dau-La/",
   "fallbackBaseUrl": "https://dau-tu-dai-luc.pages.dev/",
   "totalFiles": 2559,
-  "totalBytes": 141416850,
+  "totalBytes": 141423462,
   "files": {
     "assets/icons/icon-192.png": {
       "sha256": "42466f9d4d2c5b8fbd775b958b88893dfd03f2bc4cd3dfd8279bb9f8feebcf42",
@@ -9547,8 +9547,8 @@
       "size": 427
     },
     "config/ota-config.json": {
-      "sha256": "63b236dabc270a535caea2a29200fb5c3ee99ca810f1bcc96a297804800754cc",
-      "size": 998
+      "sha256": "4308069bb32280247bf85eddd27bd17110fd584cbb14c9cd0e28c5cf6f37dbfe",
+      "size": 1016
     },
     "css/hud-jx2.css": {
       "sha256": "6758f1d58b7cac2847bd7787d930cd06013d07d7cbff754a4f9df688581505a9",
@@ -9591,8 +9591,8 @@
       "size": 6767
     },
     "game.html": {
-      "sha256": "32e69b1df964c35f5aa792585614bb2ba81d7127238e11dca0342a618acd48d7",
-      "size": 35085
+      "sha256": "a209ff160c3b07398db16af0fbf2f84bb718179b5ea17be640a6d1fe383e1a1b",
+      "size": 36241
     },
     "js/config/balanceConstants.js": {
       "sha256": "ec3f83bdca614982611fef7af17f5d81b820cd5027a17dadd4a1aa605488a13f",
@@ -9639,8 +9639,8 @@
       "size": 69997
     },
     "js/config/promoMedia.js": {
-      "sha256": "aa8ca20688d6e5f39e9917404a5b500c87d00b8ba04055b3ac648647fd7aab66",
-      "size": 4420
+      "sha256": "832f799ca7c91e79ec73abdc7ef520464d7efc2a2bdfad7221e0df8517412f9b",
+      "size": 4421
     },
     "js/config/quests.js": {
       "sha256": "3e7e22cd0cd09aac21900a5d7b43be8af009058ee03c8525dcfd67708906a2f3",
@@ -9659,8 +9659,8 @@
       "size": 99605
     },
     "js/core/appOnlyGate.js": {
-      "sha256": "9eb01facdd638c125b2f551553dd688b28d029c588ff8f1d3665a37b22d51649",
-      "size": 2248
+      "sha256": "5999de2eecf98b1845b001702d679c78a8148e686a9b763bfcc9d27a526fb365",
+      "size": 7304
     },
     "js/core/assetLoader.js": {
       "sha256": "936ac8f086c89519d4608e0ee3e7f62f3461de4caa5e6a788b8512b90afcaf23",
@@ -9687,8 +9687,8 @@
       "size": 130
     },
     "js/core/game.js": {
-      "sha256": "72e8e1dd86e7c94ddbcab558a4667219dab09d6c390e539494319e1102b57193",
-      "size": 155486
+      "sha256": "a1993345ca4eb39698cfcc17910c1470f551aef62ace1233eb337a9120bbc367",
+      "size": 155571
     },
     "js/core/input.js": {
       "sha256": "4d8f40e24a29da2fa34ab5cd833c178de0ab41b35171f0edd8e62f4d6c44f439",
@@ -9919,8 +9919,8 @@
       "size": 2584
     },
     "js/services/sessionGuard.js": {
-      "sha256": "dec7e35a541a26bc5331701dc9fb6fad23dda98a9432a80d5ef6bb6b0a1774c6",
-      "size": 32944
+      "sha256": "20edea256e90f4804d9aac0ec2055e52f4a70650ab53f2c90058b57ea0bf42af",
+      "size": 33634
     },
     "js/services/supabaseCloud.js": {
       "sha256": "329d39aff477575ced0a39723367121c0ed19a1d982e99667baff93a847b8331",
@@ -10243,8 +10243,8 @@
       "size": 1697
     },
     "version.json": {
-      "sha256": "1e9d52b8761b58b3b609f73e6a3141ea5cbd29a8fa096a5a45c790c45afa3166",
-      "size": 3336
+      "sha256": "b133ad9815add0148fc540c995eb2980262b7a99c34eafd94b08ed7093da7bcb",
+      "size": 2942
     }
   }
 }
