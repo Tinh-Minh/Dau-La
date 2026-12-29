@@ -1,8 +1,8 @@
 import { assets } from '../core/assetLoader.js';
 import { getPlotProgress, getPlotSpriteKey, CROP_DEFS } from '../systems/farming.js';
 import { getChildSprite } from '../systems/familySystem.js';
-import { drawPointLightHalo } from './worldParadiseArtPass.js';
-import { applyLayoutOverridesToItems } from '../data/mapLayoutOverrides.js';
+import { drawPointLightHalo, enqueueCustomMapItems } from './worldParadiseArtPass.js';
+import { applyLayoutOverridesToItems, drawGroundedTransformedSprite, inferDefaultRenderLayer } from '../data/mapLayoutOverrides.js';
 
 // =============================================================================
 // SHARED CONSTANTS & LAYOUTS FOR SƠN MÔN (2800x2000) & GIA VIÊN (2200x1600)
@@ -72,25 +72,24 @@ function canUseOffscreenCanvas() {
 }
 
 function pushProp(renderQueue, vLeft, vRight, vTop, vBottom, {
-  x, y, w, h, sprite, sway = 0, now = 0, phase = 0, flipX = false, shadowRx = 0, shadowRy = 0, fallbackFn = null,
+  x, y, w, h, sprite, sway = 0, now = 0, phase = 0, flipX = false, flipY = false, rotation = 0, renderLayer = null, footOffsetY = 0, shadowRx = 0, shadowRy = 0, fallbackFn = null,
 }) {
   if (x + w < vLeft - 80 || x - w > vRight + 80 || y + 60 < vTop - 80 || y - h > vBottom + 80) return;
+  const layer = renderLayer || inferDefaultRenderLayer({ sprite });
+  const footY = y + (Number(footOffsetY) || 0);
   renderQueue.push({
-    y,
+    y: layer === 'ground' ? (-1e8 + y * 0.0001) : footY,
     draw: () => {
-      if (shadowRx > 0) drawSoftShadow(ctxRef.current, x, y - 2, shadowRx, shadowRy || shadowRx * 0.38);
+      if (shadowRx > 0 && layer !== 'ground') drawSoftShadow(ctxRef.current, x, y - 2, shadowRx, shadowRy || shadowRx * 0.38);
       const img = assets.getImage(sprite);
       if (img) {
-        if (sway > 0) {
-          const shear = Math.sin(now * 1.45 + phase) * sway;
-          assets.drawSwayingSprite(ctxRef.current, sprite, x, y, w, h, flipX, shear, fallbackFn);
-        } else {
-          ctxRef.current.save();
-          ctxRef.current.translate(x, y);
-          if (flipX) ctxRef.current.scale(-1, 1);
-          ctxRef.current.drawImage(img, -w / 2, -h, w, h);
-          ctxRef.current.restore();
-        }
+        const shear = (sway > 0 && !(rotation % 360)) ? Math.sin(now * 1.45 + phase) * sway : 0;
+        drawGroundedTransformedSprite(ctxRef.current, img, x, y, w, h, {
+          rotation,
+          flipX,
+          flipY,
+          sway: shear,
+        });
       } else if (fallbackFn) {
         fallbackFn(ctxRef.current);
       }
@@ -643,7 +642,7 @@ export function renderSectWorldRich(ctx, G, vLeft, vRight, vTop, vBottom, now, r
     localLabels.push({ x: tp.x, y: tp.y - 60, text: '🌀 Trận Truyền Tống [E: Hạ Sơn]', color: '#80deea' });
   }
 
-  // 5. Push Scenic Props into Y-Sorted renderQueue + warm lantern ambient halos!
+  // 5. Push Scenic Props + Custom Editor Items into Y-Sorted renderQueue + warm lantern ambient halos!
   for (const p of SECT_SCENERY) {
     if (p.hidden) continue;
     pushProp(localQueue, vl, vr, vt, vb, { ...p, now });
@@ -653,6 +652,7 @@ export function renderSectWorldRich(ctx, G, vLeft, vRight, vTop, vBottom, now, r
       }
     }
   }
+  enqueueCustomMapItems(ctx, ['private_sect'], localQueue, vl, vr, vt, vb);
 
   // 6. Push 5 Major Sect Buildings into Y-Sorted renderQueue
   const buildings = [
@@ -937,11 +937,12 @@ export function renderHomesteadWorldRich(ctx, G, vLeft, vRight, vTop, vBottom, n
     }
   }
 
-  // 5. Push Static Homestead Scenery (fences, trees, lanterns, rockery, tea table)
+  // 5. Push Static Homestead Scenery + Custom Editor Items
   for (const p of HS_SCENERY) {
     if (p.hidden) continue;
     pushProp(localQueue, vl, vr, vt, vb, { ...p, now });
   }
+  enqueueCustomMapItems(ctx, ['private_homestead'], localQueue, vl, vr, vt, vb);
 
   // 6. Main House (4 tiers), Exit Gate, Kitchen, Coop, Forge, Alchemy — ALL Y-sorted!
   const hDef = HOUSE_TIERS[Math.max(0, Math.min(3, tier - 1))];

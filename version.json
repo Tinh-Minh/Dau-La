@@ -1,17 +1,18 @@
 {
-  "version": "2.17.5",
-  "build": "202612290258",
+  "version": "2.17.6",
+  "build": "202612291112",
   "channel": "stable",
   "shellVersion": 2,
-  "shellCache": "dtdl-shell-v84",
+  "shellCache": "dtdl-shell-v85",
   "runtimeCache": "dtdl-runtime-v23",
   "minShellVersion": 2,
-  "notes": "Khóa Cứng 80 Tọa Độ Tinh Chỉnh Tay Thiên Thành & Thảo Nguyên (`mapLayoutOverrides.js`) (v2.17.5): Nhập trọn bộ 42 điểm Thiên Thành + 38 điểm Thảo Nguyên xuất từ F9 Map Layout Editor (khử trùng 2 cổng Đông/Nam bị ghi lặp qua biên 1600px về đúng tọa độ cuối `1633,888 ×1.56` & `816,1653 ×1.62`), cố định `_originMapId` và thứ tự nạp scenery trước override để `80/80` vật thể khớp tuyệt đối từng pixel trên cả Local và Live.",
+  "notes": "Nâng Cấp Toàn Quyền F9 Map Layout Editor (Creative Mode + Kho Ảnh 211 PNG + Xoay 4 Chiều + Va Chạm Solid/Passable + Khóa Mặt Đất Ground/Y-Sort) (v2.17.6): Khóa toàn bộ vật phẩm bám chặt mặt đất không bay lơ lửng và phân tách 2 lớp hiển thị rõ ràng (`ground` luôn dưới chân nhân vật, `ysort` sắp xếp theo đúng cạnh đáy `footY`); mở khóa chỉnh 100% mọi vật thể trên bản đồ (gồm Lôi Đài, Địa Mạch, Cầu, chi tiết mặt đất & vật phẩm thả mới); tích hợp Chế độ Sáng Tạo (Free Cam ẩn nhân vật, chuột phải/WASD bay tự do, Zoom 0.35x–2.0x), Kho Ảnh 211 PNG thật chia 8 nhóm kèm đặt mới & nhân bản `Ctrl+D`, xoay 4 chiều `0°/90°/180°/270°`, lật ngang/dọc, và công tắc va chạm `Passable`/`Solid` đồng bộ thật vào di chuyển nhân vật (ẩn 100% Editor trên Live).",
   "changelog": [
-    "Nhập 80 bản ghi tinh chỉnh tay từ `mapLayoutOverrides.js` (`42` công trình/NPC/cổng/prop Thiên Thành + `38` cụm diorama/cây/công trình Thảo Nguyên) vào `js/data/mapLayoutOverrides.js`.",
-    "Sửa triệt để lỗi lệch chỉ số `+2` & ghi lặp qua biên `1600px` giữa `thien_thanh` và `region_0` bằng `_originMapId` trong `js/data/mapLayoutOverrides.js`, `js/dev/mapLayoutEditor.js`, `js/world/worldSceneryLayouts.js` và `js/core/game.js` — xác thực `80/80` đối tượng khớp tọa độ chuẩn xác 100%."
+    "Pha 1 — Khóa mặt đất & 2 lớp hiển thị (`ground` / `ysort`): Loại bỏ hiệu ứng nhấp nhô/lơ lửng trên vật trang trí mặt nước; hợp nhất vẽ chuẩn đáy tiếp đất `drawGroundedTransformedSprite` cho `BUILDINGS`, `G.props`, `G.groundDetails`, `ARENA_STAGE`, `cityVein`, `worldParadiseArtPass`, `privateMaps` và `customItems`.",
+    "Pha 2 & 3 — `js/dev/mapLayoutEditor.js` + `js/dev/editorAssetManifest.js` (211 PNG thật) + `js/data/mapLayoutOverrides.js`: Chuyển đổi 2 chế độ (`Chế độ Nhân Vật` ↔ `Chế độ Sáng Tạo`), Kho Ảnh tìm kiếm/lọc 8 nhóm + đặt mới + `Ctrl+D` nhân bản + `Tab` chuyển vật chồng nhau, xoay 4 chiều (`Q`/`E`), lật ngang/dọc (`F`/`V`), chỉnh lớp `ground`/`ysort` + `footOffsetY`, và công tắc va chạm `Passable`/`Solid` (`colW`/`colH`/`colOffsetY` khung đỏ) nối thẳng vào `resolveEntityCollisions` trong `game.js` & `collision.js`.",
+    "Giữ nguyên 100% 80 tọa độ tinh chỉnh tay trước đó trong `js/data/mapLayoutOverrides.js`; kiểm chứng Chrome CDP thực tế (`tests/map_layout_editor_and_geometry_guard.test.mjs`) chứng minh cản nhân vật đúng pixel khi `Solid` (`589px`) và đi xuyên qua mượt khi `Passable` (`728px`), `0` lỗi Console/Page/HTTP."
   ],
-  "updatedAt": "2026-12-29T02:58:00+07:00",
+  "updatedAt": "2026-12-29T11:12:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",

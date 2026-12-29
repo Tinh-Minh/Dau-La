@@ -75,11 +75,14 @@ export function resolveEntityCollisions(ent, r, mapW, mapH, rects, props) {
   ent.x = Math.max(r + 2, Math.min(mapW - r - 2, ent.x));
   ent.y = Math.max(r + 2, Math.min(mapH - r - 2, ent.y));
   for (let i = 0; i < rects.length; i++) {
-    resolveCircleRect(ent, r, rects[i]);
+    const rc = rects[i];
+    if (!rc || rc.hidden || rc.solid === false) continue;
+    resolveCircleRect(ent, r, rc);
   }
   if (props) {
     for (let i = 0; i < props.length; i++) {
       const p = props[i];
+      if (!p || p.hidden || p.solid === false || !(p.r > 0)) continue;
       if (Math.abs(ent.x - p.x) > r + p.r + 4 || Math.abs(ent.y - p.y) > r + p.r + 4) continue;
       resolveCircleCircle(ent, r, p.x, p.y, p.r * 0.72);
     }

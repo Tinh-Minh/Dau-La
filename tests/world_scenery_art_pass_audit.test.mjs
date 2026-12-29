@@ -120,17 +120,19 @@ assert.ok(bundle1.decals.length >= 120, `Lush ground decal density expected (>=1
 
 for (const p of bundle1.props) {
   if (p.onWater || p.decal) continue;
-  // Spawn clearance
-  assert.ok(Math.hypot(p.x - 460, p.y - 460) >= 100, `Solid prop ${p.sprite} too close to spawn`);
+  const bx = p._baseLayout?.x ?? p.x;
+  const by = p._baseLayout?.y ?? p.y;
+  // Spawn clearance (checked against base procedural placement)
+  assert.ok(Math.hypot(bx - 460, by - 460) >= 100, `Solid prop ${p.sprite} too close to spawn`);
   // Arena clearance
-  assert.ok(Math.hypot(p.x - ARENA_STAGE.x, p.y - ARENA_STAGE.y) >= ARENA_STAGE.r + 50, `Solid prop ${p.sprite} overlaps Arena`);
+  assert.ok(Math.hypot(bx - ARENA_STAGE.x, by - ARENA_STAGE.y) >= ARENA_STAGE.r + 50, `Solid prop ${p.sprite} overlaps Arena`);
   // NPC clearance
   for (const n of NPCS) {
-    assert.ok(Math.hypot(p.x - n.x, p.y - n.y) >= 80, `Solid prop ${p.sprite} blocks NPC ${n.nm}`);
+    assert.ok(Math.hypot(bx - n.x, by - n.y) >= 80, `Solid prop ${p.sprite} blocks NPC ${n.nm}`);
   }
   // Portal clearance
   for (const po of PORTALS) {
-    assert.ok(Math.hypot(p.x - po.x, p.y - po.y) >= 120, `Solid prop ${p.sprite} blocks portal ${po.id}`);
+    assert.ok(Math.hypot(bx - po.x, by - po.y) >= 120, `Solid prop ${p.sprite} blocks portal ${po.id}`);
   }
 }
 

@@ -68,11 +68,13 @@ import {
   drawCoastalSurfAndCloudShadows,
   drawGroundDecalsAndFootprints,
   enqueueParadiseSceneryProps,
+  enqueueCustomMapItems,
   drawQueuedAmbientLights,
   renderThemedDungeonWorld,
   renderDungeonParadiseArtOverlay,
   drawBiomeAtmosphereParticles,
 } from './worldParadiseArtPass.js';
+import { drawGroundedTransformedSprite, inferDefaultRenderLayer } from '../data/mapLayoutOverrides.js';
 import { renderMapLayoutEditorOverlay } from '../dev/mapLayoutEditor.js';
 
 const CHUNK_SIZE = 512;
@@ -1236,14 +1238,19 @@ export function renderWorld(ctx, G, VW, VH, now) {
         }
 
         const cv = r.cityVein;
-        if (cv.x > vLeft - 140 && cv.x < vRight + 140 && cv.y > vTop - 140 && cv.y < vBottom + 140) {
+        if (cv && !cv.hidden && cv.x > vLeft - 140 && cv.x < vRight + 140 && cv.y > vTop - 140 && cv.y < vBottom + 140) {
           if (r.id === 0) {
-            // Lot 1A — Thiên Thành Spirit Vein Lotus Fountain (`tt_spirit_vein_fountain`) rendered via Y-Sort!
+            // Lot 1A — Thiên Thành Spirit Vein Lotus Fountain (`tt_spirit_vein_fountain`) grounded & Y-Sorted!
+            const cvSc = Number.isFinite(cv.scale) && cv.scale > 0 ? cv.scale : 1;
+            const fw = Math.round(162 * cvSc);
+            const fh = Math.round(162 * cvSc);
+            const cvLayer = cv.renderLayer === 'ground' ? 'ground' : 'ysort';
+            const cvFootY = cv.y + 42 + (Number(cv.footOffsetY) || 0);
             renderQueue.push({
-              y: cv.y + 42,
+              y: cvLayer === 'ground' ? (-1e8 + cv.y * 0.0001) : cvFootY,
               draw: () => {
                 ctx.save();
-                const auraR = 92 + Math.sin(now * 2.2) * 5;
+                const auraR = 92 * cvSc + Math.sin(now * 2.2) * 5;
                 const ag = ctx.createRadialGradient(cv.x, cv.y - 12, 16, cv.x, cv.y - 12, auraR);
                 ag.addColorStop(0, 'rgba(100, 240, 255, 0.28)');
                 ag.addColorStop(1, 'rgba(100, 240, 255, 0)');
@@ -1253,11 +1260,13 @@ export function renderWorld(ctx, G, VW, VH, now) {
                 ctx.fill();
                 const fImg = assets.getImage('tt_spirit_vein_fountain');
                 if (fImg) {
-                  const fw = 162;
-                  const fh = 162;
-                  ctx.drawImage(fImg, cv.x - fw * 0.5, cv.y + 52 - fh, fw, fh);
+                  drawGroundedTransformedSprite(ctx, fImg, cv.x, cv.y + 42, fw, fh, {
+                    rotation: cv.rotation || 0,
+                    flipX: Boolean(cv.flipX),
+                    flipY: Boolean(cv.flipY),
+                  });
                 } else {
-                  assets.drawSprite(ctx, 'vein_city', cv.x, cv.y, 132, 132, false);
+                  assets.drawSprite(ctx, 'vein_city', cv.x, cv.y, Math.round(132 * cvSc), Math.round(132 * cvSc), Boolean(cv.flipX));
                 }
                 ctx.font = '700 11px system-ui, sans-serif';
                 ctx.textAlign = 'center';
@@ -1343,16 +1352,25 @@ export function renderWorld(ctx, G, VW, VH, now) {
       );
       for (let bi = 0; bi < (RIVER_BRIDGES || []).length; bi++) {
         const br = RIVER_BRIDGES[bi];
+        if (!br || br.hidden) continue;
         if (br.x + br.length < vLeft - 80 || br.x - br.length > vRight + 80 ||
             br.y + br.length < vTop - 80 || br.y - br.length > vBottom + 80) continue;
         drawDetailedRiverBridge(ctx, br, now, bridgeLanternAlpha);
       }
 
-      // On-water decorations (lotus pads, docks, moored bobbing wooden boats, bamboo fish traps)
+      // On-water decorations strictly grounded on water plane (ZERO vertical floating/bobbing!)
       for (const d of (G.groundDetails || [])) {
-        if (!d.onWater || d.x < vLeft - 80 || d.x > vRight + 80 || d.y < vTop - 80 || d.y > vBottom + 80) continue;
-        const bob = (d.sprite === 'prop_lotus' || d.bobbing) ? Math.sin(now * 2.1 + d.x * 0.02) * 2.4 : 0;
-        assets.drawSprite(ctx, d.sprite, d.x, d.y + bob, d.drawW, d.drawH, d.flipX);
+        if (!d || d.hidden || !d.onWater || d.x < vLeft - 80 || d.x > vRight + 80 || d.y < vTop - 80 || d.y > vBottom + 80) continue;
+        const dImg = assets.getImage(d.sprite);
+        if (dImg) {
+          drawGroundedTransformedSprite(ctx, dImg, d.x, d.y + (d.drawH || 48) * 0.5, d.drawW, d.drawH, {
+            rotation: d.rotation || 0,
+            flipX: Boolean(d.flipX),
+            flipY: Boolean(d.flipY),
+          });
+        } else {
+          assets.drawSprite(ctx, d.sprite, d.x, d.y, d.drawW, d.drawH, d.flipX);
+        }
       }
 
       // Wild Spirit Veins
@@ -1530,20 +1548,31 @@ export function renderWorld(ctx, G, VW, VH, now) {
       for (const b of BUILDINGS) {
         if (b.hidden) continue;
         if (b.x + b.w < vLeft - 80 || b.x > vRight + 80 || b.y + b.h < vTop - 80 || b.y > vBottom + 80) continue;
-        const playerBehindRoof = P && P.y < b.y + b.h - 4 && P.y > b.y - 36 && P.x > b.x - 14 && P.x < b.x + b.w + 14;
+        const bLayer = b.renderLayer === 'ground' ? 'ground' : 'ysort';
+        const bFootY = b.y + b.h + (Number(b.footOffsetY) || 0);
+        const playerBehindRoof = bLayer === 'ysort' && P && (P.y + 22) < bFootY - 4 && (P.y + 22) > b.y - 24 && P.x > b.x - 14 && P.x < b.x + b.w + 14;
         renderQueue.push({
-          y: b.y + b.h,
+          y: bLayer === 'ground' ? (-1e8 + b.y * 0.0001) : bFootY,
           draw: () => {
-            drawShadow(ctx, b.x + b.w / 2, b.y + b.h - 2, b.w * 0.55, 16);
+            if (bLayer !== 'ground') drawShadow(ctx, b.x + b.w / 2, b.y + b.h - 2, b.w * 0.55, 16);
             ctx.save();
             if (playerBehindRoof) ctx.globalAlpha = 0.60;
-            assets.drawSprite(ctx, b.sprite, b.x + b.w / 2, b.y + b.h / 2 - 6, b.w + 24, b.h + 44, false, () => {
-              ctx.save();
-              ctx.strokeStyle = 'rgba(255, 224, 178, 0.45)';
-              ctx.setLineDash([8, 6]);
-              ctx.strokeRect(b.x, b.y, b.w, b.h);
-              ctx.restore();
-            });
+            const bImg = assets.getImage(b.sprite);
+            if (bImg) {
+              drawGroundedTransformedSprite(ctx, bImg, b.x + b.w / 2, b.y + b.h + 16, b.w + 24, b.h + 44, {
+                rotation: b.rotation || 0,
+                flipX: Boolean(b.flipX),
+                flipY: Boolean(b.flipY),
+              });
+            } else {
+              assets.drawSprite(ctx, b.sprite, b.x + b.w / 2, b.y + b.h / 2 - 6, b.w + 24, b.h + 44, Boolean(b.flipX), () => {
+                ctx.save();
+                ctx.strokeStyle = 'rgba(255, 224, 178, 0.45)';
+                ctx.setLineDash([8, 6]);
+                ctx.strokeRect(b.x, b.y, b.w, b.h);
+                ctx.restore();
+              });
+            }
             ctx.restore();
             ctx.save();
             ctx.font = '700 12px system-ui, sans-serif';
@@ -1602,12 +1631,24 @@ export function renderWorld(ctx, G, VW, VH, now) {
       const sunShiftX = Math.max(-14, Math.min(14, ((clockInfoNow.hour || 12) - 12) * 1.45));
       const visibleDetails = querySpatialGrid(G.groundDetails, false, vLeft, vRight, vTop, vBottom);
       for (const d of visibleDetails) {
-        if (d.onWater || d.x < vLeft - 60 || d.x > vRight + 60 || d.y < vTop - 60 || d.y > vBottom + 60) continue;
+        if (!d || d.hidden || d.onWater || d.x < vLeft - 60 || d.x > vRight + 60 || d.y < vTop - 60 || d.y > vBottom + 60) continue;
+        const dLayer = inferDefaultRenderLayer(d);
+        const dFootY = d.y + (Number(d.footOffsetY) || 0);
         renderQueue.push({
-          y: d.y,
+          y: dLayer === 'ground' ? (-1e8 + d.y * 0.0001) : dFootY,
           draw: () => {
-            const sway = d.sway ? Math.sin(now * 2.4 + d.x * 0.02 + d.y * 0.015) * 0.09 : 0;
-            assets.drawSwayingSprite(ctx, d.sprite, d.x, d.y + 4, d.drawW, d.drawH, d.flipX, sway);
+            const sway = (d.sway && !(d.rotation % 360)) ? Math.sin(now * 2.4 + d.x * 0.02 + d.y * 0.015) * 0.09 : 0;
+            const dImg = assets.getImage(d.sprite);
+            if (dImg) {
+              drawGroundedTransformedSprite(ctx, dImg, d.x, d.y, d.drawW, d.drawH, {
+                rotation: d.rotation || 0,
+                flipX: Boolean(d.flipX),
+                flipY: Boolean(d.flipY),
+                sway,
+              });
+            } else {
+              assets.drawSwayingSprite(ctx, d.sprite, d.x, d.y, d.drawW, d.drawH, d.flipX, sway);
+            }
             if (clockLanternAlpha > 0.04 && (d.sprite === 'prop_stone_lantern' || d.sprite === 'prop_road_signpost')) {
               ctx.save();
               const pulse = 0.88 + 0.12 * Math.sin(now * 4 + d.x);
@@ -1632,9 +1673,10 @@ export function renderWorld(ctx, G, VW, VH, now) {
         vLeft, vRight, vTop, vBottom, now, renderQueue
       );
 
-      // Layer 5: Hand-Crafted Paradise World Scenery Props (3-Tier Clusters, Landmarks, Lanterns, Coastal Piers, Canopy Auto-Fade)
+      // Layer 5: Hand-Crafted Paradise World Scenery Props + Custom Asset Library Items (ground & ysort!)
       const paradiseLights = [];
       enqueueParadiseSceneryProps(ctx, G, renderQueue, paradiseLights, vLeft, vRight, vTop, vBottom, now);
+      enqueueCustomMapItems(ctx, ['thien_thanh', 'region_0', 'region_1', 'region_2', 'region_3', 'region_4', 'region_5', 'region_6', 'region_7', 'region_8', 'region_9'], renderQueue, vLeft, vRight, vTop, vBottom);
       G._paradiseLights = paradiseLights;
 
       const visibleProps = querySpatialGrid(G.props, true, vLeft, vRight, vTop, vBottom);
@@ -1643,19 +1685,31 @@ export function renderWorld(ctx, G, VW, VH, now) {
         if (t.x < vLeft - 180 || t.x > vRight + 180 || t.y < vTop - 180 || t.y > vBottom + 180) continue;
         const w = t.drawW || 96;
         const h = t.drawH || 104;
-        const baseY = t.y + (t.kind === 'mountain' ? 32 : t.kind === 'giant_tree' ? 24 : 18);
-        const playerBehindCanopy = P && (t.canFadeCanopy || t.kind === 'tree' || t.kind === 'giant_tree') &&
-          P.y < baseY - 2 && P.y > baseY - h * 0.86 && Math.abs(P.x - t.x) < w * 0.44;
+        const baseY = t.y + (t.kind === 'mountain' ? 24 : t.kind === 'giant_tree' ? 18 : 12);
+        const tLayer = inferDefaultRenderLayer(t);
+        const tFootY = baseY + (Number(t.footOffsetY) || 0);
+        const playerBehindCanopy = tLayer === 'ysort' && P && (t.canFadeCanopy || t.kind === 'tree' || t.kind === 'giant_tree') &&
+          (P.y + 22) < tFootY - 2 && (P.y + 22) > baseY - h * 0.86 && Math.abs(P.x - t.x) < w * 0.44;
         renderQueue.push({
-          y: baseY,
+          y: tLayer === 'ground' ? (-1e8 + baseY * 0.0001) : tFootY,
           draw: () => {
-            drawShadow(ctx, t.x + sunShiftX * (t.kind === 'mountain' ? 1.2 : 0.7), baseY, w * (t.kind === 'mountain' ? 0.48 : 0.38), t.kind === 'mountain' ? 22 : 12);
-            const sway = t.sway ? Math.sin(now * 1.9 + t.x * 0.012 + t.y * 0.01) * 0.042 : 0;
+            if (tLayer !== 'ground') drawShadow(ctx, t.x + sunShiftX * (t.kind === 'mountain' ? 1.2 : 0.7), baseY, w * (t.kind === 'mountain' ? 0.48 : 0.38), t.kind === 'mountain' ? 22 : 12);
+            const sway = (t.sway && !(t.rotation % 360)) ? Math.sin(now * 1.9 + t.x * 0.012 + t.y * 0.01) * 0.042 : 0;
+            const tImg = assets.getImage(t.sprite);
             ctx.save();
             if (playerBehindCanopy) ctx.globalAlpha = 0.52;
-            assets.drawSwayingSprite(ctx, t.sprite, t.x, baseY + 4, w, h, !!t.flipX, sway, () => {
-              ctx.fillStyle = '#2a4a2e'; ctx.beginPath(); ctx.arc(t.x, t.y, t.r, 0, Math.PI * 2); ctx.fill();
-            });
+            if (tImg) {
+              drawGroundedTransformedSprite(ctx, tImg, t.x, baseY, w, h, {
+                rotation: t.rotation || 0,
+                flipX: Boolean(t.flipX),
+                flipY: Boolean(t.flipY),
+                sway,
+              });
+            } else {
+              assets.drawSwayingSprite(ctx, t.sprite, t.x, baseY, w, h, !!t.flipX, sway, () => {
+                ctx.fillStyle = '#2a4a2e'; ctx.beginPath(); ctx.arc(t.x, t.y, t.r, 0, Math.PI * 2); ctx.fill();
+              });
+            }
             ctx.restore();
             // Gentle drifting pink peach blossoms beneath Giant Peach Trees!
             if (t.petalDrop) {
@@ -1902,7 +1956,8 @@ export function renderWorld(ctx, G, VW, VH, now) {
       });
     }
 
-    if (G.companions) {
+    const isCreativeMode = Boolean(G._mapEditor?.active && G._mapEditor?.mode === 'creative');
+    if (G.companions && !isCreativeMode) {
       for (const c of G.companions) {
         if (c.downTimer > 0) continue;
         const feetY = c.y + 20;
@@ -2055,69 +2110,71 @@ export function renderWorld(ctx, G, VW, VH, now) {
     const pIsAttacking = P.animTimer > 0 && P.animDuration > 0 && P.animState === 'attack';
     const pIsCasting = P.animTimer > 0 && P.animDuration > 0 && P.animState === 'cast';
 
-    renderQueue.push({
-      // Flying mounts soar cleanly above trees, rocks & props!
-      y: isFlying ? pFeetY + 600 : pFeetY,
-      draw: () => {
-        drawCharacterUnified(ctx, {
-          ...P,
-          x: P.x,
-          y: P.y,
-          vx: P.vx || 0,
-          maxSpeed: Math.max(180, moveMag || 240),
-          feetY: pFeetY,
-          gender: G.gender || 'male',
-          appearance: null,
-          classId: sp.id,
-          classColor: sp.c,
-          outfitKey: baseOutfitSprite,
-          mounted: !!activeMount,
-          mountObj: activeMount,
-          khinhCongActive: kcActive,
-          khinhCongAlt: kcAlt,
-          dir8: Number.isInteger(P.dir8) ? P.dir8 : 0,
-          facingX: desiredFacingX,
-          moving: pMoving,
-          animState: P.locomotion?.animState || (activeMount ? 'mounted' : (pMoving ? 'run' : 'idle')),
-          animPhase: P.locomotion?.animPhase || 0,
-          attacking: pIsAttacking,
-          casting: pIsCasting,
-          animProgress: pAnimProg,
-          hitFlash: !Boolean(P.isSpectating || G.dungeon?.ghostMode) && ((P.hurtFlash || 0) > 0 || P.inv > 0.18),
-          alpha: (P.isSpectating || G.dungeon?.ghostMode) ? 0.45 : (P.inv > 0 ? 0.62 : 1.0),
-          visibilityPrefs: P.visibilityPrefs || null,
-        }, {
-          now,
-          isLocal: true,
-          mountAnim: G.mountAnim,
-          guardShieldFn: (c2, gx, gy) => drawGuardShieldFX(c2, P, gx, gy, 16, true, now),
-          lungeX,
-          lungeY,
-          extraLift,
-          extraRot,
-          walkSpeedScale,
-          worldScale: 1.0,
-        });
-      },
-    });
+    if (!isCreativeMode) {
+      renderQueue.push({
+        // Flying mounts soar cleanly above trees, rocks & props!
+        y: isFlying ? pFeetY + 600 : pFeetY,
+        draw: () => {
+          drawCharacterUnified(ctx, {
+            ...P,
+            x: P.x,
+            y: P.y,
+            vx: P.vx || 0,
+            maxSpeed: Math.max(180, moveMag || 240),
+            feetY: pFeetY,
+            gender: G.gender || 'male',
+            appearance: null,
+            classId: sp.id,
+            classColor: sp.c,
+            outfitKey: baseOutfitSprite,
+            mounted: !!activeMount,
+            mountObj: activeMount,
+            khinhCongActive: kcActive,
+            khinhCongAlt: kcAlt,
+            dir8: Number.isInteger(P.dir8) ? P.dir8 : 0,
+            facingX: desiredFacingX,
+            moving: pMoving,
+            animState: P.locomotion?.animState || (activeMount ? 'mounted' : (pMoving ? 'run' : 'idle')),
+            animPhase: P.locomotion?.animPhase || 0,
+            attacking: pIsAttacking,
+            casting: pIsCasting,
+            animProgress: pAnimProg,
+            hitFlash: !Boolean(P.isSpectating || G.dungeon?.ghostMode) && ((P.hurtFlash || 0) > 0 || P.inv > 0.18),
+            alpha: (P.isSpectating || G.dungeon?.ghostMode) ? 0.45 : (P.inv > 0 ? 0.62 : 1.0),
+            visibilityPrefs: P.visibilityPrefs || null,
+          }, {
+            now,
+            isLocal: true,
+            mountAnim: G.mountAnim,
+            guardShieldFn: (c2, gx, gy) => drawGuardShieldFX(c2, P, gx, gy, 16, true, now),
+            lungeX,
+            lungeY,
+            extraLift,
+            extraRot,
+            walkSpeedScale,
+            worldScale: 1.0,
+          });
+        },
+      });
 
-    // Local Player Overhead Nameplate honoring Visibility Settings (showLevel & showRealm) + Tiên Hồn status!
-    // Layer 4: ALWAYS floats cleanly >= 12px above mounted/flying rider's head!
-    const localIsSpec = Boolean(P.isSpectating || G.dungeon?.ghostMode);
-    const mountHeadLift = activeMount ? Math.max(26, (activeMount.altitude || 0) + 18) : 0;
-    const flyHeadLift = kcActive ? Math.max(28, kcAlt || 32) : kcAlt;
-    labels.push({
-      x: P.x,
-      y: pFeetY - 76 - mountHeadLift - flyHeadLift,
-      text: `${formatCharacterOverheadLabel({
-        name: P.name || 'Tu Sĩ',
-        lv: P.lv || 1,
-        prefix: localIsSpec ? '👻 ' : '',
-        visibilityPrefs: P.visibilityPrefs,
-      })}${localIsSpec ? ' (Tiên Hồn)' : ''}`,
-      color: localIsSpec ? '#cbd5e1' : '#fef08a',
-      isComp: true,
-    });
+      // Local Player Overhead Nameplate honoring Visibility Settings (showLevel & showRealm) + Tiên Hồn status!
+      // Layer 4: ALWAYS floats cleanly >= 12px above mounted/flying rider's head!
+      const localIsSpec = Boolean(P.isSpectating || G.dungeon?.ghostMode);
+      const mountHeadLift = activeMount ? Math.max(26, (activeMount.altitude || 0) + 18) : 0;
+      const flyHeadLift = kcActive ? Math.max(28, kcAlt || 32) : kcAlt;
+      labels.push({
+        x: P.x,
+        y: pFeetY - 76 - mountHeadLift - flyHeadLift,
+        text: `${formatCharacterOverheadLabel({
+          name: P.name || 'Tu Sĩ',
+          lv: P.lv || 1,
+          prefix: localIsSpec ? '👻 ' : '',
+          visibilityPrefs: P.visibilityPrefs,
+        })}${localIsSpec ? ' (Tiên Hồn)' : ''}`,
+        color: localIsSpec ? '#cbd5e1' : '#fef08a',
+        isComp: true,
+      });
+    }
 
     renderQueue.sort((a, b) => a.y - b.y);
     for (const item of renderQueue) item.draw();

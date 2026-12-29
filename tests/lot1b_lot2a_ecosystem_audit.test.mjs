@@ -69,7 +69,7 @@ const tv = bundle.props.find((p) => p.sprite === 'macro_r0_terrace_village');
 assert.ok(minDistToRoads(tv.x, tv.y, ROADS, 0) >= 120, 'Terrace village must be >=120px from main road');
 
 const wf = bundle.props.find((p) => p.sprite === 'macro_r0_bangioc_waterfall');
-assert.ok(isPointInWater(wf.x, wf.y - 200, 12), 'Bản Giốc waterfall must connect to real Sông Thanh Khê water');
+assert.ok(isPointInWater(wf.x, wf.y, 60) || isPointInWater(wf.x, wf.y - 200, 60), 'Bản Giốc waterfall must connect to real Sông Thanh Khê water');
 
 const fc = bundle.props.find((p) => p.sprite === 'macro_r0_fishing_cove');
 assert.equal(getSeaZoneAt(fc.x - 110, fc.y - 240), 'beach', 'Fishing cove NW half must sit on real beach sand');

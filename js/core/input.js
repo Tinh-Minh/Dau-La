@@ -359,7 +359,10 @@ export function bindInput(cv, getSize, handlers) {
   addEventListener('keydown', (e) => {
     if (isTypingInForm()) return;
     const k = e.key.toLowerCase();
-    if (typeof window !== 'undefined' && window.G?._mapEditor?.active && (k === 'f9' || k === 'f' || k === 'g' || k === '[' || k === ']' || k === 'delete' || k === 'backspace' || ((e.ctrlKey || e.metaKey) && k === 'z'))) return;
+    if (typeof window !== 'undefined' && window.G?._mapEditor?.active) {
+      const edKeys = k === 'f9' || k === 'f' || k === 'v' || k === 'g' || k === 'q' || k === 'e' || k === '[' || k === ']' || k === 'tab' || k === 'escape' || k === 'delete' || k === 'backspace' || ((e.ctrlKey || e.metaKey) && (k === 'z' || k === 'd'));
+      if (edKeys) return;
+    }
     audio.unlock();
     if (handlers.onDialogKey && handlers.onDialogKey(k)) {
       e.preventDefault();

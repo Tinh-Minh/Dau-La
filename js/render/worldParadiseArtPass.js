@@ -17,6 +17,12 @@ import { assets } from '../core/assetLoader.js';
 import { REGIONS, getRegionAt, isPointInWater } from '../config/worldData.js';
 import { getWorldClockInfo, getSyncedWeatherAt } from '../core/worldClock.js';
 import { getWorldParadiseScenery, querySceneryIndex, buildDungeonFloorParadiseProps } from '../world/worldSceneryLayouts.js';
+import {
+  drawGroundedTransformedSprite,
+  getCustomItemsForMap,
+  getCustomSpriteImage,
+  inferDefaultRenderLayer,
+} from '../data/mapLayoutOverrides.js';
 
 function hash2(x, y) {
   let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263)) | 0;
@@ -393,10 +399,11 @@ export function enqueueParadiseSceneryProps(ctx, G, renderQueue, lightQueue, vLe
     if (!p || p.hidden) continue;
     if (p.x < vLeft - 420 || p.x > vRight + 420 || p.y < vTop - 420 || p.y > vBottom + 420) continue;
     const baseY = p.y;
-    const sortY = baseY + (p.ySortOffset || 0);
+    const layer = inferDefaultRenderLayer(p);
+    const footY = baseY + (p.ySortOffset || 0) + (p.footOffsetY || 0);
     const behind = Boolean(
-      P && p.fadeCanopy &&
-      P.y < sortY - 4 && P.y > baseY - p.h * 0.92 &&
+      layer === 'ysort' && P && p.fadeCanopy &&
+      P.y + 22 < footY - 4 && P.y + 22 > baseY - p.h * 0.92 &&
       Math.abs(P.x - p.x) < p.w * 0.44
     );
 
@@ -411,88 +418,129 @@ export function enqueueParadiseSceneryProps(ctx, G, renderQueue, lightQueue, vLe
       });
     }
 
-    renderQueue.push({
-      y: p.onWater ? baseY - 12000 : sortY, // Water islets/piers/waterfall pools stay cleanly below walking heroes!
-      draw: () => {
-        if (p.shadowRx > 0) {
-          drawSoftAtmosphericShadow(ctx, p.x, baseY - 2, p.shadowRx, p.shadowRy, sunShiftX, isNight);
-        }
-        // Subtle sunlit dappled light spots under big trees during daytime
-        if (p.fadeCanopy && !isNight) {
-          ctx.save();
-          ctx.fillStyle = 'rgba(255, 242, 184, 0.11)';
-          ctx.beginPath();
-          ctx.ellipse(p.x - 16, baseY + 6, p.w * 0.14, 9, -0.2, 0, Math.PI * 2);
-          ctx.ellipse(p.x + 22, baseY + 11, p.w * 0.11, 7, 0.15, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
-        }
-
-        const sway = p.sway > 0 ? Math.sin(now * 1.7 + p.x * 0.013 + p.y * 0.009) * p.sway : 0;
+    const drawItem = () => {
+      if (p.shadowRx > 0 && layer !== 'ground') {
+        drawSoftAtmosphericShadow(ctx, p.x, baseY, p.shadowRx, p.shadowRy, sunShiftX, isNight);
+      }
+      if (p.fadeCanopy && !isNight && layer !== 'ground') {
         ctx.save();
-        if (behind) ctx.globalAlpha = 0.65;
-        assets.drawSwayingSprite(ctx, p.sprite, p.x, baseY + 4, p.w, p.h, p.flipX, sway);
+        ctx.fillStyle = 'rgba(255, 242, 184, 0.11)';
+        ctx.beginPath();
+        ctx.ellipse(p.x - 16, baseY + 6, p.w * 0.14, 9, -0.2, 0, Math.PI * 2);
+        ctx.ellipse(p.x + 22, baseY + 11, p.w * 0.11, 7, 0.15, 0, Math.PI * 2);
+        ctx.fill();
         ctx.restore();
+      }
 
-        // Live animated plunge-pool foam & rising mist for Bản Giốc Waterfall diorama
-        if (p.waterfallFoam) {
-          ctx.save();
-          const poolY = baseY - p.h * 0.24;
-          for (let k = 0; k < 4; k++) {
-            const ph = (now * 0.9 + k * 0.25) % 1;
-            const rx = 28 + ph * 64;
-            const ry = 10 + ph * 22;
-            ctx.strokeStyle = `rgba(225, 252, 255, ${(0.52 * (1 - ph)).toFixed(2)})`;
-            ctx.lineWidth = 2.0;
-            ctx.beginPath();
-            ctx.ellipse(p.x - 18 + (k % 2) * 38, poolY + (k % 2) * 14, rx, ry, 0, 0, Math.PI * 2);
-            ctx.stroke();
-          }
-          // Soft translucent waterfall mist puff
-          const mistPulse = 0.22 + 0.08 * Math.sin(now * 2.1);
-          const mg = ctx.createRadialGradient(p.x, poolY - 18, 12, p.x, poolY - 18, 118);
-          mg.addColorStop(0, `rgba(235, 252, 255, ${mistPulse.toFixed(2)})`);
-          mg.addColorStop(1, 'rgba(235, 252, 255, 0)');
-          ctx.fillStyle = mg;
+      const sway = (p.sway > 0 && !(p.rotation % 360)) ? Math.sin(now * 1.7 + p.x * 0.013 + p.y * 0.009) * p.sway : 0;
+      const img = assets.getImage(p.sprite);
+      ctx.save();
+      if (behind) ctx.globalAlpha = 0.65;
+      if (img) {
+        drawGroundedTransformedSprite(ctx, img, p.x, baseY, p.w, p.h, {
+          rotation: p.rotation || 0,
+          flipX: Boolean(p.flipX),
+          flipY: Boolean(p.flipY),
+          sway,
+        });
+      } else {
+        assets.drawSwayingSprite(ctx, p.sprite, p.x, baseY, p.w, p.h, p.flipX, sway);
+      }
+      ctx.restore();
+
+      // Live animated plunge-pool foam & rising mist for Bản Giốc Waterfall diorama
+      if (p.waterfallFoam) {
+        ctx.save();
+        const poolY = baseY - p.h * 0.24;
+        for (let k = 0; k < 4; k++) {
+          const ph = (now * 0.9 + k * 0.25) % 1;
+          const rx = 28 + ph * 64;
+          const ry = 10 + ph * 22;
+          ctx.strokeStyle = `rgba(225, 252, 255, ${(0.52 * (1 - ph)).toFixed(2)})`;
+          ctx.lineWidth = 2.0;
           ctx.beginPath();
-          ctx.ellipse(p.x, poolY - 18, 118, 52, 0, 0, Math.PI * 2);
+          ctx.ellipse(p.x - 18 + (k % 2) * 38, poolY + (k % 2) * 14, rx, ry, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        const mistPulse = 0.22 + 0.08 * Math.sin(now * 2.1);
+        const mg = ctx.createRadialGradient(p.x, poolY - 18, 12, p.x, poolY - 18, 118);
+        mg.addColorStop(0, `rgba(235, 252, 255, ${mistPulse.toFixed(2)})`);
+        mg.addColorStop(1, 'rgba(235, 252, 255, 0)');
+        ctx.fillStyle = mg;
+        ctx.beginPath();
+        ctx.ellipse(p.x, poolY - 18, 118, 52, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      if (p.petalDrop || p.goldenLeafDrop || p.crimsonLeafDrop) {
+        const col = p.petalDrop ? 'rgba(255, 182, 208, 0.82)'
+          : (p.goldenLeafDrop ? 'rgba(248, 206, 72, 0.80)' : 'rgba(226, 78, 52, 0.78)');
+        ctx.save();
+        ctx.fillStyle = col;
+        for (let k = 0; k < 4; k++) {
+          const ph = ((now * 0.28 + k * 0.25 + (p.x % 97) * 0.01) % 1);
+          const px = p.x + Math.sin(now * 1.6 + k * 2.1 + p.x) * (p.w * 0.34);
+          const py = (baseY - p.h * 0.72) + ph * (p.h * 0.76);
+          ctx.beginPath();
+          ctx.ellipse(px, py, 3.4, 2.0, ph * 4.5, 0, Math.PI * 2);
           ctx.fill();
-          ctx.restore();
         }
+        ctx.restore();
+      }
 
-        // Falling petals / autumn leaves under hero blossom/ginkgo/maple trees
-        if (p.petalDrop || p.goldenLeafDrop || p.crimsonLeafDrop) {
-          const col = p.petalDrop ? 'rgba(255, 182, 208, 0.82)'
-            : (p.goldenLeafDrop ? 'rgba(248, 206, 72, 0.80)' : 'rgba(226, 78, 52, 0.78)');
-          ctx.save();
-          ctx.fillStyle = col;
-          for (let k = 0; k < 4; k++) {
-            const ph = ((now * 0.28 + k * 0.25 + (p.x % 97) * 0.01) % 1);
-            const px = p.x + Math.sin(now * 1.6 + k * 2.1 + p.x) * (p.w * 0.34);
-            const py = (baseY - p.h * 0.72) + ph * (p.h * 0.76);
-            ctx.beginPath();
-            ctx.ellipse(px, py, 3.4, 2.0, ph * 4.5, 0, Math.PI * 2);
-            ctx.fill();
-          }
-          ctx.restore();
+      if (p.incenseSmoke) {
+        ctx.save();
+        for (let k = 0; k < 4; k++) {
+          const ph = ((now * 0.32 + k * 0.25) % 1);
+          const sx = p.x + Math.sin(now * 1.5 + k * 1.7) * (6 + ph * 14);
+          const sy = (baseY - p.h * 0.76) - ph * 54;
+          ctx.fillStyle = `rgba(242, 240, 234, ${(0.34 * (1 - ph)).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(sx, sy, 5 + ph * 11, 0, Math.PI * 2);
+          ctx.fill();
         }
+        ctx.restore();
+      }
+    };
 
-        // Rising gentle white incense smoke from Bronze Incense Burners
-        if (p.incenseSmoke) {
-          ctx.save();
-          for (let k = 0; k < 4; k++) {
-            const ph = ((now * 0.32 + k * 0.25) % 1);
-            const sx = p.x + Math.sin(now * 1.5 + k * 1.7) * (6 + ph * 14);
-            const sy = (baseY - p.h * 0.76) - ph * 54;
-            ctx.fillStyle = `rgba(242, 240, 234, ${(0.34 * (1 - ph)).toFixed(2)})`;
-            ctx.beginPath();
-            ctx.arc(sx, sy, 5 + ph * 11, 0, Math.PI * 2);
-            ctx.fill();
-          }
-          ctx.restore();
+    if (layer === 'ground' || p.onWater) {
+      // Strictly draw under characters (NEVER covers hero!)
+      renderQueue.push({ y: -1e8 + baseY * 0.0001, draw: drawItem });
+    } else {
+      renderQueue.push({ y: footY, draw: drawItem });
+    }
+  }
+}
+
+/**
+ * Enqueues custom items placed via the F9 Asset Library for the given mapId list
+ * (`ground` layer draws strictly under heroes; `ysort` sorts cleanly by exact `footY`!).
+ */
+export function enqueueCustomMapItems(ctx, mapIds, renderQueue, vLeft, vRight, vTop, vBottom) {
+  for (let m = 0; m < mapIds.length; m++) {
+    const list = getCustomItemsForMap(mapIds[m]);
+    for (let i = 0; i < list.length; i++) {
+      const it = list[i];
+      if (!it || it.hidden) continue;
+      if (it.x + it.w < vLeft - 140 || it.x - it.w > vRight + 140 || it.y + it.h < vTop - 140 || it.y - it.h > vBottom + 140) continue;
+      const layer = it.renderLayer === 'ground' ? 'ground' : 'ysort';
+      const footY = it.y + (Number(it.footOffsetY) || 0);
+      const drawCustom = () => {
+        const img = getCustomSpriteImage(it.src) || assets.getImage(it.sprite);
+        if (img) {
+          drawGroundedTransformedSprite(ctx, img, it.x, it.y, it.w, it.h, {
+            rotation: it.rotation || 0,
+            flipX: Boolean(it.flipX),
+            flipY: Boolean(it.flipY),
+          });
         }
-      },
-    });
+      };
+      renderQueue.push({
+        y: layer === 'ground' ? (-1e8 + it.y * 0.0001) : footY,
+        draw: drawCustom,
+      });
+    }
   }
 }
 

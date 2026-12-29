@@ -818,6 +818,201 @@ export function getMapOverrideIndex(mapId, overridesSource = null) {
   return byId;
 }
 
+export function inferDefaultRenderLayer(item) {
+  if (!item) return 'ysort';
+  if (item.renderLayer === 'ground' || item.renderLayer === 'ysort') return item.renderLayer;
+  if (item.decal || item.onWater) return 'ground';
+  const sp = String(item.sprite || item.src || '').toLowerCase();
+  if (
+    item._editorType === 'ARENA' ||
+    item._editorType === 'BRIDGE' ||
+    sp.includes('arena_stage') ||
+    sp.includes('wildflower') ||
+    sp.includes('petal_carpet') ||
+    sp.includes('flat_stone') ||
+    sp.includes('shells_fire') ||
+    sp.includes('grass_tuft') ||
+    sp.includes('prop_flowers') ||
+    sp.includes('flower_meadow') ||
+    sp.includes('veggie_garden') ||
+    sp.includes('farm_soil') ||
+    sp.includes('array_teleport') ||
+    sp.includes('floor_tile') ||
+    sp.includes('boss_arena') ||
+    sp.includes('bridge') ||
+    sp.includes('prop_lotus') ||
+    sp.includes('lotus_cluster')
+  ) {
+    return 'ground';
+  }
+  return 'ysort';
+}
+
+export function normalizeRotationDeg(rot) {
+  const n = ((Math.round(Number(rot) || 0) % 360) + 360) % 360;
+  if (n >= 315 || n < 45) return 0;
+  if (n < 135) return 90;
+  if (n < 225) return 180;
+  return 270;
+}
+
+const _customImageCache = new Map();
+export function getCustomSpriteImage(src) {
+  if (!src || typeof Image === 'undefined') return null;
+  let rec = _customImageCache.get(src);
+  if (!rec) {
+    const img = new Image();
+    img.decoding = 'async';
+    rec = { img, loaded: false, failed: false };
+    img.onload = () => { rec.loaded = true; };
+    img.onerror = () => { rec.failed = true; };
+    img.src = src;
+    _customImageCache.set(src, rec);
+  }
+  return rec.loaded && rec.img.naturalWidth > 0 ? rec.img : null;
+}
+
+/**
+ * Draws ANY map sprite strictly anchored to ground `footY` (ZERO floating!)
+ * with full support for 4-direction rotation (0/90/180/270), flipX, flipY & sway.
+ */
+export function drawGroundedTransformedSprite(ctx, img, x, footY, w, h, opts = {}) {
+  if (!img || !ctx) return false;
+  const rot = normalizeRotationDeg(opts.rotation || 0);
+  const fx = opts.flipX ? -1 : 1;
+  const fy = opts.flipY ? -1 : 1;
+  const sway = (rot === 0 && !opts.flipY && Number.isFinite(opts.sway) && opts.sway !== 0) ? opts.sway : 0;
+
+  ctx.save();
+  if (rot === 0 && !opts.flipY && sway !== 0) {
+    ctx.translate(x, footY);
+    ctx.transform(1, 0, sway, 1, 0, 0);
+    if (fx < 0) ctx.scale(-1, 1);
+    ctx.drawImage(img, -w * 0.5, -h, w, h);
+  } else {
+    ctx.translate(x, footY - h * 0.5);
+    if (rot !== 0) ctx.rotate((rot * Math.PI) / 180);
+    if (fx < 0 || fy < 0) ctx.scale(fx, fy);
+    ctx.drawImage(img, -w * 0.5, -h * 0.5, w, h);
+  }
+  ctx.restore();
+  return true;
+}
+
+const _customItemsByMap = new Map();
+let _customItemsBooted = false;
+
+function buildCustomItemFromRecord(mapId, rec) {
+  const sc = Number.isFinite(rec.scale) && rec.scale > 0 ? Number(rec.scale) : 1;
+  const baseW = Number.isFinite(rec.w) && rec.w > 0 ? Math.round(rec.w) : 128;
+  const baseH = Number.isFinite(rec.h) && rec.h > 0 ? Math.round(rec.h) : 128;
+  return {
+    id: String(rec.id),
+    _originMapId: mapId,
+    _editorType: 'CUSTOM',
+    isCustom: true,
+    src: String(rec.src || ''),
+    sprite: String(rec.sprite || rec.id),
+    x: Math.round(Number(rec.x) || 0),
+    y: Math.round(Number(rec.y) || 0),
+    w: Math.max(8, Math.round(baseW * sc)),
+    h: Math.max(8, Math.round(baseH * sc)),
+    scale: sc,
+    rotation: normalizeRotationDeg(rec.rotation || 0),
+    flipX: Boolean(rec.flipX),
+    flipY: Boolean(rec.flipY),
+    renderLayer: rec.renderLayer === 'ground' ? 'ground' : 'ysort',
+    footOffsetY: Math.round(Number(rec.footOffsetY) || 0),
+    solid: rec.solid === true,
+    colW: Math.max(12, Math.round(Number(rec.colW) || Math.round(baseW * sc * 0.55))),
+    colH: Math.max(12, Math.round(Number(rec.colH) || Math.round(baseH * sc * 0.28))),
+    colOffsetY: Math.round(Number(rec.colOffsetY) || 0),
+    hidden: Boolean(rec.hidden),
+    _baseLayout: {
+      x: Math.round(Number(rec.x) || 0),
+      y: Math.round(Number(rec.y) || 0),
+      w: baseW,
+      h: baseH,
+      scale: 1,
+      rotation: 0,
+      flipX: false,
+      flipY: false,
+      renderLayer: rec.renderLayer === 'ground' ? 'ground' : 'ysort',
+      footOffsetY: 0,
+      solid: false,
+      colW: Math.max(12, Math.round(baseW * 0.55)),
+      colH: Math.max(12, Math.round(baseH * 0.28)),
+      colOffsetY: 0,
+      hidden: false,
+    },
+  };
+}
+
+export function syncCustomItemsFromOverrides(overridesSource = null) {
+  const all = overridesSource || getActiveMapLayoutOverrides();
+  _customItemsByMap.clear();
+  for (const [mapId, list] of Object.entries(all)) {
+    if (!Array.isArray(list)) continue;
+    const customs = [];
+    for (let i = 0; i < list.length; i++) {
+      const rec = list[i];
+      if (!rec || !rec.id || !rec.isCustom || !rec.src) continue;
+      customs.push(buildCustomItemFromRecord(mapId, rec));
+    }
+    if (customs.length) _customItemsByMap.set(mapId, customs);
+  }
+  _customItemsBooted = true;
+}
+
+export function getCustomItemsForMap(mapId) {
+  if (!_customItemsBooted) syncCustomItemsFromOverrides();
+  if (!_customItemsByMap.has(mapId)) _customItemsByMap.set(mapId, []);
+  return _customItemsByMap.get(mapId);
+}
+
+export function addCustomItemToMap(mapId, itemSpec) {
+  const list = getCustomItemsForMap(mapId);
+  const item = buildCustomItemFromRecord(mapId, { ...itemSpec, isCustom: true });
+  list.push(item);
+  return item;
+}
+
+/**
+ * Returns exact world-space Solid collision boxes for any custom item or
+ * override-promoted Solid prop on the requested map(s).
+ */
+export function getDynamicCollisionRectsForMaps(mapIds, extraPools = []) {
+  const rects = [];
+  const pushIfSolid = (it) => {
+    if (!it || it.hidden || it.solid !== true) return;
+    // Buildings already live in BUILDINGS / OVERWORLD_COLLIDERS unless custom
+    if (it._editorType === 'BUILDING' && !it.isCustom) return;
+    const w = it.w || it.drawW || 80;
+    const h = it.h || it.drawH || 80;
+    const cw = Math.max(12, Math.round(Number(it.colW) || w * 0.55));
+    const ch = Math.max(12, Math.round(Number(it.colH) || Math.min(48, h * 0.28)));
+    const footY = Math.round(it.y + (Number(it.footOffsetY) || 0) + (Number(it.colOffsetY) || 0));
+    rects.push({
+      x: Math.round(it.x - cw * 0.5),
+      y: Math.round(footY - ch),
+      w: cw,
+      h: ch,
+      _sourceId: it.id,
+      _dynamicOverride: true,
+    });
+  };
+  for (let i = 0; i < (mapIds || []).length; i++) {
+    const customs = getCustomItemsForMap(mapIds[i]);
+    for (let j = 0; j < customs.length; j++) pushIfSolid(customs[j]);
+  }
+  for (let p = 0; p < (extraPools || []).length; p++) {
+    const pool = extraPools[p];
+    if (!Array.isArray(pool)) continue;
+    for (let j = 0; j < pool.length; j++) pushIfSolid(pool[j]);
+  }
+  return rects;
+}
+
 export function applyLayoutOverridesToItems(mapId, items, defaultType = 'PROP', overridesSource = null) {
   if (!Array.isArray(items) || items.length === 0) return items;
   const byId = getMapOverrideIndex(mapId, overridesSource);
@@ -832,6 +1027,9 @@ export function applyLayoutOverridesToItems(mapId, items, defaultType = 'PROP', 
     if (!it._editorType) it._editorType = defaultType;
     if (!it._originMapId) it._originMapId = mapId;
     if (!it._baseLayout) {
+      const defLayer = inferDefaultRenderLayer(it);
+      const baseW = it.w || it.drawW || 96;
+      const baseH = it.h || it.drawH || 96;
       it._baseLayout = {
         x: it.x,
         y: it.y,
@@ -840,7 +1038,15 @@ export function applyLayoutOverridesToItems(mapId, items, defaultType = 'PROP', 
         drawW: it.drawW,
         drawH: it.drawH,
         scale: it.scale ?? 1,
+        rotation: normalizeRotationDeg(it.rotation || 0),
         flipX: Boolean(it.flipX),
+        flipY: Boolean(it.flipY),
+        renderLayer: defLayer,
+        footOffsetY: Number(it.footOffsetY) || 0,
+        solid: it._editorType === 'BUILDING' ? true : (typeof it.solid === 'boolean' ? it.solid : ((it.r || 0) > 0 ? null : false)),
+        colW: Math.max(16, Math.round(Number(it.colW) || baseW * 0.55)),
+        colH: Math.max(16, Math.round(Number(it.colH) || Math.min(48, baseH * 0.30))),
+        colOffsetY: Number(it.colOffsetY) || 0,
         hidden: Boolean(it.hidden),
       };
     }
@@ -857,10 +1063,18 @@ export function applyLayoutOverridesToItems(mapId, items, defaultType = 'PROP', 
       if (Number.isFinite(base.h)) it.h = Math.max(8, Math.round(base.h * ratio));
       if (Number.isFinite(base.drawW)) it.drawW = Math.max(8, Math.round(base.drawW * ratio));
       if (Number.isFinite(base.drawH)) it.drawH = Math.max(8, Math.round(base.drawH * ratio));
+      it.rotation = normalizeRotationDeg(ov.rotation ?? base.rotation);
       if (typeof ov.flipX === 'boolean') it.flipX = ov.flipX;
+      if (typeof ov.flipY === 'boolean') it.flipY = ov.flipY;
+      it.renderLayer = (ov.renderLayer === 'ground' || ov.renderLayer === 'ysort') ? ov.renderLayer : base.renderLayer;
+      it.footOffsetY = Number.isFinite(ov.footOffsetY) ? Math.round(ov.footOffsetY) : base.footOffsetY;
+      if (typeof ov.solid === 'boolean') it.solid = ov.solid;
+      else it.solid = base.solid;
+      it.colW = Number.isFinite(ov.colW) && ov.colW > 0 ? Math.round(ov.colW) : base.colW;
+      it.colH = Number.isFinite(ov.colH) && ov.colH > 0 ? Math.round(ov.colH) : base.colH;
+      it.colOffsetY = Number.isFinite(ov.colOffsetY) ? Math.round(ov.colOffsetY) : base.colOffsetY;
       if (typeof ov.hidden === 'boolean') it.hidden = ov.hidden;
     } else {
-      // Restore cleanly to base when override is cleared
       it.x = base.x;
       it.y = base.y;
       if (Number.isFinite(base.w)) it.w = base.w;
@@ -868,7 +1082,15 @@ export function applyLayoutOverridesToItems(mapId, items, defaultType = 'PROP', 
       if (Number.isFinite(base.drawW)) it.drawW = base.drawW;
       if (Number.isFinite(base.drawH)) it.drawH = base.drawH;
       it.scale = base.scale;
+      it.rotation = base.rotation;
       it.flipX = base.flipX;
+      it.flipY = base.flipY;
+      it.renderLayer = base.renderLayer;
+      it.footOffsetY = base.footOffsetY;
+      it.solid = base.solid;
+      it.colW = base.colW;
+      it.colH = base.colH;
+      it.colOffsetY = base.colOffsetY;
       it.hidden = base.hidden;
     }
   }
@@ -886,19 +1108,41 @@ export function generateOverridesModuleSource(overridesObj) {
     if (!Array.isArray(list)) continue;
     clean[mapId] = list
       .filter((r) => r && r.id)
-      .map((r) => ({
-        id: String(r.id),
-        type: String(r.type || 'PROP'),
-        x: Math.round(Number(r.x) || 0),
-        y: Math.round(Number(r.y) || 0),
-        scale: Number((Number(r.scale) || 1).toFixed(2)),
-        flipX: Boolean(r.flipX),
-        hidden: Boolean(r.hidden),
-      }));
+      .map((r) => {
+        const rec = {
+          id: String(r.id),
+          mapId: String(r.mapId || mapId),
+          type: String(r.type || (r.isCustom ? 'CUSTOM' : 'PROP')),
+          x: Math.round(Number(r.x) || 0),
+          y: Math.round(Number(r.y) || 0),
+          scale: Number((Number(r.scale) || 1).toFixed(2)),
+          rotation: normalizeRotationDeg(r.rotation || 0),
+          flipX: Boolean(r.flipX),
+          flipY: Boolean(r.flipY),
+          renderLayer: r.renderLayer === 'ground' ? 'ground' : 'ysort',
+          footOffsetY: Math.round(Number(r.footOffsetY) || 0),
+          hidden: Boolean(r.hidden),
+        };
+        if (r.isCustom) {
+          rec.isCustom = true;
+          rec.src = String(r.src || '');
+          if (Number.isFinite(r.w) && r.w > 0) rec.w = Math.round(r.w);
+          if (Number.isFinite(r.h) && r.h > 0) rec.h = Math.round(r.h);
+        }
+        if (typeof r.solid === 'boolean') {
+          rec.solid = r.solid;
+          if (r.solid) {
+            rec.colW = Math.max(12, Math.round(Number(r.colW) || 64));
+            rec.colH = Math.max(12, Math.round(Number(r.colH) || 32));
+            if (Number.isFinite(r.colOffsetY) && r.colOffsetY !== 0) rec.colOffsetY = Math.round(r.colOffsetY);
+          }
+        }
+        return rec;
+      });
   }
   const serialized = JSON.stringify(clean, null, 2);
   return [
-    '// Auto-exported from Localhost F9 Map Layout Editor',
+    '// Auto-exported from Localhost F9 Map Layout Editor (Creative Mode + Custom Assets + 4-Dir Rotate + Collision)',
     '// Overwrite js/data/mapLayoutOverrides.js directly to lock all custom placements permanently.',
     '',
     `export const LOCAL_OVERRIDE_STORAGE_KEY = '${LOCAL_OVERRIDE_STORAGE_KEY}';`,
@@ -918,6 +1162,28 @@ export function generateOverridesModuleSource(overridesObj) {
     `export ${getActiveMapLayoutOverrides.toString()}`,
     '',
     `export ${getMapOverrideIndex.toString()}`,
+    '',
+    `export ${inferDefaultRenderLayer.toString()}`,
+    '',
+    `export ${normalizeRotationDeg.toString()}`,
+    '',
+    'const _customImageCache = new Map();',
+    `export ${getCustomSpriteImage.toString()}`,
+    '',
+    `export ${drawGroundedTransformedSprite.toString()}`,
+    '',
+    'const _customItemsByMap = new Map();',
+    'let _customItemsBooted = false;',
+    '',
+    `${buildCustomItemFromRecord.toString()}`,
+    '',
+    `export ${syncCustomItemsFromOverrides.toString()}`,
+    '',
+    `export ${getCustomItemsForMap.toString()}`,
+    '',
+    `export ${addCustomItemToMap.toString()}`,
+    '',
+    `export ${getDynamicCollisionRectsForMaps.toString()}`,
     '',
     `export ${applyLayoutOverridesToItems.toString()}`,
     '',

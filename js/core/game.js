@@ -40,7 +40,7 @@ import {
   PHYSIQUE_TIERS,
 } from '../config/cultivationTalents.js';
 import { SOULS, APPEARANCES } from '../config/souls.js';
-import { REGIONS, BUILDINGS, CITY_WALLS, CHASM_RECTS, BRIDGE_RAILS, WATER_RECTS, LINH_MACH, ML, generateOverworldProps, getRegionAt, inCity, zoneName, snapToSafeInteriorLand, isPointInRiver, isPointBlockedByMountain } from '../config/worldData.js';
+import { REGIONS, BUILDINGS, CITY_WALLS, CHASM_RECTS, BRIDGE_RAILS, WATER_RECTS, RIVER_BRIDGES, LINH_MACH, ML, generateOverworldProps, getRegionAt, inCity, zoneName, snapToSafeInteriorLand, isPointInRiver, isPointBlockedByMountain } from '../config/worldData.js';
 import { assets, getClassHeroSprite, getClassWeaponSprite, getPlayerOutfitSprite, getPlayerWeaponSprite } from './assetLoader.js';
 import { getCharacterVisualBundle } from '../render/characterAppearanceRegistry.js';
 import {
@@ -127,7 +127,8 @@ import { recordFrameTimingForBudget } from '../render/vfxPool.js';
 import { renderWorld, invalidatePropSpatialGrids } from '../render/renderer.js';
 import { canPlaceProp } from '../world/sceneryPlacementRules.js';
 import { getWorldParadiseScenery } from '../world/worldSceneryLayouts.js';
-import { applyLayoutOverridesToItems } from '../data/mapLayoutOverrides.js';
+import { applyLayoutOverridesToItems, syncCustomItemsFromOverrides, getDynamicCollisionRectsForMaps } from '../data/mapLayoutOverrides.js';
+import { getSectScenery, getHomesteadScenery } from '../render/privateMaps.js';
 import { initMapLayoutEditor } from '../dev/mapLayoutEditor.js';
 import { syncSkillButtons, getMinimapRect, getMobileHudHitRects } from '../render/hud.js';
 import { openWorldMapModal } from '../render/worldMap.js';
@@ -242,8 +243,9 @@ const groundDetails = _rawOverworld.groundDetails.filter((d) => {
 });
 
 // Build deterministic Paradise scenery BEFORE applying BUILDING/NPC overrides so every prop ID stays 100% stable!
-getWorldParadiseScenery();
-// Apply hard-locked MAP_LAYOUT_OVERRIDES (+ localhost draft if on localhost) to BUILDINGS, NPCS & solidProps!
+const _paradiseSceneryRef = getWorldParadiseScenery();
+syncCustomItemsFromOverrides();
+// Apply hard-locked MAP_LAYOUT_OVERRIDES (+ localhost draft if on localhost) to BUILDINGS, NPCS, ARENA, VEINS, BRIDGES, PROPS & DETAILS!
 const _ttRect = REGIONS[0].cityRect;
 const _isInTT = (o) => {
   const cx = o.w ? o.x + o.w * 0.5 : o.x;
@@ -255,7 +257,24 @@ applyLayoutOverridesToItems('region_0', BUILDINGS.filter((b) => !_isInTT(b) && (
 const _overworldNpcs = getAllOverworldNpcs();
 applyLayoutOverridesToItems('thien_thanh', _overworldNpcs.filter(_isInTT), 'NPC');
 applyLayoutOverridesToItems('region_0', _overworldNpcs.filter((n) => !_isInTT(n) && (n.regionId ?? 0) === 0), 'NPC');
+applyLayoutOverridesToItems('thien_thanh', [ARENA_STAGE], 'ARENA');
+const _cityVeins = REGIONS.map((r) => {
+  if (r.cityVein && !r.cityVein.id) {
+    r.cityVein.id = `vein_city_${r.id}`;
+    r.cityVein._editorType = 'VEIN';
+    r.cityVein.sprite = r.id === 0 ? 'tt_spirit_vein_fountain' : 'vein_city';
+  }
+  return r.cityVein;
+}).filter(Boolean);
+applyLayoutOverridesToItems('thien_thanh', _cityVeins.slice(0, 1), 'VEIN');
+if (Array.isArray(RIVER_BRIDGES)) {
+  RIVER_BRIDGES.forEach((br, idx) => {
+    if (br && !br.id) { br.id = `bridge_r${br.regionId ?? 0}_${idx}`; br._editorType = 'BRIDGE'; }
+  });
+  applyLayoutOverridesToItems('region_0', RIVER_BRIDGES.filter((b) => (b.regionId ?? 0) === 0), 'BRIDGE');
+}
 applyLayoutOverridesToItems('region_0', solidProps.filter((p) => (p.regionId ?? 0) === 0), 'PROP');
+applyLayoutOverridesToItems('region_0', groundDetails.filter((d) => (d.regionId ?? 0) === 0), 'DECORATION');
 
 const MIN_ZOOM = 0.1;  // 10x Zoom Out!
 const MAX_ZOOM = 3.0;  // 3x Zoom In!
@@ -2319,7 +2338,30 @@ function update(dt) {
   const inSc = !!G.inSect;
   const mapW = inSc ? SECT_W : (inHs ? HOMESTEAD_W : (inCel ? CELESTIAL_W : (dg ? dg.w : WW)));
   const mapH = inSc ? SECT_H : (inHs ? HOMESTEAD_H : (inCel ? CELESTIAL_H : (dg ? dg.h : WH)));
-  const rects = inSc ? getSectColliders() : (inHs ? getHomesteadColliders(G) : (inCel ? [] : (dg ? dg.walls : OVERWORLD_COLLIDERS)));
+
+  // Localhost F9 Creative Mode (Free-Cam): Freeze monsters/combat & fly camera freely via WASD/Arrows or right-drag!
+  if (G._mapEditor?.active && G._mapEditor?.mode === 'creative') {
+    G.cam.zoom += (G.cam.targetZoom - G.cam.zoom) * Math.min(1, dt * 12);
+    const zc = Math.max(0.35, Math.min(2.0, G.cam.zoom || 1));
+    G.cam.zoom = zc;
+    const mvFree = input.getMoveVec();
+    if (mvFree.mag > 0.05) {
+      const panSpd = (560 / zc) * dt;
+      G.cam.cx = Math.max(0, Math.min(mapW, (G.cam.cx || 460) + mvFree.dx * panSpd));
+      G.cam.cy = Math.max(0, Math.min(mapH, (G.cam.cy || 460) + mvFree.dy * panSpd));
+    }
+    const halfW = VW / (2 * zc);
+    const halfH = VH / (2 * zc);
+    G.cam.x = G.cam.cx - halfW;
+    G.cam.y = G.cam.cy - halfH;
+    return;
+  }
+
+  const activeColMaps = inSc ? ['private_sect'] : (inHs ? ['private_homestead'] : (inCel || dg ? [] : ['thien_thanh', 'region_0', 'region_1', 'region_2', 'region_3', 'region_4', 'region_5', 'region_6', 'region_7', 'region_8', 'region_9']));
+  const extraSolidPools = inSc ? [getSectScenery()] : (inHs ? [getHomesteadScenery()] : (inCel || dg ? [] : [_paradiseSceneryRef.props, G.groundDetails]));
+  const dynamicSolidRects = activeColMaps.length ? getDynamicCollisionRectsForMaps(activeColMaps, extraSolidPools) : [];
+  const baseRects = inSc ? getSectColliders() : (inHs ? getHomesteadColliders(G) : (inCel ? [] : (dg ? dg.walls : OVERWORLD_COLLIDERS)));
+  const rects = dynamicSolidRects.length ? [...baseRects, ...dynamicSolidRects] : baseRects;
   const props = (inCel || inHs || inSc || dg) ? null : G.props;
 
   for (let i = 0; i < 7; i++) P.cd[i] = Math.max(0, (P.cd[i] || 0) - dt);
@@ -2330,7 +2372,8 @@ function update(dt) {
   updateOpenWorldSects(G, dt);
   updateKhinhCong(G, dt);
   const flyingNow = !dg && !inCel && !inHs && !inSc && canCrossDeepSea(P);
-  const playerRects = inSc ? getSectColliders() : (inHs ? getHomesteadColliders(G) : (inCel ? [] : (dg ? dg.walls : (flyingNow ? OVERWORLD_FLY_COLLIDERS : OVERWORLD_COLLIDERS))));
+  const basePlayerRects = inSc ? getSectColliders() : (inHs ? getHomesteadColliders(G) : (inCel ? [] : (dg ? dg.walls : (flyingNow ? OVERWORLD_FLY_COLLIDERS : OVERWORLD_COLLIDERS))));
+  const playerRects = (!flyingNow && dynamicSolidRects.length) ? [...basePlayerRects, ...dynamicSolidRects] : basePlayerRects;
   const playerProps = (inCel || inHs || inSc || dg || flyingNow) ? null : G.props;
   if (P.atkAnim > 0) P.atkAnim = Math.max(0, P.atkAnim - dt);
   if (P.comboReset > 0) P.comboReset = Math.max(0, P.comboReset - dt);

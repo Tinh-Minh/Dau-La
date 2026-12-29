@@ -3,11 +3,12 @@ import { arenaService, computeArenaOdds, maxBetForLevel, NPC_ARENA_MASTERS, norm
 import { chatService } from '../services/chatService.js';
 import { realmLabel } from '../config/constants.js';
 import { assets, shouldFlipSprite } from '../core/assetLoader.js';
+import { drawGroundedTransformedSprite } from '../data/mapLayoutOverrides.js';
 import { audio } from '../core/audio.js';
 import { openPage, closeAllPages } from '../core/uiManager.js';
 import { getCanonicalCurrencies, spendCanonicalGold, addCanonicalGold, formatCanonicalCurrency } from './currencyStore.js';
 
-export const ARENA_STAGE = { x: 780, y: 740, r: 148, name: 'Lôi Đài Tỉ Thí Thiên Thành' };
+export const ARENA_STAGE = { id: 'arena_stage_thien_thanh', _editorType: 'ARENA', sprite: 'tt_arena_stage_grand', renderLayer: 'ground', x: 780, y: 740, r: 148, name: 'Lôi Đài Tỉ Thí Thiên Thành' };
 export const ARENA_FEE_RATE = 0.05; // 5% arena fee
 
 export function createArenaState() {
@@ -396,14 +397,22 @@ export function updateArena(G, dt) {
 
 export function renderArenaStageAndFighters(ctx, G, vLeft, vRight, vTop, vBottom, now) {
   const s = ARENA_STAGE;
+  if (s.hidden) return;
   if (s.x < vLeft - 240 || s.x > vRight + 240 || s.y < vTop - 240 || s.y > vBottom + 240) return;
 
-  // Lot 1A — Grand Octagonal Bagua Arena Stage (`tt_arena_stage_grand`) on elevated ground layer
+  // Lot 1A — Grand Octagonal Bagua Arena Stage (`tt_arena_stage_grand`) strictly on ground layer (hero ALWAYS on top!)
+  const sc = Number.isFinite(s.scale) && s.scale > 0 ? s.scale : 1;
+  const aw = Math.round(344 * sc);
+  const ah = Math.round(344 * sc);
   const grandArena = assets.getImage('tt_arena_stage_grand');
   if (grandArena) {
-    ctx.drawImage(grandArena, s.x - 172, s.y - 182, 344, 344);
+    drawGroundedTransformedSprite(ctx, grandArena, s.x, s.y + ah * 0.5 + (s.footOffsetY || 0), aw, ah, {
+      rotation: s.rotation || 0,
+      flipX: Boolean(s.flipX),
+      flipY: Boolean(s.flipY),
+    });
   } else {
-    assets.drawSprite(ctx, 'prop_arena_stage', s.x, s.y, 320, 268, false, () => {
+    assets.drawSprite(ctx, 'prop_arena_stage', s.x, s.y, Math.round(320 * sc), Math.round(268 * sc), Boolean(s.flipX), () => {
       ctx.fillStyle = '#d7ccc8';
       ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
     });
