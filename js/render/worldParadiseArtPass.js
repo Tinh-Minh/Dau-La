@@ -688,6 +688,38 @@ export const DUNGEON_THEME_ASSETS = {
     bossRingCol: 'rgba(255, 229, 153, 0.30)',
     atmoPreset: 'dungeon_sky',
   },
+  beast_forest: {
+    floorTile: 'dg_beast_forest_floor_tile_256',
+    bossArena: 'dg_beast_forest_boss_arena_1024',
+    pillar: 'dg_beast_forest_pillar',
+    archway: 'dg_beast_forest_archway',
+    trap: 'dg_beast_forest_trap',
+    rubbleAltar: 'dg_beast_forest_rubble_altar',
+    voidBg: '#081008',
+    wallTop: '#1f2e1c',
+    wallFace: '#30452b',
+    wallEdge: '#7bc96f',
+    ambientGlow: '#6eff91',
+    trapGlow: '#84cc16',
+    bossRingCol: 'rgba(110, 255, 145, 0.28)',
+    atmoPreset: 'dungeon_beast',
+  },
+  demon_rift: {
+    floorTile: 'dg_demon_rift_floor_tile_256',
+    bossArena: 'dg_demon_rift_boss_arena_1024',
+    pillar: 'dg_demon_rift_pillar',
+    archway: 'dg_demon_rift_archway',
+    trap: 'dg_demon_rift_trap',
+    rubbleAltar: 'dg_demon_rift_rubble_altar',
+    voidBg: '#0c0408',
+    wallTop: '#26121b',
+    wallFace: '#3d1c29',
+    wallEdge: '#d93b6a',
+    ambientGlow: '#ff3b6b',
+    trapGlow: '#c026d3',
+    bossRingCol: 'rgba(255, 59, 107, 0.30)',
+    atmoPreset: 'dungeon_demon',
+  },
 };
 
 let _themedDgFloorCacheKey = '';
@@ -1099,9 +1131,9 @@ export function drawBiomeAtmosphereParticles(ctx, G, VW, VH, now, isMobile = fal
     preset = dgTheme
       ? (dgTheme.atmoPreset === 'dungeon_ice'
         ? 'snow'
-        : dgTheme.atmoPreset === 'dungeon_fire'
+        : (dgTheme.atmoPreset === 'dungeon_fire' || dgTheme.atmoPreset === 'dungeon_demon')
           ? 'ember'
-          : dgTheme.atmoPreset === 'dungeon_poison'
+          : (dgTheme.atmoPreset === 'dungeon_poison' || dgTheme.atmoPreset === 'dungeon_beast')
             ? 'firefly_mist'
             : dgTheme.atmoPreset === 'dungeon_sky'
               ? 'sanctuary'

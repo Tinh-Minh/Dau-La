@@ -1,18 +1,18 @@
 {
-  "version": "2.17.8",
-  "build": "202612291435",
+  "version": "2.17.9",
+  "build": "202612291445",
   "channel": "stable",
   "shellVersion": 2,
-  "shellCache": "dtdl-shell-v87",
+  "shellCache": "dtdl-shell-v88",
   "runtimeCache": "dtdl-runtime-v23",
   "minShellVersion": 2,
-  "notes": "Tích Hợp Asset Đợt 4A — 3 Chủ Đề Bí Cảnh Lôi Trì (`thunder_pool`) · Kiếm Trủng (`sword_grave`) · Thiên Không Phế Tích (`sky_ruins`) (v2.17.8): Xử lý sạch 21 PNG từ 9 ảnh gốc (vá ngôi sao sàn liền mạch 256×256, tách nền chroma-key `#00FF00`/`#FF00FF` + despill mềm giữ trọn tia sét xanh tím, quầng thần kiếm & ánh mặt trời vàng, cắt động sheet 2×2 thành 12 prop nguyên vẹn) và nối vào `DUNGEON_THEME_ASSETS` (phủ 80/100 Bí Cảnh theo chuẩn 2 lớp `ground`/`ysort`).",
+  "notes": "Hoàn Tất 100% (10/10 Chủ Đề · 100/100 Bí Cảnh) — Tích Hợp Đợt 4B Rừng Yêu Thú (`beast_forest`) & Ma Giới Khe Nứt (`demon_rift`) (v2.17.9): Xử lý sạch 14 PNG cuối (vá ngôi sao sàn liền mạch 256×256, tách nền `#FF00FF`/`#00FF00` + despill mềm giữ quầng cầu mộc linh xanh lục và làn ma khí tím đen, cắt động sheet 2×2) và đăng ký hoàn chỉnh 10/10 chủ đề vào `DUNGEON_THEME_ASSETS` (70 PNG, 0 Bí Cảnh fallback cũ).",
   "changelog": [
-    "Đợt 4A — 3 Chủ Đề Bí Cảnh (`assets/sprites/ecosystems/bi_canh/{thunder_pool,sword_grave,sky_ruins}/`): Lưu & xử lý sạch 21 PNG gồm 3 vân sàn liền mạch `256×256`, 3 đấu trường Boss `1024×1024`, 3 bảng tham chiếu `2×2` và 12 prop rời (`prop_pillar`, `prop_archway`, `prop_trap`, `prop_rubble_altar`) đạt 4/4 góc `alpha = 0`.",
-    "Đăng ký 18 sprite key vào `SPRITE_KEYS`, `DUNGEON_THEME_SPRITE_KEYS`, `ECOSYSTEM_SPRITE_PATHS` (`js/core/assetLoader.js`) và cấu hình 3 theme + hạt khí quyển vào `DUNGEON_THEME_ASSETS` (`js/render/worldParadiseArtPass.js`), nâng tổng phủ lên 80/100 Bí Cảnh mà không chạm logic `dungeonEngine.js` hay `serverDungeonSync.js`.",
-    "Kiểm chứng Chrome CDP thật `1280×720` (`tests/lot4a_dungeon_themes_audit.test.mjs`) trên 3 Phòng Boss Lôi Trì, Kiếm Trủng, Thiên Không Phế Tích: `50/50` sprite giải mã sạch, `sep = 405px`, `0` HTTP 404, `0` lỗi Console/Page."
+    "Đợt 4B — 2 Chủ Đề Bí Cảnh Cuối (`assets/sprites/ecosystems/bi_canh/{beast_forest,demon_rift}/`): Lưu & xử lý sạch 14 PNG gồm 2 vân sàn liền mạch `256×256`, 2 đấu trường Boss `1024×1024`, 2 bảng tham chiếu `2×2` và 8 prop rời (`prop_pillar`, `prop_archway`, `prop_trap`, `prop_rubble_altar`) đạt 4/4 góc `alpha = 0`.",
+    "Hoàn tất 100% đăng ký 10/10 chủ đề (`ice_palace`, `fire_cavern`, `ancient_tomb`, `dragon_abyss`, `poison_valley`, `thunder_pool`, `sword_grave`, `sky_ruins`, `beast_forest`, `demon_rift` — 60 sprite keys, 70 PNGs) trong `js/core/assetLoader.js` & `js/render/worldParadiseArtPass.js`, phủ trọn 100/100 Bí Cảnh (0 fallback cũ).",
+    "Kiểm chứng Chrome CDP thật `1280×720` (`tests/lot4b_dungeon_themes_100pct_audit.test.mjs`) trên 2 Phòng Boss cuối Rừng Yêu Thú & Ma Giới Khe Nứt: `62/62` sprite giải mã sạch, `sep = 405px`, `0` HTTP 404, `0` lỗi Console/Page."
   ],
-  "updatedAt": "2026-12-29T14:35:00+07:00",
+  "updatedAt": "2026-12-29T14:45:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",

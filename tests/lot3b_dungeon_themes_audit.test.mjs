@@ -51,7 +51,7 @@ for (const t of LOT3B_THEMES) {
   const cnt = DUNGEONS_100.filter((d) => d.themeKey === t).length;
   assert.ok(cnt >= 5, `Expected >=5 dungeons for ${t}, got ${cnt}`);
 }
-assert.equal(DUNGEON_THEME_ASSETS.beast_forest, undefined, 'Un-themed dungeons must still fall back cleanly');
+assert.equal(DUNGEON_THEME_ASSETS.__unknown_fallback__, undefined, 'Unknown dungeon theme must still fall back cleanly');
 console.log('  PASS 1B. DUNGEON_THEME_ASSETS covers ancient_tomb (10), dragon_abyss (10), poison_valley (10)');
 
 // 2. LIVE GOOGLE CHROME CDP VERIFICATION (3 BOSS ROOMS AT 1280x720)

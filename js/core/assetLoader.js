@@ -243,6 +243,11 @@ const SPRITE_KEYS = [
   'dg_sword_grave_pillar', 'dg_sword_grave_archway', 'dg_sword_grave_trap', 'dg_sword_grave_rubble_altar',
   'dg_sky_ruins_floor_tile_256', 'dg_sky_ruins_boss_arena_1024',
   'dg_sky_ruins_pillar', 'dg_sky_ruins_archway', 'dg_sky_ruins_trap', 'dg_sky_ruins_rubble_altar',
+  // Lot 4B — 2 Chủ Đề Bí Cảnh Cuối: Rừng Yêu Thú (`beast_forest`) & Ma Giới Khe Nứt (`demon_rift`) (12 PNGs — 10/10 = 100%!)
+  'dg_beast_forest_floor_tile_256', 'dg_beast_forest_boss_arena_1024',
+  'dg_beast_forest_pillar', 'dg_beast_forest_archway', 'dg_beast_forest_trap', 'dg_beast_forest_rubble_altar',
+  'dg_demon_rift_floor_tile_256', 'dg_demon_rift_boss_arena_1024',
+  'dg_demon_rift_pillar', 'dg_demon_rift_archway', 'dg_demon_rift_trap', 'dg_demon_rift_rubble_altar',
 ];
 
 export const THIEN_THANH_PROP_KEYS = [
@@ -303,6 +308,10 @@ export const DUNGEON_THEME_SPRITE_KEYS = [
   'dg_sword_grave_pillar', 'dg_sword_grave_archway', 'dg_sword_grave_trap', 'dg_sword_grave_rubble_altar',
   'dg_sky_ruins_floor_tile_256', 'dg_sky_ruins_boss_arena_1024',
   'dg_sky_ruins_pillar', 'dg_sky_ruins_archway', 'dg_sky_ruins_trap', 'dg_sky_ruins_rubble_altar',
+  'dg_beast_forest_floor_tile_256', 'dg_beast_forest_boss_arena_1024',
+  'dg_beast_forest_pillar', 'dg_beast_forest_archway', 'dg_beast_forest_trap', 'dg_beast_forest_rubble_altar',
+  'dg_demon_rift_floor_tile_256', 'dg_demon_rift_boss_arena_1024',
+  'dg_demon_rift_pillar', 'dg_demon_rift_archway', 'dg_demon_rift_trap', 'dg_demon_rift_rubble_altar',
 ];
 
 export const ECOSYSTEM_SPRITE_PATHS = {
@@ -392,6 +401,18 @@ export const ECOSYSTEM_SPRITE_PATHS = {
   dg_sky_ruins_archway: 'ecosystems/bi_canh/sky_ruins/prop_archway',
   dg_sky_ruins_trap: 'ecosystems/bi_canh/sky_ruins/prop_trap',
   dg_sky_ruins_rubble_altar: 'ecosystems/bi_canh/sky_ruins/prop_rubble_altar',
+  dg_beast_forest_floor_tile_256: 'ecosystems/bi_canh/beast_forest/dg_beast_forest_floor_tile_256',
+  dg_beast_forest_boss_arena_1024: 'ecosystems/bi_canh/beast_forest/dg_beast_forest_boss_arena_1024',
+  dg_beast_forest_pillar: 'ecosystems/bi_canh/beast_forest/prop_pillar',
+  dg_beast_forest_archway: 'ecosystems/bi_canh/beast_forest/prop_archway',
+  dg_beast_forest_trap: 'ecosystems/bi_canh/beast_forest/prop_trap',
+  dg_beast_forest_rubble_altar: 'ecosystems/bi_canh/beast_forest/prop_rubble_altar',
+  dg_demon_rift_floor_tile_256: 'ecosystems/bi_canh/demon_rift/dg_demon_rift_floor_tile_256',
+  dg_demon_rift_boss_arena_1024: 'ecosystems/bi_canh/demon_rift/dg_demon_rift_boss_arena_1024',
+  dg_demon_rift_pillar: 'ecosystems/bi_canh/demon_rift/prop_pillar',
+  dg_demon_rift_archway: 'ecosystems/bi_canh/demon_rift/prop_archway',
+  dg_demon_rift_trap: 'ecosystems/bi_canh/demon_rift/prop_trap',
+  dg_demon_rift_rubble_altar: 'ecosystems/bi_canh/demon_rift/prop_rubble_altar',
 };
 
 export const ENVIRONMENT_SPRITE_PATHS = {
