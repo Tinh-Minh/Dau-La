@@ -95,7 +95,10 @@ export function validateEnvelope(payload, eventName) {
   }
   const now = Date.now();
   const ts = Number(payload.ts || 0);
-  if (!Number.isFinite(ts) || Math.abs(now - ts) > 30000) {
+  const maxSkewMs = (eventName === 'pos' || eventName === 'player_hello' || eventName === 'player_hello_ack' || eventName === 'force_pos_sync')
+    ? 120000
+    : 30000;
+  if (!Number.isFinite(ts) || Math.abs(now - ts) > maxSkewMs) {
     return { ok: false, reason: 'stale_or_future_ts' };
   }
   const seq = Number(payload.seq);
@@ -161,13 +164,17 @@ export function validateMovementSample(payload) {
   const layerChanged = tracker.layer !== null && tracker.layer !== curLayer;
 
   if (tracker.x !== null && tracker.posTs > 0 && !layerChanged && !graced) {
-    const dtSec = Math.max(0.05, Math.min(5.0, (now - tracker.posTs) / 1000));
     const dist = Math.hypot(x - tracker.x, y - tracker.y);
-    const maxSpd = BASE_WALK_PX_PER_SEC * (payload.mounted ? MOUNT_MULT_MAX : 1.45);
-    const maxAllowed = maxSpd * dtSec + DASH_GRACE_PX;
-    if (dist > maxAllowed) {
-      recordViolation(id, 'speedhack_or_teleport', `dist=${Math.round(dist)} max=${Math.round(maxAllowed)}`);
-      return { ok: false, reason: 'speedhack_or_teleport', clampedX: tracker.x, clampedY: tracker.y };
+    const elapsedMs = now - tracker.posTs;
+    // Standing-still heartbeats (dist <= 1) and long-gap resyncs (> 10s) are ALWAYS valid!
+    if (dist > 1 && elapsedMs <= 10000) {
+      const dtSec = Math.max(0.05, Math.min(10.0, elapsedMs / 1000));
+      const maxSpd = BASE_WALK_PX_PER_SEC * (payload.mounted ? MOUNT_MULT_MAX : 1.45);
+      const maxAllowed = maxSpd * dtSec + DASH_GRACE_PX;
+      if (dist > maxAllowed) {
+        recordViolation(id, 'speedhack_or_teleport', `dist=${Math.round(dist)} max=${Math.round(maxAllowed)}`);
+        return { ok: false, reason: 'speedhack_or_teleport', clampedX: tracker.x, clampedY: tracker.y };
+      }
     }
   }
 

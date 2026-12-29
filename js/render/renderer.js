@@ -1823,9 +1823,12 @@ export function renderWorld(ctx, G, VW, VH, now) {
 
     // Real-time online players (Unified Character Pipeline — 100% synced outfits, weapons, mounts, Spirit Rings, Ultra Instinct Aura & visibilityPrefs!)
     const remotePlayers = getVisibleRemotePlayers(G);
+    let _renderedRemoteCount = 0;
     for (let i = 0; i < remotePlayers.length; i++) {
       const rp = remotePlayers[i];
-      if (!rp || rp.x < vLeft - 100 || rp.x > vRight + 100 || rp.y < vTop - 100 || rp.y > vBottom + 100) continue;
+      if (!rp || !Number.isFinite(Number(rp.x)) || !Number.isFinite(Number(rp.y))) continue;
+      if (rp.x < vLeft - 100 || rp.x > vRight + 100 || rp.y < vTop - 100 || rp.y > vBottom + 100) continue;
+      _renderedRemoteCount += 1;
       const feetY = rp.y + 22;
       const rdx = rp.x - (rp._px ?? rp.x);
       const rdy = rp.y - (rp._py ?? rp.y);
@@ -1904,6 +1907,7 @@ export function renderWorld(ctx, G, VW, VH, now) {
         isComp: true,
       });
     }
+    G._lastRenderedRemoteCount = _renderedRemoteCount;
 
     // Real-time online players' synced Đệ Tử Thân Truyền / Con Cái / Đồng Hành / Chiến Binh Khô Lâu!
     const remoteComps = getVisibleRemoteCompanions(G);

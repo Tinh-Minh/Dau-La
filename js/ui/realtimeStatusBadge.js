@@ -1,7 +1,7 @@
 // Compact Realtime Connection & Same-Region Presence Indicator Pill
 // Strictly non-intrusive: positioned near top-right minimap, ZERO impact on top-left 336x118 HUD.
 
-import { getRealtimePresenceSummary, reconnectRealtimeIfNeeded } from '../services/realtimeMultiplayer.js';
+import { getRealtimePresenceSummary, reconnectRealtimeIfNeeded, logRealtimeDebug } from '../services/realtimeMultiplayer.js';
 
 const BADGE_ID = 'dtdlRealtimeStatusBadge';
 const STYLE_ID = 'dtdlRealtimeStatusBadgeStyle';
@@ -33,7 +33,7 @@ function ensureStyle() {
       backdrop-filter: blur(4px);
       pointer-events: auto;
       user-select: none;
-      cursor: default;
+      cursor: pointer;
       transition: border-color 0.2s ease, opacity 0.2s ease;
     }
     #${BADGE_ID}[data-status="CHANNEL_ERROR"],
@@ -84,11 +84,15 @@ function ensureElement(G) {
     el.setAttribute('aria-live', 'polite');
     el.innerHTML = '<span class="rt-dot yellow"></span><span class="rt-txt">Đang kết nối lại...</span>';
     el.addEventListener('click', () => {
+      logRealtimeDebug(G);
       if (el.dataset.status === 'CHANNEL_ERROR' || el.dataset.status === 'TIMED_OUT') {
         reconnectRealtimeIfNeeded(G);
       }
     });
     document.body?.appendChild(el);
+    if (typeof window !== 'undefined') {
+      window.debugRealtime = () => logRealtimeDebug(G);
+    }
   }
   return el;
 }
@@ -119,7 +123,7 @@ export function updateRealtimeStatusBadge(G, { force = false } = {}) {
   _lastRenderedKey = key;
 
   el.dataset.status = summary.status;
-  el.title = `Kênh vùng: ${summary.channelName} • Tổng online: ${summary.totalOnlineCount}${summary.dot === 'red' ? ' (Bấm để kết nối lại ngay)' : ''}`;
+  el.title = `Kênh vùng: ${summary.channelName} • Tổng online: ${summary.totalOnlineCount} (Bấm để in [RT-DEBUG]${summary.dot === 'red' ? ' & kết nối lại ngay' : ''})`;
   const dotEl = el.querySelector('.rt-dot');
   const txtEl = el.querySelector('.rt-txt');
   if (dotEl) dotEl.className = `rt-dot ${summary.dot}`;

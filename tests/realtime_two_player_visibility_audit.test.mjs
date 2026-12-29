@@ -20,6 +20,7 @@ import {
   upsertRemotePlayerFromState,
   getVisibleRemotePlayers,
   getRealtimePresenceSummary,
+  getRealtimeDebugSummary,
   createIsolatedRealtimeChannelClient,
   realtimeState,
 } from '../js/services/realtimeMultiplayer.js';
@@ -163,6 +164,9 @@ function createInMemoryPhoenixBroker({ dropBroadcasts = false, dropPresence = fa
         const tMap = presences.get(topic) || new Map();
         presences.set(topic, tMap);
         tMap.set(key, [meta]);
+        // Mirror REAL live Supabase Realtime: server sends phx_reply ok for presence track!
+        // If client fails to check join ref, this immediately triggers an infinite storm!
+        this._deliver({ topic, event: 'phx_reply', ref, payload: { status: 'ok', response: {} } });
         if (!dropPresence) {
           const diff = { joins: { [key]: { metas: [meta] } }, leaves: {} };
           for (const peer of (topics.get(topic) || [])) {
@@ -326,6 +330,8 @@ await test('2 Isolated Clients (localStorage 100% empty): A enters region 0 & st
     assert.equal(G_A.remotePlayers.size, 1, 'A must see newly-joined B IMMEDIATELY');
     assert.equal(getVisibleRemotePlayers(G_A).length, 1, 'A visible remote players must be 1');
     assert.equal(G_A.remotePlayers.get('acc_vis_B')?.name, 'Vạn Độc B');
+    assert.equal(clientA.getTrackCount(), 1, 'Presence track phx_reply MUST NOT trigger infinite re-track loop on A');
+    assert.equal(clientB.getTrackCount(), 1, 'Presence track phx_reply MUST NOT trigger infinite re-track loop on B');
 
     assert.equal(globalThis.localStorage.size, 0, 'localStorage must remain 100% untouched');
     clientA.close();
@@ -334,6 +340,98 @@ await test('2 Isolated Clients (localStorage 100% empty): A enters region 0 & st
     globalThis.localStorage = prevLocal;
   }
 });
+
+await test('Anti-drop 2 -> 1 after 20s standing still (> STALE_PLAYER_MS=15s): both clients stay 2 players when still in presenceState', async () => {
+  const broker = createInMemoryPhoenixBroker();
+  const G_A = makeMockGameState({ accountId: 'acc_idle20_A', name: 'Đứng Yên 20s A', x: 300, y: 390, regionId: 0 });
+  const G_B = makeMockGameState({ accountId: 'acc_idle20_B', name: 'Đứng Yên 20s B', x: 350, y: 390, regionId: 0 });
+
+  const clientA = createIsolatedRealtimeChannelClient(G_A, {
+    WebSocketImpl: broker.WebSocketImpl,
+    sessionStore: makeIsolatedSessionStore('acc_idle20_A', 's20A', 't20A'),
+    sessionStorageImpl: makeMemoryStorage(),
+  });
+  const clientB = createIsolatedRealtimeChannelClient(G_B, {
+    WebSocketImpl: broker.WebSocketImpl,
+    sessionStore: makeIsolatedSessionStore('acc_idle20_B', 's20B', 't20B'),
+    sessionStorageImpl: makeMemoryStorage(),
+  });
+
+  clientA.connect();
+  await new Promise((r) => setTimeout(r, 15));
+  clientB.connect();
+  await new Promise((r) => setTimeout(r, 15));
+
+  assert.equal(G_A.remotePlayers.size, 1);
+  assert.equal(G_B.remotePlayers.size, 1);
+  assert.equal(clientA.getTrackCount(), 1, 'Zero phx_reply track storm on A');
+  assert.equal(clientB.getTrackCount(), 1, 'Zero phx_reply track storm on B');
+
+  // Advance simulated wall clock by 20,000ms (> STALE_PLAYER_MS = 15,000ms) while BOTH stand completely still!
+  const future20s = Date.now() + 20_000;
+  const resA = clientA.tick(future20s);
+  const resB = clientB.tick(future20s);
+
+  assert.equal(resA.pruned, 0, 'Client A must NEVER prune B after 20s while B is still in presenceState');
+  assert.equal(resB.pruned, 0, 'Client B must NEVER prune A after 20s while A is still in presenceState');
+  assert.equal(G_A.remotePlayers.size, 1, 'Client A must still report 2 players (self + B) after 20s idle');
+  assert.equal(G_B.remotePlayers.size, 1, 'Client B must still report 2 players (self + A) after 20s idle');
+  assert.equal(getRealtimePresenceSummary(G_A).sameRegionCount, 2, 'Client A badge count must stay 2');
+  assert.equal(getRealtimePresenceSummary(G_B).sameRegionCount, 2, 'Client B badge count must stay 2');
+
+  clientA.close();
+  clientB.close();
+}, { unhappy: true });
+
+await test('Renderable Check after presence_state hydration: real Thiên Thành (300,390), numeric regionId === 0, all draw fields valid & renderedCount === 1', async () => {
+  const broker = createInMemoryPhoenixBroker({ dropBroadcasts: true, dropPresence: false });
+  const G_A = makeMockGameState({ accountId: 'acc_rend_A', name: 'Thiên Kiếm Render', x: 300, y: 390, regionId: 0, classId: 'thatsatkiem', lv: 45 });
+  const G_B = makeMockGameState({ accountId: 'acc_rend_B', name: 'Lam Ngân Render', x: 340, y: 400, regionId: 0, classId: 'lamnganthao', lv: 42 });
+  // Simulate string regionId "0" mismatch test on local G_B
+  G_B.regionId = '0';
+
+  const clientA = createIsolatedRealtimeChannelClient(G_A, {
+    WebSocketImpl: broker.WebSocketImpl,
+    sessionStore: makeIsolatedSessionStore('acc_rend_A', 'sRA', 'tRA'),
+    sessionStorageImpl: makeMemoryStorage(),
+  });
+  const clientB = createIsolatedRealtimeChannelClient(G_B, {
+    WebSocketImpl: broker.WebSocketImpl,
+    sessionStore: makeIsolatedSessionStore('acc_rend_B', 'sRB', 'tRB'),
+    sessionStorageImpl: makeMemoryStorage(),
+  });
+
+  clientA.connect();
+  await new Promise((r) => setTimeout(r, 15));
+  clientB.connect();
+  await new Promise((r) => setTimeout(r, 15));
+
+  const rpA = G_B.remotePlayers.get('acc_rend_A');
+  assert.ok(rpA, 'G_B.remotePlayers must contain hydrated A');
+  assert.equal(G_B.otherPlayers, G_B.remotePlayers, 'G_B.otherPlayers alias must point to G_B.remotePlayers');
+  assert.equal(typeof rpA.regionId, 'number', 'rp.regionId MUST be coerced to number');
+  assert.equal(Number(rpA.regionId), 0, 'Number(rp.regionId) must equal 0');
+  assert.equal(rpA.x, 300, 'rp.x must preserve real Thiên Thành x=300 (not 0/NaN)');
+  assert.equal(rpA.y, 390, 'rp.y must preserve real Thiên Thành y=390 (not 0/NaN)');
+  assert.equal(rpA.accountId, 'acc_rend_A');
+  assert.equal(rpA.faction, 'thatsatkiem');
+  assert.equal(rpA.gender, 'male');
+  assert.equal(rpA.level, 45);
+  assert.ok(Number.isFinite(rpA.hp) && rpA.hp > 0);
+  assert.ok(Number.isFinite(rpA.maxHp) && rpA.maxHp > 0);
+  assert.ok(Number.isInteger(rpA.dir));
+  assert.equal(rpA.pkColor, 'white');
+
+  const visibleOnB = getVisibleRemotePlayers(G_B);
+  assert.equal(visibleOnB.length, 1, 'Render filter getVisibleRemotePlayers(G_B) must return renderedCount === 1');
+
+  const dbg = getRealtimeDebugSummary(G_B);
+  assert.ok(dbg.line.startsWith('[RT-DEBUG] myId=acc_rend_B'), `Debug line format must match spec: ${dbg.line}`);
+  assert.ok(dbg.line.includes('remoteCount=1') && dbg.line.includes('renderedCount=1'), `Debug counts must be 1: ${dbg.line}`);
+
+  clientA.close();
+  clientB.close();
+}, { unhappy: true });
 
 await test('Pure presenceState() visibility: even with ZERO broadcasts delivered, B sees standing-still A immediately via presence_state', async () => {
   const broker = createInMemoryPhoenixBroker({ dropBroadcasts: true, dropPresence: false });

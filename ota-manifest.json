@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
-  "version": "2.18.6",
-  "build": "202612291945",
+  "version": "2.18.7",
+  "build": "202612292000",
   "minShellVersion": 2,
   "mandatory": false,
-  "publishedAt": "2026-12-29T12:36:17.982Z",
+  "publishedAt": "2026-12-29T12:56:02.295Z",
   "baseUrl": "https://tinh-minh.github.io/Dau-La/",
   "fallbackBaseUrl": "https://dau-tu-dai-luc.pages.dev/",
   "totalFiles": 2560,
-  "totalBytes": 141488987,
+  "totalBytes": 141496938,
   "files": {
     "assets/icons/icon-192.png": {
       "sha256": "42466f9d4d2c5b8fbd775b958b88893dfd03f2bc4cd3dfd8279bb9f8feebcf42",
@@ -9811,8 +9811,8 @@
       "size": 47298
     },
     "js/render/renderer.js": {
-      "sha256": "4a6fcc0688ba3428249da902c2fca56ab25b1048b528a564912fcff2426ebfa2",
-      "size": 113055
+      "sha256": "512872c49fa2d2768e690a1e7690e9331316154817ffe339a7b884c4e84df7c9",
+      "size": 113267
     },
     "js/render/skillAnimations.js": {
       "sha256": "5603ffea3a8c86aad2abe29ca6bdd545c1b52cf836c67202fcac1186a235e749",
@@ -9879,8 +9879,8 @@
       "size": 53140
     },
     "js/services/antiCheat.js": {
-      "sha256": "896ddc7326df47447f64d1dee644379f640d42b0955db65607133107aef8061b",
-      "size": 8713
+      "sha256": "dd2d8bb9fa6c2504ff059f0a24e4243e06a9f54e2e475b32fd720465148fb596",
+      "size": 9080
     },
     "js/services/arenaService.js": {
       "sha256": "5b5890ed85d6b42dfecd30484cd63cdce62873d03bff1fa8a9fbd2c97fbfaa18",
@@ -9911,8 +9911,8 @@
       "size": 12227
     },
     "js/services/realtimeMultiplayer.js": {
-      "sha256": "8b53c6abcb72b3444f16399163c18cc7864e85b975fb3fcb0bd96ff7066bcbb2",
-      "size": 128559
+      "sha256": "47779ecb5678b7d4f442dbe6f9dff98768c78d81b28f21561bafd4c68a92255c",
+      "size": 135620
     },
     "js/services/saveRepository.js": {
       "sha256": "31e4546d788d8a3b0e444c393aaa840a5a59084bc5fa15f4f5b0e3361b5fd430",
@@ -10219,8 +10219,8 @@
       "size": 8479
     },
     "js/ui/realtimeStatusBadge.js": {
-      "sha256": "068d9bb239ade05cf74834f5c0922948a2bc8e17973ccc1c39ab212f09a8a329",
-      "size": 4025
+      "sha256": "6fc3d93b08dcffb12f123fa13ff42063b0feaad9797cc79e696d6ea46593513c",
+      "size": 4189
     },
     "js/world/dioramaClusters.js": {
       "sha256": "51420441c6a065c1aa480b1a749da789e99f4ab6d6ccbdb5d8869d29962348da",
@@ -10247,8 +10247,8 @@
       "size": 1754
     },
     "version.json": {
-      "sha256": "1741932b775e7b8f194277b03ccc6242c3c44d32c03877dfabccb7eff45af782",
-      "size": 3027
+      "sha256": "6029046aea313847c7471c8b281b6ce9f0df31aa4513897d580d4511ef641488",
+      "size": 3174
     }
   }
 }
