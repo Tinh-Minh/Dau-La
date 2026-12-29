@@ -97,6 +97,14 @@ export const MATERIAL_FULL_NAME_MAP = Object.freeze({
   raw_beast_bone: 'Xương Yêu Thú Thô',
   raw_spirit_wood: 'Gỗ Linh Mộc Thô',
   raw_mineral_dust: 'Bụi Khoáng Thô',
+  bt_truc_co_dan: 'Trúc Cơ Đan',
+  bt_ket_dan_linh_qua: 'Kết Đan Linh Quả',
+  bt_nguyen_anh_dan: 'Nguyên Anh Tụ Hồn Đan',
+  bt_hoa_than_chau: 'Hóa Thần Linh Châu',
+  bt_hu_khong_tinh_hach: 'Hư Không Tinh Hạch',
+  bt_phi_thang_tien_dan: 'Phi Thăng Tiên Đan',
+  bt_tien_dao_tinh_hoa: 'Tiên Đạo Tinh Hoa',
+  manual_fragment: 'Mảnh Công Pháp Hoang Dã',
 });
 
 /**

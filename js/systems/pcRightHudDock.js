@@ -165,6 +165,15 @@ function buildActivityTabHtml(G) {
     `);
   }
 
+  // 5. LiveOps Mailbox, Daily Check-In & Global Leaderboard quick access
+  blocks.push(`
+    <div class="prd-card" data-prd-open="checkin">
+      <div class="prd-title"><span>🎁 Điểm Danh &amp; Mã Quà</span><span class="prd-badge-ok">Mỗi ngày</span></div>
+      <div class="prd-sub">Chuỗi 7 ngày nhận Trúc Cơ Đan &amp; nhập Giftcode</div>
+      <div class="prd-meta">Bấm mở Điểm Danh · Hộp Thư · Bảng Xếp Hạng</div>
+    </div>
+  `);
+
   return blocks.join('');
 }
 

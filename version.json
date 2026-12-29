@@ -1,18 +1,18 @@
 {
-  "version": "2.17.9",
-  "build": "202612291445",
+  "version": "2.18.0",
+  "build": "202612291545",
   "channel": "stable",
   "shellVersion": 2,
-  "shellCache": "dtdl-shell-v88",
+  "shellCache": "dtdl-shell-v89",
   "runtimeCache": "dtdl-runtime-v23",
   "minShellVersion": 2,
-  "notes": "Hoàn Tất 100% (10/10 Chủ Đề · 100/100 Bí Cảnh) — Tích Hợp Đợt 4B Rừng Yêu Thú (`beast_forest`) & Ma Giới Khe Nứt (`demon_rift`) (v2.17.9): Xử lý sạch 14 PNG cuối (vá ngôi sao sàn liền mạch 256×256, tách nền `#FF00FF`/`#00FF00` + despill mềm giữ quầng cầu mộc linh xanh lục và làn ma khí tím đen, cắt động sheet 2×2) và đăng ký hoàn chỉnh 10/10 chủ đề vào `DUNGEON_THEME_ASSETS` (70 PNG, 0 Bí Cảnh fallback cũ).",
+  "notes": "Giai Đoạn 1 — Vá Bảo Mật `app_private` (40/40 Bảng RLS) · Cân Bằng Độ Khó & Chống Soft-Lock / Combat-Logging · Hạ Tầng LiveOps & BXH Toàn Máy Chủ (v2.18.0): Khóa chặt schema `app_private`, bổ sung Feature Flags, Hộp Thư Hệ Thống, Điểm Danh 7 Ngày + Mã Quà Tặng, Bảng Xếp Hạng 4 Bảng (chốt thưởng Thứ Hai 00:00 UTC+7), Phạt Tử Vong Ngoài Đại Lục (Lv.8+, miễn Tân Thủ), Độ Bền Trang Bị & Sửa Đồ (giữ 70% chỉ số kể cả khi 0/100, không bao giờ mất đồ), Vật Phẩm Đột Phá Tầng 7 + Chống Alt+F4 Độ Kiếp, và Tái Cân Bằng Gia Viên (+65%) vs Địa Mạch Hoang Dã (+220%).",
   "changelog": [
-    "Đợt 4B — 2 Chủ Đề Bí Cảnh Cuối (`assets/sprites/ecosystems/bi_canh/{beast_forest,demon_rift}/`): Lưu & xử lý sạch 14 PNG gồm 2 vân sàn liền mạch `256×256`, 2 đấu trường Boss `1024×1024`, 2 bảng tham chiếu `2×2` và 8 prop rời (`prop_pillar`, `prop_archway`, `prop_trap`, `prop_rubble_altar`) đạt 4/4 góc `alpha = 0`.",
-    "Hoàn tất 100% đăng ký 10/10 chủ đề (`ice_palace`, `fire_cavern`, `ancient_tomb`, `dragon_abyss`, `poison_valley`, `thunder_pool`, `sword_grave`, `sky_ruins`, `beast_forest`, `demon_rift` — 60 sprite keys, 70 PNGs) trong `js/core/assetLoader.js` & `js/render/worldParadiseArtPass.js`, phủ trọn 100/100 Bí Cảnh (0 fallback cũ).",
-    "Kiểm chứng Chrome CDP thật `1280×720` (`tests/lot4b_dungeon_themes_100pct_audit.test.mjs`) trên 2 Phòng Boss cuối Rừng Yêu Thú & Ma Giới Khe Nứt: `62/62` sprite giải mã sạch, `sep = 405px`, `0` HTTP 404, `0` lỗi Console/Page."
+    "Bảo mật & Hạ tầng Supabase (`database/migration_035_stage1_security_friction_liveops.sql`): Bật RLS + REVOKE `anon/authenticated` trên toàn bộ 3 bảng `app_private` (`40/40` bảng đạt RLS 100%, 0 cảnh báo bảo mật) nhưng vẫn bảo toàn 100% các RPC xác thực `SECURITY DEFINER`; triển khai 7 Feature Flags, `system_mails`/`mail_claims`, `daily_checkins`, `gift_codes`/`gift_code_redemptions`, `leaderboard_snapshots`/`season_rewards` và `tribulation_sessions` (cửa sổ 45 giây chống thoát giữa chừng).",
+    "Cân bằng Độ Khó & Chống Soft-Lock (`js/core/game.js`, `js/config/items.js`, `js/entities/player.js`, `js/systems/forging.js`, `js/systems/tribulation.js`, `js/systems/cultivation.js`, `js/systems/alchemy.js`, `js/systems/homestead.js`): Tử vong ngoài Đại Lục (từ Lv.8 Trúc Cơ, miễn Tân Thủ < Lv.8) trừ 5% Tu Vi hiện tại (không rớt cấp), giảm 10 độ bền, hồi sinh 35% Sinh Mệnh/Nội Năng kèm Trọng Thương (-15% Sức Mạnh 2 phút, giải ngay bằng Đan Hồi Huyết / Quán Trọ / Gia Viên); Độ bền < 20 giảm 30% chỉ số (kể cả 0/100 vẫn giữ 70% và không bao giờ hỏng mất đồ) kèm nút Sửa 1 Món / Sửa Toàn Bộ đơn mệnh giá; Bắt buộc Linh Vật Đột Phá Tầng 7 (chế tại Đan Đường / Boss / Điểm Danh Ngày 7); Gia Viên Cấp 4 (+65% Tu Vi, hồi ×2 & giải Trọng Thương) vs Địa Mạch Hoang Dã (+220% Tu Vi + rơi Mảnh Công Pháp).",
+    "Giao diện LiveOps 100% tiếng Việt không viết tắt (`js/systems/liveOpsUI.js`, `js/services/liveOpsService.js`, `game.html`): Hộp Thư Hệ Thống (chấm đỏ đếm thư chưa nhận, kiểm tra đầy túi giữ nguyên thư), Điểm Danh 7 Ngày + Nhập Mã Quà Tặng (đồng hồ 00:00:00 UTC+7, 0 Kim Cương miễn phí) và Bảng Xếp Hạng Toàn Máy Chủ 4 Bảng (`Lực Chiến · Cảnh Giới · Lôi Đài · Sơn Môn`, đếm ngược Thứ Hai 00:00, kèm nút mở Lôi Đài Tỉ Thí riêng)."
   ],
-  "updatedAt": "2026-12-29T14:45:00+07:00",
+  "updatedAt": "2026-12-29T15:45:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",

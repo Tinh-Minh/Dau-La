@@ -75,9 +75,9 @@ import { openProfile } from '../systems/profileUI.js';
 import { toggleMount, openMountsUI, updateMountTrail, isFlyingMounted, getActiveMount } from '../systems/mounts.js';
 import { createMountAnimState, stepMountAnim, resetMountAnimState } from '../systems/mountAnimator.js';
 import { makeItem, makeConsumable, makeMaterial, addItemToBag } from '../config/items.js';
-import { openForgeUI, getWeaponAuraProfile } from '../systems/forging.js';
+import { openForgeUI, getWeaponAuraProfile, damageEquippedDurability } from '../systems/forging.js';
 import { openAlchemyUI, tickPillBuffs } from '../systems/alchemy.js';
-import { createPlayer, recalcStats, playerMoveSpeed, getDetailedStats, computeDaoHanh, resolveAdaptiveDamageChannel } from '../entities/player.js';
+import { createPlayer, recalcStats, playerMoveSpeed, getDetailedStats, computeDaoHanh, resolveAdaptiveDamageChannel, applyHeavyWound } from '../entities/player.js';
 import { spawnBeast, spawnBossHacY, spawnGuards, spawnWanderingNPC, spawnRival, enforceCityMonsterBarrier, resetOverworldMonstersToHome } from '../entities/enemy.js';
 import { CELESTIAL_W, CELESTIAL_H, CELESTIAL_VEIN, clampToCelestialGround, enterCelestialRealm, exitCelestialRealm } from '../systems/celestialRealm.js';
 import { createStallState, updateStallSystem, openStallUI } from '../systems/stallSystem.js';
@@ -105,12 +105,21 @@ import {
   MP_REGEN_PCT_OUT_OF_COMBAT,
   MP_REGEN_PCT_IN_COMBAT,
   COMBAT_RECENT_WINDOW_SEC,
+  OPEN_WORLD_DEATH_MIN_LV,
+  OPEN_WORLD_DEATH_XP_LOSS_PCT,
+  OPEN_WORLD_DEATH_DURABILITY_LOSS,
+  OPEN_WORLD_DEATH_RESPAWN_HP_PCT,
+  OPEN_WORLD_DEATH_RESPAWN_MP_PCT,
+  HEAVY_WOUND_DURATION_SEC,
+  WILD_VEIN_CAPTURED_MULT,
 } from '../config/balanceConstants.js';
 import { interceptBulletByPlayerWalls } from '../systems/skillMechanicsEngine.js';
 import { getActiveBuffModifiers, getEnemyDebuffModifiers, recordSupportContribution, setSupportRealtimeHooks } from '../systems/supportBuffSystem.js';
 setSupportRealtimeHooks({ onDungeonSupportScore: queueServerDungeonSupportScore });
 import { attemptBreakthrough, updateRingAbsorption, openBreakthroughHub } from '../systems/cultivation.js';
-import { createTribulationState, updateTribulation } from '../systems/tribulation.js';
+import { createTribulationState, updateTribulation, checkAndApplyPendingTribulationPenalty } from '../systems/tribulation.js';
+import { getFeatureFlag, refreshLiveOpsBadges } from '../services/liveOpsService.js';
+import { openSystemMailboxModal, openDailyCheckinAndGiftcodeModal, openGlobalLeaderboardModal, initLiveOpsBadgeSync } from '../systems/liveOpsUI.js';
 import { createWorldClockState, updateWorldClock } from '../systems/worldClock.js';
 import { updateEconomy } from '../systems/economyEngine.js';
 import { openCommissionBoardUI } from '../systems/commissionBoard.js';
@@ -389,6 +398,9 @@ G.openCommissions = () => G.openTradeHub('commissions');
 G.openAuction = () => G.openTradeHub('auction');
 G.openMarket = (tab = 'market') => G.openTradeHub(tab === 'direct' ? 'market' : (tab || 'market'));
 G.openArena = () => { recordDailyActivity(G, 'arena', 1); return openArenaModal(G); };
+G.openMailbox = () => openSystemMailboxModal(G);
+G.openCheckin = () => openDailyCheckinAndGiftcodeModal(G);
+G.openLeaderboard = (board = 'power') => openGlobalLeaderboardModal(G, board);
 G.openHomestead = () => { recordDailyActivity(G, 'homestead_visit', 1); return (G.inHomestead ? openHomesteadManageModal(G) : (G.P?.homestead?.landTier ? enterHomestead(G) : openHomesteadManageModal(G))); };
 G.startFishing = () => startFishingMiniGame(G);
 G.openRodShop = () => openRodShopUI(G);
@@ -793,6 +805,14 @@ G.hurtEnemy = (e, rawDmg, fromComp = false, isCrit = false, damageType = null) =
   }
   // Apply real LifeSteal & ManaSteal on BOTH Physical & Magic channels (normal + crit!)
   if (!fromComp && d > 0 && G.P) {
+    G.P._combatWearTicks = (G.P._combatWearTicks || 0) + 1;
+    if (G.P._combatWearTicks >= 22) {
+      G.P._combatWearTicks = 0;
+      const wearRes = damageEquippedDurability(G.P, 1);
+      if (wearRes?.crossedLow && wearRes.lowItems?.length) {
+        G.say(`⚠️ Trang bị [${wearRes.lowItems[0].n}] xuống dưới 20 độ bền (-30% chỉ số)! Hãy đến Lò Rèn để sửa chữa.`, 4.2);
+      }
+    }
     applyDamageLeech(G, G.P, d);
   }
   // HARD ARCHITECTURAL LAW: Server-Authoritative Dungeon & World Shared Entities NEVER deduct fake local HP!
@@ -920,9 +940,18 @@ G.hurtPlayer = (rawDmg, atkLv, ignoreTrib = false, attacker = null) => {
   }
   audio.playHit();
   G.FX.push({ k: 't', x: P.x, y: P.y - 22, txt: `-${d}`, c: '#ff5252', life: 0.75, m: 0.75 });
+  P._combatWearTicks = (P._combatWearTicks || 0) + 1;
+  if (P._combatWearTicks >= 22) {
+    P._combatWearTicks = 0;
+    const wearRes = damageEquippedDurability(P, 1);
+    if (wearRes?.crossedLow && wearRes.lowItems?.length) {
+      G.say(`⚠️ Trang bị [${wearRes.lowItems[0].n}] xuống dưới 20 độ bền (-30% chỉ số)! Hãy đến Lò Rèn để sửa chữa.`, 4.2);
+    }
+  }
   if (P.hp <= 0 && G.arena && G.arena.mode === 'duel') { finishPlayerArenaDuel(G, false); return; }
   if (P.hp <= 0 && G.dungeon && G.dungeon.isDungeon100 && handleDungeon100PlayerDown(G)) return;
   if (P.hp <= 0 && !G.tribulation.active) {
+    const wasDungeon = Boolean(G.dungeon);
     if (G.inCelestialRealm) {
       exitCelestialRealm(G, true);
     } else if (G.dungeon) {
@@ -934,10 +963,31 @@ G.hurtPlayer = (rawDmg, atkLv, ignoreTrib = false, attacker = null) => {
     G.inSect = false;
     G.clearCrimeAndAggro();
     P.x = 300; P.y = 390;
-    P.hp = P.mhp; P.mp = P.mmp;
     P.inv = 2.0; G.B.length = 0;
     grantTeleportGrace(getSelfPlayerId(G), 3000);
-    G.say('Bạn bị đánh bại và hồi sinh tại Thiên Thành.', 4);
+    // Stage 1 Open-World Death Penalty (Trúc Cơ Lv.8+ only; Tân Thủ < Lv.8 exempt; gated by feature_flags)
+    if (!wasDungeon && getFeatureFlag('open_world_death_penalty', true) && (P.lv || 1) >= OPEN_WORLD_DEATH_MIN_LV) {
+      const xpLost = Math.floor((P.xp || 0) * OPEN_WORLD_DEATH_XP_LOSS_PCT);
+      P.xp = Math.max(0, (P.xp || 0) - xpLost);
+      damageEquippedDurability(P, OPEN_WORLD_DEATH_DURABILITY_LOSS);
+      applyHeavyWound(P, HEAVY_WOUND_DURATION_SEC);
+      recalcStats(P);
+      P.hp = Math.max(1, Math.round((P.mhp || 100) * OPEN_WORLD_DEATH_RESPAWN_HP_PCT));
+      P.mp = Math.max(0, Math.round((P.mmp || 50) * OPEN_WORLD_DEATH_RESPAWN_MP_PCT));
+      G.say(
+        `💀 Gục ngã ngoài Đại Lục! Mất ${xpLost.toLocaleString('vi-VN')} Tu Vi (5%), giảm ${OPEN_WORLD_DEATH_DURABILITY_LOSS} độ bền trang bị & Trọng Thương (-15% Sức Mạnh trong 2 phút — dùng Đan Hồi Huyết, nghỉ Quán Trọ hoặc về Gia Viên để giải ngay).`,
+        6.5
+      );
+      G.autoSave?.();
+    } else {
+      P.hp = P.mhp; P.mp = P.mmp;
+      G.say(
+        (P.lv || 1) < OPEN_WORLD_DEATH_MIN_LV
+          ? 'Bạn bị đánh bại và hồi sinh tại Thiên Thành (Tân Thủ dưới Trúc Cơ được miễn phạt tử vong).'
+          : 'Bạn bị đánh bại và hồi sinh tại Thiên Thành.',
+        4
+      );
+    }
   }
 };
 
@@ -1249,6 +1299,8 @@ function startNewGame(soulIdx, gender, charName, targetSlot = null) {
     saveNowMilestone(G, 'new_character', { force: true });
     // Roll immutable Server-Authoritative Innate Physique (90/10) + Spirit Root & show Awakening Card!
     ensurePlayerInnateTalent(G, { showAwakeningCard: true }).catch(() => {});
+    initLiveOpsBadgeSync();
+    refreshLiveOpsBadges().catch(() => {});
   });
 }
 
@@ -1327,6 +1379,9 @@ function applyLoadedSaveData(data, forcedSlot = null) {
   if (rt && Number.isFinite(Number(rt.mp))) G.P.mp = Math.max(0, Math.min(G.P.mmp, Math.round(Number(rt.mp))));
   // Hydrate or lock Server-Authoritative Innate Talent for returning characters cleanly
   ensurePlayerInnateTalent(G, { showAwakeningCard: false }).catch(() => {});
+  initLiveOpsBadgeSync();
+  refreshLiveOpsBadges().catch(() => {});
+  checkAndApplyPendingTribulationPenalty(G).catch(() => {});
   G.cam.cx = G.P.x; G.cam.cy = G.P.y;
   const restoredZoom = (rt && Number.isFinite(Number(rt.cameraZoom))) ? Number(rt.cameraZoom) : 1.0;
   setTargetZoom(restoredZoom, { skipSave: true });
@@ -2061,7 +2116,7 @@ let rawAimInput = { active: false };
 
 function handleAction(k, extraAim = null) {
   if (G.networkFrozen || G.gamePausedForSessionKick || (typeof window !== 'undefined' && window.__DTDL_SESSION_KICKED__)) return; // Hard freeze ALL player inputs when disconnected or kicked!
-  if (['profile', 'mountsUI', 'wmap', 'qlog', 'dungeons100', 'stall', 'market', 'arena', 'homestead', 'fish', 'sect', 'family', 'martialArts', 'b', 'settings', 'ctrlMode'].includes(k)) {
+  if (['profile', 'mountsUI', 'wmap', 'qlog', 'dungeons100', 'stall', 'market', 'arena', 'leaderboard', 'mailbox', 'checkin', 'homestead', 'fish', 'sect', 'family', 'martialArts', 'b', 'settings', 'ctrlMode'].includes(k)) {
     const mmd = document.getElementById('mobileMoreDrawer');
     if (mmd) mmd.hidden = true;
     const mtg = document.getElementById('mobileToolsGrid');
@@ -2092,6 +2147,9 @@ function handleAction(k, extraAim = null) {
   if (k === 'stall') { G.openStall(); return; }
   if (k === 'market') { G.openMarket(); return; }
   if (k === 'arena') { G.openArena(); return; }
+  if (k === 'leaderboard') { G.openLeaderboard('power'); return; }
+  if (k === 'mailbox') { G.openMailbox(); return; }
+  if (k === 'checkin') { G.openCheckin(); return; }
   if (k === 'homestead') { G.openHomestead(); return; }
   if (k === 'fish') { G.startFishing(); return; }
   if (k === 'sect') { G.openSect(); return; }
@@ -2580,7 +2638,8 @@ function update(dt) {
     : 1.0;
   const inRecentCombat = (P._lastCombatAt || 0) > 0 && (Date.now() - P._lastCombatAt) < (COMBAT_RECENT_WINDOW_SEC * 1000);
   const pctMpRegen = (P.mmp || 120) * (inRecentCombat ? MP_REGEN_PCT_IN_COMBAT : MP_REGEN_PCT_OUT_OF_COMBAT);
-  const mpRate = (P.med ? (inCapturedWild ? pctMpRegen * 2.4 + spiRegen : pctMpRegen * 1.7 + spiRegen) : (pctMpRegen + spiRegen * 0.45)) * envMpMult;
+  const hsRegenMult = inHs ? 2.0 : 1.0;
+  const mpRate = (P.med ? (inCapturedWild ? pctMpRegen * 2.4 + spiRegen : pctMpRegen * 1.7 + spiRegen) : (pctMpRegen + spiRegen * 0.45)) * envMpMult * hsRegenMult;
   P.mp = Math.min(P.mmp, P.mp + mpRate * dt);
   if (detRegen.hpRegen > 0 && P.hp > 0 && P.hp < P.mhp && !P.isSpectating) {
     P.hp = Math.min(P.mhp, P.hp + detRegen.hpRegen * dt);
@@ -2615,12 +2674,27 @@ function update(dt) {
       G.say('Có địch ở gần, không thể thiền!', 2);
     } else {
       const inCelVein = inCel && Math.hypot(P.x - CELESTIAL_VEIN.x, P.y - CELESTIAL_VEIN.y) < CELESTIAL_VEIN.r;
-      const mult = inCelVein ? 5.0 : inCapturedWild ? 3.0 : (hsVeinMult > 1 ? hsVeinMult : (inCityVein ? 1.5 : 1.0));
+      const mult = inCelVein ? 5.0 : inCapturedWild ? WILD_VEIN_CAPTURED_MULT : (hsVeinMult > 1 ? hsVeinMult : (inCityVein ? 1.5 : 1.0));
       const envMedMult = (!dg && !inCel && !inHs && !inSc && G.envState && Number.isFinite(G.envState.meditationXpMult))
         ? G.envState.meditationXpMult
         : 1.0;
       G.gainXP(dt * 9 * mult * envMedMult * getRootBonePenalties(P).meditationMult);
-      P.hp = Math.min(P.mhp, P.hp + (inCapturedWild ? 7 : 4) * dt);
+      P.hp = Math.min(P.mhp, P.hp + (inCapturedWild ? 7 : inHs ? 8 : 4) * dt);
+      if (inCapturedWild) {
+        P._wildVeinFragmentAcc = (P._wildVeinFragmentAcc || 0) + dt;
+        if (P._wildVeinFragmentAcc >= 60) {
+          P._wildVeinFragmentAcc = 0;
+          if (Math.random() < 0.25) {
+            const frag = makeMaterial('manual_fragment', 1);
+            if (addItemToBag(P, frag)) {
+              G.say('✨ Thiền định tại Địa Mạch Hoang Dã kết tụ được 1 [Mảnh Công Pháp Hoang Dã]!', 4.2);
+              G.scheduleDebouncedSave?.('wild_vein_fragment', 3000);
+            }
+          }
+        }
+      } else {
+        P._wildVeinFragmentAcc = 0;
+      }
       if ((inCityVein || (!dg && !inCel && !inHs && !inSc && Math.hypot(P.x - LINH_MACH.x, P.y - LINH_MACH.y) < LINH_MACH.r)) && (G.vt += dt) >= 1) {
         G.vt = 0; checkQuestProgress(G, 'vein');
       }

@@ -5,6 +5,8 @@ export { HOMESTEAD_W, HOMESTEAD_H, HS_LOCS, getHomesteadColliders };
 import { assets } from '../core/assetLoader.js';
 import { audio } from '../core/audio.js';
 import { countMaterialInBag, consumeMaterialFromBag } from '../config/items.js';
+import { HOMESTEAD_TIER4_VEIN_MULT, HOMESTEAD_TIER4_PASSIVE_MULT } from '../config/balanceConstants.js';
+import { clearHeavyWound, recalcStats } from '../entities/player.js';
 import {
   ensureFarmState, syncFarmPlots, getPlotProgress, getPlotSpriteKey,
   openPlotActionModal, openSeedShopUI, buyLivestock, harvestLivestock, CROP_DEFS
@@ -43,7 +45,7 @@ export const HOUSE_TIERS = [
   {
     tier: 4, name: 'Tụ Linh Tiên Phủ (Biệt Phủ Tiên Gia)', sprite: 'house_tier_4',
     gold: 5500, wood: 30, ore: 18, minLand: 3, plots: 24,
-    perks: '24 ô đất · Tự sinh Tiểu Linh Mạch riêng (+120% tu vi khi thiền ở nhà, an toàn 100%).',
+    perks: '24 ô đất · Tiểu Linh Mạch an toàn (+65% Tu Vi, hồi Sinh Mệnh/Nội Năng ×2, hóa giải Trọng Thương ngay lập tức).',
   },
 ];
 
@@ -72,7 +74,7 @@ export function getHomesteadVeinMultiplier(G) {
   if (!G || !G.inHomestead || !G.P || !G.P.homestead) return 1.0;
   if ((G.P.homestead.houseTier || 0) < 4) return 1.0;
   const d = Math.hypot(G.P.x - HS_LOCS.vein.x, G.P.y - HS_LOCS.vein.y);
-  return d <= 150 ? 2.2 : 1.5; // +120% tu vi when meditating at home!
+  return d <= 150 ? HOMESTEAD_TIER4_VEIN_MULT : HOMESTEAD_TIER4_PASSIVE_MULT; // +65% safe Tu Vi at Tier 4 vein!
 }
 
 export function purchaseLandTier(P, tier, discount = 1.0) {
@@ -170,8 +172,10 @@ export function enterHomestead(G) {
     G.retinue.forEach((f, idx) => { f.x = G.P.x + (idx % 2 === 0 ? -48 : 48); f.y = G.P.y + 24 + idx * 14; });
   }
   syncFarmPlots(G.P);
+  const curedWound = clearHeavyWound(G.P);
+  if (curedWound) recalcStats(G.P);
   audio.playLevelUp?.();
-  G.say(`🏡 Chào mừng về Gia Viên — ${HOUSE_TIERS[(hs.houseTier || 1) - 1].name}! An toàn tuyệt đối.`, 3.5);
+  G.say(`🏡 Chào mừng về Gia Viên — ${HOUSE_TIERS[(hs.houseTier || 1) - 1].name}!${curedWound ? ' Đã hóa giải Trọng Thương!' : ' An toàn tuyệt đối.'}`, 3.5);
   G.saveNowMilestone?.('map_transition');
   return true;
 }
@@ -213,10 +217,13 @@ export function interactHomestead(G) {
     openPlotActionModal(G, bestPlot);
     return true;
   }
-  // 3. House (Bed full heal + Manage/Upgrade/Decor)
+  // 3. House (Bed full heal + cure heavy wound + Manage/Upgrade/Decor)
   if (Math.hypot(P.x - HS_LOCS.house.x, P.y - HS_LOCS.house.y) < 135) {
+    const curedWound = clearHeavyWound(P);
+    if (curedWound) recalcStats(P);
     P.hp = P.mhp;
     P.mp = P.mmp;
+    if (curedWound) G.say?.('🛏️ Nghỉ ngơi tại Gia Viên đã hóa giải Trọng Thương & hồi đầy Sinh Mệnh/Nội Năng!', 3.2);
     audio.playLevelUp?.();
     openHomesteadManageModal(G);
     return true;

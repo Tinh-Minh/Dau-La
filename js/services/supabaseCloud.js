@@ -15,6 +15,7 @@ import { initServerWorldClockSync } from '../core/worldClock.js';
 import { setOpenWorldSectTransport } from '../systems/openWorldSect.js';
 import { setDungeon100Transport } from '../systems/dungeonPortalScheduler.js';
 import { setServerDungeonTransport } from '../systems/serverDungeonSync.js';
+import { setLiveOpsTransport } from './liveOpsService.js';
 
 export const SUPABASE_URL = 'https://iogyrqqdibtstzsltgny.supabase.co';
 export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_hu6lZzwXiOQ8IFvlGyB84g_DrvtFnDy';
@@ -1432,6 +1433,89 @@ export function initSupabaseCloud() {
       return sbFetch('/rest/v1/rpc/rpc_private_chat_mark_read', {
         method: 'POST',
         body: { p_partner_user_id: partnerUserId, p_token: token },
+      });
+    },
+  });
+
+  // Stage 1 LiveOps, Feature Flags, Mailbox, Check-In, Giftcodes, Global Leaderboard & Tribulation Sessions
+  setLiveOpsTransport({
+    async getFeatureFlags() {
+      return sbFetch('/rest/v1/rpc/rpc_get_feature_flags', { method: 'POST', body: {} });
+    },
+    async mailList() {
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'AUTH_REQUIRED', error: 'Vui lòng đăng nhập.' };
+      return sbFetch('/rest/v1/rpc/rpc_mail_list', { method: 'POST', body: { p_token: token } });
+    },
+    async mailClaim(mailId, freeSlots) {
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'AUTH_REQUIRED', error: 'Vui lòng đăng nhập.' };
+      return sbFetch('/rest/v1/rpc/rpc_mail_claim', {
+        method: 'POST',
+        body: { p_mail_id: mailId, p_token: token, p_free_inventory_slots: Number(freeSlots ?? 99) },
+      });
+    },
+    async checkinStatus() {
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'AUTH_REQUIRED', error: 'Vui lòng đăng nhập.' };
+      return sbFetch('/rest/v1/rpc/rpc_daily_checkin_status', { method: 'POST', body: { p_token: token } });
+    },
+    async checkinClaim(freeSlots) {
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'AUTH_REQUIRED', error: 'Vui lòng đăng nhập.' };
+      return sbFetch('/rest/v1/rpc/rpc_daily_checkin_claim', {
+        method: 'POST',
+        body: { p_token: token, p_free_inventory_slots: Number(freeSlots ?? 99) },
+      });
+    },
+    async redeemGiftCode(code, freeSlots) {
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'AUTH_REQUIRED', error: 'Vui lòng đăng nhập.' };
+      return sbFetch('/rest/v1/rpc/rpc_redeem_gift_code', {
+        method: 'POST',
+        body: { p_code: String(code || ''), p_token: token, p_free_inventory_slots: Number(freeSlots ?? 99) },
+      });
+    },
+    async getLeaderboard(board = 'power', limit = 50) {
+      return sbFetch('/rest/v1/rpc/rpc_get_global_leaderboard', {
+        method: 'POST',
+        body: { p_board: String(board || 'power'), p_limit: Math.max(1, Math.min(50, Number(limit) || 50)) },
+      });
+    },
+    async tribulationBegin({ characterUid, toLv, itemId }) {
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'AUTH_REQUIRED', error: 'Vui lòng đăng nhập.' };
+      return sbFetch('/rest/v1/rpc/rpc_tribulation_begin', {
+        method: 'POST',
+        body: {
+          p_token: token,
+          p_target_realm: Number(toLv || 8),
+          p_item_id: String(itemId || ''),
+          p_character_uid: String(characterUid || 'default'),
+        },
+      });
+    },
+    async tribulationResolve({ sessionId, survived }) {
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'AUTH_REQUIRED', error: 'Vui lòng đăng nhập.' };
+      return sbFetch('/rest/v1/rpc/rpc_tribulation_resolve', {
+        method: 'POST',
+        body: {
+          p_token: token,
+          p_session_id: String(sessionId || ''),
+          p_success: Boolean(survived),
+        },
+      });
+    },
+    async tribulationCheckPending(characterUid) {
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'AUTH_REQUIRED', hasPendingFailure: false };
+      return sbFetch('/rest/v1/rpc/rpc_tribulation_check_pending', {
+        method: 'POST',
+        body: {
+          p_token: token,
+          p_character_uid: String(characterUid || 'default'),
+        },
       });
     },
   });

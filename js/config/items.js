@@ -449,7 +449,56 @@ export function makeItem(tier, forcedSlot = null, forcedWeaponType = null, opts 
     buyPrice,
     sellPrice,
     price: sellPrice,
+    durability: 100,
+    maxDurability: 100,
   };
+}
+
+let _gearDurabilityFlagEnabled = true;
+export function setGearDurabilityFlagEnabled(enabled) {
+  _gearDurabilityFlagEnabled = Boolean(enabled);
+}
+export function isGearDurabilityFlagEnabled() {
+  return _gearDurabilityFlagEnabled;
+}
+
+export function ensureItemDurability(it) {
+  if (!it || typeof it !== 'object') return it;
+  if (!EQUIP_SLOTS.includes(it.s)) return it;
+  const maxD = Math.max(20, Math.floor(Number(it.maxDurability) || 100));
+  const curRaw = it.durability == null ? maxD : Number(it.durability);
+  it.maxDurability = maxD;
+  it.durability = Number.isFinite(curRaw) ? Math.max(0, Math.min(maxD, Math.floor(curRaw))) : maxD;
+  return it;
+}
+
+export function ensurePlayerGearDurability(P) {
+  if (!P || typeof P !== 'object') return P;
+  if (P.eq && typeof P.eq === 'object') {
+    for (const s of EQUIP_SLOTS) {
+      if (P.eq[s]) ensureItemDurability(P.eq[s]);
+    }
+  }
+  if (Array.isArray(P.bag)) {
+    for (const it of P.bag) {
+      if (it && EQUIP_SLOTS.includes(it.s)) ensureItemDurability(it);
+    }
+  }
+  if (Array.isArray(P.warehouse)) {
+    for (const it of P.warehouse) {
+      if (it && EQUIP_SLOTS.includes(it.s)) ensureItemDurability(it);
+    }
+  }
+  return P;
+}
+
+export function getItemDurabilityStatMultiplier(it) {
+  if (!_gearDurabilityFlagEnabled || !it || !EQUIP_SLOTS.includes(it.s)) return 1.0;
+  if (it.durability == null) return 1.0;
+  const cur = Number(it.durability);
+  if (!Number.isFinite(cur)) return 1.0;
+  // Anti-soft-lock: even at durability 0, item STILL keeps 70% stats and is NEVER deleted!
+  return cur < 20 ? 0.70 : 1.0;
 }
 
 export function getEnhanceMultiplier(enh = 0) {
@@ -463,20 +512,28 @@ export function getEnhancedItemStats(it) {
   const enhRaw = Number(it.enh ?? it.enhance ?? 0);
   const enh = Math.max(0, Math.min(15, Number.isFinite(enhRaw) ? Math.floor(enhRaw) : 0));
   const mult = enh === 0 ? 1 : getEnhanceMultiplier(enh);
+  const durMult = getItemDurabilityStatMultiplier(it);
   const pctKeys = new Set(['crit', 'lifeSteal', 'manaSteal', 'dodge', 'cdr', 'reflectPct', 'dmgReduction', 'armorPen', 'magicPen', 'mpRegen']);
   const out = {};
   for (const [k, rawV] of Object.entries(it.stats)) {
     const v = Number(rawV);
     if (!Number.isFinite(v)) continue;
+    let val = v;
     if (enh === 0) {
-      out[k] = v;
+      val = v;
     } else if (k === 'attackSpeed') {
-      out[k] = Math.round(v * (1 + (mult - 1) * 0.45) * 100) / 100;
+      val = Math.round(v * (1 + (mult - 1) * 0.45) * 100) / 100;
     } else if (pctKeys.has(k)) {
-      out[k] = Math.round(v * (1 + (mult - 1) * 0.5) * 10) / 10;
+      val = Math.round(v * (1 + (mult - 1) * 0.5) * 10) / 10;
     } else {
-      out[k] = Math.round(v * mult);
+      val = Math.round(v * mult);
     }
+    if (durMult < 1) {
+      if (k === 'attackSpeed') val = Math.round(val * durMult * 100) / 100;
+      else if (pctKeys.has(k)) val = Math.round(val * durMult * 10) / 10;
+      else val = Math.round(val * durMult);
+    }
+    out[k] = val;
   }
   return out;
 }
@@ -548,6 +605,15 @@ export function makeMaterial(kind = 'enhance_stone', count = 1) {
     raw_beast_bone:  { n: 'Xương Yêu Thú Thô',    t: 0, icon: 'ico_beast_core', price: 5, buyPrice: 16, stackable: true, maxStack: 999, quality: 'common', desc: 'Xương thú thô thường phẩm. Nguyên liệu rèn vũ khí, luyện đan sơ cấp hoặc bán Chợ.' },
     raw_spirit_wood: { n: 'Tàn Phiến Gỗ Linh',    t: 0, icon: 'ico_talisman', price: 6, buyPrice: 20, stackable: true, maxStack: 999, quality: 'common', desc: 'Mảnh gỗ chứa chút linh khí hạ phẩm. Dùng chế tác pháp khí sơ cấp hoặc bán lấy Linh Thạch.' },
     raw_mineral_dust:{ n: 'Bụi Linh Khoáng',      t: 0, icon: 'ico_spirit_stone', price: 7, buyPrice: 22, stackable: true, maxStack: 999, quality: 'common', desc: 'Bụi khoáng linh khí mịn thường phẩm. Dùng phụ trợ Lò Rèn / Đan Đường hoặc bán Chợ.' },
+    // Stage 1: Mandatory Realm Breakthrough Bottleneck Items (Tầng 7 -> Đại Cảnh Giới kế tiếp) & Wild Spirit Vein Fragment
+    bt_truc_co_dan:       { n: 'Trúc Cơ Đan',           t: 2, icon: 'ico_hp_pill',      buyPrice: 2 * THUONG,  price: calcSellPrice(2 * THUONG),  stackable: true, maxStack: 99, desc: 'Linh đan bắt buộc để độ Lôi Kiếp đột phá từ Luyện Khí Tầng 7 lên Trúc Cơ. Kiếm từ Đan Đường, Boss hoặc Điểm Danh Ngày 7.' },
+    bt_ket_dan_linh_qua:  { n: 'Kết Đan Linh Quả',      t: 3, icon: 'ico_herb_1000',    buyPrice: 4 * THUONG,  price: calcSellPrice(4 * THUONG),  stackable: true, maxStack: 99, desc: 'Linh quả bắt buộc để độ Lôi Kiếp đột phá từ Trúc Cơ Tầng 7 lên Kết Đan.' },
+    bt_nguyen_anh_dan:    { n: 'Nguyên Anh Tụ Hồn Đan', t: 3, icon: 'ico_soul_crystal', buyPrice: 8 * THUONG,  price: calcSellPrice(8 * THUONG),  stackable: true, maxStack: 99, desc: 'Đan dược tụ hồn bắt buộc để đột phá từ Kết Đan Tầng 7 lên Nguyên Anh.' },
+    bt_hoa_than_chau:     { n: 'Hóa Thần Linh Châu',    t: 4, icon: 'ico_soul_crystal', buyPrice: 15 * THUONG, price: calcSellPrice(15 * THUONG), stackable: true, maxStack: 99, desc: 'Linh châu hóa thần bắt buộc để đột phá từ Nguyên Anh Tầng 7 lên Hóa Thần.' },
+    bt_hu_khong_tinh_hach:{ n: 'Hư Không Tinh Hạch',    t: 4, icon: 'ico_enhance_stone',buyPrice: 25 * THUONG, price: calcSellPrice(25 * THUONG), stackable: true, maxStack: 99, desc: 'Tinh hạch hư không bắt buộc để vượt bình cảnh Trung Cảnh Giới (Hóa Thần → Độ Kiếp).' },
+    bt_phi_thang_tien_dan:{ n: 'Phi Thăng Tiên Đan',    t: 5, icon: 'ico_pill_divine',  buyPrice: 50 * THUONG, price: calcSellPrice(50 * THUONG), stackable: true, maxStack: 99, desc: 'Tiên đan thượng cổ bắt buộc để vượt Cửu Trọng Phi Thăng Lôi Kiếp (Độ Kiếp Tầng 7 → Ngụy Tiên).' },
+    bt_tien_dao_tinh_hoa: { n: 'Tiên Đạo Tinh Hoa',     t: 5, icon: 'ico_pill_divine',  buyPrice: 80 * THUONG, price: calcSellPrice(80 * THUONG), stackable: true, maxStack: 99, desc: 'Tinh hoa đại đạo bắt buộc để đột phá các Đại Cảnh Giới Tiên Giới (Ngụy Tiên → Đạo Tổ).' },
+    manual_fragment:      { n: 'Mảnh Công Pháp Hoang Dã', t: 3, icon: 'ico_talisman',   buyPrice: 1 * THUONG,  price: calcSellPrice(1 * THUONG),  stackable: true, maxStack: 999, desc: 'Mảnh công pháp cổ kết tụ khi thiền định trọn vẹn tại Địa Mạch Hoang Dã (+220% Tu Vi). Có thể giao dịch tại Chợ Tự Do.' },
   };
   const d = DEFS[kind] || DEFS.enhance_stone;
   const buyPrice = d.buyPrice || Math.max(5, d.price || 15);
