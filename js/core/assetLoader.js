@@ -229,6 +229,13 @@ const SPRITE_KEYS = [
   'dg_ice_palace_pillar', 'dg_ice_palace_archway', 'dg_ice_palace_trap', 'dg_ice_palace_rubble_altar',
   'dg_fire_cavern_floor_tile_256', 'dg_fire_cavern_boss_arena_1024',
   'dg_fire_cavern_pillar', 'dg_fire_cavern_archway', 'dg_fire_cavern_trap', 'dg_fire_cavern_rubble_altar',
+  // Lot 3B — Bí Cảnh Cổ Mộ (`ancient_tomb`), Hải Đế Long Cung (`dragon_abyss`) & Độc Cốc (`poison_valley`) (18 PNGs)
+  'dg_ancient_tomb_floor_tile_256', 'dg_ancient_tomb_boss_arena_1024',
+  'dg_ancient_tomb_pillar', 'dg_ancient_tomb_archway', 'dg_ancient_tomb_trap', 'dg_ancient_tomb_rubble_altar',
+  'dg_dragon_abyss_floor_tile_256', 'dg_dragon_abyss_boss_arena_1024',
+  'dg_dragon_abyss_pillar', 'dg_dragon_abyss_archway', 'dg_dragon_abyss_trap', 'dg_dragon_abyss_rubble_altar',
+  'dg_poison_valley_floor_tile_256', 'dg_poison_valley_boss_arena_1024',
+  'dg_poison_valley_pillar', 'dg_poison_valley_archway', 'dg_poison_valley_trap', 'dg_poison_valley_rubble_altar',
 ];
 
 export const THIEN_THANH_PROP_KEYS = [
@@ -277,6 +284,12 @@ export const DUNGEON_THEME_SPRITE_KEYS = [
   'dg_ice_palace_pillar', 'dg_ice_palace_archway', 'dg_ice_palace_trap', 'dg_ice_palace_rubble_altar',
   'dg_fire_cavern_floor_tile_256', 'dg_fire_cavern_boss_arena_1024',
   'dg_fire_cavern_pillar', 'dg_fire_cavern_archway', 'dg_fire_cavern_trap', 'dg_fire_cavern_rubble_altar',
+  'dg_ancient_tomb_floor_tile_256', 'dg_ancient_tomb_boss_arena_1024',
+  'dg_ancient_tomb_pillar', 'dg_ancient_tomb_archway', 'dg_ancient_tomb_trap', 'dg_ancient_tomb_rubble_altar',
+  'dg_dragon_abyss_floor_tile_256', 'dg_dragon_abyss_boss_arena_1024',
+  'dg_dragon_abyss_pillar', 'dg_dragon_abyss_archway', 'dg_dragon_abyss_trap', 'dg_dragon_abyss_rubble_altar',
+  'dg_poison_valley_floor_tile_256', 'dg_poison_valley_boss_arena_1024',
+  'dg_poison_valley_pillar', 'dg_poison_valley_archway', 'dg_poison_valley_trap', 'dg_poison_valley_rubble_altar',
 ];
 
 export const ECOSYSTEM_SPRITE_PATHS = {
@@ -330,6 +343,24 @@ export const ECOSYSTEM_SPRITE_PATHS = {
   dg_fire_cavern_archway: 'ecosystems/bi_canh/fire_cavern/prop_archway',
   dg_fire_cavern_trap: 'ecosystems/bi_canh/fire_cavern/prop_trap',
   dg_fire_cavern_rubble_altar: 'ecosystems/bi_canh/fire_cavern/prop_rubble_altar',
+  dg_ancient_tomb_floor_tile_256: 'ecosystems/bi_canh/ancient_tomb/dg_ancient_tomb_floor_tile_256',
+  dg_ancient_tomb_boss_arena_1024: 'ecosystems/bi_canh/ancient_tomb/dg_ancient_tomb_boss_arena_1024',
+  dg_ancient_tomb_pillar: 'ecosystems/bi_canh/ancient_tomb/prop_pillar',
+  dg_ancient_tomb_archway: 'ecosystems/bi_canh/ancient_tomb/prop_archway',
+  dg_ancient_tomb_trap: 'ecosystems/bi_canh/ancient_tomb/prop_trap',
+  dg_ancient_tomb_rubble_altar: 'ecosystems/bi_canh/ancient_tomb/prop_rubble_altar',
+  dg_dragon_abyss_floor_tile_256: 'ecosystems/bi_canh/dragon_abyss/dg_dragon_abyss_floor_tile_256',
+  dg_dragon_abyss_boss_arena_1024: 'ecosystems/bi_canh/dragon_abyss/dg_dragon_abyss_boss_arena_1024',
+  dg_dragon_abyss_pillar: 'ecosystems/bi_canh/dragon_abyss/prop_pillar',
+  dg_dragon_abyss_archway: 'ecosystems/bi_canh/dragon_abyss/prop_archway',
+  dg_dragon_abyss_trap: 'ecosystems/bi_canh/dragon_abyss/prop_trap',
+  dg_dragon_abyss_rubble_altar: 'ecosystems/bi_canh/dragon_abyss/prop_rubble_altar',
+  dg_poison_valley_floor_tile_256: 'ecosystems/bi_canh/poison_valley/dg_poison_valley_floor_tile_256',
+  dg_poison_valley_boss_arena_1024: 'ecosystems/bi_canh/poison_valley/dg_poison_valley_boss_arena_1024',
+  dg_poison_valley_pillar: 'ecosystems/bi_canh/poison_valley/prop_pillar',
+  dg_poison_valley_archway: 'ecosystems/bi_canh/poison_valley/prop_archway',
+  dg_poison_valley_trap: 'ecosystems/bi_canh/poison_valley/prop_trap',
+  dg_poison_valley_rubble_altar: 'ecosystems/bi_canh/poison_valley/prop_rubble_altar',
 };
 
 export const ENVIRONMENT_SPRITE_PATHS = {

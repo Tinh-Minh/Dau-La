@@ -592,6 +592,54 @@ export const DUNGEON_THEME_ASSETS = {
     bossRingCol: 'rgba(255, 118, 42, 0.28)',
     atmoPreset: 'dungeon_fire',
   },
+  ancient_tomb: {
+    floorTile: 'dg_ancient_tomb_floor_tile_256',
+    bossArena: 'dg_ancient_tomb_boss_arena_1024',
+    pillar: 'dg_ancient_tomb_pillar',
+    archway: 'dg_ancient_tomb_archway',
+    trap: 'dg_ancient_tomb_trap',
+    rubbleAltar: 'dg_ancient_tomb_rubble_altar',
+    voidBg: '#0b0812',
+    wallTop: '#221a2d',
+    wallFace: '#362a47',
+    wallEdge: '#8b68c9',
+    ambientGlow: '#b87cff',
+    trapGlow: '#a855f7',
+    bossRingCol: 'rgba(184, 124, 255, 0.28)',
+    atmoPreset: 'dungeon_tomb',
+  },
+  dragon_abyss: {
+    floorTile: 'dg_dragon_abyss_floor_tile_256',
+    bossArena: 'dg_dragon_abyss_boss_arena_1024',
+    pillar: 'dg_dragon_abyss_pillar',
+    archway: 'dg_dragon_abyss_archway',
+    trap: 'dg_dragon_abyss_trap',
+    rubbleAltar: 'dg_dragon_abyss_rubble_altar',
+    voidBg: '#041016',
+    wallTop: '#122f3a',
+    wallFace: '#1c4654',
+    wallEdge: '#4cc9d8',
+    ambientGlow: '#3ef0e4',
+    trapGlow: '#22d3ee',
+    bossRingCol: 'rgba(62, 240, 228, 0.28)',
+    atmoPreset: 'dungeon_abyss',
+  },
+  poison_valley: {
+    floorTile: 'dg_poison_valley_floor_tile_256',
+    bossArena: 'dg_poison_valley_boss_arena_1024',
+    pillar: 'dg_poison_valley_pillar',
+    archway: 'dg_poison_valley_archway',
+    trap: 'dg_poison_valley_trap',
+    rubbleAltar: 'dg_poison_valley_rubble_altar',
+    voidBg: '#070e08',
+    wallTop: '#1a291b',
+    wallFace: '#283d27',
+    wallEdge: '#65b84d',
+    ambientGlow: '#52ff7a',
+    trapGlow: '#4ade80',
+    bossRingCol: 'rgba(82, 255, 122, 0.28)',
+    atmoPreset: 'dungeon_poison',
+  },
 };
 
 let _themedDgFloorCacheKey = '';
@@ -1000,7 +1048,15 @@ export function drawBiomeAtmosphereParticles(ctx, G, VW, VH, now, isMobile = fal
   let preset = 'meadow';
   if (G.dungeon) {
     const dgTheme = DUNGEON_THEME_ASSETS[G.dungeon.themeKey];
-    preset = dgTheme ? (dgTheme.atmoPreset === 'dungeon_ice' ? 'snow' : dgTheme.atmoPreset === 'dungeon_fire' ? 'ember' : 'dungeon') : 'dungeon';
+    preset = dgTheme
+      ? (dgTheme.atmoPreset === 'dungeon_ice'
+        ? 'snow'
+        : dgTheme.atmoPreset === 'dungeon_fire'
+          ? 'ember'
+          : dgTheme.atmoPreset === 'dungeon_poison'
+            ? 'firefly_mist'
+            : 'dungeon')
+      : 'dungeon';
   } else if (G.inHomestead || G.inSect) {
     preset = 'sanctuary';
   } else {

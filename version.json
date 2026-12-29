@@ -1,18 +1,18 @@
 {
-  "version": "2.17.6",
-  "build": "202612291112",
+  "version": "2.17.7",
+  "build": "202612291255",
   "channel": "stable",
   "shellVersion": 2,
-  "shellCache": "dtdl-shell-v85",
+  "shellCache": "dtdl-shell-v86",
   "runtimeCache": "dtdl-runtime-v23",
   "minShellVersion": 2,
-  "notes": "Nâng Cấp Toàn Quyền F9 Map Layout Editor (Creative Mode + Kho Ảnh 211 PNG + Xoay 4 Chiều + Va Chạm Solid/Passable + Khóa Mặt Đất Ground/Y-Sort) (v2.17.6): Khóa toàn bộ vật phẩm bám chặt mặt đất không bay lơ lửng và phân tách 2 lớp hiển thị rõ ràng (`ground` luôn dưới chân nhân vật, `ysort` sắp xếp theo đúng cạnh đáy `footY`); mở khóa chỉnh 100% mọi vật thể trên bản đồ (gồm Lôi Đài, Địa Mạch, Cầu, chi tiết mặt đất & vật phẩm thả mới); tích hợp Chế độ Sáng Tạo (Free Cam ẩn nhân vật, chuột phải/WASD bay tự do, Zoom 0.35x–2.0x), Kho Ảnh 211 PNG thật chia 8 nhóm kèm đặt mới & nhân bản `Ctrl+D`, xoay 4 chiều `0°/90°/180°/270°`, lật ngang/dọc, và công tắc va chạm `Passable`/`Solid` đồng bộ thật vào di chuyển nhân vật (ẩn 100% Editor trên Live).",
+  "notes": "Tích Hợp Asset Đợt 3B — 3 Chủ Đề Bí Cảnh Cổ Mộ (`ancient_tomb`) · Hải Đế Long Cung (`dragon_abyss`) · Độc Cốc (`poison_valley`) (v2.17.7): Hoàn tất xử lý 21 PNG sạch nền (vá ngôi sao sàn liền mạch 256×256, tách nền chroma-key `#00FF00`/`#FF00FF` + despill mềm bảo toàn khói tím, quầng dạ minh châu, san hô hồng & độc khí xanh lục, cắt động sheet 2×2 thành 12 prop nguyên vẹn) và nối vào `DUNGEON_THEME_ASSETS` (phủ 50/100 Bí Cảnh theo chuẩn 2 lớp `ground`/`ysort`).",
   "changelog": [
-    "Pha 1 — Khóa mặt đất & 2 lớp hiển thị (`ground` / `ysort`): Loại bỏ hiệu ứng nhấp nhô/lơ lửng trên vật trang trí mặt nước; hợp nhất vẽ chuẩn đáy tiếp đất `drawGroundedTransformedSprite` cho `BUILDINGS`, `G.props`, `G.groundDetails`, `ARENA_STAGE`, `cityVein`, `worldParadiseArtPass`, `privateMaps` và `customItems`.",
-    "Pha 2 & 3 — `js/dev/mapLayoutEditor.js` + `js/dev/editorAssetManifest.js` (211 PNG thật) + `js/data/mapLayoutOverrides.js`: Chuyển đổi 2 chế độ (`Chế độ Nhân Vật` ↔ `Chế độ Sáng Tạo`), Kho Ảnh tìm kiếm/lọc 8 nhóm + đặt mới + `Ctrl+D` nhân bản + `Tab` chuyển vật chồng nhau, xoay 4 chiều (`Q`/`E`), lật ngang/dọc (`F`/`V`), chỉnh lớp `ground`/`ysort` + `footOffsetY`, và công tắc va chạm `Passable`/`Solid` (`colW`/`colH`/`colOffsetY` khung đỏ) nối thẳng vào `resolveEntityCollisions` trong `game.js` & `collision.js`.",
-    "Giữ nguyên 100% 80 tọa độ tinh chỉnh tay trước đó trong `js/data/mapLayoutOverrides.js`; kiểm chứng Chrome CDP thực tế (`tests/map_layout_editor_and_geometry_guard.test.mjs`) chứng minh cản nhân vật đúng pixel khi `Solid` (`589px`) và đi xuyên qua mượt khi `Passable` (`728px`), `0` lỗi Console/Page/HTTP."
+    "Đợt 3B — 3 Chủ Đề Bí Cảnh (`assets/sprites/ecosystems/bi_canh/{ancient_tomb,dragon_abyss,poison_valley}/`): Lưu & xử lý sạch 21 PNG gồm 3 vân sàn liền mạch `256×256`, 3 đấu trường Boss `1024×1024`, 3 bảng tham chiếu `2×2` và 12 prop rời (`prop_pillar`, `prop_archway`, `prop_trap`, `prop_rubble_altar`) đạt 4/4 góc `alpha = 0`.",
+    "Đăng ký 18 sprite key vào `SPRITE_KEYS`, `DUNGEON_THEME_SPRITE_KEYS`, `ECOSYSTEM_SPRITE_PATHS` (`js/core/assetLoader.js`) và cấu hình 3 theme + hạt khí quyển vào `DUNGEON_THEME_ASSETS` (`js/render/worldParadiseArtPass.js`), giữ nguyên 100% logic `dungeonEngine.js`, `serverDungeonSync.js` và tách rương Boss / cửa tầng >= 260px.",
+    "Kiểm chứng Chrome CDP thật `1280×720` (`tests/lot3b_dungeon_themes_audit.test.mjs`) trên 3 Phòng Boss Cổ Mộ, Long Cung, Độc Cốc: `32/32` sprite giải mã sạch, `sep = 405px`, `0` HTTP 404, `0` lỗi Console/Page."
   ],
-  "updatedAt": "2026-12-29T11:12:00+07:00",
+  "updatedAt": "2026-12-29T12:55:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",

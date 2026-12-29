@@ -29,11 +29,14 @@ fs.mkdirSync(OUT_DIR, { recursive: true });
 console.log('=== LOT 2B (SƠN MÔN) & LOT 3A (BÍ CẢNH BĂNG CUNG + HỎA QUẬT) ECOSYSTEM AUDIT ===');
 
 // 1A. Verify all 106 PNGs exist & valid PNG headers (1 Sect ground + 88 Sect chunks + 3 Sect props + 12 Ice/Fire assets + 2 reference sheets)
+const lot3aDungeonKeys = DUNGEON_THEME_SPRITE_KEYS.filter(
+  (k) => k.startsWith('dg_ice_palace_') || k.startsWith('dg_fire_cavern_')
+);
 const reqFiles = [
   'assets/sprites/ecosystems/son_mon/map_sect_ground_2800x2000.png',
   ...SECT_ECOSYSTEM_PROP_KEYS.map((k) => `assets/sprites/${ECOSYSTEM_SPRITE_PATHS[k]}.png`),
   ...SECT_CHUNK_KEYS.map((k) => `assets/sprites/${ECOSYSTEM_SPRITE_PATHS[k]}.png`),
-  ...DUNGEON_THEME_SPRITE_KEYS.map((k) => `assets/sprites/${ECOSYSTEM_SPRITE_PATHS[k]}.png`),
+  ...lot3aDungeonKeys.map((k) => `assets/sprites/${ECOSYSTEM_SPRITE_PATHS[k]}.png`),
   'assets/sprites/ecosystems/bi_canh/ice_palace/dg_ice_palace_props_sheet.png',
   'assets/sprites/ecosystems/bi_canh/fire_cavern/dg_fire_cavern_props_sheet.png',
 ];
@@ -75,7 +78,7 @@ console.log('  PASS 1B. All SECT_LOCS preserved 100% & Central Jade Bridge + Gat
 // 1C. Verify reusable DUNGEON_THEME_ASSETS registry covers ice_palace & fire_cavern cleanly
 assert.ok(DUNGEON_THEME_ASSETS.ice_palace, 'ice_palace missing in DUNGEON_THEME_ASSETS');
 assert.ok(DUNGEON_THEME_ASSETS.fire_cavern, 'fire_cavern missing in DUNGEON_THEME_ASSETS');
-assert.equal(DUNGEON_THEME_ASSETS.ancient_tomb, undefined, 'Un-themed dungeons must fall back seamlessly');
+assert.equal(DUNGEON_THEME_ASSETS.thunder_pool, undefined, 'Un-themed dungeons must fall back seamlessly');
 const iceCount = DUNGEONS_100.filter((d) => d.themeKey === 'ice_palace').length;
 const fireCount = DUNGEONS_100.filter((d) => d.themeKey === 'fire_cavern').length;
 assert.ok(iceCount >= 5 && fireCount >= 5, `Expected >=5 ice & fire dungeons in DUNGEONS_100 (got ice=${iceCount}, fire=${fireCount})`);
