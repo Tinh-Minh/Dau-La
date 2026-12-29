@@ -174,6 +174,15 @@ function buildActivityTabHtml(G) {
     </div>
   `);
 
+  // 6. PK Red Mode, Global Bounty Board & Black Market quick access
+  blocks.push(`
+    <div class="prd-card" data-prd-open="bounty">
+      <div class="prd-title"><span>☠️ Truy Nã &amp; Đồ Sát</span><span>${G.pkMode === 'pk' ? '⚔️ PK Đỏ' : '🕊️ Hòa Bình'}</span></div>
+      <div class="prd-sub">Sát Khí: <b>${P.pkKarma || 0}</b> · Huyết Châu: <b>${P.bloodPearls || 0}</b></div>
+      <div class="prd-meta">Bấm mở Lệnh Truy Nã · Chợ Đen · Đổi chế độ PK</div>
+    </div>
+  `);
+
   return blocks.join('');
 }
 

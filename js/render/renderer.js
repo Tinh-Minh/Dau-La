@@ -59,6 +59,7 @@ import { renderLocomotionEffects } from '../systems/locomotion8Dir.js';
 import { drawHero8Dir } from './hero8DirRenderer.js';
 import { drawCultivationAuraBack } from './cultivationAuraSystem.js';
 import { drawCharacterUnified, formatCharacterOverheadLabel } from './unifiedCharacterRenderer.js';
+import { getPkNameStyle } from '../systems/pkKarmaSystem.js';
 import { getCharacterVisualBundle } from './characterAppearanceRegistry.js';
 import { SOULS } from '../config/souls.js';
 import {
@@ -1886,6 +1887,8 @@ export function renderWorld(ctx, G, VW, VH, now) {
           });
         },
       });
+      const rpPkStyle = getPkNameStyle(rp);
+      const rpIsHostileTier = rpPkStyle.id !== 'white';
       labels.push({
         x: rp.x,
         y: rp.y - 46 - ((rp.isMounted || rp.mounted) ? 44 : 0) - (rp.khinhCongActive ? Math.max(28, Number(rp.khinhCongAlt || 32)) : 0),
@@ -1893,10 +1896,10 @@ export function renderWorld(ctx, G, VW, VH, now) {
           name: rp.name,
           lv: rp.lv || 1,
           realm: rp.realm,
-          prefix: rpIsSpec ? '👻 ' : (isRedPk ? '💀 ' : '🟢 '),
+          prefix: rpIsSpec ? '👻 ' : (rpIsHostileTier ? rpPkStyle.prefix : (isRedPk ? '⚔️ ' : '🟢 ')),
           visibilityPrefs: rp.visibilityPrefs,
         })}${rpIsSpec ? ' (Tiên Hồn)' : ''}`,
-        color: rpIsSpec ? '#cbd5e1' : (isRedPk ? '#ff8a80' : '#86efac'),
+        color: rpIsSpec ? '#cbd5e1' : (rpIsHostileTier ? rpPkStyle.color : (isRedPk ? '#fca5a5' : '#ffffff')),
         hpRatio: rpIsSpec ? 0 : Math.max(0, Math.min(1, (rp.hp || 0) / Math.max(1, rp.mhp || 1))),
         isComp: true,
       });
@@ -2160,6 +2163,7 @@ export function renderWorld(ctx, G, VW, VH, now) {
       // Local Player Overhead Nameplate honoring Visibility Settings (showLevel & showRealm) + Tiên Hồn status!
       // Layer 4: ALWAYS floats cleanly >= 12px above mounted/flying rider's head!
       const localIsSpec = Boolean(P.isSpectating || G.dungeon?.ghostMode);
+      const localPkStyle = getPkNameStyle(P);
       const mountHeadLift = activeMount ? Math.max(26, (activeMount.altitude || 0) + 18) : 0;
       const flyHeadLift = kcActive ? Math.max(28, kcAlt || 32) : kcAlt;
       labels.push({
@@ -2168,10 +2172,10 @@ export function renderWorld(ctx, G, VW, VH, now) {
         text: `${formatCharacterOverheadLabel({
           name: P.name || 'Tu Sĩ',
           lv: P.lv || 1,
-          prefix: localIsSpec ? '👻 ' : '',
+          prefix: localIsSpec ? '👻 ' : localPkStyle.prefix,
           visibilityPrefs: P.visibilityPrefs,
         })}${localIsSpec ? ' (Tiên Hồn)' : ''}`,
-        color: localIsSpec ? '#cbd5e1' : '#fef08a',
+        color: localIsSpec ? '#cbd5e1' : (localPkStyle.id === 'white' ? '#ffffff' : localPkStyle.color),
         isComp: true,
       });
     }

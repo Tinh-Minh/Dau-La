@@ -21,7 +21,8 @@ import { getEquipmentItemIconSrc } from '../render/equipmentSetIcons.js';
 import { getPlayerOutfitSprite, getPlayerWeaponSprite } from '../core/assetLoader.js';
 import { audio } from '../core/audio.js';
 import { openPage, closeAllPages, getCharacterNavTabs, handleCharacterNavTab, getCommerceNavTabs, handleCommerceNavTab, showToast, isMobilePopupViewport } from '../core/uiManager.js';
-import { canAffordSpiritStones, spendSpiritStones, addCanonicalGold, spendCanonicalKnb, getCanonicalCurrencies, formatSpiritStones } from './currencyStore.js';
+import { canAffordSpiritStones, spendSpiritStones, addCanonicalGold, spendCanonicalKnb, getCanonicalCurrencies, formatSpiritStones, normalizeSingleStoneHaPham } from './currencyStore.js';
+import { isRighteousNpcBlocked, getRighteousNpcPriceMultiplier, useTinhTamDan } from './pkKarmaSystem.js';
 import { THUONG, DIAMOND_SHOP_PRICES, calcSellPrice, getBreakthroughItemForLevel } from '../config/balanceConstants.js';
 import { openSectClaimPreview } from './openWorldSect.js';
 import { openVisualInventory } from './inventoryUI.js';
@@ -1040,6 +1041,13 @@ export function openShop(G, type = 'shop') {
   const inn = type === 'inn';
   const isCamp = typeof type === 'string' && type.startsWith('camp');
   const isMainShop = !inn && !isCamp;
+  if (!isCamp && isRighteousNpcBlocked(P)) {
+    const msg = '☠️ NPC Chính Đạo từ chối giao dịch với Ma Đầu Đỏ Thẫm! Hãy tới Chợ Đen Huyết Ma Trấn hoặc rửa bớt Sát Khí.';
+    G.say?.(msg, 4.5);
+    showToast(msg, 'error');
+    return;
+  }
+  const righteousPriceMult = isCamp ? 1.0 : getRighteousNpcPriceMultiplier(P);
   if (isMainShop) {
     if (typeof G.openTradeHub === 'function') return G.openTradeHub('shop');
     import('./tradeHubShell.js').then((m) => m.openTradeHub(G, 'shop')).catch(() => {});
@@ -1142,6 +1150,10 @@ export function openShop(G, type = 'shop') {
   }
 
   const renderCard = (x, idx) => {
+    if (righteousPriceMult > 1 && x.cost > 0 && !x._karmaPriced) {
+      x.cost = normalizeSingleStoneHaPham(Math.round(x.cost * righteousPriceMult));
+      x._karmaPriced = true;
+    }
     const priceLabel = x.sold
       ? 'Đã mua / Tối đa'
       : x.diamondCost > 0

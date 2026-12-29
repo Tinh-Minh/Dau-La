@@ -24,6 +24,7 @@ export const DEFAULT_FEATURE_FLAGS = Object.freeze({
   daily_checkin: true,
   gift_codes: true,
   global_leaderboard: true,
+  pk_karma_bounty_prison: true,
 });
 
 let _transport = null;

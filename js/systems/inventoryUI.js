@@ -30,6 +30,7 @@ import {
 } from '../config/items.js';
 import { realmLabel } from '../config/constants.js';
 import { recalcStats, computeDaoHanh, getDetailedStats, clearHeavyWound } from '../entities/player.js';
+import { useTinhTamDan } from './pkKarmaSystem.js';
 import { getCanonicalLocalPlayerAppearance } from '../render/characterAppearanceRegistry.js';
 import { getEquipmentItemIconSrc, getSetBadgeInfo } from '../render/equipmentSetIcons.js';
 import { normalizeVisibilityPrefs, getCultivationAuraProfile } from '../render/cultivationAuraSystem.js';
@@ -248,13 +249,16 @@ function renderPaperDollSlot(P, slot) {
   const setBadge = it ? getSetBadgeInfo(it) : null;
   const isSel = _selected && _selected.source === 'eq' && _selected.key === slot;
   const hasUp = slotHasStrongerInBag(P, slot);
-  const badgeTxt = it
-    ? (it.enh > 0 ? `+${it.enh}` : (it.t >= 5 ? 'Thần' : `Bậc ${(it.t || 0) + 1}`))
-    : '';
+  const isCrippled = Boolean(it && it.crippled);
+  const badgeTxt = isCrippled
+    ? 'TÀN PHẾ'
+    : it
+      ? (it.enh > 0 ? `+${it.enh}` : (it.t >= 5 ? 'Thần' : `Bậc ${(it.t || 0) + 1}`))
+      : '';
 
-  return `<button type="button" class="jx-eq-slot ${it ? 'filled' : 'empty'} ${isSel ? 'selected' : ''}${setBadge ? ' is-set-piece' : ''}" data-eqslot="${slot}" style="--rcol:${col}${setBadge ? `;--setcol:${setBadge.color}` : ''}" title="${SLOTS[slot]}${it ? `: ${it.n}` : ' (Trống)'}">
-    <img src="${iconSrc}" alt="${SLOTS[slot]}" style="object-fit:contain">
-    ${badgeTxt ? `<span class="jx-slot-enh">${badgeTxt}</span>` : ''}
+  return `<button type="button" class="jx-eq-slot ${it ? 'filled' : 'empty'} ${isSel ? 'selected' : ''}${setBadge ? ' is-set-piece' : ''}" data-eqslot="${slot}" style="--rcol:${isCrippled ? '#dc2626' : col}${setBadge ? `;--setcol:${setBadge.color}` : ''}${isCrippled ? ';border:2px solid #dc2626;box-shadow:inset 0 0 12px rgba(220,38,38,0.45)' : ''}" title="${SLOTS[slot]}${it ? `: ${it.n}${isCrippled ? ' [TÀN PHẾ — Vô Hiệu Chỉ Số, chuộc tại Lò Rèn]' : ''}` : ' (Trống)'}">
+    <img src="${iconSrc}" alt="${SLOTS[slot]}" style="object-fit:contain${isCrippled ? ';filter:grayscale(0.75) opacity(0.7)' : ''}">
+    ${badgeTxt ? `<span class="jx-slot-enh" style="${isCrippled ? 'background:#b91c1c;color:#fff' : ''}">${badgeTxt}</span>` : ''}
     ${hasUp ? `<span class="jx-slot-updot" title="Có trang bị mạnh hơn trong túi"></span>` : ''}
     <span class="jx-slot-lbl">${SLOTS[slot]}</span>
   </button>`;
@@ -519,6 +523,11 @@ function handleBagUseAction(G, idx) {
     audio.playPickup();
     saveInventoryChange(G, 'equip_rod');
     renderVisualInventory(G);
+    return;
+  }
+
+  if (it.kind === 'tinh_tam_dan') {
+    useTinhTamDan(G).then(() => renderVisualInventory(G));
     return;
   }
 

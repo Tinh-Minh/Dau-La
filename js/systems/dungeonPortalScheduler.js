@@ -979,6 +979,14 @@ export function ingestRealtimeDungeonOccupancyRow(G, _pgPayload = null) {
 export async function requestEnterDungeon100Portal(G, dungeonId) {
   const def = DUNGEONS_100_BY_ID[dungeonId];
   if (!def || !G || !G.P) return { ok: false, error: 'Bí Cảnh không hợp lệ.' };
+  const nowCheckMs = Date.now();
+  if ((Number(G.P.prisonUntilMs) || 0) > nowCheckMs) {
+    return { ok: false, code: 'IN_PRISON', error: '🔒 Bạn đang thụ án Thiên Lao — không thể vào Bí Cảnh!' };
+  }
+  if ((Number(G.P.combatLockUntilMs) || 0) > nowCheckMs) {
+    const rem = Math.max(1, Math.ceil((Number(G.P.combatLockUntilMs) - nowCheckMs) / 1000));
+    return { ok: false, code: 'COMBAT_LOCKED', error: `⚔️ Đang khóa giao tranh PK (còn ${rem} giây) — không thể vào Bí Cảnh để trốn chạy!` };
+  }
   const nowMs = getSyncedServerNow();
   const st = getPortalStatusForDungeon(def, nowMs);
   if (!st.isOpen || !st.instance) {

@@ -369,15 +369,22 @@ export function computeCanonicalPlayerStats(P, factionOverride = null) {
   const buffActiveMult = finiteOr(safeP.buff, 0) > 0 ? finiteOr(safeP.buffMult, 2.0) : 1;
   const heavyWoundActive = hasHeavyWound(safeP);
   const heavyWoundMult = heavyWoundActive ? 0.85 : 1.0;
+  // Stage 1B: Bloodlust (+12% Power, +8% LifeSteal, -10% Phys/Magic Def per stack; max 3 stacks)
+  const blStacks = (Number(safeP.bloodlustUntilMs || 0) > Date.now())
+    ? Math.max(0, Math.min(3, Math.floor(Number(safeP.bloodlustStacks) || 0)))
+    : 0;
+  const bloodlustAtkMult = 1 + blStacks * 0.12;
+  const bloodlustDefMult = Math.max(0.55, 1 - blStacks * 0.10);
+  const bloodlustLsPct = blStacks * 8.0;
   const physPartyMult = 1 + (finiteOr(safeP.partyBuffTimer, 0) > 0 ? finiteOr(safeP.partyBuffPct, 0) : 0) + sb.atkPct + (sb.physicalPowerPct || 0);
-  const physTotal = Math.max(1, Math.round(physRaw * buffActiveMult * pillMult * physPartyMult * finiteOr(rb.atkMult, 1) * heavyWoundMult));
+  const physTotal = Math.max(1, Math.round(physRaw * buffActiveMult * pillMult * physPartyMult * finiteOr(rb.atkMult, 1) * heavyWoundMult * bloodlustAtkMult));
 
   const magicBase = Math.round(calcCanonicalBasePower(lv, fac, 'magic') + finiteOr(safeP.wp, 0) * 5);
   const magicAttr = Math.round(spi * 2.0);
   const innateMagic = Math.round((magicBase + magicAttr) * finiteOr(innate.magicPct, 0));
   const magicRaw = magicBase + magicAttr + innateMagic + equipMagicPower;
   const magicPartyMult = 1 + (finiteOr(safeP.partyBuffTimer, 0) > 0 ? finiteOr(safeP.partyBuffPct, 0) : 0) + sb.atkPct + (sb.magicPowerPct || 0);
-  const magicTotal = Math.max(1, Math.round(magicRaw * buffActiveMult * pillMult * magicPartyMult * finiteOr(rb.atkMult, 1) * heavyWoundMult));
+  const magicTotal = Math.max(1, Math.round(magicRaw * buffActiveMult * pillMult * magicPartyMult * finiteOr(rb.atkMult, 1) * heavyWoundMult * bloodlustAtkMult));
 
   const facPDef = calcCanonicalBaseDef(lv, fac, 'physical');
   const facMDef = calcCanonicalBaseDef(lv, fac, 'magic');
@@ -387,13 +394,13 @@ export function computeCanonicalPlayerStats(P, factionOverride = null) {
   const pDefAttr = Math.floor(con * 0.35);
   const innatePDef = Math.round((pDefBase + pDefAttr) * finiteOr(innate.physDefPct, 0));
   const pDefRaw = pDefBase + pDefAttr + innatePDef + equipPhysDef;
-  const pDefTotal = Math.max(1, Math.round(pDefRaw * (1 + sb.defPct)));
+  const pDefTotal = Math.max(1, Math.round(pDefRaw * (1 + sb.defPct) * bloodlustDefMult));
 
   const mDefBase = Math.round(finiteOr(safeP.ar, 0) * 1.6) + facMDef;
   const mDefAttr = Math.floor(spi * 0.30) + Math.floor(con * 0.15);
   const innateMDef = Math.round((mDefBase + mDefAttr) * finiteOr(innate.magicDefPct, 0));
   const mDefRaw = mDefBase + mDefAttr + innateMDef + equipMagicDef;
-  const mDefTotal = Math.max(1, Math.round(mDefRaw * (1 + sb.defPct)));
+  const mDefTotal = Math.max(1, Math.round(mDefRaw * (1 + sb.defPct) * bloodlustDefMult));
 
   const guardBase = Math.round(lv * 6 + (finiteOr(safeP.ar, 0) + facDef * 0.5) * 12);
   const guardAttr = Math.round(con * 6);
@@ -412,7 +419,7 @@ export function computeCanonicalPlayerStats(P, factionOverride = null) {
 
   const baseLifeStealPct = Math.round(finiteOr(bs.lifeSteal, 0.02) * 1000) / 10;
   const eqLifeStealPct = Math.round((eqLifeSteal + finiteOr(ss.lifeSteal, 0) + finiteOr(innate.lifeSteal, 0)) * 10) / 10;
-  const lifeStealPct = Math.min(45, Math.max(0, Math.round((baseLifeStealPct + eqLifeStealPct + sb.lifestealPct * 100) * 10) / 10));
+  const lifeStealPct = Math.min(55, Math.max(0, Math.round((baseLifeStealPct + eqLifeStealPct + sb.lifestealPct * 100 + bloodlustLsPct) * 10) / 10));
 
   const eqManaStealPct = Math.round((eqManaSteal + finiteOr(ss.manaSteal, 0)) * 10) / 10;
   const manaStealPct = Math.min(35, Math.max(0, eqManaStealPct));

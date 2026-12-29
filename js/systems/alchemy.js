@@ -269,6 +269,21 @@ export const PILL_RECIPES = [
     mats: [{ kind: 'herb_10000', qty: 1 }, { kind: 'beast_core', qty: 3 }],
     desc: 'Linh châu hóa thần bắt buộc để đột phá Nguyên Anh Tầng 7 → Hóa Thần.',
   },
+  // Stage 1B: Tịnh Tâm Đan (Karma Cleanse Pill crafted by Alchemists & tradable on Market!)
+  {
+    id: 'rec_tinh_tam_dan',
+    name: 'Tịnh Tâm Đan',
+    effect: 'karma_cleanse',
+    yieldMaterialKind: 'tinh_tam_dan',
+    baseVal: 60,
+    minMen: 14,
+    herbScore: 22,
+    gold: 100,
+    basePrice: 300,
+    icon: 'ico_herb_1000',
+    mats: [{ kind: 'herb_1000', qty: 2 }, { kind: 'beast_core', qty: 1 }],
+    desc: 'Linh đan thanh tâm giải trừ ngay 60 điểm Sát Khí cho tu sĩ Tên Đỏ / Đỏ Thẫm. Có thể bán trên Chợ Tự Do!',
+  },
 ];
 
 // =========================================================================

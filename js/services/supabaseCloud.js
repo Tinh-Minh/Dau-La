@@ -16,6 +16,7 @@ import { setOpenWorldSectTransport } from '../systems/openWorldSect.js';
 import { setDungeon100Transport } from '../systems/dungeonPortalScheduler.js';
 import { setServerDungeonTransport } from '../systems/serverDungeonSync.js';
 import { setLiveOpsTransport } from './liveOpsService.js';
+import { setPkTransport } from '../systems/pkKarmaSystem.js';
 
 export const SUPABASE_URL = 'https://iogyrqqdibtstzsltgny.supabase.co';
 export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_hu6lZzwXiOQ8IFvlGyB84g_DrvtFnDy';
@@ -1516,6 +1517,119 @@ export function initSupabaseCloud() {
           p_token: token,
           p_character_uid: String(characterUid || 'default'),
         },
+      });
+    },
+  });
+
+  // Stage 1B PK Karma, Bounty Board, Prison & Black Market Server-Authoritative RPCs
+  setPkTransport({
+    async getState() {
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'AUTH_REQUIRED' };
+      return sbFetch('/rest/v1/rpc/rpc_pk_get_state', { method: 'POST', body: { p_token: token } });
+    },
+    async recordAggression({ targetAccountId, targetLv = 15, inWarZone = false }) {
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'AUTH_REQUIRED' };
+      return sbFetch('/rest/v1/rpc/rpc_pk_record_aggression', {
+        method: 'POST',
+        body: {
+          p_token: token,
+          p_target_account_id: String(targetAccountId || ''),
+          p_target_lv: Number(targetLv || 15),
+          p_in_war_zone: Boolean(inWarZone),
+        },
+      });
+    },
+    async resolveKill({
+      victimAccountId,
+      killerLv = 15,
+      victimLv = 15,
+      sameIpOrDevice = false,
+      sameSectOrPartyOrFriend48h = false,
+      victimPenaltyHa = 0,
+      victimName = null,
+      victimRealm = null,
+      regionId = 0,
+      posX = 0,
+      posY = 0,
+    }) {
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'AUTH_REQUIRED' };
+      return sbFetch('/rest/v1/rpc/rpc_pk_resolve_kill', {
+        method: 'POST',
+        body: {
+          p_token: token,
+          p_victim_account_id: String(victimAccountId || ''),
+          p_killer_lv: Number(killerLv || 15),
+          p_victim_lv: Number(victimLv || 15),
+          p_same_ip_or_device: Boolean(sameIpOrDevice),
+          p_same_sect_or_party_or_friend_48h: Boolean(sameSectOrPartyOrFriend48h),
+          p_victim_penalty_ha: Number(victimPenaltyHa || 0),
+          p_victim_name: victimName,
+          p_victim_realm: victimRealm,
+          p_region_id: Number(regionId || 0),
+          p_pos_x: Number(posX || 0),
+          p_pos_y: Number(posY || 0),
+        },
+      });
+    },
+    async markDisconnectGhost() {
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'AUTH_REQUIRED' };
+      return sbFetch('/rest/v1/rpc/rpc_pk_mark_disconnect_ghost', {
+        method: 'POST',
+        body: { p_token: token },
+        keepalive: true,
+      });
+    },
+    async getBountyBoard() {
+      const token = getCloudToken();
+      return sbFetch('/rest/v1/rpc/rpc_pk_get_bounty_board', {
+        method: 'POST',
+        body: { p_token: token || null },
+      });
+    },
+    async updateWantedPosition({ regionId = 0, x = 0, y = 0, targetName = null, targetLv = null, targetRealm = null }) {
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'AUTH_REQUIRED' };
+      return sbFetch('/rest/v1/rpc/rpc_pk_update_wanted_position', {
+        method: 'POST',
+        body: {
+          p_token: token,
+          p_region_id: Number(regionId || 0),
+          p_x: Number(x || 0),
+          p_y: Number(y || 0),
+          p_target_name: targetName,
+          p_target_lv: targetLv,
+          p_target_realm: targetRealm,
+        },
+      });
+    },
+    async prisonWork() {
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'AUTH_REQUIRED' };
+      return sbFetch('/rest/v1/rpc/rpc_pk_prison_work', { method: 'POST', body: { p_token: token } });
+    },
+    async prisonBail() {
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'AUTH_REQUIRED' };
+      return sbFetch('/rest/v1/rpc/rpc_pk_prison_bail', { method: 'POST', body: { p_token: token } });
+    },
+    async cleanseKarma({ source, amount = 1 }) {
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'AUTH_REQUIRED' };
+      return sbFetch('/rest/v1/rpc/rpc_pk_cleanse_karma', {
+        method: 'POST',
+        body: { p_token: token, p_source: String(source || ''), p_amount: Number(amount || 1) },
+      });
+    },
+    async buyBlackMarket({ offerId, freeSlots = 0 }) {
+      const token = getCloudToken();
+      if (!token) return { ok: false, code: 'AUTH_REQUIRED' };
+      return sbFetch('/rest/v1/rpc/rpc_pk_buy_black_market', {
+        method: 'POST',
+        body: { p_token: token, p_offer_id: String(offerId || ''), p_free_slots: Number(freeSlots || 0) },
       });
     },
   });

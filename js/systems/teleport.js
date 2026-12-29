@@ -6,6 +6,7 @@ import { openAscensionModal, enterCelestialRealm, exitCelestialRealm } from './c
 import { resetOverworldMonstersToHome } from '../entities/enemy.js';
 import { grantTeleportGrace } from '../services/antiCheat.js';
 import { getSelfPlayerId } from '../services/realtimeMultiplayer.js';
+import { checkEscapeBlocked } from './pkKarmaSystem.js';
 
 export function unlockCityAt(G, regionId) {
   if (!G.unlockedCities) G.unlockedCities = [0];
@@ -31,7 +32,13 @@ export function findNearestTeleportArray(P) {
 
 export function teleportToRegion(G, regionId) {
   const r = REGIONS[regionId];
-  if (!r || !G.P) return;
+  if (!r || !G.P) return false;
+  const esc = checkEscapeBlocked(G, 'sử dụng Truyền Tống Trận');
+  if (esc.blocked) {
+    G.say?.(esc.error, 4.0);
+    showToast?.(esc.error, 'error');
+    return false;
+  }
   if (G.inCelestialRealm) exitCelestialRealm(G, false);
   if (G.dungeon) G.exitDungeon(true);
   if (G.inHomestead) G.inHomestead = false;

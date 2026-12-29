@@ -120,6 +120,23 @@ import { attemptBreakthrough, updateRingAbsorption, openBreakthroughHub } from '
 import { createTribulationState, updateTribulation, checkAndApplyPendingTribulationPenalty } from '../systems/tribulation.js';
 import { getFeatureFlag, refreshLiveOpsBadges } from '../services/liveOpsService.js';
 import { openSystemMailboxModal, openDailyCheckinAndGiftcodeModal, openGlobalLeaderboardModal, initLiveOpsBadgeSync } from '../systems/liveOpsUI.js';
+import {
+  ensurePlayerPkState,
+  isInPrison,
+  checkEscapeBlocked,
+  shouldCityGuardAttackPlayer,
+  onOverworldMonsterKilledForKarma,
+  tickPkKarmaOverworldEffects,
+  syncPkStateFromServer,
+  markDisconnectGhostServer,
+  isCombatLocked,
+} from '../systems/pkKarmaSystem.js';
+import {
+  toggleRedPkModeWithConfirm,
+  openBountyBoardModal,
+  openPrisonModal,
+  openBlackMarketModal,
+} from '../systems/pkKarmaUI.js';
 import { createWorldClockState, updateWorldClock } from '../systems/worldClock.js';
 import { updateEconomy } from '../systems/economyEngine.js';
 import { openCommissionBoardUI } from '../systems/commissionBoard.js';
@@ -401,6 +418,10 @@ G.openArena = () => { recordDailyActivity(G, 'arena', 1); return openArenaModal(
 G.openMailbox = () => openSystemMailboxModal(G);
 G.openCheckin = () => openDailyCheckinAndGiftcodeModal(G);
 G.openLeaderboard = (board = 'power') => openGlobalLeaderboardModal(G, board);
+G.openBountyBoard = () => openBountyBoardModal(G);
+G.openBlackMarket = () => openBlackMarketModal(G);
+G.openPrison = () => openPrisonModal(G);
+G.toggleRedPk = () => toggleRedPkModeWithConfirm(G);
 G.openHomestead = () => { recordDailyActivity(G, 'homestead_visit', 1); return (G.inHomestead ? openHomesteadManageModal(G) : (G.P?.homestead?.landTier ? enterHomestead(G) : openHomesteadManageModal(G))); };
 G.startFishing = () => startFishingMiniGame(G);
 G.openRodShop = () => openRodShopUI(G);
@@ -692,6 +713,7 @@ G.onEnemyKilled = (e) => {
       }
     }
     maybeDropLoot(G, e);
+    onOverworldMonsterKilledForKarma(G, e);
     const actLabel = e.boss ? 'Hạ Boss' : 'Đánh Quái';
     // Normal mobs strictly obey the 20% low-grade gate in maybeDropLoot; high-tier discoveries only from Boss/Elite!
     if (e.boss || e.elite) {
@@ -993,6 +1015,11 @@ G.hurtPlayer = (rawDmg, atkLv, ignoreTrib = false, attacker = null) => {
 
 G.enterDungeon = (id) => {
   if (G.dungeon) return;
+  const esc = checkEscapeBlocked(G, 'vào Bí Cảnh');
+  if (esc.blocked) {
+    G.say?.(esc.error, 4.0);
+    return;
+  }
   G.clearCrimeAndAggro();
   resetOverworldMonstersToHome(G.E);
   G.overworldCache = { x: G.P.x, y: G.P.y, E: G.E, B: G.B, rings: G.groundRings };
@@ -1299,8 +1326,10 @@ function startNewGame(soulIdx, gender, charName, targetSlot = null) {
     saveNowMilestone(G, 'new_character', { force: true });
     // Roll immutable Server-Authoritative Innate Physique (90/10) + Spirit Root & show Awakening Card!
     ensurePlayerInnateTalent(G, { showAwakeningCard: true }).catch(() => {});
+    ensurePlayerPkState(G.P);
     initLiveOpsBadgeSync();
     refreshLiveOpsBadges().catch(() => {});
+    syncPkStateFromServer(G).catch(() => {});
   });
 }
 
@@ -1379,9 +1408,13 @@ function applyLoadedSaveData(data, forcedSlot = null) {
   if (rt && Number.isFinite(Number(rt.mp))) G.P.mp = Math.max(0, Math.min(G.P.mmp, Math.round(Number(rt.mp))));
   // Hydrate or lock Server-Authoritative Innate Talent for returning characters cleanly
   ensurePlayerInnateTalent(G, { showAwakeningCard: false }).catch(() => {});
+  ensurePlayerPkState(G.P);
   initLiveOpsBadgeSync();
   refreshLiveOpsBadges().catch(() => {});
   checkAndApplyPendingTribulationPenalty(G).catch(() => {});
+  syncPkStateFromServer(G).then(() => {
+    if (isInPrison(G.P)) openPrisonModal(G);
+  }).catch(() => {});
   G.cam.cx = G.P.x; G.cam.cy = G.P.y;
   const restoredZoom = (rt && Number.isFinite(Number(rt.cameraZoom))) ? Number(rt.cameraZoom) : 1.0;
   setTargetZoom(restoredZoom, { skipSave: true });
@@ -2116,7 +2149,7 @@ let rawAimInput = { active: false };
 
 function handleAction(k, extraAim = null) {
   if (G.networkFrozen || G.gamePausedForSessionKick || (typeof window !== 'undefined' && window.__DTDL_SESSION_KICKED__)) return; // Hard freeze ALL player inputs when disconnected or kicked!
-  if (['profile', 'mountsUI', 'wmap', 'qlog', 'dungeons100', 'stall', 'market', 'arena', 'leaderboard', 'mailbox', 'checkin', 'homestead', 'fish', 'sect', 'family', 'martialArts', 'b', 'settings', 'ctrlMode'].includes(k)) {
+  if (['profile', 'mountsUI', 'wmap', 'qlog', 'dungeons100', 'stall', 'market', 'arena', 'leaderboard', 'mailbox', 'checkin', 'bounty', 'pkToggle', 'blackMarket', 'prison', 'homestead', 'fish', 'sect', 'family', 'martialArts', 'b', 'settings', 'ctrlMode'].includes(k)) {
     const mmd = document.getElementById('mobileMoreDrawer');
     if (mmd) mmd.hidden = true;
     const mtg = document.getElementById('mobileToolsGrid');
@@ -2150,6 +2183,10 @@ function handleAction(k, extraAim = null) {
   if (k === 'leaderboard') { G.openLeaderboard('power'); return; }
   if (k === 'mailbox') { G.openMailbox(); return; }
   if (k === 'checkin') { G.openCheckin(); return; }
+  if (k === 'bounty') { G.openBountyBoard(); return; }
+  if (k === 'pkToggle') { G.toggleRedPk(); return; }
+  if (k === 'blackMarket') { G.openBlackMarket(); return; }
+  if (k === 'prison') { G.openPrison(); return; }
   if (k === 'homestead') { G.openHomestead(); return; }
   if (k === 'fish') { G.startFishing(); return; }
   if (k === 'sect') { G.openSect(); return; }
@@ -2627,6 +2664,7 @@ function update(dt) {
   regenGuard(P, dt);
 
   updateWildVeins(G, dt);
+  tickPkKarmaOverworldEffects(G, dt);
   const activeWild = getPlayerWildVein(G);
   const inCapturedWild = activeWild && activeWild.owner === 'player';
   const inCityVein = !dg && !inCel && !inHs && !inSc && !!getActiveCityVein(P);
@@ -2763,7 +2801,7 @@ function update(dt) {
     }
 
     if (e.t === 'guard') {
-      if (G.wanted > 0 && safe && d < 700) {
+      if ((G.wanted > 0 || shouldCityGuardAttackPlayer(G)) && safe && d < 700) {
         if (d > 40) { e.x += (dxP / d) * s * 2 * dt; e.y += (dyP / d) * s * 2 * dt; }
         if (d < 48 && e.cm <= 0) { G.hurtPlayer(Math.round(12 + e.lv * 0.8), e.lv, false, e); e.cm = 0.8; }
       }
@@ -3177,12 +3215,14 @@ if (typeof window !== 'undefined') {
   window.addEventListener('pagehide', () => {
     if (G && G.P) {
       if (G.dungeon?.isDungeon100) requestLeaveDungeon100Portal(G, { keepalive: true });
+      if (isCombatLocked(G.P) || (G.P.pkKarma || 0) >= 100) markDisconnectGhostServer();
       flushOnLeaveSave(G);
     }
   });
   window.addEventListener('beforeunload', () => {
     if (G && G.P) {
       if (G.dungeon?.isDungeon100) requestLeaveDungeon100Portal(G, { keepalive: true });
+      if (isCombatLocked(G.P) || (G.P.pkKarma || 0) >= 100) markDisconnectGhostServer();
       flushOnLeaveSave(G);
     }
   });

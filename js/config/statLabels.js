@@ -105,6 +105,9 @@ export const MATERIAL_FULL_NAME_MAP = Object.freeze({
   bt_phi_thang_tien_dan: 'Phi Thăng Tiên Đan',
   bt_tien_dao_tinh_hoa: 'Tiên Đạo Tinh Hoa',
   manual_fragment: 'Mảnh Công Pháp Hoang Dã',
+  tinh_tam_dan: 'Tịnh Tâm Đan',
+  bm_blood_poison_pill: 'Huyết Sát Độc Đan',
+  bm_blood_shadow_manual: 'Bí Kíp Ma Đạo · Huyết Ảnh Chưởng',
 });
 
 /**
