@@ -40,7 +40,24 @@ const FORBIDDEN_SHARED_AUTH_KEYS = new Set([
 ]);
 
 function makeTabId() {
-  return `tab_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+  try {
+    if (typeof window !== 'undefined' && window.__DTDL_SHELL__?.instanceId) {
+      return String(window.__DTDL_SHELL__.instanceId);
+    }
+  } catch { /* ignore */ }
+  return `inst_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function isIsolatedNativeAppInstance() {
+  try {
+    if (typeof window !== 'undefined' && window.__DTDL_SHELL__) {
+      const s = window.__DTDL_SHELL__;
+      if (s.isolatedPartition === true || s.isolatedApp === true || s.platform === 'desktop' || s.platform === 'android') {
+        return true;
+      }
+    }
+  } catch { /* ignore */ }
+  return false;
 }
 
 function getDefaultSessionStorage() {
@@ -147,19 +164,22 @@ export const activeSessionStore = {
       }
     } catch { /* ignore storage quota/privacy errors; RAM snapshot remains authoritative */ }
 
-    // localStorage ONLY receives non-auth username hint + cross-tab login sentinel
-    try {
-      if (localStorageImpl && cleanUsername) {
-        localStorageImpl.setItem(LOCAL_HINT_KEYS.LAST_USERNAME, cleanUsername);
-      }
-      if (localStorageImpl && broadcastNotice && cleanAccountId) {
-        localStorageImpl.setItem(LOCAL_HINT_KEYS.CROSS_TAB_NOTICE, JSON.stringify({
-          accountId: cleanAccountId,
-          tabId: _ramSession.tabId,
-          ts: Date.now(),
-        }));
-      }
-    } catch { /* ignore */ }
+    // In isolated native App instances (each App has its own partition & process), NEVER write
+    // cross-window notices or username hints into shared localStorage!
+    if (!isIsolatedNativeAppInstance()) {
+      try {
+        if (localStorageImpl && cleanUsername) {
+          localStorageImpl.setItem(LOCAL_HINT_KEYS.LAST_USERNAME, cleanUsername);
+        }
+        if (localStorageImpl && broadcastNotice && cleanAccountId) {
+          localStorageImpl.setItem(LOCAL_HINT_KEYS.CROSS_TAB_NOTICE, JSON.stringify({
+            accountId: cleanAccountId,
+            tabId: _ramSession.tabId,
+            ts: Date.now(),
+          }));
+        }
+      } catch { /* ignore */ }
+    }
 
     return this.getActiveSession({ sessionStorageImpl });
   },

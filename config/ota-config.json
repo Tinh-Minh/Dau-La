@@ -1,6 +1,7 @@
 {
   "otaEnabled": true,
-  "appOnlyMode": false,
+  "appOnlyMode": true,
+  "strictInstanceIsolation": true,
   "minShellVersion": 2,
   "manifestUrl": "https://tinh-minh.github.io/Dau-La/ota-manifest.json",
   "fallbackManifestUrl": "https://dau-tu-dai-luc.pages.dev/ota-manifest.json",
@@ -12,5 +13,5 @@
     "windowsExe": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-windows.exe",
     "androidApk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk"
   },
-  "notes": "Cấu hình duy nhất cho nguồn OTA GitHub (0 đồng VPS) và cờ APP_ONLY_MODE. Khi đặt appOnlyMode=true, trình duyệt web thường sẽ chuyển về Trang Tải App Chính Thức, còn vỏ App PC (.exe) và Android (.apk) vào thẳng game."
+  "notes": "APP_ONLY_MODE=true: Khóa tuyệt đối trình duyệt web thường, chỉ cho phép chạy từ App PC (.exe) và App Android (.apk). Mỗi tiến trình App chạy trên phân vùng cô lập hoàn toàn (strictInstanceIsolation=true)."
 }

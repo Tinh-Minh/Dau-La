@@ -530,14 +530,11 @@
         </a>
       </div>
 
-      <div class="ota-note">✨ Cài 1 lần duy nhất — tự động cập nhật tài nguyên trong game</div>
+      <div class="ota-note">✨ Cài 1 lần duy nhất — tự động cập nhật tài nguyên trong game · 🔒 Chỉ hỗ trợ App độc lập (không chạy trên trình duyệt Web)</div>
 
       <div class="sub-links">
         <a href="https://github.com/Tinh-Minh/Dau-La/releases" target="_blank" rel="noopener noreferrer">
           📦 Danh sách phiên bản phát hành (GitHub Releases)
-        </a>
-        <a href="./game.html" id="webPlayLink">
-          ⚔️ Mở trực tiếp bản Web
         </a>
       </div>
     </div>
@@ -678,16 +675,6 @@
         if (data.build) {
           document.getElementById('buildInfo').textContent =
             `Đấu Tu Đại Lục v${data.version || ''} (Bản dựng ${data.build}) · Ứng dụng độc lập PC Windows (.exe) & Android (.apk)`;
-        }
-      })
-      .catch(() => {});
-
-    fetch('./config/ota-config.json', { cache: 'no-store' })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((cfg) => {
-        if (cfg && cfg.appOnlyMode === true) {
-          const webLink = document.getElementById('webPlayLink');
-          if (webLink) webLink.style.display = 'none';
         }
       })
       .catch(() => {});

@@ -33,6 +33,33 @@
 <link rel="stylesheet" href="css/personal-hub-unified.css?v=294">
 <link rel="stylesheet" href="css/pc-mmorpg-hud.css?v=2145">
 <link rel="stylesheet" href="css/popupDesignSystem.css?v=21614">
+<script>
+  // Synchronous Pre-Boot App-Only Lock: strictly blocks regular web browsers on public hosts
+  // BEFORE game.js boots, while allowing authentic Desktop (.exe) & Android (.apk) App shells.
+  (function () {
+    try {
+      var host = String(location.hostname || '').toLowerCase();
+      var proto = String(location.protocol || '').toLowerCase();
+      var search = String(location.search || '');
+      var ua = String(navigator.userAgent || '');
+      var shell = window.__DTDL_SHELL__;
+      var isNative = Boolean(
+        proto === 'dtdl-ota:' ||
+        host === 'ota.dautudailuc.local' ||
+        (shell && (shell.platform === 'desktop' || shell.platform === 'android')) ||
+        /DTDL-AndroidShell\/|Electron/i.test(ua)
+      );
+      var simulateWeb = /(?:^|[?&])simulateProdWeb=1(?:&|$)/.test(search);
+      var isLocal = !simulateWeb && (host === 'localhost' || host === '127.0.0.1' || host === '::1');
+      if (!isNative && !isLocal) {
+        window.__DTDL_WEB_BLOCKED__ = true;
+        if (!simulateWeb) {
+          location.replace('./index.html');
+        }
+      }
+    } catch (_) {}
+  })();
+</script>
 </head>
 <body>
 <div id="rotateLandscapeOverlay" role="alert" aria-live="polite">

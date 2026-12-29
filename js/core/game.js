@@ -3281,16 +3281,19 @@ if (typeof window !== 'undefined') {
   });
 }
 (async () => {
-  // Optional APP_ONLY_MODE gate (only redirects normal web browsers when config/ota-config.json sets appOnlyMode=true)
+  // Strict APP_ONLY_MODE gate: blocks regular web browsers from booting game.js or rendering Canvas!
   const gate = await enforceAppOnlyGateIfConfigured();
-  if (gate && gate.allowed === false) return;
+  if ((typeof window !== 'undefined' && window.__DTDL_WEB_BLOCKED__) || (gate && gate.allowed === false)) {
+    G.pause = true;
+    return;
+  }
   // 100% Online & RAM-only auth: scrub all legacy localStorage saves/tokens on boot & require Login
   purgeLegacyAuthStorage();
   purgeLegacyLocalSaves();
   await authService.logout().catch(() => {});
   showAuthScreen('login');
+  requestAnimationFrame(loop);
 })();
-requestAnimationFrame(loop);
 
 // Stage 4 (v19): Bind 4-mode Companion Command Bar (PC & Mobile 1-tap)
 if (typeof document !== 'undefined') {

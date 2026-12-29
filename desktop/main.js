@@ -1,4 +1,5 @@
 const { app, BrowserWindow, Menu, globalShortcut, ipcMain, protocol, session, shell } = require('electron');
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const {
@@ -11,6 +12,12 @@ const IS_DEV = process.argv.includes('--dev') || process.env.NODE_ENV === 'devel
 const DEFAULT_LIVE_URL = 'https://dau-tu-dai-luc.pages.dev/game.html';
 const OTA_PROTOCOL = 'dtdl-ota';
 const OTA_RUNTIME_ENTRY_URL = `${OTA_PROTOCOL}://app/game.html`;
+
+// Strict Per-Process App Isolation: every launched PC App gets a unique INSTANCE_ID and its own
+// ephemeral Chromium memory partition (NO "persist:" prefix!) -> ZERO shared localStorage,
+// sessionStorage, Cookies, IndexedDB, CacheStorage, ServiceWorker, or WebSocket state across windows!
+const INSTANCE_ID = `pc_${process.pid}_${Date.now().toString(36)}_${crypto.randomBytes(4).toString('hex')}`;
+const INSTANCE_PARTITION = `dtdl-app-${INSTANCE_ID}`;
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -115,8 +122,9 @@ function getOtaPaths() {
   return {
     root,
     runtimeDir: path.join(root, 'current'),
-    stagingDir: path.join(root, '.ota_staging'),
-    backupDir: path.join(root, '.ota_backup'),
+    stagingDir: path.join(root, `.ota_staging_${INSTANCE_ID}`),
+    backupDir: path.join(root, `.ota_backup_${INSTANCE_ID}`),
+    lockPath: path.join(root, '.ota.lock'),
   };
 }
 
@@ -141,8 +149,14 @@ function getMimeType(filePath) {
   return table[ext] || 'application/octet-stream';
 }
 
+function getIsolatedSession() {
+  return session.fromPartition(INSTANCE_PARTITION);
+}
+
 function registerOtaProtocol() {
-  protocol.handle(OTA_PROTOCOL, (request) => {
+  const ses = getIsolatedSession();
+  const targetProto = (ses && ses.protocol) ? ses.protocol : protocol;
+  targetProto.handle(OTA_PROTOCOL, (request) => {
     try {
       const parsed = new URL(request.url);
       const rel = decodeURIComponent(parsed.pathname || '/game.html').replace(/^\/+/, '') || 'game.html';
@@ -196,7 +210,7 @@ function isAllowedNavigationUrl(rawUrl) {
  * while preserving the immutable disk cache for /assets/sprites/* so sprites load instantaneously.
  */
 function configureFreshCodeCaching() {
-  const ses = session.defaultSession;
+  const ses = getIsolatedSession();
   if (!ses || !ses.webRequest) return;
   let liveOrigin = 'https://dau-tu-dai-luc.pages.dev';
   try {
@@ -317,7 +331,7 @@ function setupShellIpc() {
   });
 
   ipcMain.handle('shell:startOtaSync', async () => {
-    const { runtimeDir, stagingDir, backupDir } = getOtaPaths();
+    const { runtimeDir, stagingDir, backupDir, lockPath } = getOtaPaths();
     if (!OTA_CONFIG.otaEnabled) {
       await loadLiveUrl();
       return { ok: true, skipped: true };
@@ -341,6 +355,8 @@ function setupShellIpc() {
         runtimeDir,
         stagingDir,
         backupDir,
+        lockPath,
+        instanceId: INSTANCE_ID,
         shellVersion: RELEASE_CONFIG.shellVersion,
         fetchFileBuffer: fetchOtaAssetBuffer,
         onProgress: sendOtaProgress,
@@ -450,6 +466,8 @@ function createWindow() {
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
+      partition: INSTANCE_PARTITION,
+      additionalArguments: [`--dtdl-instance-id=${INSTANCE_ID}`],
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
