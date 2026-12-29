@@ -60,13 +60,24 @@ import {
 import { initMapStreamer, updateMapStreamer, getStreamStats } from './mapStreamer.js';
 import { initAutoUpdater, checkForGameUpdate, promptInstallMobileApp, getAppVersionInfo } from './autoUpdater.js';
 import { initOtaUpdater, checkAndApplyOtaUpdate, applyUiScale, getUiScale, toggleAppFullscreen, getOtaStatus } from './otaUpdater.js';
+import { enforceAppOnlyGateIfConfigured } from './appOnlyGate.js';
+import { mountAuthPromoBackdrop, unmountAuthPromoBackdrop } from '../ui/promoBackdrop.js';
+import {
+  activeSessionStore,
+  configureSessionGuardHooks,
+  enforceHsoDisconnectLock,
+  resetSessionGuardState,
+  startHsoSessionMonitor,
+  stopHsoSessionMonitor,
+  verifySessionOnVisibilityReturn,
+} from '../services/sessionGuard.js';
 import { audio } from './audio.js';
 import { bindInput } from './input.js';
 import { resolveEntityCollisions, pointInRect } from './collision.js';
 import { hasSave, saveGameState, loadGameState, saveRawAccountPayload, clearSave } from './saveSystem.js';
 import { authService, purgeLegacyAuthStorage } from '../services/authService.js';
 import { initSupabaseCloud, getCloudStatus, setGlobalSessionReplacedHandler, rollOrGetInnateTalentCloud } from '../services/supabaseCloud.js';
-import { initRealtimeMultiplayer, updateRealtimeMultiplayer, stopRealtimeMultiplayer, getSelfPlayerId, setSessionLockHandlers, announceSessionClaimed, broadcastAppearanceUpdate, broadcastForcePosSync, canDealPvpDamageTo, dispatchPvpDamage } from '../services/realtimeMultiplayer.js';
+import { initRealtimeMultiplayer, updateRealtimeMultiplayer, stopRealtimeMultiplayer, getSelfPlayerId, setSessionLockHandlers, announceSessionClaimed, broadcastAppearanceUpdate, broadcastForcePosSync, canDealPvpDamageTo, dispatchPvpDamage, realtimeState } from '../services/realtimeMultiplayer.js';
 import { clearAndHidePartyChat } from '../systems/partyChatSystem.js';
 import { normalizeVisibilityPrefs } from '../render/cultivationAuraSystem.js';
 import { grantTeleportGrace } from '../services/antiCheat.js';
@@ -443,16 +454,19 @@ G.forceReturnToLogin = async () => {
   G.partyMembers = [];
   G.partyLeaderId = null;
   resetSmartSaveState();
+  resetSessionGuardState({ clearSession: true });
   resetPublicChatSession();
   resetDungeonBannerSession();
   privateChatService.reset('');
   await authService.logout().catch(() => {});
   G.user = null;
+  G.loadedAccountId = null;
   G.P = null;
   G.pause = 0;
   G.networkFrozen = false;
   G.networkFreezeReason = null;
   G.gamePausedForSessionKick = false;
+  G.sessionGuardLocked = false;
   if (typeof window !== 'undefined') window.__DTDL_SESSION_KICKED__ = false;
   resetPublicChatSession();
   resetDungeonBannerSession();
@@ -1308,6 +1322,9 @@ function startNewGame(soulIdx, gender, charName, targetSlot = null) {
   renderPartyHud(G);
   refreshOpenWorldSects(G, true).catch(() => {});
   ov.hidden = true;
+  unmountAuthPromoBackdrop(ov);
+  G.loadedAccountId = G.user?.id || null;
+  startHsoSessionMonitor(G, { heartbeatMs: SESSION_HEARTBEAT_MS });
   ov.classList.remove('bag-mode', 'xianxia-modal', 'creator-mode');
   G.startDialog([
     ['Mở đầu', `Chào mừng ${G.P.name} thức tỉnh Võ Hồn ${G.sp.n} (${G.gender === 'female' ? 'Nữ' : 'Nam'}). Bạn có sẵn 5 Điểm Tiềm Năng (bấm C) và Túi Đồ Tiên Hiệp (bấm I)!`],
@@ -1465,6 +1482,9 @@ function applyLoadedSaveData(data, forcedSlot = null) {
   syncCompanionCommandBarUI(G);
   syncQuickUseBar(G, true);
   ov.hidden = true;
+  unmountAuthPromoBackdrop(ov);
+  G.loadedAccountId = G.user?.id || null;
+  startHsoSessionMonitor(G, { heartbeatMs: SESSION_HEARTBEAT_MS });
   ov.classList.remove('bag-mode', 'xianxia-modal');
 }
 
@@ -1485,6 +1505,7 @@ setSessionLockHandlers({
 
 setSmartSaveUiHandlers({
   onSessionClaimedSuccess: (uid, newSessionToken) => {
+    activeSessionStore.updateSessionId(newSessionToken);
     announceSessionClaimed(uid, newSessionToken);
   },
   onApplyPayload: (_g, payload) => {
@@ -1494,7 +1515,7 @@ setSmartSaveUiHandlers({
     G.networkFrozen = true;
     G.networkFreezeReason = reason;
     if (reason === 'session_replaced') G.gamePausedForSessionKick = true;
-    G.pause = 1;
+    G.pause = true;
     stopRealtimeMultiplayer();
     if (reason === 'session_replaced') {
       // Wipe RAM token immediately so kicked session can never emit another write
@@ -1505,6 +1526,7 @@ setSmartSaveUiHandlers({
     G.networkFrozen = false;
     G.networkFreezeReason = null;
     G.gamePausedForSessionKick = false;
+    G.sessionGuardLocked = false;
     G.pause = 0;
     if (G.P && G.user && !G.user.isGuest) {
       initRealtimeMultiplayer(G);
@@ -1515,6 +1537,34 @@ setSmartSaveUiHandlers({
     G.forceReturnToLogin();
   },
 });
+
+configureSessionGuardHooks({
+  checkSession: async () => verifyAndResyncSession(G, { bypassRecentSkip: true, bypassInFlight: true }),
+  isRealtimeConnected: () => Boolean(realtimeState.connected),
+  reconnectRealtime: (gRef) => {
+    if (!gRef || !gRef.P || !gRef.user || gRef.user.isGuest || gRef.networkFrozen) return;
+    stopRealtimeMultiplayer();
+    initRealtimeMultiplayer(gRef);
+  },
+  stopRealtime: () => stopRealtimeMultiplayer(),
+  lockAutoSave: () => cancelAllQueuedSavesForSlotTransition(),
+  onReturnToLogin: () => G.forceReturnToLogin(),
+  onReconnected: (gRef) => {
+    if (gRef && gRef.P && gRef.user && !gRef.user.isGuest) {
+      initRealtimeMultiplayer(gRef);
+    }
+  },
+  onSessionDisplaced: () => {
+    authService.logout().catch(() => {});
+  },
+});
+
+if (typeof window !== 'undefined' && (window.location?.hostname === 'localhost' || window.location?.hostname === '127.0.0.1')) {
+  window.__DTDL_LOCAL_PREVIEW__ = Object.freeze({
+    previewHsoOverlay: (reason = 'SESSION_DISPLACED', msg = '') => enforceHsoDisconnectLock(G, reason, msg),
+    clearHsoOverlay: () => resetSessionGuardState({ clearSession: false }),
+  });
+}
 
 async function continueSavedGame(slotIdx = null) {
   if (!G.user || G.user.isGuest || !G.user.id || G.user.id === 'guest_offline') {
@@ -1564,8 +1614,10 @@ let creatorName = '';
 let showExtraSouls = false;
 
 function showAuthScreen(tab = 'login', errObj = null) {
+  stopHsoSessionMonitor();
   ov.hidden = false;
   ov.classList.remove('bag-mode', 'xianxia-modal', 'creator-mode');
+  mountAuthPromoBackdrop(ov);
   ov.querySelector('h1').textContent = 'Đấu Tu Đại Lục';
   ov.querySelector('p').textContent = 'Đăng nhập hoặc tạo tài khoản để bắt đầu hành trình tu tiên.';
 
@@ -3205,6 +3257,7 @@ if (typeof window !== 'undefined') {
     } else {
       runTabResumeCleanup();
       resyncSessionRevisionOnReturn(G);
+      verifySessionOnVisibilityReturn(G, { realtimeReconnectDelayMs: 1200 }).catch(() => {});
     }
   });
   window.addEventListener('focus', () => {
@@ -3228,6 +3281,9 @@ if (typeof window !== 'undefined') {
   });
 }
 (async () => {
+  // Optional APP_ONLY_MODE gate (only redirects normal web browsers when config/ota-config.json sets appOnlyMode=true)
+  const gate = await enforceAppOnlyGateIfConfigured();
+  if (gate && gate.allowed === false) return;
   // 100% Online & RAM-only auth: scrub all legacy localStorage saves/tokens on boot & require Login
   purgeLegacyAuthStorage();
   purgeLegacyLocalSaves();

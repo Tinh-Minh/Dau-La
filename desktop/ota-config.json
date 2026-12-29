@@ -1,0 +1,15 @@
+{
+  "otaEnabled": true,
+  "appOnlyMode": false,
+  "minShellVersion": 2,
+  "manifestUrl": "https://tinh-minh.github.io/Dau-La/ota-manifest.json",
+  "fallbackManifestUrl": "https://dau-tu-dai-luc.pages.dev/ota-manifest.json",
+  "baseUrl": "https://tinh-minh.github.io/Dau-La/",
+  "fallbackBaseUrl": "https://dau-tu-dai-luc.pages.dev/",
+  "downloadPageUrl": "https://dau-tu-dai-luc.pages.dev/index.html",
+  "githubReleasesLatestUrl": "https://github.com/Tinh-Minh/Dau-La/releases/latest",
+  "downloadUrls": {
+    "windowsExe": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-windows.exe",
+    "androidApk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk"
+  }
+}

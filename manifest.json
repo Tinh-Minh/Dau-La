@@ -1,13 +1,13 @@
 {
   "name": "Đấu Tu Đại Lục — Tu Tiên & Kinh Doanh",
   "short_name": "Đấu Tu",
-  "description": "Game nhập vai tu tiên 2D sống như đời thật: 10 đại lục 4200×2800, 23 phái, 350 công pháp, luyện đan, rèn đồ, bày sạp chợ, sơn môn, gia viên & đạo lữ.",
+  "description": "Game nhập vai tu tiên 2D trực tuyến: 10 đại lục 4200×2800, 23 môn phái, 138 chiêu thức độc bản, 100 Bí Cảnh, luyện đan, rèn binh, đấu giá, sơn môn, gia viên & Thánh Thiên Giới.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "landscape",
-  "background_color": "#151226",
-  "theme_color": "#151226",
+  "background_color": "#0b0806",
+  "theme_color": "#1a130b",
   "lang": "vi",
   "categories": ["games", "rpg"],
   "icons": [
@@ -23,6 +23,35 @@
       "type": "image/png",
       "purpose": "any maskable"
     }
+  ],
+  "screenshots": [
+    {
+      "src": "assets/promo/cover_do_kiep_phi_thang.jpg",
+      "sizes": "1344x756",
+      "type": "image/jpeg",
+      "form_factor": "wide",
+      "label": "Độ Kiếp Phi Thăng — Đấu Tu Đại Lục"
+    },
+    {
+      "src": "assets/promo/promo_son_mon_gia_vien.jpg",
+      "sizes": "1344x756",
+      "type": "image/jpeg",
+      "form_factor": "wide",
+      "label": "Sơn Môn & Gia Viên"
+    },
+    {
+      "src": "assets/promo/promo_pho_ban_san_boss.jpg",
+      "sizes": "1344x756",
+      "type": "image/jpeg",
+      "form_factor": "wide",
+      "label": "Phó Bản · Săn Boss 100 Bí Cảnh"
+    },
+    {
+      "src": "assets/promo/promo_loi_dai_ty_thi.jpg",
+      "sizes": "1344x756",
+      "type": "image/jpeg",
+      "form_factor": "wide",
+      "label": "Lôi Đài · Tỷ Thí 23 Môn Phái"
+    }
   ]
 }
-

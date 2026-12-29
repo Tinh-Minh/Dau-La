@@ -1,18 +1,18 @@
 {
-  "version": "2.18.1",
-  "build": "202612291705",
+  "version": "2.18.2",
+  "build": "202612291830",
   "channel": "stable",
   "shellVersion": 2,
-  "shellCache": "dtdl-shell-v90",
+  "shellCache": "dtdl-shell-v91",
   "runtimeCache": "dtdl-runtime-v23",
   "minShellVersion": 2,
-  "notes": "Giai Đoạn 1B — Hệ Thống Đồ Sát PK Đỏ · Sát Khí 4 Cấp · Lệnh Truy Nã Toàn Máy Chủ · Thiên Lao · Trạng Thái Tàn Phế & Chợ Đen Huyết Châu (v2.18.1): Bổ sung migration_036 (`pk_profiles`, `pk_kill_logs`, `bounty_board`, công tắc `pk_karma_bounty_prison` và 10 RPC nguyên tử `FOR UPDATE`), bảo hộ tân thủ < Lv.15, phạt ×3 Sát Khí khi chênh > 15 cấp, khóa chạy trốn 45 giây + bóng 30 giây khi ngắt mạng, chống clone farm & race condition Truy Nã, bảo vệ 100% đồ khóa/Kim Cương, khóa Tàn Phế 1 trang bị đang mặc (chuộc tại Lò Rèn, không xóa đồ), Thiên Lao (đập đá hồi 5s / tiền chuộc ×3 giữ 70% Sát Khí), Tịnh Tâm Đan luyện tại Đan Đường và Chợ Đen Huyết Châu (0 Kim Cương).",
+  "notes": "Gói Hạ Tầng App Riêng, Khóa Phiên HSO & 7 Ảnh Quảng Cáo (v2.18.2): ① Khóa phiên chống 'offline ma' kiểu HSO (js/services/sessionGuard.js — cô lập activeSessionStore trong sessionStorage/RAM theo từng cửa sổ, chốt chặn expected_account_id chống lưu chéo 100%, tự kiểm tra phiên + nối lại Realtime khi quay lại cửa sổ, khóa cứng G.pause & hiện Overlay nền mờ khi mất kết nối hoặc đăng nhập máy khác); ② Hệ thống OTA Delta Hot-Update trên GitHub (0 đồng VPS) với scripts/build_ota_bundle.mjs (ota-manifest.json + SHA-256), desktop/otaEngine.js + ota-splash.html, mobile/OtaDeltaUpdater.java + ota-splash.html (tải chênh lệch vào .ota_staging/, xác thực SHA-256, hoán đổi nguyên tử, rollback bảo toàn 100% bản cũ khi lỗi), cờ APP_ONLY_MODE và CI/CD .github/workflows/release-app-and-ota.yml; ③ Tích hợp trọn bộ 7 ảnh bìa & quảng cáo sắc nét vào assets/promo/, màn hình đăng nhập cross-fade 5s, trang tải App (index.html + Lightbox), og:image/twitter:image, manifest.json và README.md.",
   "changelog": [
-    "Database & RPC Server-Authoritative (`database/migration_036_stage1b_pk_karma_bounty_prison.sql`): Bật RLS 100% trên 3 bảng mới (`pk_profiles`, `pk_kill_logs`, `bounty_board`), bổ sung công tắc khẩn cấp `pk_karma_bounty_prison` và 10 RPC `SECURITY DEFINER` khóa dòng theo thứ tự `account_id ASC` (`rpc_pk_get_state`, `rpc_pk_record_aggression`, `rpc_pk_resolve_kill`, `rpc_pk_mark_disconnect_ghost`, `rpc_pk_get_bounty_board`, `rpc_pk_update_wanted_position`, `rpc_pk_prison_work`, `rpc_pk_prison_bail`, `rpc_pk_cleanse_karma`, `rpc_pk_buy_black_market`).",
-    "Cơ chế PK Đỏ & Chống Lách Luật (`js/systems/pkKarmaSystem.js`, `js/services/realtimeMultiplayer.js`, `js/render/renderer.js`, `js/systems/forging.js`, `js/systems/alchemy.js`, `js/systems/teleport.js`, `js/systems/homestead.js`, `js/systems/dungeonPortalScheduler.js`, `js/systems/shopBag.js`, `js/core/game.js`): 4 bậc màu tên & huy hiệu đầu lâu Đỏ Thẫm, Hòa Bình miễn thương tuyệt đối người Tên Trắng (kể cả AoE), Lính Canh truy đuổi & NPC Chính Đạo tăng giá +40% / từ chối Đỏ Thẫm, Buff Huyết Sát Cuồng Bạo (+12% Công, +8% Hút Máu, -10% Giáp ×3 tầng), khóa Truyền Tống/Gia Viên/Bí Cảnh trong 45s giao tranh + giữ bóng 30s khi thoát tab, bảo vệ đồ khóa & nút Giải Phong / Chuộc Đồ Tàn Phế tại Lò Rèn.",
-    "Giao diện Tiếng Việt 100% (`js/systems/pkKarmaUI.js`, `js/render/worldMap.js`, `game.html`): Hộp xác nhận bật Đồ Sát PK Đỏ, chấm đầu lâu đỏ Truy Nã trực tiếp trên Bản Đồ Thế Giới, Bảng Lệnh Truy Nã Toàn Máy Chủ, Giao diện Thiên Lao và Chợ Đen Huyết Châu (0 Kim Cương)."
+    "Khóa Phiên Chống Offline Ma Kiểu HSO (`js/services/sessionGuard.js`, `js/core/saveSystem.js`, `js/core/smartSaveManager.js`, `js/services/supabaseCloud.js`, `js/core/game.js`): Cô lập token theo cửa sổ/tab bằng sessionStorage + RAM, chống ghi đè chéo qua sự kiện storage, hủy lệnh lưu ngay khi lệch expected_account_id dù 1 ký tự, tự động kiểm tra phiên & nối lại Realtime khi quay lại tab, và ép G.pause = true + Overlay nền mờ tiếng Việt 100% khi SESSION_DISPLACED / NETWORK_LOST.",
+    "OTA Delta Hot-Update Không Cần VPS (`scripts/build_ota_bundle.mjs`, `config/ota-config.json`, `desktop/otaEngine.js`, `desktop/ota-splash.html`, `desktop/main.js`, `desktop/preload.js`, `mobile/android-plugins/OtaDeltaUpdater.java`, `mobile/ota-splash.html`, `.github/workflows/release-app-and-ota.yml`, `js/core/appOnlyGate.js`): Sinh ota-manifest.json có SHA-256 toàn bộ ruột game, tải chênh lệch vào .ota_staging/, xác thực 100% SHA-256 trước khi hoán đổi nguyên tử, tự động rollback giữ nguyên bản cũ nếu đứt mạng / HTTP 500 / sai SHA-256, và hỗ trợ khóa chơi web qua cờ appOnlyMode.",
+    "Tích Hợp 7 Ảnh Bìa & Quảng Cáo (`assets/promo/*`, `js/config/promoMedia.js`, `js/ui/promoBackdrop.js`, `index.html`, `game.html`, `manifest.json`, `README.md`): Làm sạch góc phải 7 ảnh 16:9, trình chiếu cross-fade 5s tại màn hình Đăng Nhập & màn hình tải OTA, nâng cấp Trang Tải App PC (.exe) & Android (.apk) kèm Thư Viện 7 Ảnh + Lightbox toàn màn hình và thẻ og:image / twitter:image."
   ],
-  "updatedAt": "2026-12-29T17:05:00+07:00",
+  "updatedAt": "2026-12-29T18:30:00+07:00",
   "downloadUrls": {
     "web": "https://dau-tu-dai-luc.pages.dev/",
     "apk": "https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk",

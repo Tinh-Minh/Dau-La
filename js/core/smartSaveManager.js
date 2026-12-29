@@ -12,6 +12,15 @@
 
 import { buildSavePayload, migrateLoadedData } from './saveSystem.js';
 import { escapeHtml } from './sanitize.js';
+import {
+  activeSessionStore,
+  assertExpectedAccountForSave,
+  clearHsoOverlay,
+  enforceHsoDisconnectLock,
+  mountHsoBlockingOverlay,
+  resetSessionGuardState,
+  unlockHsoDisconnectLock,
+} from '../services/sessionGuard.js';
 
 export const PERIODIC_CLOUD_SAVE_MS = 50_000; // Beat 1: 50s periodic silent sync (45–60s NRO spec)
 export const STAT_DEBOUNCE_MS = 2_000;        // Beat 2: 2s burst debounce for stat/skill changes
@@ -184,6 +193,15 @@ export async function saveExplicitAccountPayload(user, explicitPayload, reason =
   if (!explicitPayload || typeof explicitPayload !== 'object' || !explicitPayload.P) {
     return { ok: false, code: 'INVALID_PAYLOAD', error: 'Dữ liệu tài khoản không hợp lệ.' };
   }
+  const guard = assertExpectedAccountForSave({
+    currentLoadedAccountId: user.id,
+    expectedAccountId: user.id,
+    payloadUserId: explicitPayload.userId || user.id,
+    source: 'smartSaveManager.saveExplicitAccountPayload',
+  });
+  if (!guard.ok) {
+    return { ok: false, aborted: true, blocked: true, code: guard.code, error: guard.error };
+  }
   if (!rpcTransport || !rpcTransport.smartSave) {
     return { ok: false, code: 'NO_TRANSPORT', error: 'Chưa kết nối máy chủ lưu trữ.' };
   }
@@ -203,6 +221,7 @@ export async function saveExplicitAccountPayload(user, explicitPayload, reason =
     const res = await rpcTransport.smartSave({
       sessionToken: state.sessionToken,
       expectedRevision: state.saveRevision,
+      expectedAccountId: user.id,
       isMilestone: true,
       milestoneReason: reason || 'delete_slot',
       payload,
@@ -250,10 +269,11 @@ export function clearDisconnectOverlays() {
     _kickKeyBlocker = null;
   }
   if (typeof document === 'undefined') return;
-  for (const id of ['nroDisconnectOverlay', 'nroOfflineOverlay', 'nroAuthExpiredOverlay']) {
+  for (const id of ['nroDisconnectOverlay', 'nroOfflineOverlay', 'nroAuthExpiredOverlay', 'hsoSessionGuardOverlay']) {
     const el = document.getElementById(id);
     if (el) el.remove();
   }
+  clearHsoOverlay();
   syncStabilizePillUi();
 }
 
@@ -293,6 +313,7 @@ export function resetSmartSaveState() {
   state.keepalivePendingResync = false;
   state.reconnectAttempt = 0;
   state.lastError = null;
+  resetSessionGuardState({ clearSession: false });
   clearDisconnectOverlays();
 }
 
@@ -384,6 +405,7 @@ export async function claimCloudSessionForUser(user, deviceInfo = '') {
     const res = await rpcTransport.claimSession(dev);
     if (res && res.ok && res.session_token) {
       state.sessionToken = res.session_token;
+      activeSessionStore.updateSessionId(res.session_token);
       state.saveRevision = Number(res.save_revision ?? 1);
       state.lastCloudSaveAt = res.last_cloud_save_at ? new Date(res.last_cloud_save_at).getTime() : 0;
       state.lastCloudSuccessAt = Date.now();
@@ -465,6 +487,24 @@ async function executeSingleCloudSave(G, { isMilestone = false, reason = 'period
     return { ok: false, code: 'DISCONNECTED', blocked: true };
   }
 
+  // Mandatory expected_account_id cross-save guard BEFORE building/sending payload
+  const expectedAccId = String(G.loadedAccountId || G.user.id || '').trim();
+  const accountGuard = assertExpectedAccountForSave({
+    currentLoadedAccountId: expectedAccId,
+    expectedAccountId: G.user.id,
+    activeAccountId: state.userId || activeSessionStore.getActiveSession().accountId || null,
+    payloadUserId: G.user.id,
+    source: 'smartSaveManager.executeSingleCloudSave',
+    G,
+  });
+  if (!accountGuard.ok) {
+    state.sessionLocked = true;
+    state.dirty = false;
+    state.pendingSave = false;
+    if (state.debounceTimer) { clearTimeout(state.debounceTimer); state.debounceTimer = null; }
+    return { ok: false, aborted: true, blocked: true, code: accountGuard.code, error: accountGuard.error };
+  }
+
   const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
   if (!isOnline) {
     // Queue pending save & use resilient offline grace instead of instant false-freeze on brief 4G/Wi-Fi blip!
@@ -504,6 +544,7 @@ async function executeSingleCloudSave(G, { isMilestone = false, reason = 'period
     const res = await rpcTransport.smartSave({
       sessionToken: state.sessionToken,
       expectedRevision: state.saveRevision,
+      expectedAccountId: expectedAccId || G.user.id,
       isMilestone: !!isMilestone,
       milestoneReason: reason || 'periodic',
       payload,
@@ -1099,12 +1140,20 @@ export function forceKickSessionReplaced(G, customMsg = null) {
     G.gamePausedForSessionKick = true;
     G.networkFrozen = true;
     G.networkFreezeReason = 'session_replaced';
-    G.pause = 1;
+    G.pause = true;
     if (G.input) {
       for (const k of Object.keys(G.input.keys || {})) G.input.keys[k] = 0;
       for (const k of Object.keys(G.input.btn || {})) G.input.btn[k] = 0;
     }
   }
+  enforceHsoDisconnectLock(
+    G,
+    'SESSION_DISPLACED',
+    (customMsg && customMsg !== 'SESSION_REPLACED' && customMsg.length >= 40)
+      ? customMsg
+      : 'Tài khoản đã được đăng nhập ở thiết bị khác. Phiên hiện tại đã ngắt để bảo vệ dữ liệu.',
+    { mountOverlay: false },
+  );
   if (uiHandlers.onFreezeGameplay) uiHandlers.onFreezeGameplay(G, 'session_replaced');
   if (uiHandlers.onSessionReplaced) {
     uiHandlers.onSessionReplaced(G, customMsg);
@@ -1118,27 +1167,20 @@ export function forceKickSessionReplaced(G, customMsg = null) {
 
   if (alreadyMounted) return;
 
-  const defaultBody = 'Tài khoản này vừa được đăng nhập trên một thiết bị khác. Phiên hiện tại đã bị ngắt kết nối ngay lập tức để bảo vệ dữ liệu nhân vật.';
-  const bodyText = (customMsg && customMsg !== 'SESSION_REPLACED' && customMsg.length >= 70) ? customMsg : defaultBody;
-  mountBlockingNroModal(
-    'nroDisconnectOverlay',
-    '⚠️ Tài Khoản Đã Đăng Nhập Ở Thiết Bị Khác',
-    escapeHtml(bodyText),
-    `<button type="button" id="nroKickToLoginBtn" class="ui-btn ui-btn-gold" style="font-weight:800">Về Màn Hình Đăng Nhập</button>`,
-    (el, actions) => {
-      const btn = actions.querySelector('#nroKickToLoginBtn');
-      if (btn) {
-        btn.onclick = () => {
-          el.remove();
-          clearDisconnectOverlays();
-          if (typeof window !== 'undefined') window.__DTDL_SESSION_KICKED__ = false;
-          if (uiHandlers.onReturnToLogin) uiHandlers.onReturnToLogin(G);
-          else if (G?.forceReturnToLogin) G.forceReturnToLogin();
-          else if (typeof location !== 'undefined') location.reload();
-        };
-      }
-    }
-  );
+  const defaultBody = 'Tài khoản đã được đăng nhập ở thiết bị khác. Phiên hiện tại đã ngắt để bảo vệ dữ liệu.';
+  const bodyText = (customMsg && customMsg !== 'SESSION_REPLACED' && customMsg.length >= 40) ? customMsg : defaultBody;
+  mountHsoBlockingOverlay({
+    reason: 'SESSION_DISPLACED',
+    message: bodyText,
+    G,
+    onRelogin: () => {
+      clearDisconnectOverlays();
+      if (typeof window !== 'undefined') window.__DTDL_SESSION_KICKED__ = false;
+      if (uiHandlers.onReturnToLogin) uiHandlers.onReturnToLogin(G);
+      else if (G?.forceReturnToLogin) G.forceReturnToLogin();
+      else if (typeof location !== 'undefined') location.reload();
+    },
+  });
 }
 
 // Compatibility aliases
@@ -1163,13 +1205,14 @@ export function triggerOfflineDisconnectFreeze(G, detail = 'Mất kết nối t�
   if (G) {
     G.networkFrozen = true;
     G.networkFreezeReason = 'offline';
-    G.pause = 1;
+    G.pause = true;
   }
+  enforceHsoDisconnectLock(G, 'NETWORK_LOST', detail || 'Mất kết nối máy chủ. Đang thử kết nối lại...', { mountOverlay: false });
   if (uiHandlers.onFreezeGameplay) uiHandlers.onFreezeGameplay(G, 'offline');
   if (uiHandlers.onDisconnected && !alreadyFrozen) uiHandlers.onDisconnected(G, detail);
 
   const renderStatus = (statusLine) => {
-    const el = typeof document !== 'undefined' ? document.getElementById('nroOfflineStatus') : null;
+    const el = typeof document !== 'undefined' ? (document.getElementById('hsoGuardStatus') || document.getElementById('nroOfflineStatus')) : null;
     if (el) el.textContent = statusLine;
   };
 
@@ -1177,7 +1220,7 @@ export function triggerOfflineDisconnectFreeze(G, detail = 'Mất kết nối t�
     if (state.sessionLocked || !state.disconnected) return;
     if (state.reconnectTimer) { clearTimeout(state.reconnectTimer); state.reconnectTimer = null; }
     if (state.reconnectAttempt >= MAX_RECONNECT_ATTEMPTS) {
-      renderStatus('Không thể tự nối lại máy chủ. Hãy kiểm tra mạng rồi bấm "Thử kết nối lại" hoặc quay về Đăng Nhập.');
+      renderStatus('Không thể tự nối lại máy chủ. Hãy kiểm tra mạng rồi bấm "Thử Kết Nối Lại" hoặc "Về Màn Hình Đăng Nhập".');
       return;
     }
     state.reconnectAttempt += 1;
@@ -1187,33 +1230,24 @@ export function triggerOfflineDisconnectFreeze(G, detail = 'Mất kết nối t�
     }, 3000);
   };
 
-  if (!alreadyFrozen || (typeof document !== 'undefined' && !document.getElementById('nroOfflineOverlay'))) {
+  if (!alreadyFrozen || (typeof document !== 'undefined' && !document.getElementById('hsoSessionGuardOverlay'))) {
     state.reconnectAttempt = 0;
-    mountBlockingNroModal(
-      'nroOfflineOverlay',
-      '📡 Mất Kết Nối Tới Máy Chủ',
-      `<div>${escapeHtml(detail)}</div><div id="nroOfflineStatus" style="margin-top:8px;font-size:12.5px;color:#4D391F;font-weight:600">Đang kiểm tra lại đường truyền mạng...</div>`,
-      `<button type="button" id="nroRetryConnBtn" class="ui-btn ui-btn-jade">🔄 Thử kết nối lại</button>
-       <button type="button" id="nroOffToLoginBtn" class="ui-btn ui-btn-gold">🚪 Về Màn Hình Đăng Nhập</button>`,
-      (el, actions) => {
-        const retryBtn = actions.querySelector('#nroRetryConnBtn');
-        const loginBtn = actions.querySelector('#nroOffToLoginBtn');
-        if (retryBtn) {
-          retryBtn.onclick = () => {
-            state.reconnectAttempt = 0;
-            attemptReconnectNow(G);
-          };
-        }
-        if (loginBtn) {
-          loginBtn.onclick = () => {
-            el.remove();
-            if (state.reconnectTimer) { clearTimeout(state.reconnectTimer); state.reconnectTimer = null; }
-            if (uiHandlers.onReturnToLogin) uiHandlers.onReturnToLogin(G);
-            else if (G?.forceReturnToLogin) G.forceReturnToLogin();
-          };
-        }
-      }
-    );
+    mountHsoBlockingOverlay({
+      reason: 'NETWORK_LOST',
+      message: detail || 'Mất kết nối máy chủ. Đang thử kết nối lại...',
+      statusText: 'Đang kiểm tra lại đường truyền mạng...',
+      G,
+      onRetry: () => {
+        state.reconnectAttempt = 0;
+        attemptReconnectNow(G);
+      },
+      onRelogin: () => {
+        clearDisconnectOverlays();
+        if (state.reconnectTimer) { clearTimeout(state.reconnectTimer); state.reconnectTimer = null; }
+        if (uiHandlers.onReturnToLogin) uiHandlers.onReturnToLogin(G);
+        else if (G?.forceReturnToLogin) G.forceReturnToLogin();
+      },
+    });
     scheduleRetry();
   }
 }
@@ -1261,6 +1295,7 @@ export async function attemptReconnectNow(G) {
         const off = document.getElementById('nroOfflineOverlay');
         if (off) off.remove();
       }
+      unlockHsoDisconnectLock(G);
       if (G) {
         G.networkFrozen = false;
         G.networkFreezeReason = null;

@@ -3,240 +3,691 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Tải Đấu Tu Đại Lục — Android APK & PC Windows EXE</title>
+  <title>Đấu Tu Đại Lục — Tải Ứng Dụng Chính Thức (PC .exe &amp; Android .apk)</title>
+  <meta name="description" content="Tải Đấu Tu Đại Lục bản chính thức cho PC Windows (.exe) và Android (.apk). Cài 1 lần duy nhất — tự động cập nhật tài nguyên trong game." />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Đấu Tu Đại Lục — Độ Kiếp Phi Thăng" />
+  <meta property="og:description" content="Game nhập vai tu tiên 2D trực tuyến: 23 môn phái, 100 Bí Cảnh săn Boss, Luyện Đan, Rèn Binh, Đấu Giá Thương Hội, Sơn Môn &amp; Gia Viên." />
+  <meta property="og:image" content="https://dau-tu-dai-luc.pages.dev/assets/promo/cover_do_kiep_phi_thang.jpg" />
+  <meta property="og:image:width" content="1344" />
+  <meta property="og:image:height" content="756" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Đấu Tu Đại Lục — Độ Kiếp Phi Thăng" />
+  <meta name="twitter:description" content="Tải bản PC (.exe) và Android (.apk) chính thức — cài 1 lần duy nhất, tự động cập nhật tài nguyên trong game." />
+  <meta name="twitter:image" content="https://dau-tu-dai-luc.pages.dev/assets/promo/cover_do_kiep_phi_thang.jpg" />
+  <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/png" href="./assets/icons/icon-192.png" />
   <style>
     :root {
-      --bg-top: #18365b;
-      --bg-mid: #122846;
-      --bg-bot: #0b192e;
-      --card: rgba(24, 52, 86, 0.90);
-      --border: rgba(147, 197, 253, 0.28);
-      --text: #eef4fc;
-      --muted: #b6cbe6;
-      --gold-1: #f6c453;
-      --gold-2: #d18d1c;
-      --gold-ink: #1e1303;
-      --sky-1: #38bdf8;
-      --sky-2: #0284c7;
+      --bg: #0b0806;
+      --surface: rgba(20, 15, 10, 0.86);
+      --surface-solid: #16110c;
+      --border: rgba(212, 166, 74, 0.42);
+      --border-strong: rgba(242, 200, 107, 0.78);
+      --ink: #fdf6e3;
+      --muted: #dfd0b0;
+      --gold-1: #ffe08a;
+      --gold-2: #c98a20;
+      --gold-ink: #1d1204;
+      --jade-1: #34d399;
+      --jade-2: #047857;
+      --jade-ink: #031f16;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
-
+    html { scroll-behavior: smooth; }
     body {
-      min-height: 100vh;
-      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-      color: var(--text);
-      background:
-        radial-gradient(circle at 50% 0%, rgba(96, 165, 250, 0.22), transparent 55%),
-        linear-gradient(180deg, var(--bg-top) 0%, var(--bg-mid) 52%, var(--bg-bot) 100%);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 20px 16px;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, Tahoma, sans-serif;
+      line-height: 1.55;
+      overflow-x: hidden;
     }
 
-    .card {
+    /* Full-Screen Hero Banner */
+    .hero {
+      position: relative;
+      min-height: 100vh;
+      min-height: 100svh;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 20px clamp(16px, 4vw, 48px) 34px;
+      background:
+        linear-gradient(180deg, rgba(10, 7, 4, 0.62) 0%, rgba(10, 7, 4, 0.28) 40%, rgba(10, 7, 4, 0.84) 80%, #0b0806 100%),
+        url('./assets/promo/cover_do_kiep_phi_thang.jpg') center center / cover no-repeat;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+      max-width: 1200px;
       width: 100%;
-      max-width: 460px;
-      background: var(--card);
+      margin: 0 auto;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 14px 6px 8px;
+      border-radius: 999px;
+      background: rgba(16, 12, 8, 0.76);
       border: 1px solid var(--border);
-      border-radius: 20px;
-      padding: 28px 22px 24px;
-      box-shadow: 0 18px 46px rgba(0, 0, 0, 0.42);
-      backdrop-filter: blur(10px);
+      backdrop-filter: blur(8px);
+    }
+
+    .brand img {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      object-fit: cover;
+    }
+
+    .brand span {
+      font-family: "Times New Roman", Georgia, serif;
+      font-size: 16px;
+      font-weight: 800;
+      color: var(--gold-1);
+      letter-spacing: 0.6px;
+    }
+
+    .top-links {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .ver-pill {
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(16, 12, 8, 0.78);
+      border: 1px solid var(--border);
+      color: #fde68a;
+      font-size: 12.5px;
+      font-weight: 700;
+    }
+
+    .nav-link {
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(16, 12, 8, 0.72);
+      border: 1px solid rgba(255, 224, 150, 0.28);
+      color: var(--ink);
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .nav-link:hover { border-color: var(--border-strong); color: var(--gold-1); }
+
+    .hero-center {
+      max-width: 820px;
+      width: 100%;
+      margin: auto auto 0;
+      padding: 28px clamp(18px, 3.2vw, 34px);
+      border-radius: 18px;
+      background: rgba(15, 11, 7, 0.74);
+      border: 1.5px solid var(--border-strong);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.68);
       text-align: center;
     }
 
-    .icon-wrap {
-      width: 96px;
-      height: 96px;
-      margin: 0 auto 14px;
-      border-radius: 22px;
-      padding: 3px;
-      background: linear-gradient(135deg, #fde68a, #38bdf8);
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    .eyebrow {
+      display: inline-block;
+      margin-bottom: 10px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: rgba(212, 166, 74, 0.16);
+      border: 1px solid rgba(212, 166, 74, 0.5);
+      color: #ffe293;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.9px;
+      text-transform: uppercase;
     }
 
-    .icon-wrap img {
-      width: 100%;
-      height: 100%;
-      border-radius: 19px;
-      display: block;
-      object-fit: cover;
-      background: #0d1d34;
+    h1 {
+      font-family: "Times New Roman", Georgia, serif;
+      font-size: clamp(32px, 5.2vw, 54px);
+      font-weight: 900;
+      line-height: 1.1;
+      letter-spacing: 1.4px;
+      color: #ffe59c;
+      text-shadow: 0 4px 20px rgba(0, 0, 0, 0.85);
+      margin-bottom: 10px;
     }
 
-    h1 { font-size: 24px; font-weight: 800; letter-spacing: 0.2px; margin-bottom: 8px; }
+    .hero-desc {
+      font-size: clamp(14px, 1.8vw, 16.5px);
+      color: #f3e6c8;
+      max-width: 650px;
+      margin: 0 auto 20px;
+    }
 
-    .badges {
+    .cta-row {
       display: flex;
+      gap: 12px;
       justify-content: center;
       flex-wrap: wrap;
-      gap: 8px;
-      margin-bottom: 16px;
+      margin-bottom: 12px;
     }
 
-    .badge {
-      font-size: 12px;
-      font-weight: 700;
-      padding: 4px 10px;
-      border-radius: 999px;
-      border: 1px solid rgba(147, 197, 253, 0.32);
-      background: rgba(11, 25, 46, 0.65);
-      color: #dbeafe;
-    }
-
-    .badge.android { color: #86efac; border-color: rgba(134, 239, 172, 0.36); }
-    .badge.win { color: #7dd3fc; border-color: rgba(125, 211, 252, 0.36); }
-
-    .notes {
-      text-align: left;
-      background: rgba(10, 23, 42, 0.56);
-      border: 1px solid rgba(147, 197, 253, 0.18);
-      border-radius: 12px;
-      padding: 12px 14px;
-      margin-bottom: 18px;
-      font-size: 13px;
-      line-height: 1.5;
-      color: var(--muted);
-    }
-
-    .notes strong { color: var(--text); }
-
-    .btn-group {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-
-    .btn-download {
-      display: flex;
+    .cta-btn {
+      display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 8px;
-      width: 100%;
-      padding: 14px 18px;
+      gap: 9px;
+      min-width: 230px;
+      padding: 14px 24px;
       border-radius: 12px;
-      text-decoration: none;
-      font-size: 15.5px;
+      font-size: 16px;
       font-weight: 800;
-      transition: transform 0.12s ease, filter 0.12s ease;
-    }
-
-    .btn-download.apk {
-      color: var(--gold-ink);
-      background: linear-gradient(180deg, var(--gold-1), var(--gold-2));
-      box-shadow: 0 6px 18px rgba(209, 141, 28, 0.35);
-    }
-
-    .btn-download.exe {
-      color: #061828;
-      background: linear-gradient(180deg, var(--sky-1), var(--sky-2));
-      box-shadow: 0 6px 18px rgba(2, 132, 199, 0.32);
-    }
-
-    .btn-download:active { transform: scale(0.98); filter: brightness(0.96); }
-
-    .btn-sub {
-      display: inline-block;
-      margin-top: 12px;
-      font-size: 13px;
-      font-weight: 600;
-      color: #93c5fd;
       text-decoration: none;
+      transition: transform 0.14s ease, filter 0.14s ease;
     }
 
-    .btn-sub:hover { text-decoration: underline; }
+    .cta-btn:hover { transform: translateY(-1px); filter: brightness(1.06); }
+    .cta-btn:active { transform: translateY(0); }
 
-    .steps {
-      margin-top: 20px;
-      padding-top: 16px;
-      border-top: 1px solid rgba(147, 197, 253, 0.18);
-      text-align: left;
+    .cta-btn.pc {
+      color: var(--gold-ink);
+      background: linear-gradient(180deg, var(--gold-1) 0%, var(--gold-2) 100%);
+      border: 1.5px solid #fff0b8;
+      box-shadow: 0 10px 26px rgba(201, 138, 32, 0.42);
     }
 
-    .steps h2 {
-      font-size: 13px;
+    .cta-btn.apk {
+      color: var(--jade-ink);
+      background: linear-gradient(180deg, #6ee7b7 0%, #10b981 100%);
+      border: 1.5px solid #a7f3d0;
+      box-shadow: 0 10px 26px rgba(16, 185, 129, 0.34);
+    }
+
+    .ota-note {
+      font-size: 13.5px;
       font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.6px;
       color: #fde68a;
+      margin-bottom: 10px;
+    }
+
+    .sub-links {
+      display: flex;
+      justify-content: center;
+      gap: 18px;
+      flex-wrap: wrap;
+      font-size: 13px;
+    }
+
+    .sub-links a {
+      color: #f4d58d;
+      text-decoration: none;
+      font-weight: 600;
+    }
+    .sub-links a:hover { text-decoration: underline; }
+
+    /* Promo Feature Gallery */
+    .section {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 56px clamp(16px, 4vw, 32px);
+    }
+
+    .sec-head {
+      text-align: center;
+      margin-bottom: 28px;
+    }
+
+    .sec-head h2 {
+      font-family: "Times New Roman", Georgia, serif;
+      font-size: clamp(24px, 3.4vw, 36px);
+      font-weight: 800;
+      color: #ffe293;
       margin-bottom: 8px;
     }
 
-    .steps ol {
-      padding-left: 18px;
-      font-size: 13px;
-      line-height: 1.65;
+    .sec-head p {
+      color: var(--muted);
+      font-size: 14.5px;
+      max-width: 640px;
+      margin: 0 auto;
+    }
+
+    .gallery-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 18px;
+    }
+
+    .promo-card {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      background: var(--surface-solid);
+      border: 1.5px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      cursor: pointer;
+      text-align: left;
+      color: inherit;
+      padding: 0;
+      transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+
+    .promo-card:hover {
+      transform: translateY(-3px);
+      border-color: var(--border-strong);
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.52);
+    }
+
+    .promo-card.is-hero {
+      grid-column: span 2;
+    }
+
+    @media (max-width: 720px) {
+      .promo-card.is-hero { grid-column: span 1; }
+    }
+
+    .promo-thumb {
+      position: relative;
+      aspect-ratio: 16 / 9;
+      width: 100%;
+      overflow: hidden;
+      background: #120d09;
+    }
+
+    .promo-thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      transition: transform 0.35s ease;
+    }
+
+    .promo-card:hover .promo-thumb img {
+      transform: scale(1.03);
+    }
+
+    .promo-zoom-badge {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(14, 10, 6, 0.78);
+      border: 1px solid rgba(242, 200, 107, 0.55);
+      color: #ffe293;
+      font-size: 11.5px;
+      font-weight: 700;
+    }
+
+    .promo-body {
+      padding: 14px 16px 16px;
+    }
+
+    .promo-body h3 {
+      font-family: "Times New Roman", Georgia, serif;
+      font-size: 19px;
+      font-weight: 800;
+      color: #ffd875;
+      margin-bottom: 4px;
+    }
+
+    .promo-body .promo-sub {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #f3d58d;
+      margin-bottom: 6px;
+    }
+
+    .promo-body p {
+      font-size: 13.5px;
       color: var(--muted);
     }
 
-    .foot { margin-top: 16px; font-size: 11.5px; color: #8ea9cc; }
+    /* Install Guide & Release Notes */
+    .info-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 18px;
+      margin-top: 14px;
+    }
+
+    .info-card {
+      background: var(--surface-solid);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+    }
+
+    .info-card h3 {
+      font-family: "Times New Roman", Georgia, serif;
+      font-size: 19px;
+      color: #ffd875;
+      margin-bottom: 10px;
+    }
+
+    .info-card ol, .info-card ul {
+      padding-left: 18px;
+      color: var(--muted);
+      font-size: 13.5px;
+    }
+    .info-card li { margin-bottom: 6px; }
+    .info-card code {
+      background: rgba(255, 224, 150, 0.12);
+      color: #ffe293;
+      padding: 1px 6px;
+      border-radius: 4px;
+    }
+
+    footer {
+      border-top: 1px solid rgba(212, 166, 74, 0.22);
+      padding: 24px 16px 36px;
+      text-align: center;
+      color: #b7a480;
+      font-size: 12.5px;
+    }
+
+    /* Full-Screen Lightbox */
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(6, 4, 3, 0.92);
+      backdrop-filter: blur(8px);
+      padding: 18px;
+    }
+    .lightbox.open { display: flex; }
+
+    .lb-inner {
+      position: relative;
+      max-width: min(94vw, 1140px);
+      width: 100%;
+      background: #140f0a;
+      border: 1.5px solid var(--border-strong);
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.8);
+    }
+
+    .lb-stage {
+      position: relative;
+      background: #090604;
+      aspect-ratio: 16 / 9;
+      max-height: 74vh;
+      width: 100%;
+    }
+
+    .lb-stage img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+
+    .lb-nav {
+      position: absolute;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      border: 1px solid var(--border-strong);
+      background: rgba(16, 12, 8, 0.82);
+      color: #ffe293;
+      font-size: 22px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .lb-nav.prev { left: 12px; }
+    .lb-nav.next { right: 12px; }
+
+    .lb-close {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      border: 1px solid var(--border-strong);
+      background: rgba(16, 12, 8, 0.88);
+      color: #ffe293;
+      font-size: 18px;
+      font-weight: 800;
+      cursor: pointer;
+      z-index: 3;
+    }
+
+    .lb-caption {
+      padding: 14px 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .lb-caption h4 {
+      font-family: "Times New Roman", Georgia, serif;
+      font-size: 20px;
+      color: #ffd875;
+    }
+    .lb-caption p {
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+    .lb-counter {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #fde68a;
+      white-space: nowrap;
+    }
   </style>
 </head>
 <body>
-  <main class="card">
-    <div class="icon-wrap">
-      <img src="./assets/icons/icon-192.png" alt="Biểu tượng Đấu Tu Đại Lục" />
-    </div>
-    <h1>Đấu Tu Đại Lục</h1>
-    <div class="badges">
-      <span class="badge android">Android APK</span>
-      <span class="badge win">Windows EXE</span>
-      <span class="badge" id="verBadge">v1.2.0</span>
-    </div>
+  <header class="hero">
+    <nav class="topbar" aria-label="Điều hướng chính">
+      <div class="brand">
+        <img src="./assets/icons/icon-192.png" alt="Biểu tượng Đấu Tu Đại Lục" />
+        <span>ĐẤU TU ĐẠI LỤC</span>
+      </div>
+      <div class="top-links">
+        <a class="nav-link" href="#gallery">Tính Năng Nổi Bật</a>
+        <a class="nav-link" href="#install">Hướng Dẫn Cài Đặt</a>
+        <span class="ver-pill" id="verBadge">v2.18.2</span>
+      </div>
+    </nav>
 
-    <div class="notes">
-      <strong>Nội dung bản mới:</strong>
-      <span id="notesText">Phiên bản App độc lập v1.2.0: Thiết kế lại UI chuyên dụng cho Mobile và bổ sung đóng gói app PC Windows (.exe) bên cạnh Android (.apk).</span>
+    <div class="hero-center">
+      <div class="eyebrow">Nhập Vai Tu Tiên 2D Trực Tuyến · 23 Môn Phái</div>
+      <h1>ĐẤU TU ĐẠI LỤC</h1>
+      <p class="hero-desc">
+        Bước vào thế giới tu tiên sống động: 16 Đại Cảnh Giới, 138 chiêu thức độc bản, 100 Bí Cảnh săn Boss,
+        Luyện Đan, Rèn Binh, Đấu Giá Thương Hội, Sơn Môn, Gia Viên và Độ Kiếp Phi Thăng.
+      </p>
+
+      <div class="cta-row">
+        <a
+          class="cta-btn pc"
+          id="dlPcBtn"
+          href="https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-windows.exe"
+        >
+          💻 Tải Bản PC (.exe)
+        </a>
+        <a
+          class="cta-btn apk"
+          id="dlApkBtn"
+          href="https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk"
+        >
+          📱 Tải Bản Android (.apk)
+        </a>
+      </div>
+
+      <div class="ota-note">✨ Cài 1 lần duy nhất — tự động cập nhật tài nguyên trong game</div>
+
+      <div class="sub-links">
+        <a href="https://github.com/Tinh-Minh/Dau-La/releases" target="_blank" rel="noopener noreferrer">
+          📦 Danh sách phiên bản phát hành (GitHub Releases)
+        </a>
+        <a href="./game.html" id="webPlayLink">
+          ⚔️ Mở trực tiếp bản Web
+        </a>
+      </div>
     </div>
+  </header>
 
-    <div class="btn-group">
-      <a
-        class="btn-download apk"
-        href="https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-mobile.apk"
-      >
-        ⬇ Tải cho Android (.apk)
-      </a>
-      <a
-        class="btn-download exe"
-        href="https://github.com/Tinh-Minh/Dau-La/releases/latest/download/dau-tu-dai-luc-windows.exe"
-      >
-        ⬇ Tải cho PC Windows (.exe)
-      </a>
-    </div>
-
-    <a
-      class="btn-sub"
-      href="https://github.com/Tinh-Minh/Dau-La/releases"
-      target="_blank"
-      rel="noopener noreferrer"
-    >
-      Xem danh sách các phiên bản phát hành →
-    </a>
-
-    <section class="steps">
-      <h2>Hướng dẫn cài đặt</h2>
-      <ol>
-        <li><strong>Android:</strong> Tải <code>dau-tu-dai-luc-mobile.apk</code>, mở file và chọn <em>Cho phép cài đặt ứng dụng không rõ nguồn gốc</em>.</li>
-        <li><strong>PC Windows:</strong> Tải <code>dau-tu-dai-luc-windows.exe</code>, mở trực tiếp để chơi (nhấn <code>F11</code> để toàn màn hình).</li>
-      </ol>
+  <main>
+    <section class="section" id="gallery" aria-labelledby="galleryTitle">
+      <div class="sec-head">
+        <h2 id="galleryTitle">Thư Viện Tính Năng Nổi Bật</h2>
+        <p>Khám phá 7 trụ cột gameplay đặc sắc của Đấu Tu Đại Lục — bấm vào bất kỳ ảnh nào để phóng to toàn màn hình.</p>
+      </div>
+      <div class="gallery-grid" id="promoGalleryGrid"></div>
     </section>
 
-    <div class="foot" id="buildInfo">Trang chỉ dùng để tải ứng dụng cài đặt độc lập (Android &amp; PC).</div>
+    <section class="section" id="install" aria-labelledby="installTitle" style="padding-top: 8px;">
+      <div class="sec-head">
+        <h2 id="installTitle">Cài Đặt 1 Lần — Cập Nhật Tự Động Mãi Mãi</h2>
+        <p>Ứng dụng tự kiểm tra <code>ota-manifest.json</code> và chỉ tải phần tài nguyên thay đổi (Delta Update), xác thực SHA-256 an toàn tuyệt đối.</p>
+      </div>
+      <div class="info-grid">
+        <article class="info-card">
+          <h3>💻 Hướng Dẫn PC Windows (.exe)</h3>
+          <ol>
+            <li>Bấm nút <strong>Tải Bản PC (.exe)</strong> để tải <code>dau-tu-dai-luc-windows.exe</code>.</li>
+            <li>Mở tệp cài đặt 1 lần duy nhất — ứng dụng tự tải bản mới nhất khi khởi động.</li>
+            <li>Nhấn phím <code>F11</code> trong game để bật / tắt chế độ toàn màn hình.</li>
+          </ol>
+        </article>
+        <article class="info-card">
+          <h3>📱 Hướng Dẫn Android (.apk)</h3>
+          <ol>
+            <li>Bấm nút <strong>Tải Bản Android (.apk)</strong> để tải <code>dau-tu-dai-luc-mobile.apk</code>.</li>
+            <li>Mở tệp vừa tải và chọn <em>Cho phép cài đặt ứng dụng không rõ nguồn gốc</em>.</li>
+            <li>Các bản cập nhật sau tự tải ngay bên trong ứng dụng, không cần tải lại tệp APK.</li>
+          </ol>
+        </article>
+        <article class="info-card">
+          <h3>📜 Ghi Chú Phiên Bản Mới Nhất</h3>
+          <p id="notesText" style="font-size:13.5px;color:var(--muted);">
+            Đang tải thông tin phiên bản mới nhất...
+          </p>
+        </article>
+      </div>
+    </section>
   </main>
 
-  <script>
+  <footer id="buildInfo">
+    Đấu Tu Đại Lục · Trang Giới Thiệu &amp; Tải Ứng Dụng Chính Thức (PC Windows .exe &amp; Android .apk)
+  </footer>
+
+  <!-- Full-Screen Lightbox -->
+  <div class="lightbox" id="promoLightbox" role="dialog" aria-modal="true" aria-label="Xem ảnh phóng to">
+    <div class="lb-inner">
+      <button type="button" class="lb-close" id="lbCloseBtn" aria-label="Đóng">✕</button>
+      <div class="lb-stage">
+        <img id="lbImg" src="./assets/promo/cover_do_kiep_phi_thang.jpg" alt="Đấu Tu Đại Lục" />
+        <button type="button" class="lb-nav prev" id="lbPrevBtn" aria-label="Ảnh trước">‹</button>
+        <button type="button" class="lb-nav next" id="lbNextBtn" aria-label="Ảnh tiếp theo">›</button>
+      </div>
+      <div class="lb-caption">
+        <div>
+          <h4 id="lbTitle">Độ Kiếp Phi Thăng</h4>
+          <p id="lbDesc"></p>
+        </div>
+        <div class="lb-counter" id="lbCounter">1 / 7</div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { PROMO_MEDIA_LIST } from './js/config/promoMedia.js';
+
+    const grid = document.getElementById('promoGalleryGrid');
+    const lightbox = document.getElementById('promoLightbox');
+    const lbImg = document.getElementById('lbImg');
+    const lbTitle = document.getElementById('lbTitle');
+    const lbDesc = document.getElementById('lbDesc');
+    const lbCounter = document.getElementById('lbCounter');
+    let currentIdx = 0;
+
+    function openLightbox(idx) {
+      currentIdx = ((idx % PROMO_MEDIA_LIST.length) + PROMO_MEDIA_LIST.length) % PROMO_MEDIA_LIST.length;
+      const item = PROMO_MEDIA_LIST[currentIdx];
+      lbImg.src = `./${item.path}`;
+      lbImg.alt = item.title;
+      lbTitle.textContent = item.title;
+      lbDesc.textContent = `${item.subtitle} — ${item.description}`;
+      lbCounter.textContent = `${currentIdx + 1} / ${PROMO_MEDIA_LIST.length}`;
+      lightbox.classList.add('open');
+    }
+
+    function closeLightbox() {
+      lightbox.classList.remove('open');
+    }
+
+    PROMO_MEDIA_LIST.forEach((item, idx) => {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'promo-card' + (item.isHeroCover ? ' is-hero' : '');
+      card.dataset.promoId = item.id;
+      card.innerHTML = `
+        <div class="promo-thumb">
+          <img src="./${item.path}" alt="${item.title}" loading="${idx < 2 ? 'eager' : 'lazy'}" />
+          <span class="promo-zoom-badge">🔍 Phóng to</span>
+        </div>
+        <div class="promo-body">
+          <h3>${item.title}</h3>
+          <div class="promo-sub">${item.subtitle}</div>
+          <p>${item.description}</p>
+        </div>
+      `;
+      card.addEventListener('click', () => openLightbox(idx));
+      grid.appendChild(card);
+    });
+
+    document.getElementById('lbCloseBtn').addEventListener('click', closeLightbox);
+    document.getElementById('lbPrevBtn').addEventListener('click', () => openLightbox(currentIdx - 1));
+    document.getElementById('lbNextBtn').addEventListener('click', () => openLightbox(currentIdx + 1));
+    lightbox.addEventListener('click', (e) => {
+      if (e.target === lightbox) closeLightbox();
+    });
+    window.addEventListener('keydown', (e) => {
+      if (!lightbox.classList.contains('open')) return;
+      if (e.key === 'Escape') closeLightbox();
+      else if (e.key === 'ArrowLeft') openLightbox(currentIdx - 1);
+      else if (e.key === 'ArrowRight') openLightbox(currentIdx + 1);
+    });
+
+    // Hydrate version & optional APP_ONLY_MODE link visibility
     fetch('./version.json', { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!data) return;
         if (data.version) document.getElementById('verBadge').textContent = 'v' + data.version;
         if (data.notes) document.getElementById('notesText').textContent = data.notes;
+        if (data.downloadUrls?.exe) document.getElementById('dlPcBtn').href = data.downloadUrls.exe;
+        if (data.downloadUrls?.apk) document.getElementById('dlApkBtn').href = data.downloadUrls.apk;
         if (data.build) {
           document.getElementById('buildInfo').textContent =
-            'Bản dựng: ' + data.build + ' · App độc lập Android (.apk) & PC Windows (.exe)';
+            `Đấu Tu Đại Lục v${data.version || ''} (Bản dựng ${data.build}) · Ứng dụng độc lập PC Windows (.exe) & Android (.apk)`;
+        }
+      })
+      .catch(() => {});
+
+    fetch('./config/ota-config.json', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((cfg) => {
+        if (cfg && cfg.appOnlyMode === true) {
+          const webLink = document.getElementById('webPlayLink');
+          if (webLink) webLink.style.display = 'none';
         }
       })
       .catch(() => {});

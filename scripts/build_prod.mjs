@@ -26,6 +26,7 @@ const SCAN_ROOTS = ['js', 'css', 'config', 'database', 'desktop', 'mobile', 'gam
 const TEXT_EXTS = new Set(['.js', '.mjs', '.cjs', '.json', '.html', '.css', '.sql', '.java', '.xml', '.yml', '.yaml', '']);
 
 const COPY_FILES = ['game.html', 'index.html', 'manifest.json', 'version.json', 'sw.js', '_headers'];
+const OPTIONAL_COPY_FILES = ['ota-manifest.json'];
 const COPY_DIRS = ['config', 'css', 'js', 'assets'];
 
 function walkFiles(targetPath, acc = []) {
@@ -124,6 +125,12 @@ async function runBuild() {
       throw new Error(`Missing required file for production build: ${f}`);
     }
     fs.copyFileSync(src, path.join(DIST, f));
+  }
+  for (const f of OPTIONAL_COPY_FILES) {
+    const src = path.join(ROOT, f);
+    if (fs.existsSync(src)) {
+      fs.copyFileSync(src, path.join(DIST, f));
+    }
   }
   for (const d of COPY_DIRS) {
     const src = path.join(ROOT, d);

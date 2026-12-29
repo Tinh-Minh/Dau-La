@@ -1,7 +1,7 @@
 {
   "name": "dau-tu-dai-luc-desktop",
-  "version": "2.0.0",
-  "description": "Đấu Tu Đại Lục — Pure Remote-URL Thin Shell for Windows PC (Electron)",
+  "version": "2.18.2",
+  "description": "Đấu Tu Đại Lục — Thin Shell + GitHub In-App Delta OTA for Windows PC (Electron)",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
@@ -13,6 +13,9 @@
     "files": [
       "main.js",
       "preload.js",
+      "otaEngine.js",
+      "ota-splash.html",
+      "ota-config.json",
       "offline.html",
       "live-release.json",
       "icon.png"
